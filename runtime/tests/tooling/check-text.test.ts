@@ -183,6 +183,32 @@ describe('check-text: private data', () => {
     expect(run().stdout).toMatch(/^notes\/a\.txt:2:5 secret .*key \[redacted\]/m);
   });
 
+  it('blanks a user name or address local part wherever else its line or path holds it', () => {
+    const local = MAIL.slice(0, MAIL.indexOf('@'));
+    const longer = `${PERSON}.ops`; // holds the user name of the home path: the longer of the two has to go whole
+    put(
+      'notes/a.txt',
+      [
+        `${HOME_PATHS[0] ?? ''}\\repo owner ${PERSON.toUpperCase()}`,
+        `${HOME_PATHS[1] ?? ''}/x ; scp ${PERSON}@buildhost:/srv`,
+        `mail ${MAIL}, sign as ${local}`,
+        // The name that the second hit finds stands next to the first one.
+        `${MAIL} for ${PERSON}, ${'w'.repeat(60)} in ${HOME_PATHS[1] ?? ''}`,
+        `${[longer, 'corp-domain.com'].join('@')} is ${longer} in ${HOME_PATHS[1] ?? ''}`,
+      ].join('\n'),
+    );
+    put(`notes/${PERSON}.txt`, `${HOME_PATHS[2] ?? ''}\n`);
+    put(`C--Users-${PERSON}-repo/${PERSON}.log`, 'empty\n');
+    expect(runJson().report.findings).toHaveLength(9);
+    for (const output of [run(), run(['--json'])]) {
+      expect(output.status).toBe(1);
+      const text = (output.stdout + output.stderr).toLowerCase();
+      for (const value of [PERSON, local, '.ops']) expect(text).not.toContain(value);
+    }
+    expect(run().stdout).toContain('repo owner [redacted]');
+    expect(run().stdout).toContain('scp [redacted]@buildhost');
+  });
+
   it('never shows a part of a value that the excerpt window would cut', () => {
     put('a.txt', `${TOKENS[0] ?? ''} ${'w'.repeat(20)} ${MAIL}\n`);
     const { report } = runJson();

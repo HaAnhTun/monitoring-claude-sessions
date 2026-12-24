@@ -119,6 +119,22 @@ function hitsOf(text) {
   return hits.filter((hit) => kept.has(hit));
 }
 
+/** The user names and address local parts of `hits`: a report must not show one anywhere else either. */
+const namesOf = (hits) => new Set(hits.flatMap((hit) => hit.name ?? []));
+
+/** A span for every place, without case, where `text` holds one of `names`; the lookahead also finds overlapping ones. */
+function nameSpans(text, names) {
+  if (names.size === 0) return [];
+  const source = [...names]
+    .sort((a, b) => b.length - a.length) // the longest first, or a name inside another one would leave its rest
+    .map((name) => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'))
+    .join('|');
+  return Array.from(text.matchAll(new RegExp(`(?=(${source}))`, 'giu')), (match) => ({
+    start: match.index,
+    end: match.index + match[1].length,
+  }));
+}
+
 /** The text around a hit with every private value blanked, also one that the window would cut in two. */
 function excerptOf(text, hit, spans) {
   const from = Math.max(0, hit.start - CONTEXT);
@@ -131,8 +147,12 @@ function excerptOf(text, hit, spans) {
     .trim();
 }
 
-/** A path as it may be shown: its own private parts blanked. */
-const shownPath = (path) => redact(path, [...findPrivate(path), ...findLongHex(path)]).replace(/\p{Cc}/gu, '?');
+/** A path as it may be shown: its own private parts blanked, and the names of the line that the finding is on. */
+function shownPath(path, lineNames = []) {
+  const own = [...findPrivate(path), ...findLongHex(path)];
+  const spans = [...own, ...nameSpans(path, new Set([...namesOf(own), ...lineNames]))];
+  return redact(path, spans).replace(/\p{Cc}/gu, '?');
+}
 
 /**
  * Reads the tree under `root`: `{ schema, files, findings, unused, allowed }`. A finding holds `rule`, `severity`, `path`,
@@ -147,7 +167,8 @@ export function checkTree(root) {
   const judge = (text, path, line, offset) => {
     const hits = hitsOf(text);
     if (hits.length === 0) return;
-    const spans = hits.filter((hit) => hit.rule !== 'vietnamese');
+    const names = namesOf(hits);
+    const spans = [...hits.filter((hit) => hit.rule !== 'vietnamese'), ...nameSpans(text, names)];
     for (const hit of hits) {
       const covering = allow.filter(
         (entry) => entry.rule === hit.rule && (entry.at === null || entry.at === line) && entry.expression.test(path),
@@ -161,7 +182,7 @@ export function checkTree(root) {
       findings.push({
         rule: hit.rule,
         severity: review ? 'review' : 'finding',
-        path: shownPath(path),
+        path: shownPath(path, names),
         line,
         column: offset + hit.start + 1,
         ...(review ? {} : { excerpt: excerptOf(text, hit, spans) }),
