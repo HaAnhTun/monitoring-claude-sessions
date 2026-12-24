@@ -3,7 +3,10 @@
   "version": "4.0.0",
   "private": true,
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/schema-runtime.ts",
+    "./dist/schema-runtime.js"
+  ],
   "exports": {
     ".": {
       "@mcs/source": "./src/index.ts",
@@ -14,6 +17,11 @@
       "@mcs/source": "./src/protocol/index.ts",
       "types": "./dist/protocol/index.d.ts",
       "default": "./dist/protocol/index.js"
+    },
+    "./runtime": {
+      "@mcs/source": "./src/schema-runtime.ts",
+      "types": "./dist/schema-runtime.d.ts",
+      "default": "./dist/schema-runtime.js"
     },
     "./package.json": "./package.json"
   },

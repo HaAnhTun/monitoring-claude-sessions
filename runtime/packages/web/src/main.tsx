@@ -1,3 +1,6 @@
+// First, before any module that declares a schema: the page policy forbids compiled parsers (see the module).
+import '@mcs/shared/runtime';
+
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 

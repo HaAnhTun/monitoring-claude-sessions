@@ -11,8 +11,6 @@
 //            `console.error`, uncaught error or `securitypolicyviolation` of a page of the app, for a dialog or a popup, and for
 //            a request of an app page that left the origin of the instance. No spec has to ask for this, and none can forget.
 //
-// One known defect of the product is pinned in the guard, see `KNOWN_EVAL_PROBE` below.
-//
 // A login link, an access code and a cookie value never reach a title, a message, a log or a file here: a request is recorded
 // without its fragment (a fragment is never sent anyway) and a problem line carries the path of a URL, never its query.
 import { existsSync } from 'node:fs';
@@ -276,7 +274,7 @@ export interface Watch {
   appOrigin(origin: string): void;
   /** The problems of the app pages so far: console errors, uncaught errors, CSP violations, dialogs and popups. */
   problems(): readonly string[];
-  /** Every CSP violation of an app page so far, the pinned ones included. */
+  /** Every CSP violation of an app page so far. */
   violations(): readonly SeenViolation[];
   /** The console errors of the pages of a foreign origin so far. */
   foreignConsole(): readonly string[];
@@ -292,24 +290,9 @@ export interface Watch {
   verify(): void;
 }
 
-/**
- * A known defect of the product, pinned (not excused). The first time a schema of the API contracts is used, zod probes whether it
- * may compile code (`new Function('')`). The policy of the page forbids that; zod catches the refusal and goes on without, and the
- * browser still reports one `securitypolicyviolation` event (`script-src`, `eval`, from a script under `/assets/`) per loaded
- * document. ADR 0086 and TC-SEC-17 ask for zero such events; the cure is `z.config({ jitless: true })` before the first parse.
- *
- * The guard accepts exactly this event, at most once per document; a second one in a document, another directive or another
- * source is a problem like any other. The strict assertion (zero events) is the test "TC-SEC-17 ... reports no CSP violation" of
- * `cross-origin.spec.ts`, marked as an expected failure: it turns red the day the product is fixed, so this pin cannot outlive
- * the defect.
- */
-export const KNOWN_EVAL_PROBE = { directive: 'script-src', blocked: 'eval', sourcePrefix: '/assets/' } as const;
-
 interface PageRecord {
   readonly eventSources: Map<object, string>;
   readonly sockets: Map<object, string>;
-  /** The documents of the page that already reported the pinned violation. */
-  readonly probed: Set<string>;
   documentLoads: number;
   /** The main frame asked for a new document that has not taken over yet. */
   leaving: boolean;
@@ -380,7 +363,6 @@ function reportViolationsScript(binding: string): string {
       directive: event.violatedDirective,
       blocked: event.blockedURI,
       source: event.sourceFile || '',
-      document: String(performance.timeOrigin),
     }));
   });`;
 }
@@ -416,7 +398,7 @@ function createWatch(browser: Browser): { watch: Watch; closeAll: () => Promise<
   function recordOf(page: Page): PageRecord {
     let record = records.get(page);
     if (record === undefined) {
-      record = { eventSources: new Map(), sockets: new Map(), probed: new Set(), documentLoads: 0, leaving: false };
+      record = { eventSources: new Map(), sockets: new Map(), documentLoads: 0, leaving: false };
       records.set(page, record);
     }
     return record;
@@ -441,16 +423,7 @@ function createWatch(browser: Browser): { watch: Watch; closeAll: () => Promise<
       return;
     }
     violations.push(violation);
-    const document = textField(parsed, 'document');
-    const probed = page === null ? null : recordOf(page).probed;
-    const pinned =
-      violation.directive === KNOWN_EVAL_PROBE.directive &&
-      violation.blocked === KNOWN_EVAL_PROBE.blocked &&
-      violation.source.startsWith(KNOWN_EVAL_PROBE.sourcePrefix) &&
-      probed !== null &&
-      !probed.has(document);
-    if (pinned) probed.add(document);
-    else problems.push(line);
+    problems.push(line);
   }
 
   function track(page: Page): void {

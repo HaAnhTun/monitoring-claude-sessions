@@ -290,10 +290,6 @@ test.describe('a page of another origin in the browser that holds the cookie', (
   });
 
   test('TC-SEC-17 a page of the app reports no CSP violation while a terminal runs', async ({ app, watch }) => {
-    test.fail(
-      true,
-      'product defect: zod probes `new Function` once per page load and the page policy reports it; needs z.config({ jitless: true })',
-    );
     const { instance, origin, world } = app;
     const page = await watch.page();
     await signIn(page, await instance.accessUrl());

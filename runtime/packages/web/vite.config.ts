@@ -25,6 +25,13 @@ function bundleBudget(): Plugin {
   };
 }
 
+/**
+ * The modules of one chunk: zod and the module that makes it jitless (`@mcs/shared/runtime`, CAW-153). A chunk that declares a
+ * schema imports zod from it, so the switch runs first however the bundler splits the rest. The import order of main.tsx alone
+ * does not say that: a chunk that the entry imports is evaluated before the body of the entry chunk.
+ */
+export const SCHEMA_RUNTIME_CHUNK = /[\\/](node_modules[\\/]zod|shared[\\/]src[\\/]schema-runtime)[\\/.]/;
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'MCS_');
   // Server started by `npm run dev` (05 3.1, port range 18760-18769). Never 8765: that is the owner's live legacy monitor.
@@ -48,6 +55,14 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       cssCodeSplit: true,
       reportCompressedSize: true,
+      // One chunk for zod and its jitless switch: see `SCHEMA_RUNTIME_CHUNK` above.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [{ name: 'schema-runtime', test: SCHEMA_RUNTIME_CHUNK }],
+          },
+        },
+      },
     },
     define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(env['MCS_BUILD_ID'] ?? 'dev') },
     server: {
