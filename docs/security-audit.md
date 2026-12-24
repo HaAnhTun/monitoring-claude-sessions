@@ -1,0 +1,146 @@
+# Security audit of the terminal surface, first release
+
+Audit of 2026-12-25 (CAW-88). It covers the surface that can start, write to and end a `claude` process: the access code and the session cookie, the request checks,
+the terminal socket and event stream, the terminal and folder routes, command resolution, the control channel, the hook handler and the browser side. The control
+routes, typed operations and restore of the next stage are not part of it.
+
+## Method
+
+The auditor worked from the surface list, the code and ADRs 0083 to 0115, and probed a throw-away instance with real requests and bytes: `startTerminalHarness`
+(the production app and engine host over a scripted pseudo terminal), real ConPTY suites with the fake `claude`, and short scripts for the named pipe and
+`cmd.exe`. Temporary folders only, loopback only, ports 18000 to 18999. No real Claude home and no real `claude`.
+
+Severity: **critical** (code execution or terminal control by someone who should have none), **high** (another program runs, another account harms the app or its
+sessions), **medium** (a stated control can be gone around, without reaching code execution), **low** (limited disclosure or nuisance, or it needs a caller who
+already has the access), **info**. Critical and high findings are fixed; the others are recorded with the reason for accepting them.
+
+No critical finding. Two high findings, both fixed.
+
+## Findings
+
+| Id        | Severity | Finding                                                                                             | Status   |
+| --------- | -------- | --------------------------------------------------------------------------------------------------- | -------- |
+| AUDSEC-F1 | high     | An upgrade request pipelined behind another request left the socket open for the life of the server | fixed    |
+| AUDSEC-F2 | high     | The native window could run another program than the `claude` shim                                  | fixed    |
+| AUDSEC-F3 | medium   | The event list and the monitor stream give tool summaries without the cookie                        | accepted |
+| AUDSEC-F4 | medium   | `upgrade --user --restart` starts the app from an elevated shell without the refusal                | accepted |
+| AUDSEC-F5 | low      | The terminal event stream goes on after its credential has expired                                  | accepted |
+| AUDSEC-F6 | low      | A page on another loopback port can hold all the event stream places of a signed-in browser         | accepted |
+| AUDSEC-F7 | low      | The open configuration route shows `terminal.command` and `terminal.args`                           | accepted |
+| AUDSEC-F8 | low      | A signed-in socket that floods pings and reads nothing makes the server buffer without a bound      | accepted |
+| AUDSEC-F9 | info     | A click on an OSC 8 link goes through the dialog of xterm.js, not the link opener of the app        | accepted |
+
+### AUDSEC-F1 (high, fixed): pipelined upgrade
+
+- **Who:** any local program that can connect to the port, another account of the machine included. No credential. A browser does not send this.
+- **Evidence:** `GET /api/health` and, in the same packet, a request with `Upgrade: websocket`. Node emits `upgrade` while the first answer is attached to the socket,
+  `ServerResponse.assignSocket` threw `ERR_HTTP_SOCKET_ASSIGNED` out of the listener, and the socket, already without timeouts, was never destroyed. The app logged an
+  uncaught error and went on; the socket stayed after the client left. After 136 such pairs the server answered no new connection, and it could not close gracefully.
+  The way out was a restart, which ends every terminal.
+- **Fix:** `server/src/terminal/upgrade.ts` destroys the socket when the hand-over to a response object fails.
+- **Tests:** TC-AUDSEC-01 and 02 (`packages/server/test/terminal/security-audit.int.test.ts`), red before the fix.
+
+### AUDSEC-F2 (high, fixed): a planted program in the native window
+
+- **Who:** somebody who can create a file at the place where the path of the shim is cut, for example another account on a data drive whose root everybody can write.
+  The person has to press "open in my terminal".
+- **Preconditions:** `claude` is a `.cmd` shim, and either its folder holds a space and an `@`, or a space together with a configured argument that holds a space,
+  or `=` or `,` without a space. A profile folder with a space and no such argument was not affected, and neither was the in-app terminal.
+- **Evidence:** `cmd.exe` 10.0.26200, shim in `...\fake tools@x\`: `...\fake.cmd` ran instead of the shim.
+- **Fix:** `engine/src/terminal/native-terminal.ts` puts `call` before the shim and refuses an unquoted path with a delimiter (ADR
+  [0120](decisions/0120-native-shim-through-call.md)).
+- **Tests:** TC-AUDSEC-20, 21 and 22 (`packages/engine/test/terminal/security-audit.pty.test.ts`), 20 and 21 red before the fix.
+- **Residual:** the Windows Terminal window was not opened again; it receives the same elements after `--`.
+
+### AUDSEC-F3 (medium, accepted): tool summaries without the cookie
+
+- **Evidence:** on a user instance without a cookie `GET /api/v3/sessions/<id>/timeline` answers 401, while `GET /api/v3/events?session=<id>` answers 200 with the
+  same rows, the 160 code point redacted summary of each tool input included (commands, file paths). `GET /api/v3/stream` is open too and its event and tool call
+  frames are filled by the same queries. Transcript text, search and export stay closed.
+- **Accepted because:** closing it changes the recorded list of reader routes (ADR 0084 decision 5) and needs a way for `events` and `wait`, which read the stream
+  without a token. That is an owner decision, not an audit fix. Until then, on a machine with other accounts, treat session labels and tool summaries as readable by
+  them.
+
+### AUDSEC-F4 (medium, accepted): elevated start through upgrade
+
+- **Evidence (code, not run from an elevated shell):** `engine/src/ops/instance-upgrade.ts` starts the app after a restart through the generic start, and the gate of
+  ADR 0114 is in `ops/app.ts`. `upgrade --user --restart --yes` with an upgrade pending therefore starts an elevated app without `--allow-elevated`.
+- **Accepted because:** ADR 0114 calls the refusal a guard rail that any program of the person can override, the path needs a person in an elevated shell and a
+  pending upgrade, and `doctor` shows the elevation. A follow-up should put the gate on this path.
+
+### AUDSEC-F5 (low, accepted): an event stream after expiry
+
+- **Evidence:** a stream opened with a valid cookie, the clock moved 25 hours, a terminal ended: a new `sessions` frame arrived.
+- **Accepted because:** expired credentials are removed, and their streams ended, at the next request with a cookie or the next tick of an open terminal socket. The
+  stream holds the list of live sessions only and goes to the browser that signed in.
+
+### AUDSEC-F6 (low, accepted): stream places
+
+- **Evidence:** eight `GET /api/v3/terminal/events` with the cookie, `Sec-Fetch-Site: same-site`, `Sec-Fetch-Mode: no-cors` and no `Origin` answer 200; the ninth is
+  `503 stream_limit`. A page of another loopback port can cause such requests and cannot read them.
+- **Accepted because:** the page of the app then polls the state instead, and the page that does it has to be served from this machine.
+
+### AUDSEC-F7 (low, accepted): configuration over the open route
+
+- **Evidence:** `GET /api/v3/config` without a cookie holds the value of `terminal.args` and the path of `terminal.command`.
+- **Accepted because:** the route shows the whole effective configuration by design. Do not put a secret into `terminal.args`.
+
+### AUDSEC-F8 (low, accepted): ping flood
+
+- **Evidence:** 52 MB of pings on a socket that does not read left 49 MB of answers in the memory of the server.
+- **Accepted because:** it needs a valid cookie and the right `Origin`, and whoever has both can already run commands in the terminal. A dead peer is still ended by
+  the liveness tick.
+
+### AUDSEC-F9 (info, accepted): OSC 8 links
+
+A link that a program prints as OSC 8 is opened by the built-in handler of xterm.js: a confirmation that shows the real address, `http` and `https` only, the opener
+cleared. ADR 0097 describes the handler of printed addresses only. The confirmation is what protects against a label that hides its target.
+
+## Probes and results
+
+"Existing" names the tests that already send the probe. They ran green in this audit, the browser spec TC-SEC-44 excepted: it was read, not run.
+
+| Area | Probes                                                                                                          | Result                                                                                                                                 |
+| ---- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Access code: wrong repeatedly, reuse, place in URL, Referer, logs, format                                       | Holds. 32 random bytes, one use, 120 s, limiter, fragment only. Existing TC-SEC-01, 04, 08, 41                                         |
+| 2    | Cookie: flags, failure, Lock terminals, idle and absolute lifetime                                              | Holds, but F5. `HttpOnly`, `SameSite=Strict`, no `__Host-` prefix and no `Secure` by ADR 0085. TC-SEC-02, 05, 06, 07                   |
+| 3    | Host: foreign, port variants, `[::1]`, trailing dot, user info, HTTP/1.0, `X-Forwarded-Host`, absolute form     | Holds. TC-AUDSEC-03; existing TC-SEC-11, 19                                                                                            |
+| 4    | Origin and fetch metadata: none, `null`, other port or scheme, foreign upgrade, state change by GET             | Holds for writes and the socket; F6 for stream places. TC-SEC-12 to 15, 18                                                             |
+| 5    | WebSocket: cookie, other instance, size limits, resize bounds, many clients, slow reader, after kill, protocol  | F1 (handshake), F8 (ping flood). Else holds: gateway and `sec-stack-*` suites, TC-AUDSEC-04, TC-SEC-03, 27, 53                         |
+| 6    | Terminal REST: names, body over 4 KiB, content type, `__proto__`, arrays, extra fields                          | Holds. TC-SEC-20, 22, 23                                                                                                               |
+| 7    | Folders: UNC, device, relative, `..`, trailing dot and space, 8.3, long, DA paths, `folders.json`, picker       | Holds: UNC and device forms refused, `/mnt/d/..` stays on the drive. TC-SEC-21. A trailing dot or short name is kept as spelled        |
+| 8    | Command and environment: `terminal.command` and `args` with metacharacters, shim, strip, marker, elevation      | F2 (native window), F4. In-app route holds: TC-PTY-06, TC-SEC-30, TC-AUDSEC-22. No code reads `CAW_TERMINAL`                           |
+| 9    | Control channel: token, oversize, concurrent, minting only there, pipe rights, `open --print` inside a terminal | See below. Control channel suite; DACL and low integrity probed; a second account not tried                                            |
+| 10   | Hook: foreign-caller markers, a marker with a Claude event name                                                 | Holds: a Claude event is never dropped (`cli/src/hook/foreign-callers.test.ts`). A caller that runs the hook is the person             |
+| 11   | `caw.event/1` lines, open stream, stream limits, polling fallback                                               | Lines hold ids, states and times. The open stream holds more: F3                                                                       |
+| 12   | Browser: CSP nonce, Permissions-Policy, `frame-ancestors`, hostile OSC and links, notification text             | Holds: `app.test.ts`, `static.int.test.ts`, TC-SEC-44; text comes from the catalogue. F9                                               |
+| 13   | Canaries in the output of the security suites                                                                   | None of the testkit canaries, no login link, cookie, Bearer value or `Set-Cookie` in the output. TC-SEC-40, 41                         |
+| 14   | Supply chain since the start of the terminal work                                                               | New: `@lydell/node-pty` (ADR 0080), `ws` (0081), `@types/ws`, `@xterm/*` (0097, 0135); exact pins, npm registry, no new install script |
+
+### Control channel on Windows
+
+The pipe was created with the call the server uses and its access list read: `Everyone` and the anonymous account may read and synchronize; `SYSTEM`,
+`Administrators` and the owner have full control. A process of low integrity of the same account got `EPERM` on connect. It can still read files of the account,
+`run/control.token` among them, but cannot send it over the pipe.
+
+Not tried (one account on the audit machine). To verify with a second account B while the app of account A runs:
+
+1. As B, connect to `\\.\pipe\mcs-<instance id>` and write a line. Expected: refused for writing.
+2. As B, read `run\control.token` of A. Expected: access denied.
+3. Stop the app of A; as B, create a pipe of the same name; as A, run `caw stop` and `caw open`. Record whether anything A sends to it holds the token.
+
+## Accepted residual risks
+
+- **A program inside a terminal of the app can sign itself in.** It runs as the person, so `caw open --print` gives it a code, and the exchange gives it a session that
+  can start and write to terminals. A prompt-injected agent is such a program. Nothing in the app claims to isolate it; `CAW_TERMINAL` is a hint, not an
+  authorization.
+- The control token is the root of trust: whoever reads it is the person (ADR 0084, 0093).
+- The browser sends the cookie to every server on `127.0.0.1` (ADR 0085).
+- The login link is on the command line and in the history of the browser for its 120 seconds (ADR 0094).
+- The elevation refusal is a guard rail (ADR 0114).
+
+## Not in the code as the audit plan expected
+
+- There are no `CLAUDE_CMD` or `CLAUDE_ARGS` variables: the values are `terminal.command` and `terminal.args`.
+- The open stream route carries session labels and tool summaries (F3), not ids and states only.
+- ADR 0084 refers to `docs/security.md`, which does not exist yet.

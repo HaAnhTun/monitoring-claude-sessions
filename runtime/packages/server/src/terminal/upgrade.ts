@@ -8,7 +8,8 @@
 //   - a refusal is written like any answer and the socket is closed as soon as it is flushed (`destroySoon`);
 //   - the socket route asks `take(req)` for the head (a plain GET has none: `426 upgrade_required`), detaches the socket from the
 //     response and hands it to the gateway, which answers `101` itself; the response object is then abandoned.
-// A request that is not for the socket path is answered by the app as any GET (404, 405) and its socket closes. The risk of
+// A request that is not for the socket path is answered by the app as any GET (404, 405) and its socket closes. An upgrade
+// request pipelined behind a request that is not answered yet gets no answer: the connection is destroyed. The risk of
 // this design (R1: a `ServerResponse` on an upgraded socket) is proved first in `terminal-upgrade.int.test.ts`; the fallback
 // would be a small raw-socket responder with the guards unchanged.
 import { ServerResponse, type IncomingMessage, type RequestListener } from 'node:http';
@@ -45,15 +46,18 @@ export function createUpgradeRegistry(): UpgradeRegistry {
         }
         heads.set(req, head);
         socket.on('error', ignoreSocketError);
-        req.push(null);
-        const res = new ServerResponse(req);
-        res.shouldKeepAlive = false;
-        res.assignSocket(socket);
-        // an answer other than the hand-over: the envelope is written, then the connection ends (the gateway never reaches `finish`)
-        res.once('finish', () => {
-          socket.destroySoon();
-        });
         try {
+          req.push(null);
+          const res = new ServerResponse(req);
+          res.shouldKeepAlive = false;
+          // throws while the connection still owes the answer to an earlier request (a pipelined upgrade). Node has taken its
+          // timeouts and its listeners off the socket by now, so a socket that is not destroyed here stays until the process
+          // ends, counts against the connection limit and keeps the server from closing (CAW-88, TC-AUDSEC-01 and 02)
+          res.assignSocket(socket);
+          // an answer other than the hand-over: the envelope is written, then the connection ends (the gateway never reaches `finish`)
+          res.once('finish', () => {
+            socket.destroySoon();
+          });
           app(req, res);
         } catch {
           socket.destroy();

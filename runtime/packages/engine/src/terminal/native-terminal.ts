@@ -115,6 +115,8 @@ export interface NativeTerminal {
   open(input: { readonly folder: string; readonly sessionId: string; readonly fork: boolean }): Promise<NativeVia>;
 }
 
+/** The characters of a shim path that separate words for cmd.exe when nothing quotes the path. */
+const CMD_DELIMITER = /[=,]/u;
 /** A drive-absolute directory: a relative PATH entry would mean the folder of the server. */
 const DRIVE_ABSOLUTE = /^[A-Za-z]:[\\/]/u;
 
@@ -183,10 +185,14 @@ export function createNativeTerminal(deps: NativeTerminalDeps): NativeTerminal {
       program = launch.file;
       programArgs = launch.args;
     } else {
-      // cmd.exe keeps the quotes of its first token when the token is a plain file name; the shim path is checked for that here
+      // the shim path is held to the same characters as an argument
       if (!isCmdSafeArg(resolved.path)) throw new TerminalError('ARGS_UNSAFE');
+      // Node quotes an element only when it holds a space: without one, `=` or `,` would cut the path into words
+      if (CMD_DELIMITER.test(resolved.path) && !resolved.path.includes(' ')) throw new TerminalError('ARGS_UNSAFE');
       program = launch.file;
-      programArgs = ['/d', '/k', resolved.path, ...allArgs];
+      // `call` stands first on purpose (ADR 0120): a line that starts with a quote loses its outer quotes in cmd.exe when the
+      // path holds `@` or an argument is quoted too, and cmd.exe then runs whatever file the path up to its first space names
+      programArgs = ['/d', '/k', 'call', resolved.path, ...allArgs];
     }
 
     const wt = findWindowsTerminal();

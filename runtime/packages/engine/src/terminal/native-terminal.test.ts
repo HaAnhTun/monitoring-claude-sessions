@@ -118,13 +118,13 @@ const open = (r: Rig, o: { folder?: string; sessionId?: string; fork?: boolean }
   r.terminal.open({ folder: o.folder ?? FOLDER, sessionId: o.sessionId ?? SID, fork: o.fork ?? false });
 
 describe('CAW-145 the argv of every route (arrays, never a shell string)', () => {
-  it('Windows Terminal with a .cmd shim: new-tab, -d, --, the absolute cmd.exe, /d /k, the shim, then the arguments', async () => {
+  it('Windows Terminal with a .cmd shim: new-tab, -d, --, the absolute cmd.exe, /d /k call, the shim, then the arguments', async () => {
     const r = rig();
     await expect(open(r)).resolves.toBe('windows-terminal');
     expect(r.spawn).toHaveBeenCalledTimes(1);
     const [file, args, o] = r.spawn.mock.calls[0] ?? [];
     expect(file).toBe(WT);
-    expect(args).toEqual(['new-tab', '-d', FOLDER, '--', CMD, '/d', '/k', SHIM, '--resume', SID]);
+    expect(args).toEqual(['new-tab', '-d', FOLDER, '--', CMD, '/d', '/k', 'call', SHIM, '--resume', SID]);
     expect(o?.cwd).toBe(FOLDER);
   });
 
@@ -134,12 +134,12 @@ describe('CAW-145 the argv of every route (arrays, never a shell string)', () =>
     expect(r.spawn.mock.calls[0]?.[1]).toEqual(['new-tab', '-d', FOLDER, '--', EXE, '--resume', SID]);
   });
 
-  it('the console route with a shim: the absolute cmd.exe with /d /k and no Windows Terminal prefix', async () => {
+  it('the console route with a shim: the absolute cmd.exe with /d /k call and no Windows Terminal prefix', async () => {
     const r = rig({ entries: [] });
     await expect(open(r)).resolves.toBe('console');
     const [file, args, o] = r.spawn.mock.calls[0] ?? [];
     expect(file).toBe(CMD);
-    expect(args).toEqual(['/d', '/k', SHIM, '--resume', SID]);
+    expect(args).toEqual(['/d', '/k', 'call', SHIM, '--resume', SID]);
     expect(o?.cwd).toBe(FOLDER);
   });
 
@@ -154,7 +154,17 @@ describe('CAW-145 the argv of every route (arrays, never a shell string)', () =>
   it('the configured arguments come first, then --resume, then --fork-session for a copy', async () => {
     const r = rig({ args: ['--model', 'x'], entries: [] });
     await open(r, { fork: true });
-    expect(r.spawn.mock.calls[0]?.[1]).toEqual(['/d', '/k', SHIM, '--model', 'x', '--resume', SID, '--fork-session']);
+    expect(r.spawn.mock.calls[0]?.[1]).toEqual([
+      '/d',
+      '/k',
+      'call',
+      SHIM,
+      '--model',
+      'x',
+      '--resume',
+      SID,
+      '--fork-session',
+    ]);
   });
 
   it('pins the Windows Terminal prefix in one constant', () => {
