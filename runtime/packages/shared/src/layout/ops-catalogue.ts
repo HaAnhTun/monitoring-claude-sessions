@@ -21,7 +21,7 @@ export const OP_CATALOGUE: readonly OpCatalogueEntry[] = [
       op: 'add',
       use: 'caw.terminal',
       beside: 'terminal',
-      side: 'right',
+      side: 'bottom',
       config: { bind: 'slot', slot: 'a' },
     },
   },

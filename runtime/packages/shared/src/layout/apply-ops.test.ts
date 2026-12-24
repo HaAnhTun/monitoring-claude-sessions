@@ -10,7 +10,7 @@ import { CONFIG_MAX_BYTES, MAX_DEPTH, MAX_PANELS, MAX_TAB_ITEMS } from './limits
 import type { LayoutOp } from './ops.ts';
 import { OP_CATALOGUE } from './ops-catalogue.ts';
 import { parseLayoutValue } from './parse.ts';
-import type { LayoutDocument } from './document.ts';
+import type { LayoutDocument, LayoutNode } from './document.ts';
 
 const FIXTURES = new URL('../../test/fixtures/layout/ops/', import.meta.url);
 const read = (name: string): unknown => JSON.parse(readFileSync(new URL(name, FIXTURES), 'utf8'));
@@ -68,6 +68,14 @@ function flat(count: number): LayoutDocument {
   });
 }
 
+/** The width a node needs: a row adds its children up, a column and a tab group take the widest. */
+function neededPx(node: LayoutNode, doc: LayoutDocument): number {
+  if (node.type === 'panel') return catalogue.get(doc.panels[node.id]?.use ?? '')?.minWidthPx ?? 0;
+  if (node.type === 'tabs') return Math.max(...node.items.map((id) => neededPx(leaf(id), doc)));
+  if (node.dir === 'column') return Math.max(...node.children.map((child) => neededPx(child.node, doc)));
+  return node.children.reduce((sum, child) => sum + Math.max(child.min?.px ?? 0, neededPx(child.node, doc)), 0);
+}
+
 describe('applyOps', () => {
   describe('one golden per op', () => {
     for (const entry of OP_CATALOGUE) {
@@ -79,6 +87,13 @@ describe('applyOps', () => {
         expect(result.doc).toEqual(document(golden.after));
         expect(result.changes).toEqual(golden.changes);
       });
+    }
+  });
+
+  it('LAY-L1b no catalogue example needs more than the 1024 px reference width', () => {
+    for (const entry of OP_CATALOGUE) {
+      const doc = applied([entry.example]);
+      expect(neededPx(doc.root, doc), entry.op).toBeLessThanOrEqual(1_024);
     }
   });
 

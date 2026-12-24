@@ -33,17 +33,28 @@
                   "weight": 1
                 },
                 "node": {
-                  "type": "panel",
-                  "id": "terminal"
-                }
-              },
-              {
-                "size": {
-                  "weight": 1
-                },
-                "node": {
-                  "type": "panel",
-                  "id": "terminal-2"
+                  "type": "split",
+                  "dir": "column",
+                  "children": [
+                    {
+                      "size": {
+                        "weight": 1
+                      },
+                      "node": {
+                        "type": "panel",
+                        "id": "terminal"
+                      }
+                    },
+                    {
+                      "size": {
+                        "weight": 1
+                      },
+                      "node": {
+                        "type": "panel",
+                        "id": "terminal-2"
+                      }
+                    }
+                  ]
                 }
               }
             ]
