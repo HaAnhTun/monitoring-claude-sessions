@@ -12,4 +12,7 @@ export {
   type CustomizeStoreOptions,
   type LayoutListEntry,
   type MutationResult,
+  type ProposalFilter,
 } from './store.ts';
+export type { ProposeInput, ProposeResult } from './proposals.ts';
+export type { TickJob } from './watcher.ts';

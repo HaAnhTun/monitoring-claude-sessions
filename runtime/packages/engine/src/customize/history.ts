@@ -14,7 +14,7 @@ import { layoutHashOf, type FilesIo, type Stored } from './files-io.ts';
 import { historyFileName, type HistoryName } from './paths.ts';
 
 /** Why the served layout is not what the files say. */
-export type CustomizeStatusCode = 'active_unreadable' | 'schema_newer';
+export type CustomizeStatusCode = 'active_unreadable' | 'schema_newer' | 'tampered' | 'settings_unreadable';
 
 export interface ServedLayout {
   readonly layout: string;

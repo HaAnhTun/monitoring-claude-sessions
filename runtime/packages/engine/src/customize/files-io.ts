@@ -176,6 +176,16 @@ export interface FilesIo {
   writeRevision(revision: Revision): Promise<void>;
   writeLayout(doc: LayoutDocument): Promise<void>;
   removeRevision(name: string): Promise<void>;
+  /** The names in a folder of the store; none for a folder that is absent or a link. */
+  listFolder(folder: string): Promise<string[]>;
+  /** A record of a known schema, read like every file of the store. `layoutAt` names where a layout sits inside it. */
+  readRecord<T>(
+    file: string,
+    maxBytes: number,
+    family: string,
+    schema: { safeParse(raw: unknown): { success: true; data: T } | { success: false } },
+    layoutAt?: string,
+  ): Promise<Stored<T>>;
   /** Keeps the first unreadable pointer as `active.json.bad`. */
   keepBadPointer(pointer: Stored<ActivePointer>): Promise<void>;
   /** Puts a copy of what a working copy holds into `trash/`. */
@@ -233,6 +243,9 @@ export function createFilesIo({ fs, paths }: FilesIoOptions): FilesIo {
 
   return {
     paths,
+    listFolder: listed,
+    readRecord: (file, maxBytes, family, schema, layoutAt) =>
+      read(file, maxBytes, (bytes) => parseRecord(bytes, family, schema, layoutAt)),
     async assertFolders() {
       for (const folder of [paths.dir, paths.layouts, paths.history, paths.trash, paths.proposals]) {
         if ((await stateOf(folder)) === 'link') throw new CustomizeError('state_unwritable');
