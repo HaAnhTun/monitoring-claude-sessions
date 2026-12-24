@@ -15,9 +15,10 @@ Entry point (call it `$MCS` below): `node "${CLAUDE_SKILL_DIR}/scripts/mcs.mjs" 
 (no npm, no build). `$MCS help` lists the commands and `$MCS help <command>` shows the options of one. Every command accepts
 `--repo PATH` (default: the current directory), `--root PATH` (tasks root) and `--json` (one machine-readable document).
 
-**Always pass `--task <slug>`.** Without `--task`, `--repo` or `--root`, the commands `start`, `stop`, `restart`, `status`,
+**Name the task in these calls.** Without `--task`, `--repo` or `--root`, the commands `start`, `stop`, `restart`, `status`,
 `serve`, `verify`, `doctor`, `check`, `events` and `wait` act on the Claude Agent Workspace app (the user's own instance,
-which holds their terminal sessions), not on a task. Start, stop or restart the app only when the user asks for the app.
+which holds their terminal sessions), not on a task: pass `--task <slug>` to each of them. Start, stop or restart the app only
+when the user asks for the app.
 
 Reference (read when needed):
 
