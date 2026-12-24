@@ -18,7 +18,8 @@
 //   install    install commands name the repository of plugin.json; a placeholder passes until --final
 //   github-url a GitHub address is the repository or one of the allowed projects
 // docs/decisions/ is a record: it may cite the archived folders, paths of its time and upstream addresses; its links are
-// checked. Exit codes: 0 clean, 1 problems, 2 usage or input error.
+// checked. docs/adr-index.md is generated from their titles: a row may repeat a path that the title of the record it links
+// names (`path` only). Exit codes: 0 clean, 1 problems, 2 usage or input error.
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
@@ -61,6 +62,7 @@ const REQUIRED_OF_A_SKILL = ['SKILL.md', 'reference', 'LICENSE.txt', 'bundle/THI
 const ARCHIVED = ['docs/design', 'docs/research'];
 const ARCHIVED_MENTION = /docs\/(?:design|research)(?![\w-])/;
 const DECISIONS = 'docs/decisions/';
+const ADR_INDEX = 'docs/adr-index.md';
 /** Upstream projects that a document may link: an owner with `/`, or one repository. */
 const ALLOWED_PROJECTS = [
   'anthropics/',
@@ -232,6 +234,13 @@ function judgePath(root, skills, span) {
   return `no such file: ${path}`;
 }
 
+/** Whether a row of the ADR index only repeats `span` from the title (first line) of the record that it links. */
+function quotesRecordTitle(root, row, span, linesOf) {
+  const record = /\]\((decisions\/[\w.-]+\.md)\)/.exec(row)?.[1];
+  if (record === undefined || !existsSync(join(root, 'docs', record))) return false;
+  return linesOf(`docs/${record}`)[0]?.text.includes(`\`${span}\``) === true;
+}
+
 /** An install command of one piece of code: the problem it is, or null. */
 function judgeInstall(code, slug, final) {
   const match = /(?:marketplace\s+add|git\s+clone(?:\s+--?[\w-]+(?:[= ]\d+)?)*)\s+(\S+)/.exec(code);
@@ -385,7 +394,9 @@ export function checkDocs(root, { final = false } = {}) {
       for (const span of spans) {
         if (ARCHIVED_MENTION.test(span)) continue; // reported as `archived`
         const problem = judgePath(root, skills, span);
-        if (problem !== null) report('path', path, line.number, problem);
+        if (problem === null) continue;
+        if (path === ADR_INDEX && quotesRecordTitle(root, line.text, span, linesOf)) continue;
+        report('path', path, line.number, problem);
       }
       if (archived || ARCHIVED_MENTION.test(line.text)) {
         report(

@@ -205,6 +205,22 @@ describe('check-docs: links and paths', () => {
     expect(rows(check().problems)).toEqual(['path docs/b.md:3', 'path docs/b.md:4', 'path docs/b.md:4']);
   });
 
+  it('lets a row of the ADR index repeat a path that the title of its record names, and nothing else', () => {
+    const link = '[0001](decisions/0001-first.md)';
+    put('docs/decisions/0001-first.md', '# 0001 Old documents in `docs/old/`\n\n`docs/body.md`\n');
+    put('docs/adr-index.md', `# ADR index\n\n| ${link} | Old documents in \`docs/old/\` |\n`);
+    expect(check().problems).toEqual([]);
+
+    // A path of the record's body, a line without a link to a record, and the same row in another document still fail.
+    put('docs/adr-index.md', `# ADR index\n\n| ${link} | \`docs/body.md\` |\n\`docs/old/\`\n`);
+    put('docs/b.md', `# B\n\n| ${link} | Old documents in \`docs/old/\` |\n`);
+    expect(rows(check().problems)).toEqual([
+      'path docs/adr-index.md:3',
+      'path docs/adr-index.md:4',
+      'path docs/b.md:3',
+    ]);
+  });
+
   it('refuses a link or a path into the archived planning folders outside docs/decisions', () => {
     put('docs/design/plan.md', '# Plan\n');
     put('docs/research/note.md', '# Note\n');

@@ -34,6 +34,7 @@ long-hex runtime/packages/server/src/http/access-guard.test.ts made-up control t
 long-hex runtime/packages/server/src/route-adapter.test.ts made-up control token
 
 # Public commit ids and digests of public files
+long-hex runtime/packages/shared/test/fixtures/layout/v1/hashes.json digests of the made-up layout documents beside it
 long-hex runtime/scripts/native-pins.json SHA-256 pins of the native terminal files
 long-hex runtime/scripts/bundle-notices.mjs upstream commit address in a licence notice
 long-hex skills-lock.json commit and content hash of a locked skill

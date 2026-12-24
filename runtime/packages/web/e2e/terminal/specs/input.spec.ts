@@ -26,7 +26,7 @@ const NEWLINE = '1b0d';
 const ENTER = '0d';
 const INTERRUPT = '03';
 
-/** "việt" in NFC (the ê with a dot below is one code point) and the UTF-8 bytes of it. */
+/** The word "Viet" with its tone marks in NFC (U+1EC7, the marked e, is one code point) and the UTF-8 bytes of it. */
 const VIET = `vi${String.fromCodePoint(0x1ec7)}t`;
 const VIET_HEX = '7669e1bb8774';
 /** What a Telex keyboard shows while the word is composed. */

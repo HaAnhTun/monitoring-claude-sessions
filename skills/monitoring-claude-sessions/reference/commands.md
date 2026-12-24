@@ -522,38 +522,40 @@ mcs open [--window | --tab] [--print] [--no-start] [--timeout-ms MS]
 stop the app and start it again (loads new code; it refuses while terminals are live unless --force); with --task, restart the monitor of a task
 
 ```text
-mcs restart [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--timeout-ms MS] [--force]
+mcs restart [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--allow-elevated] [--timeout-ms MS] [--force]
 ```
 
-| Option         | Value | Required | Description                                                                                                           |
-| -------------- | ----- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `--force`      | no    | no       | end the live terminal sessions instead of refusing with exit 3                                                        |
-| `--log-level`  | yes   | no       | log level of the server (default: the configuration) (one of error, warn, info, debug)                                |
-| `--no-open`    | no    | no       | the app: do not open a browser and mint no login code (a task ignores it)                                             |
-| `--open`       | no    | no       | open the dashboard in the browser once the server is up (the app does it unless --no-open)                            |
-| `--port`       | yes   | no       | first port to try (default: the port of the configuration); the next free one is used                                 |
-| `--print`      | no    | no       | print a login URL (single use, a password) instead of opening a browser                                               |
-| `--tab`        | no    | no       | open the app in a tab of the default browser                                                                          |
-| `--task`       | yes   | no       | task to start (task scope; "default" is created on demand); without --task, --repo and --root the app instance starts |
-| `--timeout-ms` | yes   | no       | how long to wait for a healthy server (default: process.startTimeoutMs)                                               |
-| `--window`     | no    | no       | open the app in an Edge or Chrome app window (default: app.openAppWindow)                                             |
+| Option             | Value | Required | Description                                                                                                           |
+| ------------------ | ----- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `--allow-elevated` | no    | no       | start the app even from an Administrator terminal: every terminal session then runs as Administrator                  |
+| `--force`          | no    | no       | end the live terminal sessions instead of refusing with exit 3                                                        |
+| `--log-level`      | yes   | no       | log level of the server (default: the configuration) (one of error, warn, info, debug)                                |
+| `--no-open`        | no    | no       | the app: do not open a browser and mint no login code (a task ignores it)                                             |
+| `--open`           | no    | no       | open the dashboard in the browser once the server is up (the app does it unless --no-open)                            |
+| `--port`           | yes   | no       | first port to try (default: the port of the configuration); the next free one is used                                 |
+| `--print`          | no    | no       | print a login URL (single use, a password) instead of opening a browser                                               |
+| `--tab`            | no    | no       | open the app in a tab of the default browser                                                                          |
+| `--task`           | yes   | no       | task to start (task scope; "default" is created on demand); without --task, --repo and --root the app instance starts |
+| `--timeout-ms`     | yes   | no       | how long to wait for a healthy server (default: process.startTimeoutMs)                                               |
+| `--window`         | no    | no       | open the app in an Edge or Chrome app window (default: app.openAppWindow)                                             |
 
 ## `serve`
 
 run the app in the foreground (Ctrl+C stops it gracefully); with --task, run the monitor of a task
 
 ```text
-mcs serve [--task SLUG] [--port N] [--log-level LEVEL] [--open] [--state-file FILE]
+mcs serve [--task SLUG] [--port N] [--log-level LEVEL] [--open] [--allow-elevated] [--state-file FILE]
 ```
 
-| Option         | Value | Required | Description                                                                                                           |
-| -------------- | ----- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `--log-level`  | yes   | no       | log level of the server (default: the configuration) (one of error, warn, info, debug)                                |
-| `--no-open`    | no    | no       | the app: do not open a browser and mint no login code (a task ignores it)                                             |
-| `--open`       | no    | no       | open the dashboard of the task in the browser once it is up                                                           |
-| `--port`       | yes   | no       | first port to try (default: the port of the configuration); the next free one is used                                 |
-| `--state-file` | yes   | no       | legacy flag: accepted and ignored (the Node runtime always uses &lt;workspace>/state.json)                            |
-| `--task`       | yes   | no       | task to start (task scope; "default" is created on demand); without --task, --repo and --root the app instance starts |
+| Option             | Value | Required | Description                                                                                                           |
+| ------------------ | ----- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `--allow-elevated` | no    | no       | start the app even from an Administrator terminal: every terminal session then runs as Administrator                  |
+| `--log-level`      | yes   | no       | log level of the server (default: the configuration) (one of error, warn, info, debug)                                |
+| `--no-open`        | no    | no       | the app: do not open a browser and mint no login code (a task ignores it)                                             |
+| `--open`           | no    | no       | open the dashboard of the task in the browser once it is up                                                           |
+| `--port`           | yes   | no       | first port to try (default: the port of the configuration); the next free one is used                                 |
+| `--state-file`     | yes   | no       | legacy flag: accepted and ignored (the Node runtime always uses &lt;workspace>/state.json)                            |
+| `--task`           | yes   | no       | task to start (task scope; "default" is created on demand); without --task, --repo and --root the app instance starts |
 
 ## `sessions list`
 
@@ -591,20 +593,21 @@ mcs sessions show --task SLUG --session ID [--events N] [--include-text]
 start the app in the background and open it in the browser; with --task, start the monitor of a task (or report the one that runs)
 
 ```text
-mcs start [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--timeout-ms MS]
+mcs start [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--allow-elevated] [--timeout-ms MS]
 ```
 
-| Option         | Value | Required | Description                                                                                                           |
-| -------------- | ----- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `--log-level`  | yes   | no       | log level of the server (default: the configuration) (one of error, warn, info, debug)                                |
-| `--no-open`    | no    | no       | the app: do not open a browser and mint no login code (a task ignores it)                                             |
-| `--open`       | no    | no       | open the dashboard in the browser once the server is up (the app does it unless --no-open)                            |
-| `--port`       | yes   | no       | first port to try (default: the port of the configuration); the next free one is used                                 |
-| `--print`      | no    | no       | print a login URL (single use, a password) instead of opening a browser                                               |
-| `--tab`        | no    | no       | open the app in a tab of the default browser                                                                          |
-| `--task`       | yes   | no       | task to start (task scope; "default" is created on demand); without --task, --repo and --root the app instance starts |
-| `--timeout-ms` | yes   | no       | how long to wait for a healthy server (default: process.startTimeoutMs)                                               |
-| `--window`     | no    | no       | open the app in an Edge or Chrome app window (default: app.openAppWindow)                                             |
+| Option             | Value | Required | Description                                                                                                           |
+| ------------------ | ----- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `--allow-elevated` | no    | no       | start the app even from an Administrator terminal: every terminal session then runs as Administrator                  |
+| `--log-level`      | yes   | no       | log level of the server (default: the configuration) (one of error, warn, info, debug)                                |
+| `--no-open`        | no    | no       | the app: do not open a browser and mint no login code (a task ignores it)                                             |
+| `--open`           | no    | no       | open the dashboard in the browser once the server is up (the app does it unless --no-open)                            |
+| `--port`           | yes   | no       | first port to try (default: the port of the configuration); the next free one is used                                 |
+| `--print`          | no    | no       | print a login URL (single use, a password) instead of opening a browser                                               |
+| `--tab`            | no    | no       | open the app in a tab of the default browser                                                                          |
+| `--task`           | yes   | no       | task to start (task scope; "default" is created on demand); without --task, --repo and --root the app instance starts |
+| `--timeout-ms`     | yes   | no       | how long to wait for a healthy server (default: process.startTimeoutMs)                                               |
+| `--window`         | no    | no       | open the app in an Edge or Chrome app window (default: app.openAppWindow)                                             |
 
 ## `status`
 
