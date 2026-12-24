@@ -22,6 +22,7 @@ import {
   FAKE_CRASH_CODE,
   FAKE_DEFAULT_SEED,
   FAKE_PROMPT,
+  FAKE_WAITING_FOR,
   HOSTILE_LONG_LINE_BYTES,
   SAFE_ENV_NAMES,
   TAG,
@@ -264,6 +265,7 @@ describe('fake claude script', () => {
   it('agrees with protocol.ts on every tag and constant', () => {
     const source = readFileSync(SCRIPT, 'utf8');
     for (const [key, value] of Object.entries(TAG)) expect(source, `tag ${key}`).toContain(value);
+    expect(source, 'the dialog of /autoturn perm').toContain(FAKE_WAITING_FOR);
     for (const name of SAFE_ENV_NAMES) expect(source, `safe env name ${name}`).toContain(name);
     expect(source).toContain(FAKE_BANNER);
     expect(source).toContain(FAKE_DEFAULT_SEED);
@@ -966,5 +968,107 @@ describe('fake claude pipe mode', () => {
     expect(afterBanner(fake.text())).toEqual(['é漢']);
     fake.end();
     await fake.exited;
+  });
+});
+
+describe('TC-CTL-54 fake claude turns of typed prompts (/autoturn)', () => {
+  const PASTE = (text: string): string => `${ESC}[200~${text}${ESC}[201~`;
+  const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 8);
+  const has = (fake: Fake, text: string): Promise<unknown> =>
+    waitFor(() => stripAnsi(fake.text()).includes(text), { what: text });
+  const recordsOf = (fake: Fake): Record<string, unknown>[] =>
+    readJsonLines(join(fake.claudeHome, 'projects', projectDirName(fake.root), `${fakeSessionId()}.jsonl`));
+  const contentOf = (record: Record<string, unknown> | undefined): unknown => asRecord(record?.['message'])['content'];
+  const entryOf = (fake: Fake): Record<string, unknown> => {
+    const dir = join(fake.claudeHome, 'sessions');
+    const [file] = readdirSync(dir);
+    return readJsonFile(join(dir, file ?? ''));
+  };
+  const finish = async (fake: Fake): Promise<FakeLogEntry[]> => {
+    fake.send('/exit\n');
+    await fake.exited;
+    return parseFakeLog(readFileSync(fake.logPath, 'utf8'));
+  };
+  const keep = { FAKE_CLAUDE_KEEP_REGISTRY: '1' };
+
+  it('a paste sends nothing until the CR, then the turn writes the delivered text, busy, the answer and idle', async () => {
+    const fake = startFake({ env: keep });
+    const text = `${CANARY.controlPrompt}\nsecond line`;
+    fake.send('/autoturn on 0\n');
+    await has(fake, `${TAG.autoturn}on`);
+    fake.send(PASTE(text));
+    await has(fake, TAG.paste);
+    expect(stripAnsi(fake.text())).not.toContain(TAG.turnStart);
+    fake.send('\r');
+    await has(fake, `${TAG.turnDone}${hashOf(text)}`);
+    expect(stripAnsi(fake.text())).toContain(`${TAG.turnStart}${hashOf(text)}`);
+
+    const records = recordsOf(fake);
+    expect(records.map((record) => record['type'])).toEqual(['user', 'assistant']);
+    expect(contentOf(records[0])).toBe(text);
+    expect(asRecord(records[1]?.['message'])['stop_reason']).toBe('end_turn');
+    expect(records[1]?.['parentUuid']).toBe(records[0]?.['uuid']);
+    expect(entryOf(fake)['status']).toBe('idle');
+
+    const log = await finish(fake);
+    const turns = log.filter((entry) => entry['name'] === 'turn');
+    expect(turns).toMatchObject([{ ev: 'cmd', name: 'turn', hash: hashOf(text), length: Array.from(text).length }]);
+    // the bytes of stdin are logged as hex for every input; no other entry may hold the text
+    expect(JSON.stringify(log.filter((entry) => entry.ev !== 'stdin'))).not.toContain(CANARY.controlPrompt);
+  });
+
+  it('a lone ESC ends a running turn with the interrupted record; a second prompt while it runs is not a turn', async () => {
+    const fake = startFake({ env: { ...keep, FAKE_CLAUDE_AUTOTURN: '600000' } });
+    fake.send('typed line\r');
+    await has(fake, `${TAG.turnStart}${hashOf('typed line')}`);
+    expect(entryOf(fake)['status']).toBe('busy');
+    fake.send('another one\r');
+    await has(fake, `${TAG.error}turn-running`);
+    fake.send(ESC);
+    await has(fake, `${TAG.turnStop}${hashOf('typed line')}`);
+    expect(entryOf(fake)['status']).toBe('idle');
+    const records = recordsOf(fake);
+    expect(records.map((record) => record['type'])).toEqual(['user', 'user']);
+    expect(contentOf(records[1])).toEqual([{ type: 'text', text: '[Request interrupted by user]' }]);
+    // the input is usable again, and keys with escape sequences are still no interrupt
+    fake.send(`${ESC}[A`);
+    fake.send('/pid\n');
+    await has(fake, TAG.pid);
+    await finish(fake);
+  });
+
+  it('/autoturn perm waits at a dialog until /approve or /deny', async () => {
+    const fake = startFake({ env: keep });
+    fake.send('/autoturn perm\n');
+    await has(fake, `${TAG.autoturn}perm`);
+    fake.send('/approve\n/deny\n');
+    await has(fake, `${TAG.error}no-dialog`);
+    fake.send('first\r');
+    await has(fake, `${TAG.turnStart}${hashOf('first')}`);
+    expect(entryOf(fake)).toMatchObject({ status: 'waiting', waitingFor: FAKE_WAITING_FOR });
+    fake.send('/approve\n');
+    await has(fake, `${TAG.turnDone}${hashOf('first')}`);
+    expect(entryOf(fake)['status']).toBe('idle');
+    expect(entryOf(fake)).not.toHaveProperty('waitingFor');
+
+    fake.send('/autoturn perm dialog open\n');
+    fake.send('second\r');
+    await has(fake, `${TAG.turnStart}${hashOf('second')}`);
+    expect(entryOf(fake)).toMatchObject({ status: 'waiting', waitingFor: 'dialog open' });
+    fake.send('/deny\n');
+    await has(fake, `${TAG.turnStop}${hashOf('second')}`);
+    expect(entryOf(fake)['status']).toBe('idle');
+    expect(contentOf(recordsOf(fake).at(-1))).toEqual([
+      { type: 'text', text: '[Request interrupted by user for tool use]' },
+    ]);
+    await finish(fake);
+  });
+
+  it('refuses another word and a missing Claude folder, and without /autoturn a paste is as before', async () => {
+    const run = await runFake(`/autoturn maybe\n${PASTE('abc')}\n`);
+    expect(afterBanner(run.text)).toEqual([`${TAG.error}autoturn`, `${TAG.paste}3:${hashOf('abc')}`]);
+    expect(existsSync(run.claudeHome)).toBe(false);
+    const bare = await runFake('/autoturn on\nhello\n', { env: { CLAUDE_CONFIG_DIR: '' } });
+    expect(afterBanner(bare.text)).toEqual([`${TAG.autoturn}on`, `${TAG.error}no-config-dir`]);
   });
 });

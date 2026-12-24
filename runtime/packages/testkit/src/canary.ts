@@ -11,11 +11,25 @@ export const CANARY = {
   envToken: 'FIXTURE-CANARY-ENVTOKEN-9a05e3c1',
   attachment: 'FIXTURE-CANARY-ATTACHMENT-61bd7f48',
   query: 'FIXTURE-CANARY-QUERY-d02c8e95',
+  controlPrompt: 'FIXTURE-CANARY-CTLPROMPT-4e7b19d3',
+  controlNote: 'FIXTURE-CANARY-CTLNOTE-a85c02f6',
+  controlBearer: 'FIXTURE-CANARY-CTLBEARER-1d9e6b47',
 } as const satisfies Record<string, string>;
 
 export type CanaryKind = keyof typeof CANARY;
 
-const KINDS: readonly CanaryKind[] = ['prompt', 'toolResult', 'thinking', 'key', 'envToken', 'attachment', 'query'];
+const KINDS: readonly CanaryKind[] = [
+  'prompt',
+  'toolResult',
+  'thinking',
+  'key',
+  'envToken',
+  'attachment',
+  'query',
+  'controlPrompt',
+  'controlNote',
+  'controlBearer',
+];
 
 function* filesUnder(path: string, who: string): Generator<string> {
   const stat = lstatSync(path, { throwIfNoEntry: false });

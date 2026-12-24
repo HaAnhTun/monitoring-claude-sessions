@@ -15,6 +15,11 @@
 // Environment: FAKE_CLAUDE_LOG (a JSON line per event), FAKE_CLAUDE_STARTUP (exit:<code> or hang), FAKE_CLAUDE_AUTOREGISTER=1,
 // FAKE_CLAUDE_KEEP_REGISTRY=1, FAKE_CLAUDE_SEED. The transcript and the registry go below CLAUDE_CONFIG_DIR, which must be an
 // absolute path: the fake never falls back to a real home.
+//
+// Turns of typed prompts, for the tests of agent control: after /autoturn on [ms] (or with FAKE_CLAUDE_AUTOTURN=<ms>) a submitted
+// plain line or paste is a turn: the transcript gets a user record with the delivered text and the registry goes busy, after the
+// reply time the transcript gets the answer and the registry goes idle. After /autoturn perm [text] the turn waits at a dialog
+// until /approve or /deny. A lone ESC interrupts a turn. A pasted text is only submitted by the CR that follows it.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -89,7 +94,15 @@ const TAG = {
   query: 'QUERY:',
   unknown: 'UNKNOWN:',
   error: 'ERROR:',
+  autoturn: 'AUTOTURN:',
+  turnStart: 'TURN-START:',
+  turnDone: 'TURN-DONE:',
+  turnStop: 'TURN-STOP:',
 };
+/** What the registry says the fake waits for at the dialog of /autoturn perm without a text. */
+const WAITING_FOR = 'permission to use Bash';
+const AUTOTURN_REPLY_MS = 200;
+const AUTOTURN_REPLY_MAX_MS = 600000;
 
 const argv = process.argv.slice(2);
 
@@ -648,10 +661,109 @@ function main() {
   commands['/big'] = commands['/burst'];
   commands['/spawn'] = commands['/spawn-child'];
 
-  const handleLine = async (text) => {
+  // ---- turns of typed prompts (/autoturn) ----
+  const autoStart = /^\d{1,6}$/.exec(process.env.FAKE_CLAUDE_AUTOTURN ?? '');
+  const auto = {
+    mode: autoStart === null ? 'off' : 'on',
+    replyMs: intArg(autoStart?.[0], AUTOTURN_REPLY_MS, 0, AUTOTURN_REPLY_MAX_MS),
+    waitingFor: WAITING_FOR,
+    /** What was pasted and not submitted yet. */
+    box: '',
+    /** The running turn: { number, hash, file, timer }. */
+    turn: null,
+  };
+  const setStatus = (status, waitingFor) => {
+    state.status = status;
+    state.waitingFor = waitingFor;
+    writeRegistry();
+  };
+
+  /** Ends the running turn with one more record. */
+  const closeTurn = (turn, entry) => {
+    clearTimeout(turn.timer);
+    auto.turn = null;
+    appendFileSync(turn.file, entry);
+    setStatus('idle');
+  };
+  const finishTurn = (turn) => {
+    if (turn === null || auto.turn !== turn) return false;
+    closeTurn(turn, answerRecord(turn.number));
+    line(`${TAG.turnDone}${turn.hash}`);
+    return true;
+  };
+  const stopTurn = (marker) => {
+    const turn = auto.turn;
+    if (turn === null) return false;
+    closeTurn(turn, record('user', { message: { role: 'user', content: [{ type: 'text', text: marker }] } }));
+    line(`${TAG.turnStop}${turn.hash}`);
+    return true;
+  };
+
+  /** The log names a turn by the hash and the length of its text, never by the text. */
+  const startTurn = (text) => {
+    const home = claudeHome();
+    if (home === null) {
+      noHome();
+      return;
+    }
+    if (auto.turn !== null) {
+      line(`${TAG.error}turn-running`);
+      return;
+    }
+    const hash = createHash('sha256').update(text).digest('hex').slice(0, 8);
+    log('cmd', { name: 'turn', args: 0, hash, length: [...text].length });
+    const file = openTranscript(home);
+    const turn = { number: state.turns, hash, file, timer: undefined };
+    state.turns += 1;
+    const promptId = detUuid(state.sessionId, `prompt-${String(turn.number)}`);
+    appendFileSync(file, record('user', { promptId, message: { role: 'user', content: text } }));
+    auto.turn = turn;
+    if (auto.mode === 'perm') {
+      setStatus('waiting', auto.waitingFor);
+    } else {
+      setStatus('busy');
+      turn.timer = setTimeout(() => {
+        enqueue(() => {
+          if (finishTurn(turn)) out(PROMPT);
+        });
+      }, auto.replyMs);
+    }
+    line(`${TAG.turnStart}${hash}`);
+  };
+
+  commands['/autoturn'] = (arg) => {
+    const word = arg.split(/\s+/)[0];
+    const rest = arg.slice(word.length).trim();
+    if (word === 'on') {
+      auto.replyMs = intArg(rest, AUTOTURN_REPLY_MS, 0, AUTOTURN_REPLY_MAX_MS);
+    } else if (word === 'perm') {
+      auto.waitingFor = rest === '' ? WAITING_FOR : rest;
+    } else {
+      line(`${TAG.error}autoturn`);
+      return;
+    }
+    auto.mode = word;
+    line(`${TAG.autoturn}${word}`);
+  };
+  const atDialog = () => auto.turn !== null && state.status === 'waiting';
+  commands['/approve'] = () => {
+    if (!atDialog()) line(`${TAG.error}no-dialog`);
+    else finishTurn(auto.turn);
+  };
+  commands['/deny'] = () => {
+    if (!atDialog()) line(`${TAG.error}no-dialog`);
+    else stopTurn('[Request interrupted by user for tool use]');
+  };
+
+  const handleLine = async (typed) => {
+    const pasted = auto.box !== '';
+    const text = auto.box + typed;
+    auto.box = '';
     state.handled += 1;
     const body = text.trimStart();
-    if (body !== '') {
+    if (body !== '' && auto.mode !== 'off' && (pasted || !body.startsWith('/'))) {
+      startTurn(text);
+    } else if (body !== '') {
       const space = body.search(/\s/);
       const name = body.startsWith('/') ? (space < 0 ? body : body.slice(0, space)) : null;
       const rest = space < 0 ? '' : body.slice(space + 1);
@@ -677,6 +789,7 @@ function main() {
     log('cmd', { name: 'paste', args: 0 });
     const hash = createHash('sha256').update(text).digest('hex').slice(0, 8);
     line(`${TAG.paste}${String([...text].length)}:${hash}`);
+    if (auto.mode !== 'off') auto.box += text;
     out(PROMPT);
   };
 
@@ -817,6 +930,13 @@ function main() {
   process.stdin.on('error', () => undefined);
   process.stdin.on('data', (chunk) => {
     log('stdin', { hex: chunk.toString('hex') });
+    // A lone ESC is a key of its own and interrupts a turn; an escape sequence arrives with its ESC in one chunk.
+    if (auto.turn !== null && mode === 'text' && chunk.length === 1 && chunk[0] === 0x1b) {
+      enqueue(() => {
+        if (stopTurn('[Request interrupted by user]')) out(PROMPT);
+      });
+      return;
+    }
     feed(decoder.write(chunk));
   });
   process.stdin.on('end', () => {
