@@ -20,7 +20,7 @@ import { TerminalError } from '../terminal/errors.ts';
 import { FakePty } from '../terminal/fake-pty.ts';
 import { createControlPlane, type ControlAgent, type ControlPlane, type ControlPlaneDeps } from './control-service.ts';
 import { VERIFIED_PROMPT_PROFILE, type PromptProfile } from './prompt-profile.ts';
-import { FakeMonitor, FakeTerminals } from './testing.ts';
+import { FakeMonitor, FakeTerminals, type FakeEntry } from './testing.ts';
 
 const makeTemp = useTempDirs();
 const ESC = '\u001b';
@@ -114,7 +114,18 @@ function rig(o: Options = {}) {
     world(name).turnsDone = crs(name);
     link(name, { registryStatus: 'idle' });
   };
-  const monitorEntries = new Map<string, Parameters<FakeMonitor['setTranscript']>[1][number][]>();
+  /** The turn goes on or is over, and the transcript got these entries: no prompt of anybody unless one is among them. */
+  const recorded = (name: string, ...added: readonly Omit<FakeEntry, 't'>[]): void => {
+    const entries = monitorEntries.get(name) ?? [];
+    entries.push(...added.map((entry) => ({ t: iso(), ...entry })));
+    monitorEntries.set(name, entries);
+    monitor.setTranscript(sessionId(name), entries);
+    monitor.setSession(sessionId(name), {
+      state: { rule: 'S-8c', state: 'turn_ended', since: iso() },
+      lastActivityAt: iso(),
+    });
+  };
+  const monitorEntries = new Map<string, FakeEntry[]>();
   /** The text of the last paste. */
   const typedText = (name: string): string => {
     const last = written(name).split(`${ESC}[200~`).at(-1) ?? '';
@@ -236,6 +247,7 @@ function rig(o: Options = {}) {
     link,
     fresh,
     finishTurn,
+    recorded,
     iso,
     run,
     advance,
@@ -364,6 +376,35 @@ describe('TC-CTL-60 spawn: the ready wait and the first prompt', () => {
     expect(started).toMatchObject({ startedReady: false, prompt: null, state: { readiness: 'not_observable' } });
     expect(r.written(started.name)).toBe('');
     expect(r.terminals.get(started.name)).toBeDefined();
+  });
+
+  it('a first prompt that is refused with nothing typed still answers the name of the session', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    // the first terminal of the rig: its registry shows a dialog at the moment of typing
+    r.world('app-1').word = 'waiting';
+    const started = await r.run(agent.spawn({ prompt: 'first task' }));
+    expect(started).toMatchObject({ name: 'app-1', startedReady: true, prompt: null });
+    expect(ControlSpawnResponseSchema.parse(started)).toEqual(started);
+    expect(r.written('app-1')).toBe('');
+    expect((await r.audit()).filter((line) => line.verb !== 'grant_create' && line.verb !== 'mode')).toEqual([
+      expect.objectContaining({ verb: 'prompt', outcome: 'session_blocked', session: 'app-1' }),
+      expect.objectContaining({ verb: 'spawn', outcome: 'ok', session: 'app-1' }),
+    ]);
+  });
+
+  it('a first prompt that stalled names the session it started in its error', async () => {
+    const r = rig({ turnStarts: false });
+    const { agent } = await r.granted();
+    await expect(r.run(agent.spawn({ prompt: 'first task' }))).rejects.toMatchObject({
+      code: 'prompt_stalled',
+      details: [
+        { path: 'text', issue: 'no_turn' },
+        { path: 'session', issue: 'app-1' },
+      ],
+    });
+    expect(r.terminals.get('app-1')).toBeDefined();
+    expect((await r.run(agent.ls())).sessions.map((session) => session.name)).toEqual(['app-1']);
   });
 
   it('refuses before anything is created: no prompt verb, a text that may not be typed, an unverified profile', async () => {
@@ -506,6 +547,58 @@ describe('TC-CTL-63 a person has the right of way', () => {
     await expect(r.run(agent.prompt(name, { text: 'second' }))).resolves.toMatchObject({ duplicate: false });
   });
 
+  it('keys typed while a turn runs stay unsent, whatever the turn and others record after them', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    await r.run(agent.prompt(name, { text: 'first' }));
+    r.recorded(name, { k: 'prompt', text: 'first' });
+    await r.advance(1000);
+    r.terminals.get(name)?.write('!');
+    await r.advance(1000);
+    r.recorded(name, { k: 'tool', name: 'Bash' }, { k: 'result', text: 'ok' }, { k: 'say', text: 'done' });
+    // none of these was sent from the input box
+    r.recorded(
+      name,
+      { k: 'prompt', text: '<task-notification>FIXTURE</task-notification>', relayed: true },
+      { k: 'prompt', text: '[Request interrupted by user]' },
+      { k: 'prompt', text: 'FIXTURE skill text', injected: true },
+      { k: 'prompt', text: '<bash-stdout>FIXTURE</bash-stdout>' },
+      { k: 'prompt', text: '<local-command-stdout>FIXTURE</local-command-stdout>' },
+      { k: 'say', text: 'noted' },
+    );
+    r.world(name).turnsDone = 1;
+    await r.advance(20_000);
+    const before = r.written(name);
+    await expect(r.run(agent.prompt(name, { text: 'second' }))).rejects.toEqual(
+      refusal('human_active', 'unsent_input'),
+    );
+    expect(r.written(name)).toBe(before);
+  });
+
+  it('keys that waited behind the input lease stand in the box although the record of the prompt is newer', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    const pty = r.terminals.pty(name);
+    const write = pty.write.bind(pty);
+    vi.spyOn(pty, 'write').mockImplementationOnce((data) => {
+      write(data);
+      r.terminals.get(name)?.write('!');
+    });
+    await r.run(agent.prompt(name, { text: 'first' }));
+    expect(r.written(name)).toBe(`${PASTED('first')}\r!`);
+    r.finishTurn(name);
+    await r.advance(20_000);
+    await expect(r.run(agent.prompt(name, { text: 'second' }))).rejects.toEqual(
+      refusal('human_active', 'unsent_input'),
+    );
+    // the person sends it
+    r.recorded(name, { k: 'prompt', text: '!' });
+    await r.advance(2000);
+    await expect(r.run(agent.prompt(name, { text: 'second' }))).resolves.toMatchObject({ duplicate: false });
+  });
+
   it('counts keys of a fresh session, but not those from before it had a prompt at all', async () => {
     const r = rig({ autoLink: false });
     const { agent } = await r.granted();
@@ -561,6 +654,32 @@ describe('TC-CTL-64 a stalled prompt and the budgets', () => {
     await r.advance(10_000);
     await expect(r.run(agent.prompt(name, { text: 'hello' }))).rejects.toEqual(refusal('human_active'));
     expect(r.written(name)).toBe(typed);
+  });
+
+  it('text left in the box by a turn that started before the CR is not pasted over', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    const pty = r.terminals.pty(name);
+    const write = pty.write.bind(pty);
+    vi.spyOn(pty, 'write').mockImplementationOnce((data) => {
+      write(data);
+      r.world(name).word = 'busy';
+    });
+    await expect(r.run(agent.prompt(name, { text: 'one' }))).rejects.toEqual(
+      refusal('prompt_stalled', 'not_idle_before_submit'),
+    );
+    await r.advance(1000);
+    r.recorded(
+      name,
+      { k: 'prompt', text: '<task-notification>FIXTURE</task-notification>', relayed: true },
+      { k: 'tool', name: 'Bash' },
+      { k: 'say', text: 'the background task ended' },
+    );
+    r.world(name).word = undefined;
+    await r.advance(10_000);
+    await expect(r.run(agent.prompt(name, { text: 'two' }))).rejects.toEqual(refusal('human_active', 'unsent_input'));
+    expect(r.written(name)).toBe(PASTED('one'));
   });
 
   it('Pause between the text and the CR keeps the CR from being sent', async () => {

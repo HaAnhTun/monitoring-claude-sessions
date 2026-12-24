@@ -6,8 +6,8 @@
 // Rules that hold here, beyond those of `submit.ts`:
 //   - nothing is created, typed or interrupted once a drain has begun;
 //   - a session is typed into only when the monitor observed it as ready, its launch does not act without asking (or the person
-//     ticked that on the grant), and nothing stands unsent in its input box as far as that can be known: a person typed after
-//     the last thing the conversation recorded, or a prompt of the plane stalled;
+//     ticked that on the grant), and nothing stands unsent in its input box as far as that can be known: no person typed, and
+//     no prompt of the plane stalled, after the last prompt that was sent from that box;
 //   - Pause, revoke, take over and a drain stop a prompt under way: no further byte of it is written;
 //   - nothing here logs a name, a folder, a prompt, a note or a bearer.
 import {
@@ -52,7 +52,7 @@ import { createNoteStore } from './notes.ts';
 import { encodePrompt } from './prompt-encoder.ts';
 import { VERIFIED_PROMPT_PROFILE, type PromptProfile } from './prompt-profile.ts';
 import type { Readiness } from './readiness.ts';
-import { readResult } from './result.ts';
+import { isPrompt, readResult } from './result.ts';
 import { submitPrompt, type SubmitTarget } from './submit.ts';
 import { STALL_POLL_MS, STALL_TIMEOUT_MS, humanIsActive } from './timing.ts';
 import { createTurnWatcher, type SubmittedTurn } from './turn-watcher.ts';
@@ -64,9 +64,13 @@ export const SPAWN_READY_MS = 60_000;
 export const INTERRUPT_SPACING_MS = 3000;
 /** Expiry, the fall-back of the switch and the counted audit lines are looked at this often between requests. */
 const SWEEP_MS = 5000;
-/** The end of a transcript that is read to see when the conversation last recorded something. */
-const QUIET_ENTRIES = 20;
-const QUIET_TEXT_CHARS = 200;
+/** The end of a transcript that is read for the last prompt sent from the input box; a longer turn hides it. */
+const SENT_ENTRIES = 400;
+const SENT_TEXT_CHARS = 200;
+/** What a command of the client printed is recorded like a prompt, and nobody sent it. */
+const CLIENT_OUTPUT_RE = /^<(?:bash|local-command)-(?:stdout|stderr)>/;
+/** A record of the prompt that was just typed can be stamped a little after its sequence ended. */
+const RECORD_LAG_MS = 2000;
 const MAX_LISTED = 64;
 const ESC = '\u001b';
 const PERMISSION_MODE_FLAG = '--permission-mode';
@@ -224,8 +228,11 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
 
   /** Terminals with a prompt of the plane under way. */
   const typing = new Set<string>();
-  /** When a prompt of the plane stalled: its text may still stand in the input box. */
-  const stalledAt = new Map<string, number>();
+  /**
+   * Since when something of a prompt sequence may stand in the input box: the text of a stalled prompt, or keys of a person
+   * that arrived while the sequence ran.
+   */
+  const unsentSince = new Map<string, number>();
   const escAt = new Map<string, number>();
   /** The waits under way, with the grant they belong to. */
   const waits = new Map<AbortController, string>();
@@ -276,7 +283,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
     const { name } = change.session;
     grants.sessionEnded(name);
     lineage.forget(name);
-    stalledAt.delete(name);
+    unsentSince.delete(name);
     escAt.delete(name);
     notify();
   });
@@ -374,8 +381,12 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
 
   // ---- typing -------------------------------------------------------------------------------------------------------------
 
-  /** The time of the newest thing the conversation of a terminal recorded, or of the link when that is later. */
-  async function quietSince(name: string): Promise<number> {
+  /**
+   * Since when the input box of a terminal can hold what nobody sent: the newest prompt that was sent from it, or the link
+   * when that is later or no such prompt is in the window. Only a sent prompt shows that the box was emptied. What a running
+   * turn records, and a turn that something else started, leave typed text where it is.
+   */
+  async function emptiedAt(name: string): Promise<number> {
     const link = linker.link(name);
     const linked = epoch(link?.since);
     const sessionId = link?.sessionId ?? null;
@@ -386,13 +397,15 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
           sessionId,
           agent: 'main',
           after: -1,
-          limit: QUIET_ENTRIES,
-          textChars: QUIET_TEXT_CHARS,
+          limit: SENT_ENTRIES,
+          textChars: SENT_TEXT_CHARS,
           skipInjected: true,
+          skipRelayed: true,
         },
         new AbortController().signal,
       );
-      return Math.max(linked, epoch(window?.events.at(-1)?.t));
+      const sent = window?.events.findLast((entry) => isPrompt(entry) && !CLIENT_OUTPUT_RE.test(entry.text ?? ''));
+      return Math.max(linked, epoch(sent?.t));
     } catch {
       // No transcript to go by: only the link says since when the box can hold anything.
       return linked;
@@ -401,15 +414,15 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
 
   /**
    * Whether the input box may hold text that nobody sent. A prompt typed on top of it would be one with it, and after a `!`
-   * of a person it would run as a shell command (spike B). The screen is not read: keys that are newer than everything the
-   * conversation recorded count as unsent.
+   * of a person it would run as a shell command (spike B). The screen is not read: keys that are newer than the last sent
+   * prompt count as unsent. So keys that only answered a dialog block too, until a prompt is sent from the box.
    */
   async function unsentInput(name: string, session: TerminalSession): Promise<boolean> {
     const typed = Math.max(
       session.lastHumanInputAt() ?? Number.NEGATIVE_INFINITY,
-      stalledAt.get(name) ?? Number.NEGATIVE_INFINITY,
+      unsentSince.get(name) ?? Number.NEGATIVE_INFINITY,
     );
-    return typed !== Number.NEGATIVE_INFINITY && typed > (await quietSince(name));
+    return typed !== Number.NEGATIVE_INFINITY && typed > (await emptiedAt(name));
   }
 
   async function typePrompt(
@@ -459,6 +472,14 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
           return true;
         }
       });
+      // Keys that arrive from here on wait behind the lease or follow the CR: they are older than the record of this
+      // prompt, or can be, and stand in the box all the same.
+      const keysBefore = session.lastHumanInputAt();
+      const keptKeys = (): boolean => {
+        if (session.lastHumanInputAt() === keysBefore) return false;
+        unsentSince.set(name, clock.now() + RECORD_LAG_MS);
+        return true;
+      };
       try {
         await submitPrompt({
           target,
@@ -472,7 +493,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
         if (error instanceof ControlError && error.code === 'prompt_stalled') {
           // The text reached the terminal: it stays counted, and it may still stand in the input box.
           reservation.commit();
-          stalledAt.set(name, turn.submittedAt);
+          if (!keptKeys()) unsentSince.set(name, turn.submittedAt);
           // The CR was sent: `result` may find the turn after all.
           if (error.details?.[0]?.issue === 'no_turn') watcher.noteSubmitted(name, turn);
           notify();
@@ -486,12 +507,33 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
         throw error;
       }
       reservation.commit();
-      stalledAt.delete(name);
+      if (!keptKeys()) unsentSince.delete(name);
       watcher.noteSubmitted(name, turn);
       notify();
       return { token: turn.token, submittedAt: toIsoTime(turn.submittedAt) };
     } finally {
       typing.delete(name);
+    }
+  }
+
+  /**
+   * The first prompt of a session that `spawn` started, with its own audit line. The session lives and counts whatever
+   * becomes of the prompt, so its name must reach the caller: a refusal that typed nothing answers null, and a stalled
+   * prompt, which may have been delivered, stays an error that names the session.
+   */
+  async function firstPrompt(
+    principal: GrantPrincipal,
+    name: string,
+    prompt: string,
+  ): Promise<ControlSpawnResponse['prompt']> {
+    try {
+      return await audited(principal, 'prompt', name, (trace) => typePrompt(principal.grantId, name, prompt, trace));
+    } catch (error) {
+      if (error instanceof ControlError && error.code === 'prompt_stalled') {
+        throw new ControlError(error.code, [...(error.details ?? []), { path: 'session', issue: name }]);
+      }
+      if (error instanceof ControlError || error instanceof TerminalError) return null;
+      throw error;
     }
   }
 
@@ -606,10 +648,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
             watcher.waitFor({ name, timeoutMs: SPAWN_READY_MS }, signal),
           );
           const startedReady = waited.outcome === 'ready';
-          const typed =
-            startedReady && prompt !== undefined
-              ? await audited(principal, 'prompt', name, (line) => typePrompt(id, name, prompt, line))
-              : null;
+          const typed = startedReady && prompt !== undefined ? await firstPrompt(principal, name, prompt) : null;
           return {
             name,
             folder: folderLabel(folder),

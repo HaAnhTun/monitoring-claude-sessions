@@ -164,6 +164,15 @@ export function isInjectedRecord(record: unknown): boolean {
   return isPlain(record) && (record['isMeta'] === true || record['isCompactSummary'] === true);
 }
 
+/**
+ * A `user` record whose turn something else than the person at the input box started: the notice that a background task ended,
+ * a message of a channel or of another session. Its `origin.kind` names the source, as the importer reads it.
+ */
+export function isRelayedRecord(record: unknown): boolean {
+  const origin = isPlain(record) ? record['origin'] : undefined;
+  return isPlain(origin) && typeof origin['kind'] === 'string' && origin['kind'] !== 'human';
+}
+
 /** The `message.content` of a record: undefined unless `message` is an object. */
 function contentOf(record: Plain): unknown {
   const message = record['message'];

@@ -257,6 +257,24 @@ describe('window ranges (03 7.3 step 3)', () => {
     expect(prompts).toMatchObject({ from: 0, next: all.length, total: all.length });
   });
 
+  it('leaves out the text of records that something else than the input box sent, when asked', async () => {
+    const user = (n: number, origin?: string): string =>
+      JSON.stringify({
+        type: 'user',
+        timestamp: stamp(n),
+        ...(origin === undefined ? {} : { origin: { kind: origin } }),
+        message: { content: `FIXTURE ${String(n)}` },
+      });
+    const turn = [user(0), user(1, 'human'), user(2, 'task-notification'), user(3, 'peer'), assistantLine(4)];
+    const f = seeded(turn);
+    const all = allEntries(turn).entries;
+    const shown = await f.service.read(CTX, windowQuery({ thinking: true, skipInjected: true }), live());
+    expect(shown.events).toEqual(all);
+    const sent = await f.service.read(CTX, windowQuery({ thinking: true, skipRelayed: true }), live());
+    expect(sent.events).toEqual(all.filter((e) => e.i !== 2 && e.i !== 3));
+    expect(sent).toMatchObject({ from: 0, next: all.length, total: all.length });
+  });
+
   it('leaves out thinking entries unless asked, keeping the absolute indexes', async () => {
     const f = seeded(lines);
     const without = await f.service.read(CTX, windowQuery({ after: 10, limit: 30 }), live());

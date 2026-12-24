@@ -83,7 +83,8 @@ const isoOf = (entry: TranscriptEntry | undefined): IsoTime | null => {
 };
 const isInterrupt = (entry: TranscriptEntry): boolean =>
   entry.k === 'prompt' && entry.text?.startsWith(INTERRUPT_PREFIX) === true;
-const isPrompt = (entry: TranscriptEntry): boolean => entry.k === 'prompt' && !isInterrupt(entry);
+/** A `prompt` entry that somebody or something asked: not the record of an interrupt. */
+export const isPrompt = (entry: TranscriptEntry): boolean => entry.k === 'prompt' && !isInterrupt(entry);
 
 /** The earliest stamp a record of this turn can have. */
 function floorOf(turn: SubmittedTurn): number {
