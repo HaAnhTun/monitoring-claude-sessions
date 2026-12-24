@@ -1,5 +1,5 @@
 // Bundle budget and index.html scan (04-ui.md section 12.3, ADR 0039; the terminal row and the xterm check: ADR 0097; the optional
-// GPU chunk, its own row and the WebGL checks: ADR 0135).
+// GPU chunk, its own row and the WebGL checks: ADR 0135; the limits in force and the rule for changing them: ADR 0101).
 // Run after `vite build` (the vite config calls it).
 // Usage: node scripts/check-bundle-budget.mjs [--dist <dir>]   (default: ../dist next to this script)
 // Exit 0 within budget, 1 over budget or malformed output, 2 when dist is missing.
@@ -10,7 +10,9 @@ import { gzipSync } from 'node:zlib';
 
 const KB = 1000;
 export const LIMITS = {
-  initialJs: 200 * KB,
+  // ADR 0101: ADR 0039 set 200 kB. The attention host, its stores and the strip load with the shell, so the initial set is 191.2 kB on a
+  // fresh build, and the limit is that plus 30 kB (never above 230 kB). A later build over it is split with React.lazy, not re-limited.
+  initialJs: 221 * KB,
   // ADR 0071 decision 12 set 340 kB for all chunks, both locales, seven pages and one hand-drawn chart; ADR 0097 raises it to 420 for
   // the Workspace page and the lazy terminal chunk (xterm 6.0.0 and its two addons are about 85 kB of it). ADR 0135 retunes it to
   // 432 kB (428.0 kB measured) and takes the optional GPU chunk out of the sum: that chunk has its own row below, so the total allowed is

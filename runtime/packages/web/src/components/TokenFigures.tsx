@@ -2,7 +2,7 @@ import type { TokenUsage } from '@mcs/shared';
 
 import { useFormat, useT } from '../i18n/context.ts';
 import type { MessageKey } from '../i18n/types.ts';
-import { tokenParts } from '../lib/format.ts';
+import { tokenParts } from '../lib/token-parts.ts';
 import { Popover } from './Popover.tsx';
 import { TagBadge } from './TagBadge.tsx';
 
@@ -164,9 +164,8 @@ function Breakdown({ resolved }: { resolved: Resolved }) {
 /**
  * The token figures of a session or an agent in the one vocabulary of ADR 0074 decision 5: Output, Input (new) (input plus cache
  * write, the sum in the title) and Cache read. Numbers are compact (`12K`) with the exact value in the title; a number the monitor
- * does not have is "not available", never 0; partial usage carries the "lower bound" tag. New code uses this instead of
- * `TokenLine` and `TokenSummary`. A table cell is plain text, because a popover inside the scrolling wrapper of a table would be
- * clipped; the breakdown is in the title there.
+ * does not have is "not available", never 0; partial usage carries the "lower bound" tag. A table cell is plain text, because
+ * a popover inside the scrolling wrapper of a table would be clipped; the breakdown is in the title there.
  */
 export function TokenFigures({
   usage,

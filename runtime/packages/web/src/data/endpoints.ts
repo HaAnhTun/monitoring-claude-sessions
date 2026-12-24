@@ -18,7 +18,7 @@ import {
   type SessionsUrlState,
   type TimeRange,
 } from '../lib/url-state.ts';
-import { ApiError } from './api-errors.ts';
+import { ApiError, describeFailure } from './api-errors.ts';
 
 export const ENDPOINT_NAMES = [
   'instance',
@@ -119,13 +119,14 @@ export function pathFor(
     return buildPath(route, params);
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
-    throw new ApiError('Not found: that identifier is not valid', {
+    // the message is the diagnostic of the log; the view takes its words from `invalidIdentifier` (ADR 0072 decision 5)
+    throw new ApiError(describeFailure('http', 404, 'that identifier is not valid', 0), {
       kind: 'http',
       status: 404,
       code: 'route_not_found',
       endpoint,
       requestId: null,
-      serverMessage: 'that identifier is not valid',
+      invalidIdentifier: true,
     });
   }
 }

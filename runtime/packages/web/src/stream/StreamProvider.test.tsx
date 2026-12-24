@@ -1,4 +1,4 @@
-import type { Page, SessionSummary, StreamChange, StreamHello } from '@mcs/shared';
+import type { AlertItem, Page, SessionSummary, StreamChange, StreamHello } from '@mcs/shared';
 import type { InfiniteData } from '@tanstack/react-query';
 import { act, screen } from '@testing-library/react';
 import { StrictMode, type ReactElement } from 'react';
@@ -17,6 +17,7 @@ import {
   makeSession,
   makeSessionPage,
 } from '../test/fixtures/index.ts';
+import { msg } from '../test/msg.ts';
 import { renderWithProviders } from '../test/render.tsx';
 import { IDLE_STREAM_SNAPSHOT, StreamProvider, useStreamControls, useStreamSnapshot } from './StreamProvider.tsx';
 
@@ -78,10 +79,21 @@ async function flush(ms = 0): Promise<void> {
   });
 }
 
-function mount(options: { strict?: boolean; instanceId?: string | null } = {}) {
+function mount(
+  options: {
+    strict?: boolean;
+    instanceId?: string | null;
+    locale?: 'en' | 'vi';
+    announce?: (message: string) => void;
+  } = {},
+) {
   const queryClient = createQueryClient({ retry: false });
   const tree = (
-    <StreamProvider esFactory={sources.factory} windowTarget={new EventTarget()}>
+    <StreamProvider
+      esFactory={sources.factory}
+      windowTarget={new EventTarget()}
+      {...(options.announce === undefined ? {} : { announce: options.announce })}
+    >
       <Probe />
     </StreamProvider>
   );
@@ -89,6 +101,7 @@ function mount(options: { strict?: boolean; instanceId?: string | null } = {}) {
     queryClient,
     instance: INSTANCE,
     ...(options.instanceId === undefined ? {} : { instanceId: options.instanceId }),
+    ...(options.locale === undefined ? {} : { locale: options.locale }),
   });
   return { ...rendered, queryClient };
 }
@@ -134,6 +147,43 @@ describe('StreamProvider', () => {
     await flush(100);
     const data = queryClient.getQueryData<InfiniteData<Page<SessionSummary>>>(LIST_KEY);
     expect(data?.pages[0]?.items[0]?.label).toBe('after');
+  });
+
+  it('announces a critical alert in the language of the page', async () => {
+    const announce = vi.fn<(message: string) => void>();
+    const { queryClient } = mount({ locale: 'vi', announce });
+    queryClient.setQueryData(qk.health(IID), makeHealth());
+    openAndHello();
+    const alert: AlertItem = {
+      id: 5,
+      seq: 3,
+      ruleId: 'inactivity',
+      rule: 'inactivity',
+      severity: 'critical',
+      status: 'open',
+      title: 'FIXTURE alert',
+      scope: { kind: 'session', key: 'FIXTURE' },
+      sessionId: null,
+      since: iso(-60),
+      lastFiredAt: iso(-10),
+      fireCount: 1,
+      resolvedAt: null,
+      resolvedReason: null,
+      detail: {},
+    };
+    act(() => {
+      sources.last().emit('change', {
+        seq: 11,
+        at: iso(0),
+        instanceId: IID,
+        kind: 'alert',
+        op: 'upsert',
+        sessionId: null,
+        data: alert,
+      } satisfies StreamChange);
+    });
+    await flush(100);
+    expect(announce).toHaveBeenCalledWith(msg('live.stream.alert', { title: 'FIXTURE alert' }, 'vi'));
   });
 
   it('protects a patched entity from an older snapshot that lands later (R4 is installed)', async () => {

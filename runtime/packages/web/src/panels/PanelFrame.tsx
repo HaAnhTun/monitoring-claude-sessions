@@ -6,7 +6,7 @@ import type { IconName } from '../components/icons.ts';
 import { RelativeTime, useNow } from '../components/RelativeTime.tsx';
 import { useFormat, useT } from '../i18n/context.ts';
 import { ServerText } from '../i18n/ServerText.tsx';
-import type { PanelViewStatus } from '../lib/panel-status.ts';
+import type { PanelErrorMessage, PanelViewStatus } from '../lib/panel-status.ts';
 
 export interface PanelFrameProps {
   panelKey: PanelKey;
@@ -54,6 +54,7 @@ function StatusLine({ status, errorDetail, now }: StatusLineProps) {
   const t = useT();
   const format = useFormat();
   const ageOf = (instant: number): string => format.age(Math.max(0, (now - instant) / MS_PER_SECOND));
+  const ownWords = (message: PanelErrorMessage): string => (typeof message === 'string' ? message : t(message.key));
   switch (status.kind) {
     case 'ok':
       return null;
@@ -66,11 +67,19 @@ function StatusLine({ status, errorDetail, now }: StatusLineProps) {
         <>
           <span>{t('panels.status.partial')}</span>
           <ul className="panel-status__notes">
-            {status.notes.map((note) => (
-              <ServerText key={note} as="li">
-                {note}
-              </ServerText>
-            ))}
+            {status.notes.map((note) => {
+              const time = note.sampledAt === null ? '' : format.clock(note.sampledAt);
+              return (
+                <li key={note.text}>
+                  <ServerText>{note.text}</ServerText>
+                  {time === '' ? null : (
+                    <>
+                      , <span>{t('panels.status.noteAsOf', { time })}</span>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </>
       );
@@ -78,10 +87,10 @@ function StatusLine({ status, errorDetail, now }: StatusLineProps) {
       return (
         <>
           <span>{status.lastGoodAt === null ? t('panels.status.errorLead') : t('panels.status.refreshLead')}</span>{' '}
-          {errorDetail === undefined ? (
+          {errorDetail === undefined && typeof status.message === 'string' ? (
             <ServerText>{`${withoutFinalStop(status.message)}.`}</ServerText>
           ) : (
-            <span>{`${withoutFinalStop(errorDetail)}.`}</span>
+            <span>{`${withoutFinalStop(errorDetail ?? ownWords(status.message))}.`}</span>
           )}
           {status.lastGoodAt === null ? null : (
             <>

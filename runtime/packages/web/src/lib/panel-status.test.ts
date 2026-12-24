@@ -46,9 +46,9 @@ describe('toPanelViewStatus (04 4.4.1)', () => {
       kind: 'partial',
       asOf: Date.parse(GENERATED),
       notes: [
-        'processes: pending, as of 12:00:01',
-        'docker: unavailable, docker is not running',
-        'cpu: error, sampler failed, as of 12:00:05',
+        { text: 'processes: pending', sampledAt: '2026-10-12T12:00:01.000Z' },
+        { text: 'docker: unavailable, docker is not running', sampledAt: null },
+        { text: 'cpu: error, sampler failed', sampledAt: '2026-10-12T12:00:05.000Z' },
       ],
     });
   });
@@ -66,7 +66,7 @@ describe('toPanelViewStatus (04 4.4.1)', () => {
     expect(toPanelViewStatus(state(data), NOW, STALE_AFTER)).toEqual({
       kind: 'partial',
       asOf: Date.parse(GENERATED),
-      notes: ['git.log: pending'],
+      notes: [{ text: 'git.log: pending', sampledAt: null }],
     });
   });
 
@@ -87,11 +87,19 @@ describe('toPanelViewStatus (04 4.4.1)', () => {
     });
   });
 
-  it('uses a fixed message when no source says anything', () => {
+  it('names a message of the catalogue when no source says anything', () => {
     const data = makePanelResponse('ledger', { status: 'error', generatedAt: GENERATED, data: null, sources: [] });
     expect(toPanelViewStatus(state(data), NOW, STALE_AFTER)).toMatchObject({
       kind: 'error',
-      message: 'No source produced data',
+      message: { key: 'panels.status.noData' },
+    });
+  });
+
+  it('names a message of the catalogue for a failure that is not an Error', () => {
+    expect(toPanelViewStatus(state(undefined, { error: 'refused' }), NOW, STALE_AFTER)).toEqual({
+      kind: 'error',
+      message: { key: 'panels.status.loadFailed' },
+      lastGoodAt: null,
     });
   });
 

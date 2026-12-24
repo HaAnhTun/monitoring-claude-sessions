@@ -19,6 +19,8 @@ export interface ApiErrorInfo {
   requestId: string | null;
   /** The envelope message, kept apart from the display text so the filter bar can quote it. */
   serverMessage?: string;
+  /** A path parameter that the schema of the route refused: no request was sent, so there is no envelope (`pathFor`). */
+  invalidIdentifier?: true;
   /** `Retry-After` of a 429 or 503, in milliseconds (capped at 30 s). */
   retryAfterMs?: number;
   /** A timeout only: how long the request waited, in milliseconds. */
@@ -134,6 +136,7 @@ export function apiErrorMessage(error: ApiError): ApiErrorMessage {
   }
   const coded = codedMessage(error);
   if (coded !== null) return coded;
+  if (error.info.invalidIdentifier === true) return say('error.api.invalidIdentifier');
   if (status === 403) return say('error.api.forbidden');
   if (status === 404) return detail === '' ? say('error.api.notFound') : say('error.api.notFoundDetail', { detail });
   if (status >= 500) {

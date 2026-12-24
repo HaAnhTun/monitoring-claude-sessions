@@ -16,7 +16,6 @@ import { useSearchParams } from 'react-router';
 import { useFormat, useT } from '../i18n/context.ts';
 import type { Formatters } from '../i18n/format.ts';
 import type { MessageKey, TFunction } from '../i18n/types.ts';
-import { pad2 } from '../lib/format.ts';
 import { formatUrlState, parseUrlState, type Preset, type Spec, type TimeRange } from '../lib/url-state.ts';
 import { useShortcut } from '../state/shortcuts-registry.tsx';
 import { Button } from './Button.tsx';
@@ -409,6 +408,9 @@ const PRESET_KEYS = {
 const CUSTOM = 'custom';
 const DAY_MS = 86_400_000;
 
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** An ISO time as the local `datetime-local` text; '' when it is not a time. */
 function toLocalInput(iso: string): string {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return '';

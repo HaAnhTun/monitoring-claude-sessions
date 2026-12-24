@@ -50,9 +50,11 @@ describe('ErrorState', () => {
     );
   });
 
-  it('keeps the V3 text for a subject given as a plain string', () => {
-    renderWithIntl(<ErrorState kind="load" subject="more sessions" error={new Error('x')} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Could not load more sessions: x. Retrying automatically.');
+  it('names what failed by its catalogue message', () => {
+    renderWithIntl(<ErrorState kind="load" subjectKey="error.subject.moreSessions" error={new Error('x')} />);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      msg('error.loadDetail', { subject: msg('error.subject.moreSessions'), detail: 'x' }),
+    );
   });
 
   it('says what could not be loaded without a reason when there is none', () => {

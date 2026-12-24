@@ -72,13 +72,14 @@ describe('prefs store (04-ui.md section 9, ADR 0036)', () => {
         theme: 'dark',
         density: 'compact',
         filter: 'abc',
+        showAll: true,
         sel: 'x|y',
         unknown: 1,
         kinds: { tool: false },
       }),
     );
     const store = storeOf(storage);
-    expect(store.getSnapshot()).toEqual({ theme: 'dark', density: 'compact', filter: 'abc', kinds: { tool: false } });
+    expect(store.getSnapshot()).toEqual({ theme: 'dark', density: 'compact', kinds: { tool: false } });
     expect(JSON.parse(storage.items.get(PREFS_KEY) ?? '{}')).toEqual(store.getSnapshot());
   });
 
@@ -168,12 +169,12 @@ describe('usePrefs', () => {
   it('shares one store between components of the same tree', () => {
     const store = storeOf(new MemoryStorage());
     function Reader() {
-      return createElement('output', null, usePrefs().prefs.filter ?? 'none');
+      return createElement('output', null, usePrefs().prefs.lastInstanceId ?? 'none');
     }
     const { container } = render(createElement(PrefsStoreContext, { value: store }, createElement(Reader)));
     expect(container.textContent).toBe('none');
     act(() => {
-      store.setPref('filter', 'build');
+      store.setPref('lastInstanceId', 'build');
     });
     expect(container.textContent).toBe('build');
   });

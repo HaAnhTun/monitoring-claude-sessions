@@ -8,18 +8,16 @@ import {
   type LazyExoticComponent,
   type ReactNode,
 } from 'react';
-import { matchPath, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
+import { matchPath, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 
 import type { IconName } from '../components/icons.ts';
-import { useT } from '../i18n/context.ts';
 import type { MessageKey } from '../i18n/types.ts';
 import { NotFoundPage } from './NotFoundPage.tsx';
 import { PageSkeleton } from './PageSkeleton.tsx';
 import { RouteErrorBoundary } from './RouteErrorBoundary.tsx';
-import { usePageChrome } from './usePageChrome.ts';
 
-// Route table of ADR 0073 decision 2. Every page is a placeholder until its work package registers the real component
-// in `pageRegistry` below (one marked block per work package, entries only). Registered components load through
+// Route table of ADR 0073 decision 2. Each page is registered in `pageRegistry` below (one marked block per work package,
+// entries only); a route without a registered page shows the not-found page. Registered components load through
 // `lazyPage(() => import(...))`, so a block never needs an import line outside itself. The navigation of the shell is generated
 // from this table and the registry (`navItems`): a page that is not registered is not listed.
 
@@ -196,26 +194,6 @@ export function navItems(
   return [...items.filter((item) => item.group === 'main'), ...items.filter((item) => item.group === 'footer')];
 }
 
-function PlaceholderPage({ spec }: { spec: RouteSpec }) {
-  const t = useT();
-  const title = t(spec.titleKey);
-  const headingRef = usePageChrome(title);
-  const { sessionId } = useParams();
-  return (
-    <section className="page page--placeholder">
-      <h1 ref={headingRef} tabIndex={-1}>
-        {title}
-      </h1>
-      {sessionId === undefined ? null : (
-        <p className="mono" data-testid="route-param">
-          {sessionId}
-        </p>
-      )}
-      <p className="muted">{t('route.placeholder')}</p>
-    </section>
-  );
-}
-
 /** Layout used until a work package registers the real shell: just the main landmark. */
 function PlaceholderShell() {
   return (
@@ -239,7 +217,7 @@ function PageRoute({ spec, registry }: { spec: RouteSpec; registry: PageRegistry
   const Page = registry[spec.key];
   return (
     <RouteErrorBoundary>
-      <Suspense fallback={<PageSkeleton />}>{Page === undefined ? <PlaceholderPage spec={spec} /> : <Page />}</Suspense>
+      <Suspense fallback={<PageSkeleton />}>{Page === undefined ? <NotFoundPage /> : <Page />}</Suspense>
     </RouteErrorBoundary>
   );
 }

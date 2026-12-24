@@ -1,5 +1,5 @@
-// The bundle budget of the web build (design 04 section 7.1, ADR 0097; ADR 0039 for the first three rows; ADR 0135 for the GPU row) on
-// a throw-away `dist` with a manifest: every row, the terminal chunk computed from the manifest graph, the optional GPU chunk
+// The bundle budget of the web build (design 04 section 7.1, ADR 0097; ADR 0039 for the first three rows; ADR 0135 for the GPU row;
+// ADR 0101 for the initial JS) on a throw-away `dist` with a manifest: every row, the terminal chunk computed from the manifest graph, the optional GPU chunk
 // partitioned out of it by manifest key, and the ways xterm.js and its WebGL renderer could end up in the first load or in the
 // terminal chunk. The script is the one `vite build` runs after every production build.
 import { spawnSync } from 'node:child_process';
@@ -171,8 +171,10 @@ function row(result: Result, name: string): Row {
 }
 
 describe('LIMITS', () => {
-  it('holds the numbers of ADR 0135: initial 200, css 30, and the retuned all JS, terminal chunk and GPU chunk', () => {
-    expect(budget.LIMITS.initialJs).toBe(200 * KB);
+  it('holds the numbers of ADR 0101: initial JS with headroom, css 30, all JS, terminal chunk and GPU chunk', () => {
+    // 191.2 kB measured on a fresh build plus 30 kB (ADR 0101), never above 230 kB
+    expect(budget.LIMITS.initialJs).toBe(INITIAL_JS_LIMIT_KB * KB);
+    expect(budget.LIMITS.initialJs).toBeLessThanOrEqual(230 * KB);
     expect(budget.LIMITS.css).toBe(30 * KB);
     // measured on a fresh build plus ten percent for the two chunks (ADR 0135); all JS leaves the optional GPU chunk out
     expect(budget.LIMITS.terminalJs).toBe(TERMINAL_LIMIT_KB * KB);
@@ -196,6 +198,7 @@ describe('LIMITS', () => {
   });
 });
 
+const INITIAL_JS_LIMIT_KB = 221;
 const ALL_JS_LIMIT_KB = 446;
 const TERMINAL_LIMIT_KB = 105;
 const GPU_LIMIT_KB = 34;
@@ -245,7 +248,7 @@ describe('checkBudget: the five rows', () => {
   });
 
   it.each([
-    ['initial JS', { index: 190 * KB }, 'Initial JS (gzip)'],
+    ['initial JS', { index: budget.LIMITS.initialJs }, 'Initial JS (gzip)'],
     ['all JS', { workspace: 500 * KB }, 'All JS (gzip)'],
     ['css', { css: 31 * KB }, 'CSS total (gzip)'],
   ])('fails when the %s is over its limit', (_name, sizes, rowName) => {

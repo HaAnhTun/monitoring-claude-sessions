@@ -1,7 +1,7 @@
 // The ratchet of the literal-text audit (ADR 0072 decision 6, `no-literal-text.test.ts`): the source files that still hold
 // user-facing text written in the code, as paths relative to `src/`. A work package that converts a file to the catalogue deletes
 // its line from its own block in the same change; the test fails for a listed file that has no violation left and for a violation
-// in a file that is not listed. The list must be empty when the last UI work package lands.
+// in a file that is not listed. The list is empty since the last UI work package landed, and `baseline-empty.test.ts` keeps it so.
 //
 // One block per work package, entries only (strings, one per line, each ending with a comma); do not move a marker or touch another
 // block. A file that the table of the plan does not name is in the block of WP-124.
@@ -27,11 +27,5 @@ export const LITERAL_BASELINE: readonly string[] = [
   // @wp-begin WP-120
   // @wp-end WP-120
   // @wp-begin WP-124
-  'components/TokenSummary.tsx',
-  'data/endpoints.ts',
-  'lib/filters.ts',
-  'lib/format.ts',
-  'lib/panel-status.ts',
-  'stream/reconcile.ts',
   // @wp-end WP-124
 ];

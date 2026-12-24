@@ -1,10 +1,8 @@
 // Session grouping helpers of the shell and of the agent tree (04 section 4.4, ADR 0073 decision 4). Pure and generic over the
 // session and agent shapes: the real `SessionSummary` and `AgentNode` of @mcs/shared satisfy them. The words are catalogue keys
-// (`shell.*`); the `title` and `summary` strings of a group are English aliases for the consumers that are not converted yet.
+// (`shell.*`).
 import type { LegacyState } from '@mcs/shared';
 
-import { formatMessage } from '../i18n/format-message.ts';
-import { enMessages } from '../i18n/messages/en.ts';
 import type { MessageKey, TFunction } from '../i18n/types.ts';
 import { legacyStateOf, sidebarGroupOf } from './lifecycle-display.ts';
 
@@ -58,15 +56,11 @@ export interface AgentGroup<I> {
   titleKey: 'shell.agents.subagents' | 'shell.agents.workflow';
   /** `{ name }` of the workflow message: the workflow name, or its run id when it has none; null for plain subagents. */
   titleArgs: { name: string } | null;
-  /** @deprecated English text computed from the catalogue; use `agentGroupTitle(group, t)`. */
-  title: string;
   /** The state of the workflow run itself; null for plain subagents. */
   workflowState: string | null;
   agents: I[];
   /** The count of each legacy state present, in a stable order; render it with `stateSummaryText`. */
   summaryParts: SummaryPart[];
-  /** @deprecated English text computed from the catalogue; use `stateSummaryText(group.summaryParts, t)`. */
-  summary: string;
 }
 
 const SUMMARY_ORDER: readonly { state: LegacyState; key: SummaryKey }[] = [
@@ -95,16 +89,6 @@ export function stateSummaryText(parts: readonly SummaryPart[], t: TFunction): s
   return parts.map((part) => t(part.key, { count: part.count })).join(', ');
 }
 
-/** The English text of a summary, for the deprecated aliases. */
-function englishSummary(parts: readonly SummaryPart[]): string {
-  return parts.map((part) => formatMessage(enMessages[part.key], { count: part.count }, 'en')).join(', ');
-}
-
-/** @deprecated English text; use `stateSummaryParts` with `stateSummaryText`. */
-export function stateSummary(items: readonly { state: { state: string } }[]): string {
-  return englishSummary(stateSummaryParts(items));
-}
-
 /** The title of an agent group in the language of `t`. */
 export function agentGroupTitle<I>(group: AgentGroup<I>, t: TFunction): string {
   return group.titleArgs === null ? t('shell.agents.subagents') : t('shell.agents.workflow', group.titleArgs);
@@ -127,32 +111,25 @@ export function groupItems<I>(items: readonly I[], agentOf: (item: I) => Groupab
   }
   const groups: AgentGroup<I>[] = [];
   if (plain.length > 0) {
-    const summaryParts = stateSummaryParts(plain.map(agentOf));
     groups.push({
       key: '',
       name: '',
       titleKey: 'shell.agents.subagents',
       titleArgs: null,
-      title: enMessages['shell.agents.subagents'],
       workflowState: null,
       agents: plain,
-      summaryParts,
-      summary: englishSummary(summaryParts),
+      summaryParts: stateSummaryParts(plain.map(agentOf)),
     });
   }
   for (const [runId, run] of runs) {
-    const titleArgs = { name: run.name === '' ? runId : run.name };
-    const summaryParts = stateSummaryParts(run.agents.map(agentOf));
     groups.push({
       key: runId,
       name: run.name,
       titleKey: 'shell.agents.workflow',
-      titleArgs,
-      title: formatMessage(enMessages['shell.agents.workflow'], titleArgs, 'en'),
+      titleArgs: { name: run.name === '' ? runId : run.name },
       workflowState: run.state,
       agents: run.agents,
-      summaryParts,
-      summary: englishSummary(summaryParts),
+      summaryParts: stateSummaryParts(run.agents.map(agentOf)),
     });
   }
   return groups;

@@ -12,7 +12,7 @@ const base: LoadMoreProps = {
   onLoad: () => undefined,
   shown: 100,
   total: 342,
-  noun: 'sessions',
+  nounKey: 'common.noun.sessions',
 };
 
 describe('LoadMore', () => {
@@ -73,16 +73,7 @@ describe('LoadMore', () => {
       [1, 'Showing 1 of 1 session'],
       [2, 'Showing 2 of 2 sessions'],
     ])('picks the plural form of the noun for %i row(s)', (count, expected) => {
-      renderWithIntl(
-        <LoadMore
-          {...base}
-          noun={undefined}
-          nounKey="common.noun.sessions"
-          hasMore={false}
-          shown={count}
-          total={count}
-        />,
-      );
+      renderWithIntl(<LoadMore {...base} hasMore={false} shown={count} total={count} />);
       expect(screen.getByRole('status')).toHaveTextContent(expected);
     });
 
@@ -91,16 +82,14 @@ describe('LoadMore', () => {
       ['common.noun.events', 'event', 'events'],
       ['common.noun.errors', 'error', 'errors'],
     ] as const)('%s reads %s for one and %s for many', (nounKey, one, many) => {
-      const { rerender } = renderWithIntl(
-        <LoadMore {...base} noun={undefined} nounKey={nounKey} hasMore={false} shown={1} total={1} />,
-      );
+      const { rerender } = renderWithIntl(<LoadMore {...base} nounKey={nounKey} hasMore={false} shown={1} total={1} />);
       expect(screen.getByRole('status')).toHaveTextContent(`Showing 1 of 1 ${one}`);
-      rerender(<LoadMore {...base} noun={undefined} nounKey={nounKey} hasMore={false} shown={7} total={7} />);
+      rerender(<LoadMore {...base} nounKey={nounKey} hasMore={false} shown={7} total={7} />);
       expect(screen.getByRole('status')).toHaveTextContent(`Showing 7 of 7 ${many}`);
     });
 
     it('words the sentence and the noun in Vietnamese, which has one form', () => {
-      renderWithIntl(<LoadMore {...base} noun={undefined} nounKey="common.noun.sessions" />, { locale: 'vi' });
+      renderWithIntl(<LoadMore {...base} nounKey="common.noun.sessions" />, { locale: 'vi' });
       expect(screen.getByRole('status')).toHaveTextContent(
         msg(
           'common.loadMore.showingOf',
@@ -111,12 +100,6 @@ describe('LoadMore', () => {
       expect(
         screen.getByRole('button', { name: msg('common.loadMore.button', { count: 100 }, 'vi') }),
       ).toBeInTheDocument();
-    });
-
-    it('prefers the noun key over the deprecated noun text', () => {
-      renderWithIntl(<LoadMore {...base} noun="items" nounKey="common.noun.events" />);
-      expect(screen.getByRole('status')).toHaveTextContent('events');
-      expect(screen.getByRole('status')).not.toHaveTextContent('items');
     });
   });
 

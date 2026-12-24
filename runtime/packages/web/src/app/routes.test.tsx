@@ -2,13 +2,23 @@ import type { InstanceInfo } from '@mcs/shared';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
-import { Link, MemoryRouter, Outlet, useLocation } from 'react-router';
+import { Link, MemoryRouter, Outlet, useLocation, useParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useT } from '../i18n/context.ts';
 import { enMessages } from '../i18n/messages/en.ts';
 import { viMessages } from '../i18n/messages/vi.ts';
 import { msg } from '../test/msg.ts';
-import { AppRoutes, ROUTES, navItems, useRouteLayout, useRouteSpec, type PageRegistry } from './routes.tsx';
+import {
+  AppRoutes,
+  ROUTES,
+  navItems,
+  useRouteLayout,
+  useRouteSpec,
+  type PageRegistry,
+  type RouteTitleKey,
+} from './routes.tsx';
+import { usePageChrome } from './usePageChrome.ts';
 
 // CR-WP-49-2: the route-table tests never touch the default registry. Loading the real shell here would pull the whole frame (and
 // its data hooks) into a test about paths and titles, so loading it fails the test.
@@ -37,6 +47,25 @@ function renderAt(path: string, registry: PageRegistry = {}) {
     </MemoryRouter>,
   );
 }
+
+function ParamProbe() {
+  return <output data-testid="route-param">{useParams()['sessionId']}</output>;
+}
+
+/** A stand-in page: the heading a real page of the route would have, set up the way the real pages set it up. */
+function titled(titleKey: RouteTitleKey): LazyExoticComponent<ComponentType> {
+  return lazyOf(function TitledPage() {
+    const title = useT()(titleKey);
+    const headingRef = usePageChrome(title);
+    return (
+      <h1 ref={headingRef} tabIndex={-1}>
+        {title}
+      </h1>
+    );
+  });
+}
+
+const TITLED_PAGES: PageRegistry = Object.fromEntries(ROUTES.map((spec) => [spec.key, titled(spec.titleKey)]));
 
 const FEATURES: InstanceInfo['features'] = {
   transcriptSearch: 'session',
@@ -118,27 +147,35 @@ describe('route table (ADR 0073 decision 2)', () => {
     ['/analytics', 'route.analytics.title'],
     ['/search', 'route.search.title'],
     ['/settings', 'route.settings.title'],
-  ] as const)('renders the placeholder of %s with one h1 and one main landmark', async (path, titleKey) => {
-    renderAt(path);
-    const title = msg(titleKey);
-    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+  ] as const)('mounts the registered page of %s inside one main landmark', async (path, titleKey) => {
+    renderAt(path, TITLED_PAGES);
+    expect(await screen.findByRole('heading', { level: 1, name: msg(titleKey) })).toBeInTheDocument();
     expect(screen.getAllByRole('main')).toHaveLength(1);
-    expect(document.title).toBe(`${title} - ${msg('shell.appTitle')}`);
-    expect(screen.getByText(msg('route.placeholder'))).toBeInTheDocument();
   });
 
-  it('shows the session id of a detail route as text', async () => {
-    renderAt('/sessions/abc-123');
-    expect(await screen.findByText('abc-123')).toBeInTheDocument();
+  it.each(ROUTES.map((spec) => spec.path.replace(':sessionId', 'abc-123')))(
+    'renders the not-found page for %s while no page is registered for it',
+    async (path) => {
+      renderAt(path);
+      expect(await screen.findByRole('heading', { level: 1, name: msg('notFound.title') })).toBeInTheDocument();
+      expect(screen.getAllByRole('main')).toHaveLength(1);
+      expect(within(screen.getByRole('main')).getByText(path)).toBeInTheDocument();
+      expect(document.title).toBe(`${msg('notFound.documentTitle')} - ${msg('shell.appTitle')}`);
+    },
+  );
+
+  it('gives a detail page the session id of its route', async () => {
+    renderAt('/sessions/abc-123', { sessionDetail: lazyOf(ParamProbe) });
+    expect(await screen.findByTestId('route-param')).toHaveTextContent('abc-123');
   });
 
   it('decodes a percent-encoded session id once', async () => {
-    renderAt(`/sessions/${encodeURIComponent('50%-done')}`);
+    renderAt(`/sessions/${encodeURIComponent('50%-done')}`, { sessionDetail: lazyOf(ParamProbe) });
     expect(await screen.findByTestId('route-param')).toHaveTextContent('50%-done');
   });
 
   it('redirects /health to the settings health section', async () => {
-    renderAt('/health');
+    renderAt('/health', TITLED_PAGES);
     expect(await screen.findByRole('heading', { level: 1, name: msg('route.settings.title') })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent('/settings?section=health');
   });
@@ -153,15 +190,16 @@ describe('route table (ADR 0073 decision 2)', () => {
   });
 
   it('does not move focus on the first load', async () => {
-    renderAt('/sessions');
+    renderAt('/sessions', TITLED_PAGES);
     await screen.findByRole('heading', { level: 1, name: msg('route.sessions.title') });
     expect(document.activeElement).toBe(document.body);
   });
 
   it('moves focus to the new page heading after a navigation', async () => {
     const user = userEvent.setup();
-    renderAt('/sessions');
+    renderAt('/sessions', TITLED_PAGES);
     await screen.findByRole('heading', { level: 1, name: msg('route.sessions.title') });
+    expect(document.title).toBe(`${msg('route.sessions.title')} - ${msg('shell.appTitle')}`);
     await user.click(screen.getByRole('link', { name: 'go settings' }));
     const heading = await screen.findByRole('heading', { level: 1, name: msg('route.settings.title') });
     await waitFor(() => {
@@ -288,11 +326,11 @@ describe('route spec and layout of the current location (design 04 2.1)', () => 
 });
 
 describe('registry (the seam of the later work packages)', () => {
-  it('renders a registered page instead of the placeholder', async () => {
+  it('renders a registered page instead of the not-found page', async () => {
     const registry: PageRegistry = { sessions: lazyOf(() => <h1>Real sessions page</h1>) };
     renderAt('/sessions', registry);
     expect(await screen.findByRole('heading', { level: 1, name: 'Real sessions page' })).toBeInTheDocument();
-    expect(screen.queryByText(msg('route.placeholder'))).toBeNull();
+    expect(screen.queryByText(msg('notFound.title'))).toBeNull();
   });
 
   it('renders a registered shell around the pages through an outlet', async () => {
@@ -301,13 +339,13 @@ describe('registry (the seam of the later work packages)', () => {
         <Outlet />
       </div>
     );
-    renderAt('/activity', { shell: lazyOf(Shell) });
+    renderAt('/activity', { shell: lazyOf(Shell), activity: TITLED_PAGES.activity! });
     const shell = await screen.findByTestId('shell');
     expect(shell).toContainElement(await screen.findByRole('heading', { level: 1, name: msg('route.activity.title') }));
   });
 
   it('falls back to the bare main landmark when no shell is registered (CR-WP-49-2)', async () => {
-    renderAt('/sessions');
+    renderAt('/sessions', TITLED_PAGES);
     await screen.findByRole('heading', { level: 1, name: msg('route.sessions.title') });
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
     expect(screen.queryByRole('complementary')).toBeNull();
@@ -326,7 +364,7 @@ describe('route error boundary (04-ui.md section 3.4)', () => {
     const Boom = (): never => {
       throw new Error('kaboom');
     };
-    renderAt('/sessions', { sessions: lazyOf(Boom) });
+    renderAt('/sessions', { ...TITLED_PAGES, sessions: lazyOf(Boom) });
     expect(await screen.findByText(msg('common.viewFailed'))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: msg('common.reloadView') })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: msg('common.copyErrorDetails') })).toBeInTheDocument();

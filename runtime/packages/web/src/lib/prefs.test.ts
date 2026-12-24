@@ -92,16 +92,12 @@ describe('prefs', () => {
       theme: 'light',
       density: 'compact',
       newestFirst: true,
-      showAll: false,
-      filter: 'planner',
       kinds: { prompt: true, say: false },
       collapsed: { 'g:s1:': true },
       navOpen: true,
       lastInstanceId: 'inst-1',
     };
     expect(sanitize(good)).toEqual(good);
-    expect(sanitize({ ...good, filter: 'x'.repeat(401) }).filter).toBeUndefined();
-    expect(sanitize({ filter: 'x'.repeat(400) }).filter).toHaveLength(400);
     expect(sanitize({ lastInstanceId: 'x'.repeat(65) }).lastInstanceId).toBeUndefined();
     expect(sanitize({ kinds: { bogus: true } }).kinds).toBeUndefined();
     expect(sanitize({ kinds: { prompt: 'yes' } }).kinds).toBeUndefined();
@@ -111,6 +107,22 @@ describe('prefs', () => {
     expect(sanitize({ collapsed: many }).collapsed).toBeUndefined();
     expect(sanitize({ navOpen: 'yes' }).navOpen).toBeUndefined();
     expect(sanitize({ theme: 'auto' }).theme).toBe('auto');
+  });
+
+  it('drops the retired filter and showAll values when they are read, and never writes them again', () => {
+    const st = new MemStorage({
+      [PREFS_KEY]: JSON.stringify({ theme: 'dark', filter: 'planner', showAll: true }),
+    });
+    const p = createPrefs(st);
+    expect(p.all()).toEqual({ theme: 'dark' });
+    expect(p.set('navOpen', true)).toBe(true);
+    expect(JSON.parse(st.m.get(PREFS_KEY) ?? '{}')).toEqual({ theme: 'dark', navOpen: true });
+  });
+
+  it('does not import the retired values from the legacy key', () => {
+    const st = new MemStorage({ [LEGACY_PREFS_KEY]: JSON.stringify({ filter: 'abc', showAll: true }) });
+    expect(createPrefs(st).all()).toEqual({});
+    expect(st.writes).toEqual([]);
   });
 
   it('unknown v3 keys are dropped, including the legacy selection (selection is the URL now)', () => {
@@ -124,11 +136,11 @@ describe('prefs', () => {
   });
 
   it('imports the legacy v1 key once, writes only the v3 key and never writes v1', () => {
-    const legacy = JSON.stringify({ theme: 'dark', filter: 'abc', sel: { sid: 'old', agent: '' }, bogus: 1 });
+    const legacy = JSON.stringify({ theme: 'dark', density: 'compact', sel: { sid: 'old', agent: '' }, bogus: 1 });
     const st = new MemStorage({ [LEGACY_PREFS_KEY]: legacy });
     const first = createPrefs(st);
-    expect(first.all()).toEqual({ theme: 'dark', filter: 'abc' });
-    expect(JSON.parse(st.m.get(PREFS_KEY) ?? '{}')).toEqual({ theme: 'dark', filter: 'abc' });
+    expect(first.all()).toEqual({ theme: 'dark', density: 'compact' });
+    expect(JSON.parse(st.m.get(PREFS_KEY) ?? '{}')).toEqual({ theme: 'dark', density: 'compact' });
     expect(st.writes).toEqual([PREFS_KEY]);
     expect(st.m.get(LEGACY_PREFS_KEY)).toBe(legacy);
     // a later change to v1 is not imported again

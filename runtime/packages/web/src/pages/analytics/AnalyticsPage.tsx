@@ -12,7 +12,7 @@ import { toAnalyticsSeriesFilter, toAnalyticsToolsFilter, toAnalyticsUsageFilter
 import { useAnalytics } from '../../data/hooks/useAnalytics.ts';
 import { ApiContext, InstanceIdContext, useInstance } from '../../data/hooks/useInstance.ts';
 import { useFormat, useT } from '../../i18n/context.ts';
-import { tokenParts } from '../../lib/format.ts';
+import { tokenParts } from '../../lib/token-parts.ts';
 import { ANALYTICS_GROUPS, analyticsSpec, formatUrlState, type AnalyticsUrlState } from '../../lib/url-state.ts';
 import { NumberCell, useMoney } from './figures.tsx';
 import { ToolFrequency } from './ToolFrequency.tsx';

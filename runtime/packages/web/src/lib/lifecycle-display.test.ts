@@ -22,10 +22,6 @@ const stylesDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'styles');
 const badgesCss = readFileSync(join(stylesDir, 'badges.css'), 'utf8');
 const tokensCss = readFileSync(join(stylesDir, 'tokens.css'), 'utf8');
 
-// The English aliases stay until WP-124 removes them; the test reads them through a structural type.
-const deprecatedLabel = (d: { label: string }): string => d.label;
-const deprecatedTitle = (g: { title: string }): string => g.title;
-
 describe('lifecycle display', () => {
   it('maps every lifecycle state to one tone, label key, icon, dot, sidebar group and legacy state (table of 04 6.1)', () => {
     const table: Record<string, [string, string, string, string, string]> = {
@@ -46,7 +42,7 @@ describe('lifecycle display', () => {
       const [toneClass, label, group, legacy, icon] = table[state] ?? [];
       expect(d.state, state).toBe(state);
       expect(d.toneClass, state).toBe(toneClass);
-      expect(deprecatedLabel(d), state).toBe(label);
+      expect(d, state).not.toHaveProperty('label');
       expect(d.labelKey, state).toBe(`state.${state}.label`);
       expect(d.descriptionKey, state).toBe(`state.${state}.description`);
       expect(enMessages[d.labelKey], state).toBe(label);
@@ -63,7 +59,6 @@ describe('lifecycle display', () => {
       const d = lifecycleDisplay(odd);
       expect(d.state).toBe('unknown');
       expect(d.toneClass).toBe('tone-unknown');
-      expect(deprecatedLabel(d)).toBe('Unknown');
       expect(d.labelKey).toBe('state.unknown.label');
       expect(d.group).toBe('stale');
       expect(d.legacy).toBe('UNKNOWN');
@@ -84,9 +79,9 @@ describe('lifecycle display', () => {
     expect(Object.keys(expected).sort()).toEqual([...BOARD_STATES].sort());
     for (const state of BOARD_STATES) {
       const d = boardDisplay(state);
-      expect([d.toneClass, deprecatedLabel(d)], state).toEqual(expected[state]);
+      expect([d.toneClass, enMessages[d.labelKey]], state).toEqual(expected[state]);
+      expect(d, state).not.toHaveProperty('label');
       expect(d.icon.length).toBeGreaterThan(0);
-      expect(enMessages[d.labelKey], state).toBe(expected[state]?.[1]);
     }
     expect(boardDisplay('nonsense').toneClass).toBe('tone-unknown');
   });
@@ -127,7 +122,7 @@ describe('lifecycle display', () => {
   });
 
   it('sidebar groups are ordered Active, Needs input, Turn ended, Done, Stale or unknown, and the idle group has the badge name', () => {
-    expect(SIDEBAR_GROUPS.map((g) => [g.id, deprecatedTitle(g)])).toEqual([
+    expect(SIDEBAR_GROUPS.map((g) => [g.id, enMessages[g.titleKey]])).toEqual([
       ['active', 'Active'],
       ['needs-input', 'Needs input'],
       ['idle', 'Turn ended'],
@@ -135,7 +130,7 @@ describe('lifecycle display', () => {
       ['stale', 'Stale or unknown'],
     ]);
     for (const g of SIDEBAR_GROUPS) {
-      expect(enMessages[g.titleKey], g.id).toBe(deprecatedTitle(g));
+      expect(g, g.id).not.toHaveProperty('title');
       expect(viMessages[g.titleKey].length, g.id).toBeGreaterThan(0);
     }
     const idle = SIDEBAR_GROUPS.find((g) => g.id === 'idle');

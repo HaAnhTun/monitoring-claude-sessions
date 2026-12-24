@@ -14,9 +14,7 @@ export interface LoadMoreProps {
   /** Rows the server counted; null when it did not count. */
   total: number | null;
   /** What the rows are called (a `common.noun.*` message); the plural form follows the count. */
-  nounKey?: NounKey | undefined;
-  /** Deprecated: plural noun as plain English text ("sessions"); use `nounKey`. Kept until the pages that pass it are converted. */
-  noun?: string | undefined;
+  nounKey: NounKey;
   /** The page limit is reached: no button, a note to narrow the filters (04 5.3 rule 3). */
   capped?: boolean | undefined;
   /** Rows per page, for the button text. Default 100. */
@@ -34,13 +32,12 @@ export function LoadMore({
   shown,
   total,
   nounKey,
-  noun = '',
   capped = false,
   pageSize = DEFAULT_PAGE_SIZE,
   totalIsLowerBound = false,
 }: LoadMoreProps) {
   const t = useT();
-  const name = nounKey === undefined ? noun : t(nounKey, { count: total ?? shown });
+  const name = t(nounKey, { count: total ?? shown });
   if (capped) {
     return (
       <div className="load-more">

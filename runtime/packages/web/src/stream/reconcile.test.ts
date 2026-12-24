@@ -36,6 +36,7 @@ import {
   sessionId,
   toolUseId,
 } from '../test/fixtures/index.ts';
+import { msg } from '../test/msg.ts';
 import { createLiveBufferRegistry, type LiveBufferHandle } from './live-buffer.ts';
 import { createPatchLedger, ledgerKey } from './patch-ledger.ts';
 import {
@@ -709,9 +710,16 @@ describe('alert / upsert', () => {
     const e = setup();
     e.qc.setQueryData(qk.health(IID), makeHealth());
     applyChange(frames.alert(alertItem({ seq: 3 })), e.r.ctx);
-    expect(e.announce).toHaveBeenCalledWith('Alert: Session idle for 2 h');
+    expect(e.announce).toHaveBeenCalledWith(msg('live.stream.alert', { title: 'Session idle for 2 h' }));
     applyChange(frames.alert(alertItem({ seq: 3 })), e.r.ctx);
     expect(e.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets its owner word the announcement, so that it follows the language of the page', () => {
+    const e = setup({ alertText: (title) => msg('live.stream.alert', { title }, 'vi') });
+    e.qc.setQueryData(qk.health(IID), makeHealth());
+    applyChange(frames.alert(alertItem({ seq: 3 })), e.r.ctx);
+    expect(e.announce).toHaveBeenCalledWith(msg('live.stream.alert', { title: 'Session idle for 2 h' }, 'vi'));
   });
 
   it('does not announce a warning, a resolved alert or one the cached health already lists', () => {

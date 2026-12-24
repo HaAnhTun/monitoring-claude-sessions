@@ -7,13 +7,6 @@ export type { TranscriptEntry } from '@mcs/shared';
 export type { Unit } from './timeline-model.ts';
 
 export const KINDS = ['prompt', 'say', 'think', 'tool', 'result'] as const satisfies readonly EntryKind[];
-export const KIND_LABELS: Readonly<Record<EntryKind, string>> = {
-  prompt: 'Prompts',
-  say: 'Claude',
-  think: 'Thinking',
-  tool: 'Tool calls',
-  result: 'Results',
-};
 
 export interface TranscriptFilters {
   q: string;

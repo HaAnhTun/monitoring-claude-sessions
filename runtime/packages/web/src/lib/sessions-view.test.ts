@@ -79,6 +79,10 @@ describe('agent groups', () => {
       agent('a2', 'two', 'completed', wf('alpha', 'run-a')),
     ]);
     if (plain === undefined || run === undefined) throw new Error('two groups expected');
+    for (const group of [plain, run]) {
+      expect(group).not.toHaveProperty('title');
+      expect(group).not.toHaveProperty('summary');
+    }
     expect(plain.titleKey).toBe('shell.agents.subagents');
     expect(run.titleKey).toBe('shell.agents.workflow');
     expect(run.titleArgs).toEqual({ name: 'alpha' });

@@ -22,8 +22,6 @@ export interface ErrorStateProps {
   lastGoodAt?: number | null | undefined;
   /** What failed (an `error.subject.*` message); defaults to "data". */
   subjectKey?: SubjectKey | undefined;
-  /** Deprecated: plain English text of what failed; use `subjectKey`. Kept until the pages that pass it are converted. */
-  subject?: string | undefined;
   /** Extra actions (links, copy buttons) rendered after the retry button. */
   children?: ReactNode;
 }
@@ -35,12 +33,11 @@ export function ErrorState({
   onRetry,
   lastGoodAt,
   subjectKey,
-  subject,
   children,
 }: ErrorStateProps) {
   const t = useT();
   const format = useFormat();
-  const what = subjectKey === undefined ? (subject ?? t('error.subject.data')) : t(subjectKey);
+  const what = t(subjectKey ?? 'error.subject.data');
   const detail = describeApiError(error, t);
   let text: string;
   switch (kind) {

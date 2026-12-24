@@ -20,7 +20,11 @@ import {
   type AnalyticsUrlState,
   type SessionsUrlState,
 } from '../lib/url-state.ts';
-import { ApiError } from './api-errors.ts';
+import { createCatalogues, createT } from '../i18n/translate.ts';
+import { enMessages } from '../i18n/messages/en.ts';
+import { viMessages } from '../i18n/messages/vi.ts';
+import { msg } from '../test/msg.ts';
+import { ApiError, describeApiError } from './api-errors.ts';
 import {
   ENDPOINT_NAMES,
   ENDPOINT_ROUTE,
@@ -199,6 +203,20 @@ describe('endpoints: names and routes', () => {
         ApiError,
       );
     }
+  });
+
+  it('says in the language of the page that an identifier it refused to send is not valid', () => {
+    let refused: unknown;
+    try {
+      pathFor('sessionResume', routes.sessionResume, { sessionId: 'not-an-id' });
+    } catch (error) {
+      refused = error;
+    }
+    if (!(refused instanceof ApiError)) throw new Error('an ApiError was expected');
+    expect(refused.info).toMatchObject({ status: 404, code: 'route_not_found', invalidIdentifier: true });
+    expect(refused.info).not.toHaveProperty('serverMessage');
+    const tVi = createT('vi', createCatalogues({ initial: { en: enMessages, vi: viMessages } }));
+    expect(describeApiError(refused, tVi)).toBe(msg('error.api.invalidIdentifier', undefined, 'vi'));
   });
 
   it('builds the resume eligibility path from a session id only', () => {

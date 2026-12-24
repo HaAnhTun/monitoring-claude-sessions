@@ -20,6 +20,7 @@ import type {
 import { hashKey, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
 import { qk } from '../data/query-keys.ts';
+import { translate } from '../i18n/translate.ts';
 import { createLiveBufferRegistry, type LiveBufferRegistry } from './live-buffer.ts';
 import { createPatchLedger, ledgerKey, type LedgerKind, type LedgerKinds, type PatchLedger } from './patch-ledger.ts';
 import type { ResyncReason } from './stream-client.ts';
@@ -145,6 +146,8 @@ export interface ReconcileContext {
   cancelScheduled(): void;
   /** Polite announcement through the page live region. */
   announce(message: string): void;
+  /** The words of the announcement of a new critical alert, in the language of the page. */
+  alertText(title: string): string;
   /** R3 exception: the list is scrolled to the top (scrollTop < 8 px). */
   listAtTop(queryKey: QueryKey): boolean;
   /** `session/delete`: the detail page shows "This session was removed by retention cleanup". */
@@ -429,7 +432,7 @@ function alertUpserted(data: AlertItem | null, ctx: ReconcileContext): void {
     if (!ctx.ledger.put('alert', data)) return;
     const health = ctx.queryClient.getQueryData<HealthReport>(qk.health(ctx.iid));
     const known = health?.alerts.some((a) => a.id === data.id) === true;
-    if (data.status === 'open' && data.severity === 'critical' && !known) ctx.announce(`Alert: ${data.title}`);
+    if (data.status === 'open' && data.severity === 'critical' && !known) ctx.announce(ctx.alertText(data.title));
   }
   debouncedInvalidate(ctx, qk.health(ctx.iid));
   debouncedInvalidate(ctx, qk.overview(ctx.iid));
@@ -535,6 +538,8 @@ export interface ReconcilerOptions {
   transcriptRegistry?: TranscriptRegistry;
   pending?: PendingChanges;
   announce?: (message: string) => void;
+  /** Default: the English words of the catalogue. */
+  alertText?: (title: string) => string;
   listAtTop?: (queryKey: QueryKey) => boolean;
   onSessionRemoved?: (sessionId: string) => void;
   setTimer?: (fn: () => void, ms: number) => TimerHandle;
@@ -569,6 +574,7 @@ export function createReconciler(o: ReconcilerOptions): Reconciler {
     schedule: debouncer.schedule,
     cancelScheduled: debouncer.cancelAll,
     announce: o.announce ?? ((): void => undefined),
+    alertText: o.alertText ?? ((title): string => translate('en', 'live.stream.alert', { title })),
     listAtTop: o.listAtTop ?? ((): boolean => false),
     onSessionRemoved: o.onSessionRemoved ?? ((): void => undefined),
   };

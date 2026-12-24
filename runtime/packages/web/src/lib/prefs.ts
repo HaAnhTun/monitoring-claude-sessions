@@ -1,6 +1,6 @@
 // Display preferences in localStorage (04 section 9, ADR 0036). Every access is wrapped: storage may be missing, blocked,
 // full or corrupt and the page must still work without it. Only non-sensitive display state is stored (theme, density,
-// filters). This is the only module of the web package that touches web storage (ESLint no-restricted-globals).
+// filters). A key that is no longer a preference (`sel`, `filter`, `showAll`) is dropped when the stored value is read. This is the only module of the web package that touches web storage (ESLint no-restricted-globals).
 import { TERMINAL_NAME_RE, type EntryKind } from '@mcs/shared';
 
 import { isSeenMap } from './attention-seen.ts';
@@ -15,9 +15,6 @@ export interface PrefsData {
   theme: 'auto' | 'light' | 'dark';
   density: 'comfortable' | 'compact';
   newestFirst: boolean;
-  showAll: boolean;
-  /** Sidebar filter text, display only, at most 400 characters. */
-  filter: string;
   kinds: Partial<Record<EntryKind, boolean>>;
   /** Collapsed state of disclosure groups by key. */
   collapsed: Record<string, boolean>;
@@ -152,8 +149,6 @@ const VALIDATORS: Validators = {
   theme: (v): v is PrefsData['theme'] => v === 'auto' || v === 'light' || v === 'dark',
   density: (v): v is PrefsData['density'] => v === 'comfortable' || v === 'compact',
   newestFirst: isBool,
-  showAll: isBool,
-  filter: isStr(400),
   kinds: (v): v is PrefsData['kinds'] =>
     isRecord(v) && Object.entries(v).every(([k, value]) => KIND_NAMES.includes(k) && isBool(value)),
   collapsed: (v): v is PrefsData['collapsed'] =>

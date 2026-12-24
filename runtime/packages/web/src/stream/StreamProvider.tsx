@@ -20,6 +20,7 @@ import {
 
 import { StreamLiveContext, useInstance } from '../data/hooks/useInstance.ts';
 import { qk } from '../data/query-keys.ts';
+import { useT } from '../i18n/context.ts';
 import { createLiveBufferRegistry, type LiveBufferRegistry } from './live-buffer.ts';
 import { createPatchLedger, type PatchLedger } from './patch-ledger.ts';
 import {
@@ -150,6 +151,7 @@ export interface StreamProviderProps {
 export function StreamProvider(props: StreamProviderProps): ReactElement {
   const queryClient = useQueryClient();
   const instance = useInstance().data;
+  const t = useT();
   const [host] = useState(createStreamHost);
   const [ledger] = useState(() => createPatchLedger());
   const [liveBuffers] = useState(createLiveBufferRegistry);
@@ -157,6 +159,9 @@ export function StreamProvider(props: StreamProviderProps): ReactElement {
   const [monitorUpdated, setMonitorUpdated] = useState<MonitorUpdate | null>(null);
   const live = useSyncExternalStore(host.subscribe, () => host.snapshot().status === 'open');
   const iid = instance?.instanceId ?? null;
+
+  // Read when an alert arrives, so a language switch does not restart the stream.
+  const alertText = useEffectEvent((title: string) => t('live.stream.alert', { title }));
 
   // Reads the latest props and instance without making the effect restart when they change identity.
   const build = useEffectEvent(() => {
@@ -168,6 +173,7 @@ export function StreamProvider(props: StreamProviderProps): ReactElement {
       liveBuffers,
       pending,
       transcriptRegistry: props.transcriptRegistry ?? NO_TRANSCRIPTS,
+      alertText: (title) => alertText(title),
       ...(props.announce === undefined ? {} : { announce: props.announce }),
       ...(props.listAtTop === undefined ? {} : { listAtTop: props.listAtTop }),
       ...(props.onSessionRemoved === undefined ? {} : { onSessionRemoved: props.onSessionRemoved }),

@@ -29,7 +29,6 @@ html[data-layout='bleed'] body {
   gap: var(--sp-4);
   min-width: 0;
 }
-.page--placeholder h1,
 .page--not-found h1 {
   margin-bottom: var(--sp-2);
 }

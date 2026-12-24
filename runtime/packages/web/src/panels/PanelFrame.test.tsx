@@ -79,15 +79,33 @@ describe('PanelFrame', () => {
     expect(screen.getByRole('status')).toHaveTextContent(msg('panels.status.stale', { age: '50s' }));
   });
 
-  it('lists one note per source of a partial answer as server text', () => {
-    const notes = ['processes: pending, as of 12:00:01', 'docker: unavailable, docker is not installed'];
+  it('lists one note per source of a partial answer: the server text as English, the time in the words of the UI', () => {
+    const notes = [
+      { text: 'processes: pending', sampledAt: '2026-10-25T12:00:01.000Z' },
+      { text: 'docker: unavailable, docker is not installed', sampledAt: null },
+    ];
     renderWithIntl(frame({ status: { kind: 'partial', asOf: NOW, notes } }), { locale: 'vi' });
     const line = screen.getByRole('status');
     expect(line).toHaveTextContent(msg('panels.status.partial', undefined, 'vi'));
+    const asOf = msg('panels.status.noteAsOf', { time: '12:00:01' }, 'vi');
     const items = within(line).getAllByRole('listitem');
-    expect(items.map((item) => item.textContent)).toEqual(notes);
-    for (const item of items) expect(item).toHaveAttribute('lang', 'en');
+    expect(items.map((item) => item.textContent)).toEqual([
+      `processes: pending, ${asOf}`,
+      'docker: unavailable, docker is not installed',
+    ]);
+    for (const note of notes) expect(within(line).getByText(note.text)).toHaveAttribute('lang', 'en');
+    expect(within(line).getByText(asOf).closest('[lang="en"]')).toBeNull();
   });
+
+  it.each(['panels.status.noData', 'panels.status.loadFailed'] as const)(
+    'words its own reason %s from the catalogue, not as server text',
+    (key) => {
+      renderWithIntl(frame({ status: { kind: 'error', message: { key }, lastGoodAt: null } }), { locale: 'vi' });
+      const reason = screen.getByText(`${msg(key, undefined, 'vi')}.`);
+      expect(screen.getByRole('status')).toContainElement(reason);
+      expect(reason.closest('[lang="en"]')).toBeNull();
+    },
+  );
 
   it('says Could not load without older data', () => {
     renderWithIntl(frame({ status: { kind: 'error', message: 'No source produced data', lastGoodAt: null } }));

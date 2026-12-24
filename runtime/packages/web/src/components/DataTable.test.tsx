@@ -1,16 +1,12 @@
-import type { CostEstimate, TokenUsage } from '@mcs/shared';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MQ_NARROW_TABLE, MQ_SHEET } from '../state/use-media-query.ts';
-import { makeUsage } from '../test/fixtures/index.ts';
 import { msg } from '../test/msg.ts';
 import { renderWithIntl } from '../test/render.tsx';
 import { DataTable, MQ_COMPACT_TABLE, type Column, type DataTableProps } from './DataTable.tsx';
-import { TokenLine } from './TokenLine.tsx';
-import { TokenSummary } from './TokenSummary.tsx';
 
 interface Row {
   id: string;
@@ -593,77 +589,6 @@ describe('DataTable: a click anywhere on a linked row', () => {
     await user.click(screen.getByRole('cell', { name: '12' }));
     expect(screen.getByTestId('where').textContent).toBe('/');
     expect(screen.getByTestId('where')).not.toHaveTextContent('/things');
-  });
-});
-
-describe('TokenLine and TokenSummary', () => {
-  it('shows the three groups of the legacy token line', () => {
-    render(<TokenLine usage={makeUsage({ input: 1000, cacheCreation: 500, output: 2500, cacheRead: 3_000_000 })} />);
-    expect(screen.getByText('out 3k · new input 2k · cache read 3.0M')).toBeInTheDocument();
-    expect(screen.queryByText(/processed/)).toBeNull();
-  });
-
-  it('never turns a missing number into 0: it says n/a', () => {
-    render(<TokenLine usage={makeUsage({ output: null, input: null, completeness: 'partial', scannedPct: 40 })} />);
-    expect(screen.getByText(/out n\/a · new input n\/a/)).toBeInTheDocument();
-    expect(screen.queryByText(/ 0\b/)).toBeNull();
-    expect(screen.getByText('lower bound')).toBeInTheDocument();
-  });
-
-  it('keeps a real zero as 0', () => {
-    render(<TokenLine usage={makeUsage({ output: 0, input: 0, cacheCreation: 0, cacheRead: 0, total: 0 })} />);
-    expect(screen.getByText('out 0 · new input 0 · cache read 0')).toBeInTheDocument();
-  });
-
-  it('says "not available" for unavailable or missing usage, with no numbers', () => {
-    const { rerender } = render(<TokenLine usage={null} />);
-    expect(screen.getByText('not available')).toBeInTheDocument();
-    expect(screen.queryByText(/out /)).toBeNull();
-    rerender(<TokenLine usage={makeUsage({ completeness: 'unavailable', output: null, total: null })} />);
-    expect(screen.getByText('not available')).toBeInTheDocument();
-    expect(screen.queryByText(/out /)).toBeNull();
-  });
-
-  it('renders the line layout with the subagent note and a labelled cost estimate', () => {
-    const cost: CostEstimate = {
-      amount: 1.5,
-      currency: 'USD',
-      basis: 'estimate',
-      pricedTokensPct: 80,
-      unpricedModels: [],
-    };
-    render(<TokenSummary usage={makeUsage()} cost={cost} layout="line" includesSubagents />);
-    expect(screen.getByText('(incl. subagents)')).toBeInTheDocument();
-    expect(screen.getByText(/Estimated cost \(configured prices\)/)).toHaveTextContent('1.50 USD');
-    expect(screen.getByText(/covers 80% of tokens/)).toBeInTheDocument();
-  });
-
-  it('shows no cost without an estimate and no coverage note at 100%', () => {
-    const cost: CostEstimate = {
-      amount: 2,
-      currency: 'USD',
-      basis: 'estimate',
-      pricedTokensPct: 100,
-      unpricedModels: [],
-    };
-    const { rerender } = render(<TokenSummary usage={makeUsage()} layout="line" />);
-    expect(screen.queryByText(/Estimated cost/)).toBeNull();
-    rerender(<TokenSummary usage={makeUsage()} cost={cost} layout="line" />);
-    expect(screen.getByText(/Estimated cost/)).toBeInTheDocument();
-    expect(screen.queryByText(/covers/)).toBeNull();
-  });
-
-  it('renders the grid layout as four labelled numbers and the turns', () => {
-    const usage: TokenUsage = makeUsage({ input: 1200, output: 50, cacheCreation: null, cacheRead: 0, turns: 7 });
-    render(<TokenSummary usage={usage} layout="grid" />);
-    const pairs = screen.getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling?.textContent]);
-    expect(pairs).toEqual([
-      ['Input', '1k'],
-      ['Output', '50'],
-      ['Cache creation', 'n/a'],
-      ['Cache read', '0'],
-      ['Turns', '7'],
-    ]);
   });
 });
 

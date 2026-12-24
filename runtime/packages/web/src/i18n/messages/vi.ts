@@ -640,7 +640,6 @@ export const viMessages: Record<MessageKey, string> = {
   'route.analytics.title': 'Phân tích',
   'route.search.title': 'Tìm kiếm',
   'route.settings.title': 'Cài đặt',
-  'route.placeholder': 'Màn hình này chưa được xây dựng.',
   'shell.switcher.label': 'Chuyển phiên',
   'shell.switcher.errors': 'Có lỗi',
   'shell.switcher.loading': 'Đang tải danh sách phiên...',
@@ -1191,6 +1190,11 @@ export const viMessages: Record<MessageKey, string> = {
   'search.coverage.timeBudget': 'Đã hết thời gian cho phép.',
   // @wp-end WP-121
   // @wp-begin WP-124
+  'error.api.invalidIdentifier': 'Không tìm thấy: mã định danh đó không hợp lệ',
+  'live.stream.alert': 'Cảnh báo: {title}',
+  'panels.status.noData': 'Không nguồn nào trả về dữ liệu',
+  'panels.status.loadFailed': 'Không tải được bảng',
+  'panels.status.noteAsOf': 'tính đến {time}',
   // @wp-end WP-124
   // @wp-begin WP-136
   'route.workspace.title': 'Không gian làm việc',

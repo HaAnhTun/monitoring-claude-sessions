@@ -622,7 +622,6 @@ export const enMessages = {
   'route.analytics.title': 'Analytics',
   'route.search.title': 'Search',
   'route.settings.title': 'Settings',
-  'route.placeholder': 'This view is not built yet.',
   'shell.switcher.label': 'Switch session',
   'shell.switcher.errors': 'With errors',
   'shell.switcher.loading': 'Loading sessions...',
@@ -1175,6 +1174,11 @@ export const enMessages = {
   'search.coverage.timeBudget': 'The time limit was reached.',
   // @wp-end WP-121
   // @wp-begin WP-124
+  'error.api.invalidIdentifier': 'Not found: that identifier is not valid',
+  'live.stream.alert': 'Alert: {title}',
+  'panels.status.noData': 'No source produced data',
+  'panels.status.loadFailed': 'Could not load the panel',
+  'panels.status.noteAsOf': 'as of {time}',
   // @wp-end WP-124
   // @wp-begin WP-136
   'route.workspace.title': 'Workspace',
