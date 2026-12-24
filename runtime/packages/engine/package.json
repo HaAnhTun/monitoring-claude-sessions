@@ -9,6 +9,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./customize": {
+      "@mcs/source": "./src/customize/index.ts",
+      "types": "./dist/customize/index.d.ts",
+      "default": "./dist/customize/index.js"
+    },
     "./testing": {
       "@mcs/source": "./src/terminal/testing.ts",
       "types": "./dist/terminal/testing.d.ts",

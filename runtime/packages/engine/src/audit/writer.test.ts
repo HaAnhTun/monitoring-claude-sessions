@@ -100,6 +100,12 @@ describe('the action catalogue (01 7.2)', () => {
       'db-rebuild',
       'ingest-replay',
       'migrate-workspace',
+      'customize.apply',
+      'customize.undo',
+      'customize.switch',
+      'customize.reset',
+      'customize.rollback',
+      'customize.tampered',
     ]);
   });
 });
@@ -230,6 +236,48 @@ describe('appendChange', () => {
         ['config.json'],
         'patterns compile; configuration resolves',
         'migrated; backup in data/backups/pre-migrate-20261011T140507Z/',
+      ],
+      [
+        'customize.apply',
+        'Applied layout default as revision 1 (2 ops) by ui',
+        ['customize/layouts/default.json', 'customize/active.json'],
+        '0 errors, 0 warnings',
+        'applied',
+      ],
+      [
+        'customize.undo',
+        'Undid to the built-in layout as revision 2 by ui',
+        ['customize/active.json'],
+        '0 errors, 0 warnings',
+        'applied',
+      ],
+      [
+        'customize.switch',
+        'Switched to layout dev as revision 3 by ui',
+        ['customize/active.json'],
+        '0 errors, 1 warnings',
+        'applied',
+      ],
+      [
+        'customize.reset',
+        'Reset layout default (shadow moved to trash) by ui',
+        ['customize/layouts/default.json'],
+        '0 errors, 0 warnings',
+        'applied',
+      ],
+      [
+        'customize.rollback',
+        'Rolled back revision 4 as revision 5 of layout dev by system',
+        ['customize/active.json'],
+        '0 errors, 0 warnings',
+        'applied',
+      ],
+      [
+        'customize.tampered',
+        'Restored layout dev at revision 5 after a change outside the app by system',
+        ['customize/active.json'],
+        '0 errors, 0 warnings',
+        'restored',
       ],
     ];
     expect(table.map((row) => row[0])).toEqual([...AUDIT_ACTIONS]);

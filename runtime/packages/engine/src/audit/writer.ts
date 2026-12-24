@@ -31,6 +31,12 @@ export const AUDIT_ACTIONS = [
   'db-rebuild',
   'ingest-replay',
   'migrate-workspace',
+  'customize.apply',
+  'customize.undo',
+  'customize.switch',
+  'customize.reset',
+  'customize.rollback',
+  'customize.tampered',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
