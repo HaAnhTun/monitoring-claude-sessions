@@ -1,0 +1,282 @@
+// The testkit command line (06 6.4): what it writes, and above all where it refuses to write. The real Claude home of this
+// machine is never touched: every home, the home folder and the Claude home of the tests are temp folders.
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { InstanceFileSchema } from '@mcs/shared';
+import { describe, expect, it } from 'vitest';
+
+import { runTestkitCli } from './cli.ts';
+import { skillRoot } from './processes.ts';
+import { SCENARIO_IDS } from './scenarios/index.ts';
+import { useTempDirs } from './temp.ts';
+
+const makeTemp = useTempDirs();
+
+interface Run {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly json: Record<string, unknown>;
+}
+
+interface Sandbox {
+  readonly root: string;
+  readonly home: string;
+  readonly claudeHome: string;
+  readonly run: (args: readonly string[], env?: Record<string, string | undefined>) => Promise<Run>;
+}
+
+function sandbox(): Sandbox {
+  const root = makeTemp('cli').path;
+  const home = join(root, 'home');
+  const claudeHome = join(root, 'real-claude-home');
+  mkdirSync(home);
+  mkdirSync(claudeHome);
+  return {
+    root,
+    home,
+    claudeHome,
+    run: async (args, env = {}) => {
+      let stdout = '';
+      let stderr = '';
+      const code = await runTestkitCli(args, {
+        env: { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claudeHome, ...env },
+        stdout: (text) => (stdout += text),
+        stderr: (text) => (stderr += text),
+      });
+      const json = code === 0 && stdout.startsWith('{') ? (JSON.parse(stdout) as Record<string, unknown>) : {};
+      return { code, stdout, stderr, json };
+    },
+  };
+}
+
+describe('list', () => {
+  it('prints the scenario ids', async () => {
+    const { run } = sandbox();
+    const result = await run(['list']);
+    expect(result.code).toBe(0);
+    expect((result.json['scenarios'] as { id: string }[]).map((s) => s.id)).toEqual(SCENARIO_IDS);
+  });
+});
+
+describe('usage errors exit 2', () => {
+  it.each([
+    [[]],
+    [['nope']],
+    [['demo']],
+    [['scenario', '--out', 'x']],
+    [['demo', '--out', 'x', '--unknown']],
+    [['big']],
+  ])('%j', async (args) => {
+    const { run } = sandbox();
+    const result = await run(args);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('usage');
+  });
+});
+
+describe('guards: exit 1 and nothing written', () => {
+  const demo = (out: string, ...rest: string[]): string[] => ['demo', '--out', out, ...rest];
+
+  it('refuses a folder under CLAUDE_CONFIG_DIR, and that folder itself', async () => {
+    const s = sandbox();
+    for (const out of [s.claudeHome, join(s.claudeHome, 'demo'), join(s.claudeHome, 'a', '..', 'demo')]) {
+      const result = await s.run(demo(out));
+      expect(result.code, result.stderr).toBe(1);
+      expect(result.stderr).toContain('Claude home');
+    }
+    expect(readdirSync(s.claudeHome)).toEqual([]);
+  });
+
+  it('refuses a folder under ~/.claude, resolved from HOME', async () => {
+    const s = sandbox();
+    const result = await s.run(demo(join(s.home, '.claude', 'demo')), { CLAUDE_CONFIG_DIR: undefined });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Claude home');
+    expect(existsSync(join(s.home, '.claude'))).toBe(false);
+  });
+
+  it('refuses ~/.claude also when CLAUDE_CONFIG_DIR points elsewhere', async () => {
+    const s = sandbox();
+    const result = await s.run(demo(join(s.home, '.claude', 'demo')));
+    expect(result.code).toBe(1);
+    expect(existsSync(join(s.home, '.claude'))).toBe(false);
+  });
+
+  it('refuses to write at all when the environment names no home folder', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const result = await s.run(demo(out), { HOME: undefined, USERPROFILE: undefined });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('HOME');
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it('refuses the home folder', async () => {
+    const s = sandbox();
+    const result = await s.run(demo(s.home, '--force'));
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('home folder');
+    expect(readdirSync(s.home)).toEqual([]);
+  });
+
+  it('refuses a folder of the checkout outside the temp folder', async () => {
+    const s = sandbox();
+    const out = join(skillRoot(), 'skills', 'FIXTURE-never-written');
+    // a checkout inside the temp folder is scratch space, the guard does not apply there
+    if (skillRoot().startsWith(tmpdir())) return;
+    const result = await s.run(demo(out));
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('checkout');
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it('refuses a folder that is not empty unless --force is given', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'taken');
+    mkdirSync(out);
+    writeFileSync(join(out, 'keep.txt'), 'FIXTURE keep');
+    const refused = await s.run(demo(out));
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain('not empty');
+    expect(readdirSync(out)).toEqual(['keep.txt']);
+    const forced = await s.run(demo(out, '--force', '--letters', 'A'));
+    expect(forced.code, forced.stderr).toBe(0);
+    expect(readFileSync(join(out, 'keep.txt'), 'utf8')).toBe('FIXTURE keep');
+  });
+
+  it('refuses an --out that is a file', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'a-file');
+    writeFileSync(out, 'FIXTURE');
+    expect((await s.run(demo(out, '--force'))).code).toBe(1);
+  });
+
+  it.each(['18899', '19000', '7690', 'abc', '18900.5'])('refuses --port %s', async (port) => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const result = await s.run(demo(out, '--port', port));
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('18900-18999');
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it('refuses a bad --now, an unknown scenario and an unknown letter', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    for (const args of [
+      demo(out, '--now', 'yesterday'),
+      demo(out, '--letters', 'A,Z'),
+      ['scenario', '--id', 'S99', '--out', out],
+    ]) {
+      expect((await s.run(args)).code).toBe(1);
+    }
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it('refuses a big file under the Claude home or over an existing file', async () => {
+    const s = sandbox();
+    const inside = await s.run(['big', '--out', join(s.claudeHome, 'x.jsonl'), '--mb', '1']);
+    expect(inside.code).toBe(1);
+    expect(readdirSync(s.claudeHome)).toEqual([]);
+    const existing = join(s.root, 'there.jsonl');
+    writeFileSync(existing, 'FIXTURE\n');
+    expect((await s.run(['big', '--out', existing, '--mb', '1'])).code).toBe(1);
+    expect(readFileSync(existing, 'utf8')).toBe('FIXTURE\n');
+  });
+});
+
+describe('demo', () => {
+  it('writes the demo with the FIXTURE marker and prints where everything is', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const result = await s.run(['demo', '--out', out, '--letters', 'A,C', '--now', '2026-10-11T14:00:00Z']);
+    expect(result.code, result.stderr).toBe(0);
+    expect(existsSync(join(out, 'FIXTURE.md'))).toBe(true);
+    expect(result.json).toMatchObject({
+      out,
+      claudeHome: join(out, 'claude-home'),
+      repo: join(out, 'repo'),
+      workspace: null,
+      env: { CLAUDE_CONFIG_DIR: join(out, 'claude-home') },
+    });
+    expect((result.json['sessions'] as { letter: string }[]).map((x) => x.letter)).toEqual(['A', 'C']);
+    const next = (result.json['next'] as string[]).join('\n');
+    expect(next).toContain(join('skills', 'monitoring-claude-sessions', 'scripts', 'mcs.mjs'));
+    expect(next).toContain('--port 18920');
+    expect(existsSync(join(out, 'hooks'))).toBe(false);
+  });
+
+  it('--with-workspace writes a Node task workspace with instance.json, --with-hooks only writes payload files', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const result = await s.run([
+      'demo',
+      '--out',
+      out,
+      '--letters',
+      'A,B',
+      '--with-workspace',
+      '--with-hooks',
+      '--port',
+      '18931',
+    ]);
+    expect(result.code, result.stderr).toBe(0);
+    const workspace = join(out, 'repo', '.claude', 'monitor', 'tasks', 'demo');
+    expect(result.json['workspace']).toBe(workspace);
+    const instance = InstanceFileSchema.parse(JSON.parse(readFileSync(join(workspace, 'instance.json'), 'utf8')));
+    expect(instance).toMatchObject({ slug: 'demo', hooks: { enabled: false } });
+    // `start` opens the database in `data`
+    expect(statSync(join(workspace, 'data')).isDirectory()).toBe(true);
+    const config = JSON.parse(readFileSync(join(workspace, 'config.json'), 'utf8')) as Record<string, unknown>;
+    expect(config['transcripts_dir']).toContain(join(out, 'claude-home', 'projects'));
+    for (const letter of ['A', 'B']) {
+      const payloads = JSON.parse(readFileSync(join(out, 'hooks', `${letter}.json`), 'utf8')) as unknown[];
+      expect(payloads.length).toBeGreaterThan(0);
+    }
+    expect((result.json['next'] as string[]).join('\n')).toContain('--port 18931');
+    // nothing is installed anywhere
+    expect(readdirSync(s.claudeHome)).toEqual([]);
+    expect(readdirSync(s.home)).toEqual([]);
+    expect(existsSync(join(out, 'repo', '.claude', 'settings.json'))).toBe(false);
+    expect(existsSync(join(out, 'repo', '.claude', 'settings.local.json'))).toBe(false);
+  });
+});
+
+describe('scenario', () => {
+  it('writes one scenario and its config, with a workspace and payload files when asked', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const result = await s.run(['scenario', '--id', 'S06', '--out', out, '--with-workspace', '--with-hooks']);
+    expect(result.code, result.stderr).toBe(0);
+    expect(existsSync(join(out, 'FIXTURE.md'))).toBe(true);
+    expect(result.json['claudeHome']).toBe(join(out, 'claude-home'));
+    expect(existsSync(join(out, 'repo', '.claude', 'monitor', 'tasks', 'demo', 'instance.json'))).toBe(true);
+    expect(existsSync(join(out, 'scenario.config.json'))).toBe(true);
+    const [session] = result.json['sessions'] as { key: string; sessionId: string }[];
+    expect(session?.key).toBe('main');
+    const payloads = JSON.parse(readFileSync(join(out, 'hooks', 'main.json'), 'utf8')) as { event: string }[];
+    expect(payloads.map((p) => p.event)).toEqual(['Stop', 'SessionEnd']);
+  });
+});
+
+describe('big', () => {
+  it('writes a transcript of the requested size with one huge line', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'big', 'huge.jsonl');
+    const result = await s.run(['big', '--out', out, '--mb', '2', '--huge-line-kb', '300']);
+    expect(result.code, result.stderr).toBe(0);
+    const size = statSync(out).size;
+    expect(size).toBeGreaterThanOrEqual(2 * 1024 * 1024);
+    expect(size).toBeLessThan(2 * 1024 * 1024 + 8 * 1024);
+    const longest = readFileSync(out, 'utf8')
+      .split('\n')
+      .map((line) => Buffer.byteLength(line))
+      .sort((a, b) => b - a);
+    expect(longest[0]).toBe(300 * 1024);
+    expect(longest[1]).toBeLessThan(4 * 1024);
+    expect(result.json['out']).toBe(out);
+  });
+});

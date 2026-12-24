@@ -128,4 +128,16 @@ export {
 } from './terminal/user-instance.ts';
 
 // @wp-begin WP-55
+export {
+  buildScenario,
+  listScenarios,
+  SCENARIO_IDS,
+  type BuildScenarioOptions,
+  type ScenarioExpectation,
+  type ScenarioId,
+  type ScenarioResult,
+  type ScenarioSession,
+  type SessionExpectation,
+  type UsageTotals,
+} from './scenarios/index.ts';
 // @wp-end WP-55

@@ -33,6 +33,8 @@ export interface SessionSpec {
   cwd?: string;
   /** First record time of the session file; default `nowMs - age - 120 s`. */
   startMs?: number;
+  /** `TranscriptOptions.uuidSeed` of the session file: a resumed copy takes the seed of its original. */
+  uuidSeed?: string;
 }
 
 export interface ClaudeHome {
@@ -90,7 +92,8 @@ export function buildClaudeHome(
     const cwd = session.cwd ?? join(root, 'FIXTURE-cwd', session.project);
     const startMs = session.startMs ?? spec.nowMs - age - 120_000;
     const file = join(projectDir, `${session.id}.jsonl`);
-    const main = new TranscriptBuilder({ sessionId: session.id, cwd, startMs });
+    const seed = session.uuidSeed === undefined ? {} : { uuidSeed: session.uuidSeed };
+    const main = new TranscriptBuilder({ sessionId: session.id, cwd, startMs, ...seed });
     session.build(main);
     main.write(file);
     touch(file, spec.nowMs - age);
