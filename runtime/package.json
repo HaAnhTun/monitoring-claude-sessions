@@ -56,7 +56,8 @@
     "bundle:check": "node scripts/bundle.mjs --check",
     "bench": "node bench/run-all.mjs",
     "bench:terminal": "node bench/bench-terminal.mjs",
-    "gate:clean": "node scripts/gate-clean.mjs"
+    "gate:clean": "node scripts/gate-clean.mjs",
+    "scan:private": "node scripts/scan-private-data.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
