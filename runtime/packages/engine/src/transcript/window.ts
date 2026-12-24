@@ -28,7 +28,7 @@ import { readLines, type RawLine } from '../ingest/tail/jsonl-tailer.ts';
 import { instanceKindOfConfig, isAllScope, projectsRootOf } from '../projects/scope.ts';
 import type { QueryDeps } from '../runtime/context.ts';
 import { isContained } from '../security/paths.ts';
-import { countEntries, displayEntries, recordTimestamp } from './entries.ts';
+import { countEntries, displayEntries, isInjectedRecord, recordTimestamp } from './entries.ts';
 import {
   INDEX_CHUNK_BYTES,
   TranscriptError,
@@ -42,7 +42,14 @@ export { TranscriptError } from './index-service.ts';
 export type { TranscriptErrorCode } from './index-service.ts';
 
 /** What the route hands to the query layer: the parsed query and the session of the path (03 7.3 reads one session's file). */
-export type TranscriptWindowRequest = TranscriptWindowQuery & { readonly sessionId: string };
+export type TranscriptWindowRequest = TranscriptWindowQuery & {
+  readonly sessionId: string;
+  /**
+   * For callers inside the engine that look for prompts (the HTTP query has no such field): leaves out the `prompt` entries
+   * of the records that the client injected (`isInjectedRecord`). The indexes of the other entries stay.
+   */
+  readonly skipInjected?: boolean;
+};
 export type TranscriptLocateRequest = TranscriptLocateQuery & { readonly sessionId: string };
 
 /** The part of `TranscriptQueries` (03 12.1) that this module implements. */
@@ -330,6 +337,7 @@ export function createTranscriptWindowService(
             const i = first + offset;
             if (i < start || i >= end) return;
             if (entry.k === 'think' && q.thinking !== true) return;
+            if (entry.k === 'prompt' && q.skipInjected === true && isInjectedRecord(record)) return;
             events.push({ i, ...entry });
           });
           next = Math.min(first + count, end);

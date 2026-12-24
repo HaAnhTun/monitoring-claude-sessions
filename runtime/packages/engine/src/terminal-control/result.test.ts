@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { DisplayEntry } from '../transcript/entries.ts';
 import { ControlError } from './errors.ts';
 import { RESULT_FLUSH_WAIT_MS, readResult, type ResultRequest } from './result.ts';
-import { FakeMonitor, createFakeTimers, type FakeTimers } from './testing.ts';
+import { FakeMonitor, createFakeTimers, type FakeEntry, type FakeTimers } from './testing.ts';
 import type { SubmittedTurn } from './turn-watcher.ts';
 
 const SESSION = '11111111-1111-4111-8111-111111111111';
@@ -25,6 +25,8 @@ const say = (text: string, ms = 900): DisplayEntry => ({ t: at(ms), k: 'say', te
 const tool = (ms = 300): DisplayEntry => ({ t: at(ms), k: 'tool', name: 'Bash', summary: '', input: '{}' });
 const result = (err: boolean, ms = 400): DisplayEntry => ({ t: at(ms), k: 'result', text: '', err });
 const interrupted = (ms = 800): DisplayEntry => ({ t: at(ms), k: 'prompt', text: '[Request interrupted by user]' });
+/** A `user` record that the client wrote itself: a loaded skill, the summary of a compaction. */
+const injected = (ms: number): FakeEntry => ({ t: at(ms), k: 'prompt', text: 'FIXTURE injected', injected: true });
 
 const TURN: SubmittedTurn = {
   token: 'pt_1_0123456789ab',
@@ -40,13 +42,13 @@ interface Rig {
   readonly monitor: FakeMonitor;
   readonly clock: FakeClock;
   readonly timers: FakeTimers;
-  transcript(entries: readonly DisplayEntry[], o?: { from?: number; partial?: boolean }): void;
+  transcript(entries: readonly FakeEntry[], o?: { from?: number; partial?: boolean }): void;
   read(over?: Partial<ResultRequest>): Promise<ControlResultResponse>;
   /** A read that is left open, to move the time under it. */
   start(over?: Partial<ResultRequest>): { done: ControlResultResponse | null; error: unknown };
 }
 
-function rig(entries?: readonly DisplayEntry[]): Rig {
+function rig(entries?: readonly FakeEntry[]): Rig {
   const clock = new FakeClock(SUBMITTED + 5000);
   const timers = createFakeTimers(clock);
   const monitor = new FakeMonitor();
@@ -115,8 +117,32 @@ describe('TC-CTL-50 the answer of a turn', () => {
     });
     expect(ControlResultResponseSchema.parse(answer)).toEqual(answer);
     expect(r.monitor.windows).toEqual([
-      { sessionId: SESSION, agent: 'main', after: -1, limit: 400, textChars: 20_000 },
+      { sessionId: SESSION, agent: 'main', after: -1, limit: 400, textChars: 20_000, skipInjected: true },
     ]);
+  });
+
+  it('goes on past the records that the client injects into a turn: they are no prompt', async () => {
+    const r = rig([
+      ...BEFORE,
+      prompt('do it'),
+      say('loading a skill', 200),
+      tool(),
+      result(false),
+      injected(450),
+      tool(500),
+      result(true, 600),
+      say('the answer', 900),
+      injected(950),
+    ]);
+    expect(await r.read()).toMatchObject({
+      text: 'the answer',
+      complete: true,
+      truncated: false,
+      toolCalls: 2,
+      errors: 1,
+      matched: 'fingerprint',
+      endedAt: at(900),
+    });
   });
 
   it('takes the prompt with the fingerprint, not one that a person typed after it', async () => {
