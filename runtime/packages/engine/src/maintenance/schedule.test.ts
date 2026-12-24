@@ -268,6 +268,25 @@ describe('createDbSchedulerWith', () => {
     expect(stopped).toBe(true);
   });
 
+  // A look that finds no job due ends without an await. A timer of 1000 ms can measure 999 ms on the clock of the context
+  // (another clock than the one of the timers, truncated to ms), and the system clock can be set back: both make such a look.
+  it.each([
+    ['came 1 ms early on the clock', NOW + 999],
+    ['came after the clock was set back', NOW - 3000],
+  ])('goes on after a look that found no job due: the timer %s (CAW-202)', async (_case, at) => {
+    const r = rig();
+    const scheduler = r.scheduler();
+    scheduler.start();
+    await r.settle();
+    r.clock.set(at);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(r.refreshes, 'nothing was due at that look').toEqual([NOW]);
+    r.clock.set(NOW);
+    await r.advance(10_000);
+    expect(r.refreshes).toEqual([NOW, NOW + 5000, NOW + 10_000]);
+    await scheduler.stop();
+  });
+
   it('start twice runs one timer chain', async () => {
     const r = rig();
     const scheduler = r.scheduler();

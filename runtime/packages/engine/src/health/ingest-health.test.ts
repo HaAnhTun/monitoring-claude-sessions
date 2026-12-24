@@ -551,6 +551,21 @@ describe('createIngestHealthEvaluator', () => {
     ]);
   });
 
+  it('reports a failure the handler logged after a refresh at the next one, 5 s later (04 11.4 step 14)', async () => {
+    const r = rig();
+    const evaluator = createIngestHealthEvaluator(r.ctx, sources(r));
+    expect((await evaluator.refresh()).receiving.hooks.status).not.toBe('failing');
+    mkdirSync(path.join(r.mcsHome, 'logs'), { recursive: true });
+    writeFileSync(
+      path.join(r.mcsHome, 'logs', 'hook-handler.jsonl'),
+      `${JSON.stringify({ at: NOW + 1000, code: 'SPOOL_WRITE_FAILED', event: 'Stop', instanceId: FIXTURE_INSTANCE_ID, pid: 1, detail: 'FIXTURE' })}\n`,
+    );
+    r.clock.advance(5000);
+    const report = await evaluator.refresh();
+    expect(report.receiving.hooks.status).toBe('failing');
+    expect(codesOf(report)).toContain('HOOKS_FAILING');
+  });
+
   it('passes the importer figures through and keeps lastSyncAt where the importer left it (T-HE-06)', async () => {
     const r = rig();
     let stats = transcriptStats({ filesTracked: 1, lastSyncAt: NOW - 20_000, maxLagMs: 5_000, bytesBehind: 100 });

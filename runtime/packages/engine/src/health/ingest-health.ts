@@ -481,7 +481,6 @@ export function createIngestHealthEvaluator(
     errors: Record<string, number>;
     failedQueries: number;
   }> | null = null;
-  let handlerLog: Cached<ReturnType<typeof parseHandlerLog>> | null = null;
   let running: Promise<IngestHealth> | null = null;
 
   const resolve = (): HealthSources | null => (typeof sources === 'function' ? sources() : sources);
@@ -552,13 +551,10 @@ export function createIngestHealthEvaluator(
     return value;
   }
 
+  /** Read at every refresh: a tail of 64 KiB is cheap, and a broken hook spool has to show within 10 s (04 11.4). */
   async function handlerFacts(now: number): Promise<ReturnType<typeof parseHandlerLog>> {
-    if (handlerLog !== null && now >= handlerLog.at && now - handlerLog.at < SLOW_QUERY_CACHE_MS)
-      return handlerLog.value;
     const text = await readTail(path.join(ctx.mcsHome, 'logs', 'hook-handler.jsonl'), HANDLER_LOG_TAIL_BYTES);
-    const value = parseHandlerLog(text, ctx.instanceId, now);
-    handlerLog = { at: now, value };
-    return value;
+    return parseHandlerLog(text, ctx.instanceId, now);
   }
 
   async function newestSpoolMtime(dir: string): Promise<number | null> {

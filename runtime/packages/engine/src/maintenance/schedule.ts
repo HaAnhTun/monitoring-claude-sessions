@@ -249,23 +249,27 @@ export function createDbSchedulerWith(ctx: SchedulerContext, seams: SchedulerSea
     }
   }
 
-  /** Runs the jobs that are due, one after the other; a call while a pass runs returns that pass. */
+  /** One look at the clock: the jobs that are due, one after the other. With none due it ends without an await. */
+  async function pass(): Promise<void> {
+    for (const job of jobs) {
+      if (!armed) return;
+      const now = clock.now();
+      if ((dueAt.get(job.name) ?? Number.POSITIVE_INFINITY) > now) continue;
+      // the next run is fixed before the job starts, so a job that throws does not run again at once
+      dueAt.set(job.name, now + job.intervalMs);
+      await runOne(job, false);
+    }
+  }
+
+  /** A call while a pass runs returns that pass. */
   function runDue(): Promise<void> {
     if (running !== null) return running;
-    const current = (async (): Promise<void> => {
-      try {
-        for (const job of jobs) {
-          if (!armed) return;
-          const now = clock.now();
-          if ((dueAt.get(job.name) ?? Number.POSITIVE_INFINITY) > now) continue;
-          // the next run is fixed before the job starts, so a job that throws does not run again at once
-          dueAt.set(job.name, now + job.intervalMs);
-          await runOne(job, false);
-        }
-      } finally {
-        running = null;
-      }
-    })();
+    // cleared by a callback of the promise, which runs after the assignment below even when the pass ended at once. A
+    // `finally` inside the pass would run first then, and the finished pass would stay in `running`: no job would run again
+    // (CAW-202)
+    const current = pass().finally(() => {
+      running = null;
+    });
     running = current;
     return current;
   }

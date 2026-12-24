@@ -579,7 +579,7 @@ may set 2). A synchronous handler therefore adds about 0.07 s per lifecycle even
 
 Handler log: `$MCS_HOME/logs/hook-handler.jsonl`, one line `{"at":<ms>,"code":"<CODE>","event":"<name>","instanceId":<uuid|null>,"pid":<n>,"detail":"<= 120 ASCII chars, no payload, no paths except route file names>"}`.
 When the file exceeds 1 MiB the handler renames it to `hook-handler.1.jsonl` (replacing the old one) before appending.
-Readers: `mcs hooks status`, `mcs doctor`, and the server health task (every 30 s, tail 64 KiB, filter by `instanceId` or null).
+Readers: `mcs hooks status`, `mcs doctor`, and the server health task (at every health refresh, 5 s, tail 64 KiB, filter by `instanceId` or null).
 
 ### 2.12 Tests that prove it (handler)
 

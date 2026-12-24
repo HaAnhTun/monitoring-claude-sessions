@@ -21,11 +21,14 @@ const PERF = Math.max(1, Number(process.env['MCS_PERF_FACTOR'] ?? '1') || 1);
 /** A page or a transcript import on a loaded machine; used where the design names no budget. */
 const PAGE_MS = 30_000 * PERF;
 
+/** How long a broken spool may take to show as degraded ingestion (04 11.4 step 14). */
+const DEGRADED_MS = 10_000 * PERF;
+
 /**
- * How long a broken spool may take to show as degraded ingestion. The server reads the hook handler log at most every 30 s
- * (`SLOW_QUERY_CACHE_MS` of `health/ingest-health.ts`), evaluates health every 5 s and the page polls it every 5 s.
+ * How long until the rejected lines are all counted: the server counts them with its queries over the last hour, which it
+ * repeats at most every 30 s (`SLOW_QUERY_CACHE_MS` of `health/ingest-health.ts`).
  */
-const DEGRADED_MS = 50_000 * PERF;
+const COUNTED_MS = 50_000 * PERF;
 
 const HOOK_COMMAND = 'FIXTURE build step A';
 const HOOK_TOOL_USE = 'toolu_FIXTURE_e2e_4';
@@ -546,7 +549,7 @@ test.describe.serial('the lifecycle of the monitor in a browser', () => {
       await expect
         .poll(async () => Number(await factValue(hooks, visibleText('settings.health.errorsHour')).innerText()), {
           message: 'the five rejected lines and the failed write are counted',
-          timeout: DEGRADED_MS,
+          timeout: COUNTED_MS,
         })
         .toBeGreaterThanOrEqual(5);
       await expect(liveControl(page)).toHaveAttribute('data-connection', 'live');
