@@ -242,6 +242,8 @@ export function routePlan(ids: RouteIds, searchFor = 'FIXTURE'): Record<RouteId,
     terminalSocket: user('/api/v3/terminal/sessions/fixture/socket'),
     terminalPickFolder: write,
     terminalResume: write,
+    terminalRestorable: user('/api/v3/terminal/restorable'),
+    terminalRestorableForget: write,
     terminalOpenNative: write,
     explainCompletion: metadata(`/api/v3/completion?session=${ids.sessionId}`),
   };
