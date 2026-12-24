@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, uti
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { loadTestkit, runNode } from './target.mjs';
+import { launcherMode, loadTestkit, runNode } from './target.mjs';
 
 const SESSION_WINDOW_MS = 60 * 60 * 1000;
 const PAGE_EVENT_PAIRS = 150;
@@ -33,7 +33,7 @@ export async function buildFixture({ sessions = 100 } = {}) {
   const tk = await loadTestkit();
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'mcs-bench-')));
   const nowMs = Date.now();
-  const env = { ...tk.hermeticEnv(root), MCS_LAUNCHER_MODE: 'bundle' };
+  const env = { ...tk.hermeticEnv(root), MCS_LAUNCHER_MODE: launcherMode() };
   for (const key of ['HOME', 'MCS_HOME']) mkdirSync(env[key], { recursive: true });
   const demo = await tk.buildDemo({ root, nowMs });
   tk.writeFixtureMarker(root);

@@ -1,6 +1,7 @@
 // Starting and stopping instances through the launcher for the benchmarks. Ports come from 18900-18949 (`allocatePort`), an instance
 // is always stopped in `finally`, and every started instance is recorded in `<stateDir>/.live.json` so that the next run (or a
-// signal handler) can stop what a killed script left behind.
+// signal handler) can stop what a killed script left behind. `withInstance` runs a task instance; `withUserInstance` runs the
+// user instance (the terminal host) in the hermetic sandbox of the testkit, with the fake claude on its PATH.
 import { readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect } from 'node:net';
@@ -116,17 +117,20 @@ function forget(stateDir, port) {
   else writeLive(stateDir, left);
 }
 
-function readPid(repo, slug) {
+/** The pid of `state.json`: of the user instance below `<root>/mcs-home`, or of the task of `repo`. */
+function readPid({ user, root, repo, slug }) {
+  const folder = user ? join(root, 'mcs-home', 'instances', 'user') : join(repo, '.claude', 'monitor', 'tasks', slug);
   try {
-    const state = JSON.parse(readFileSync(join(repo, '.claude', 'monitor', 'tasks', slug, 'state.json'), 'utf8'));
+    const state = JSON.parse(readFileSync(join(folder, 'state.json'), 'utf8'));
     return Number.isInteger(state?.pid) && state.pid > 0 ? state.pid : null;
   } catch {
     return null;
   }
 }
 
-/** The arguments the launcher takes for one task (01 6.3). */
-function taskArgs(command, { repo, slug, port }) {
+/** The arguments the launcher takes for one task (01 6.3), or to stop a user instance with its terminals. */
+function taskArgs(command, { user, repo, slug, port }) {
+  if (user) return ['stop', '--user', '--force'];
   return command === 'start'
     ? ['start', '--task', slug, '--repo', repo, '--port', String(port)]
     : ['stop', '--task', slug, '--repo', repo];
@@ -137,9 +141,13 @@ function taskArgs(command, { repo, slug, port }) {
  * (an instance that ignores `stop` is killed by the pid in its `state.json`). Resolves true when the port is closed.
  */
 async function stopEntry(entry, env, graceMs = 5000) {
-  await runNode(entry.launcher, taskArgs('stop', entry), { env, cwd: entry.root, timeoutMs: 30_000 });
+  await runNode(entry.launcher, taskArgs('stop', entry), {
+    env: entry.mode === undefined ? env : { ...env, MCS_LAUNCHER_MODE: entry.mode },
+    cwd: entry.root,
+    timeoutMs: 30_000,
+  });
   if (await waitPortClosed(entry.port, graceMs)) return true;
-  const pid = readPid(entry.repo, entry.slug);
+  const pid = readPid(entry);
   if (pid !== null) {
     try {
       process.kill(pid);
@@ -195,6 +203,48 @@ export async function withInstance(opts, measured) {
     return await measured(instance);
   } finally {
     await instance.stop();
+  }
+}
+
+/**
+ * Starts the user instance through the launcher in a new hermetic sandbox of the testkit (`createUserSandbox`: temp HOME,
+ * `MCS_HOME` and Claude home, the fake claude on a PATH that cannot reach a real one, a port of 18900-18949), runs
+ * `measured(handle)` and always destroys the sandbox, also when the callback throws. `opts`: `{ launcher, mode, stateDir }`.
+ * `handle.app` is the testkit's `UserInstance` (replaced by `reboot`), `handle.bootMs` the start-to-healthy time of the first
+ * start, `handle.reboot()` stops the app with its terminals, starts it again and resolves the new start-to-healthy time.
+ */
+export async function withUserInstance(opts, measured) {
+  const { createUserSandbox } = await loadTestkit();
+  const stateDir = opts.stateDir ?? RESULTS_DIR;
+  const sandbox = await createUserSandbox({
+    purpose: 'bench-term',
+    cliEntry: opts.launcher,
+    env: { MCS_LAUNCHER_MODE: opts.mode },
+    portRange: BENCH_PORTS,
+  });
+  const entry = { launcher: opts.launcher, root: sandbox.root, port: sandbox.port, user: true, mode: opts.mode };
+  try {
+    record(stateDir, entry);
+    const boot = async () => {
+      const t0 = performance.now();
+      const app = await sandbox.start();
+      return { app, ms: performance.now() - t0 };
+    };
+    const first = await boot();
+    const handle = {
+      app: first.app,
+      bootMs: first.ms,
+      reboot: async () => {
+        await handle.app.stop({ force: true, keepFiles: true });
+        const next = await boot();
+        handle.app = next.app;
+        return next.ms;
+      },
+    };
+    return await measured(handle);
+  } finally {
+    await sandbox.destroy();
+    forget(stateDir, entry.port);
   }
 }
 
@@ -311,17 +361,17 @@ export async function settleIdle(port, { timeoutMs = 60_000, quietMs = 1500, sam
 export async function bootstrap(argv, options = {}) {
   const { values } = parseArgs({
     args: argv,
-    options: { launcher: { type: 'string' }, 'report-only': { type: 'boolean' }, ...options },
+    options: { launcher: { type: 'string' }, mode: { type: 'string' }, 'report-only': { type: 'boolean' }, ...options },
     strict: true,
   });
   let target;
   try {
-    target = await resolveTarget({ launcher: values.launcher });
+    target = await resolveTarget({ launcher: values.launcher, mode: values.mode });
   } catch (error) {
     process.stderr.write(`bench: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);
   }
-  const envFor = await makeEnvFor();
+  const envFor = await makeEnvFor(target.mode);
   const { reaped, stuck } = await reapStale({ envFor });
   if (reaped.length > 0) process.stderr.write(`bench: stopped leftover instances on ports ${reaped.join(', ')}\n`);
   if (stuck.length > 0)

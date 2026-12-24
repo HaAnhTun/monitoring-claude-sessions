@@ -1,10 +1,11 @@
-// The benchmark target: the launcher of the committed bundle (ADR 0061, 0062). `resolveTarget` runs `version --json` through it and
-// refuses a launcher that is missing, that does not answer, or whose build is not current. It never builds anything.
+// The benchmark target: the committed launcher (ADR 0061, 0062), in `bundle` mode (what ships, the default) or `dev` mode (the
+// build of the checkout, `--mode dev`). `resolveTarget` runs `version --json` through it and refuses a launcher that is missing,
+// that does not answer, or whose build is not current. It never builds anything.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const BENCH_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const RUNTIME_ROOT = resolve(BENCH_DIR, '..');
@@ -29,10 +30,29 @@ export async function loadTestkit() {
   }
 }
 
-/** `(root) => environment` of a launcher child: the hermetic environment of the testkit with the bundle mode forced. */
-export async function makeEnvFor() {
+/** The launcher modes a benchmark can measure (`MCS_LAUNCHER_MODE`); the first is the default. */
+export const LAUNCHER_MODES = Object.freeze(['bundle', 'dev']);
+
+let selectedMode = LAUNCHER_MODES[0];
+
+/** The value of `--mode` (undefined: the default); throws `TargetError` for any other value. */
+export function parseMode(value) {
+  if (value === undefined) return LAUNCHER_MODES[0];
+  if (!LAUNCHER_MODES.includes(value)) {
+    throw new TargetError(`--mode must be ${LAUNCHER_MODES.join(' or ')} (found ${String(value)})`);
+  }
+  return value;
+}
+
+/** The mode of the last resolved target: what a fixture environment forces on its launcher children. */
+export function launcherMode() {
+  return selectedMode;
+}
+
+/** `(root) => environment` of a launcher child: the hermetic environment of the testkit with the launcher mode forced. */
+export async function makeEnvFor(mode = selectedMode) {
   const { hermeticEnv } = await loadTestkit();
-  return (root) => ({ ...hermeticEnv(root), MCS_LAUNCHER_MODE: 'bundle' });
+  return (root) => ({ ...hermeticEnv(root), MCS_LAUNCHER_MODE: mode });
 }
 
 /** Runs `node <script> ...args` without a shell and collects the output. Resolves `{ code, stdout, stderr }`; never rejects. */
@@ -66,11 +86,25 @@ export function runNode(script, args, { env, cwd, timeoutMs = 60_000 } = {}) {
 }
 
 /**
- * Parses the stdout of `version --json` (`mcs.cli/1`) and checks the build. Returns the `data` object; throws `TargetError` for
- * output that is not that document and for `buildCurrent: false` (a stale bundle). `buildCurrent: null` (unknown) is allowed and
- * recorded as null.
+ * True when the build stamp of the checkout at `root` matches its sources. The `version` command of a checkout also calls the
+ * build stale when `node_modules/.mcs-install.json` is missing, which nothing writes any more, so `--mode dev` asks this too.
  */
-export function parseVersionAnswer(stdout) {
+export async function checkoutBuildIsCurrent(root = RUNTIME_ROOT) {
+  const { computeStamps } = await import(pathToFileURL(join(root, 'scripts', 'build-stamp.mjs')).href);
+  try {
+    const built = JSON.parse(readFileSync(join(root, '.mcs-build.json'), 'utf8'));
+    return built.buildStamp === computeStamps(root).buildStamp;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Parses the stdout of `version --json` (`mcs.cli/1`) and checks the build. Returns the `data` object; throws `TargetError` for
+ * output that is not that document and for `buildCurrent: false` (a stale bundle or build). `buildCurrent: null` (unknown) is
+ * allowed and recorded as null. `checkoutCurrent` (`checkoutBuildIsCurrent`) overrules a `false` in `dev` mode only.
+ */
+export function parseVersionAnswer(stdout, { mode = LAUNCHER_MODES[0], checkoutCurrent = false } = {}) {
   let doc;
   try {
     doc = JSON.parse(stdout);
@@ -81,8 +115,13 @@ export function parseVersionAnswer(stdout) {
   if (doc?.ok !== true || data === null || typeof data !== 'object') {
     throw new TargetError('the launcher answered "version --json" with an error or an unknown shape');
   }
+  if (mode === 'dev' && data.buildCurrent === false && checkoutCurrent) data.buildCurrent = true;
   if (data.buildCurrent === false) {
-    throw new TargetError('the bundle is not current (buildCurrent is false): rebuild and regenerate the bundle first');
+    throw new TargetError(
+      mode === 'dev'
+        ? 'the checkout build is not current (buildCurrent is false): run npm run build first'
+        : 'the bundle is not current (buildCurrent is false): rebuild and regenerate the bundle first',
+    );
   }
   for (const key of ['runtimeVersion', 'codeStamp', 'node', 'platform', 'arch']) {
     if (typeof data[key] !== 'string') throw new TargetError(`"version --json" has no ${key}`);
@@ -91,23 +130,27 @@ export function parseVersionAnswer(stdout) {
 }
 
 /**
- * Discovers and checks the launcher. `launcher` defaults to the committed one. The bundle mode is forced
- * (`MCS_LAUNCHER_MODE=bundle`), so a run can never fall back to the checkout's `dist`.
+ * Discovers and checks the launcher. `launcher` defaults to the committed one. The mode is forced (`MCS_LAUNCHER_MODE`,
+ * `bundle` unless the caller asks for `dev`), so a run can never fall back from the bundle to the checkout's `dist`.
  */
-export async function resolveTarget({ launcher } = {}) {
+export async function resolveTarget({ launcher, mode: requested } = {}) {
+  const mode = parseMode(requested);
   const path = resolve(launcher ?? DEFAULT_LAUNCHER);
   if (!existsSync(path)) throw new TargetError(`launcher not found: ${path}`);
   const { hermeticEnv } = await loadTestkit();
   const root = mkdtempSync(join(tmpdir(), 'mcs-bench-target-'));
   try {
-    const env = { ...hermeticEnv(root), MCS_LAUNCHER_MODE: 'bundle' };
+    const env = { ...hermeticEnv(root), MCS_LAUNCHER_MODE: mode };
     const run = await runNode(path, ['version', '--json'], { env, cwd: root, timeoutMs: 30_000 });
     if (run.code !== 0) {
       const first = (run.stderr || run.stdout).trim().split('\n')[0] ?? '';
       throw new TargetError(`the launcher failed "version --json" (exit ${String(run.code)}): ${first}`);
     }
-    const data = parseVersionAnswer(run.stdout);
-    return { launcher: path, version: data };
+    // only the launcher of this checkout runs the checkout build
+    const checkoutCurrent = mode === 'dev' && path === DEFAULT_LAUNCHER && (await checkoutBuildIsCurrent());
+    const data = parseVersionAnswer(run.stdout, { mode, checkoutCurrent });
+    selectedMode = mode;
+    return { launcher: path, mode, version: data };
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -120,6 +163,7 @@ export function describeHost(target) {
     runtimeVersion: target.version.runtimeVersion,
     codeStamp: target.version.codeStamp,
     buildCurrent: target.version.buildCurrent,
+    mode: target.mode,
     node: target.version.node,
     platform: target.version.platform,
     arch: target.version.arch,

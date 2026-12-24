@@ -1,8 +1,13 @@
-// Statistics and budget verdicts of the benchmarks (design 06 section 8.1). Pure functions, no I/O, so the tests can feed
-// synthetic figures. Every figure a verdict uses comes from a timer or from `HealthReport`; the only constants here are the
+// Statistics and budget verdicts of the benchmarks (design 06 section 8.1; T1 to T10: design 08 section 7). Pure functions,
+// no I/O, so the tests can feed synthetic figures. Every figure a verdict uses comes from a timer or from `HealthReport`; the only constants here are the
 // limits of the budget table itself.
 
-/** The limits of design 06 section 8.1, for the budgets this harness measures. */
+const MIB = 1024 * 1024;
+
+/**
+ * The limits of design 06 section 8.1 (B) and design 08 section 7 (T, the initial budgets of the terminal), for the budgets
+ * this harness measures.
+ */
 export const LIMITS = Object.freeze({
   B1: { idleRssBytes: 110 * 1024 * 1024, withTabRssBytes: 160 * 1024 * 1024 },
   B2: { cpuPct: 0.3, spawns: 0 },
@@ -11,10 +16,23 @@ export const LIMITS = Object.freeze({
   B5: { idleP95Ms: 50, duringImportP95Ms: 250 },
   B6: { startToHealthyMs: 3000 },
   B7: { childCpuMs: 250, spawnsPerMin: 3 },
+  T1: { createP95Ms: 1500, createMaxMs: 4000 },
+  T2: { p50Ms: 50, p95Ms: 120, p99Ms: 300 },
+  T3: { rssP95Bytes: 200 * MIB, perSessionBytes: 4 * MIB },
+  T4: { cpuPct: 0.5, aboveZeroPoints: 0.2 },
+  T5: { oneMibPerSec: 3, healthP95Ms: 250, threeMibPerSec: 2 },
+  T6: { rssGrowthBytes: 48 * MIB },
+  T7: { rssGrowthBytes: 25 * MIB, leftoverProcesses: 0, consoleHostDelta: 0 },
+  T8: { replayP95Ms: 300 },
+  T9: { startToHealthyMs: 3000 },
+  T10: { slopeBytesPer10Min: 2 * MIB },
 });
 
 /** Every budget id of the table; the ones no script of this harness measures stay NOT MEASURED. */
-export const BUDGET_IDS = Object.freeze(['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7']);
+export const BUDGET_IDS = Object.freeze([
+  ...['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7'],
+  ...['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10'],
+]);
 
 /** The host class of the budget table: Windows 11, 12 logical CPUs, Node 24. */
 export const REFERENCE_HOST = Object.freeze({ platform: 'win32', minCpus: 12, nodeMajor: 24 });
@@ -66,6 +84,21 @@ export function summarizeSamples(samples) {
   };
 }
 
+/** The slope of the least squares line through `[{ at, value }]`, in value units per ms; null below two distinct times. */
+export function slopePerMs(points) {
+  const usable = points.filter((point) => Number.isFinite(point.at) && Number.isFinite(point.value));
+  if (usable.length < 2) return null;
+  const meanAt = usable.reduce((sum, point) => sum + point.at, 0) / usable.length;
+  const meanValue = usable.reduce((sum, point) => sum + point.value, 0) / usable.length;
+  let above = 0;
+  let below = 0;
+  for (const point of usable) {
+    above += (point.at - meanAt) * (point.value - meanValue);
+    below += (point.at - meanAt) ** 2;
+  }
+  return below === 0 ? null : above / below;
+}
+
 /** Rounds to `digits` decimals for the JSON output (figures stay numbers). */
 export function round(value, digits = 1) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
@@ -80,6 +113,12 @@ export function round(value, digits = 1) {
 export function check(name, figure, limit, unit) {
   const measured = typeof figure === 'number' && Number.isFinite(figure);
   return { name, figure: measured ? round(figure, 2) : null, limit, unit, ok: measured ? figure <= limit : null };
+}
+
+/** `check` for a figure that must reach a minimum (a throughput). */
+export function checkAtLeast(name, figure, minimum, unit) {
+  const row = check(name, figure, minimum, unit);
+  return { ...row, ok: row.figure === null ? null : figure >= minimum, bound: 'min' };
 }
 
 /**
@@ -250,6 +289,95 @@ export function evaluateB7({ platform, spawnsPerMin, childCpuMs }) {
   );
 }
 
+/** T1: POST of a new session to the first `READY` byte, one figure per created session. */
+export function evaluateT1(createMs) {
+  return judge('T1', [
+    check('create to first output, p95', p95(createMs), LIMITS.T1.createP95Ms, 'ms'),
+    check('create to first output, max', maximum(createMs), LIMITS.T1.createMaxMs, 'ms'),
+  ]);
+}
+
+/** T2: keystroke to echoed byte, one figure per keystroke. */
+export function evaluateT2(echoMs) {
+  return judge('T2', [
+    check('echo p50', percentile(echoMs, 50), LIMITS.T2.p50Ms, 'ms'),
+    check('echo p95', percentile(echoMs, 95), LIMITS.T2.p95Ms, 'ms'),
+    check('echo p99', percentile(echoMs, 99), LIMITS.T2.p99Ms, 'ms'),
+  ]);
+}
+
+/** T3: server RSS with the sessions at a full replay, and the growth per session up to the cap with no output. */
+export function evaluateT3({ rssP95Bytes, perSessionBytes }) {
+  return judge('T3', [
+    check('RSS p95, sessions at a full replay', rssP95Bytes, LIMITS.T3.rssP95Bytes, 'bytes'),
+    check('RSS per session with no output', perSessionBytes, LIMITS.T3.perSessionBytes, 'bytes'),
+  ]);
+}
+
+/** T4: Node CPU with idle sessions, and how far it lies above the same instance with none. */
+export function evaluateT4({ cpuPct, zeroCpuPct }) {
+  const above = typeof cpuPct === 'number' && typeof zeroCpuPct === 'number' ? cpuPct - zeroCpuPct : null;
+  return judge('T4', [
+    check('Node CPU, idle sessions', cpuPct, LIMITS.T4.cpuPct, '% of one core'),
+    check('above the instance with zero sessions', above, LIMITS.T4.aboveZeroPoints, 'points'),
+  ]);
+}
+
+/** T5 (with T5c): the burst to one watcher and to three; `checksumsEqual` compares what the three received. */
+export function evaluateT5({ one, three }) {
+  const rates = three.mibPerSec;
+  const slowest =
+    rates.length > 0 && rates.every((rate) => typeof rate === 'number' && Number.isFinite(rate))
+      ? Math.min(...rates)
+      : null;
+  const different = typeof three.checksumsEqual === 'boolean' ? Number(!three.checksumsEqual) : null;
+  return judge('T5', [
+    checkAtLeast('burst throughput, one watcher', one.mibPerSec, LIMITS.T5.oneMibPerSec, 'MiB/s'),
+    check('health p95 during the burst', one.healthP95Ms, LIMITS.T5.healthP95Ms, 'ms'),
+    checkAtLeast('burst throughput, slowest of three watchers', slowest, LIMITS.T5.threeMibPerSec, 'MiB/s'),
+    check('checksum differences between the three watchers', different, 0, 'differences'),
+  ]);
+}
+
+/** T6: a watcher that stops reading during a large burst is evicted and costs a bounded amount of memory. */
+export function evaluateT6({ rssGrowthBytes, evicted }) {
+  return judge('T6', [
+    check('RSS growth during the burst', rssGrowthBytes, LIMITS.T6.rssGrowthBytes, 'bytes'),
+    check('stuck watchers not evicted', typeof evicted === 'boolean' ? Number(!evicted) : null, 0, 'watchers'),
+  ]);
+}
+
+/** T7: after the create and kill cycles. A negative console host delta (fewer than before) is no leak. */
+export function evaluateT7({ rssGrowthBytes, leftoverProcesses, consoleHostDelta }) {
+  return judge('T7', [
+    check('RSS growth after the cycles', rssGrowthBytes, LIMITS.T7.rssGrowthBytes, 'bytes'),
+    check('leftover child processes', leftoverProcesses, LIMITS.T7.leftoverProcesses, 'processes'),
+    check('console hosts above the baseline', consoleHostDelta, LIMITS.T7.consoleHostDelta, 'processes'),
+  ]);
+}
+
+/** T8: reconnect to the last replayed byte, one figure per reconnect. */
+export function evaluateT8(reconnectMs) {
+  return judge('T8', [check('reconnect with a full replay, p95', p95(reconnectMs), LIMITS.T8.replayP95Ms, 'ms')]);
+}
+
+/** T9: boot to healthy with the terminal module present (the B6 figure of the user instance). The worst boot decides. */
+export function evaluateT9(bootMs) {
+  return judge('T9', [check('boot to healthy (worst run)', maximum(bootMs), LIMITS.T9.startToHealthyMs, 'ms')]);
+}
+
+/** T10: the RSS slope of the soak; NOT MEASURED when the soak did not run. */
+export function evaluateT10({ slopeBytesPer10Min, soakMinutes }) {
+  let note = null;
+  if (!(soakMinutes > 0)) note = 'the soak phase did not run (--soak-minutes 0)';
+  else if (soakMinutes < 30) note = `the soak ran ${String(soakMinutes)} minutes, the budget is stated for 30`;
+  return judge(
+    'T10',
+    [check('RSS slope per 10 minutes', slopeBytesPer10Min, LIMITS.T10.slopeBytesPer10Min, 'bytes')],
+    note,
+  );
+}
+
 /** True when the host is the class of the budget table (`host` is `{ platform, cpus, node }` of a result). */
 export function isReferenceHost(host) {
   const major = Number.parseInt(String(host.node).split('.')[0], 10);
@@ -260,10 +388,11 @@ export function isReferenceHost(host) {
   );
 }
 
-const NOT_IN_HARNESS = 'not measured by the scripts of this run (bench-idle.mjs measures B1 to B3 and B7)';
+const NOT_IN_HARNESS =
+  'not measured by the scripts of this run (bench-idle.mjs measures B1 to B3 and B7, bench-terminal.mjs T1 to T10)';
 
 /**
- * The summary of a run: one row per budget B1..B7 (rows not supplied are NOT MEASURED), the host class and the exit code.
+ * The summary of a run: one row per budget B1..B7 and T1..T10 (rows not supplied are NOT MEASURED), the host class and the exit code.
  * On a host that is not the class of the budget table the figures are printed and a FAIL is marked as a deviation: the
  * budgets are not asserted there (`asserted: false`, exit code 0). `ids` narrows the table to the budgets of one script.
  */
@@ -287,7 +416,9 @@ export function describeRow(row) {
   const lines = row.checks.map((c) =>
     c.figure === null
       ? `${c.name}: not measured`
-      : `${c.name}: ${String(c.figure)} ${c.unit} (limit ${String(c.limit)})${c.ok ? '' : ' EXCEEDED'}`,
+      : `${c.name}: ${String(c.figure)} ${c.unit} (${c.bound === 'min' ? 'at least' : 'limit'} ${String(c.limit)})${
+          c.ok ? '' : c.bound === 'min' ? ' MISSED' : ' EXCEEDED'
+        }`,
   );
   const note = row.note === null || row.note === undefined ? '' : ` [${row.note}]`;
   return `${row.id} ${row.status}${note}${lines.length === 0 ? '' : `\n  ${lines.join('\n  ')}`}`;

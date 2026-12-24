@@ -1,7 +1,7 @@
-// `npm run bench`: runs every bench/bench-*.mjs in name order (one child process each, forwarding --launcher), reads the JSON
-// document each prints, and writes bench/results/summary-<UTC stamp>.json with one PASS, FAIL or NOT MEASURED row per budget
-// B1..B7. Exit 1 when a budget fails on the host class of the budget table; `--report-only` always exits 0.
-// Usage: node bench/run-all.mjs [--launcher <path>] [--report-only]
+// `npm run bench`: runs every bench/bench-*.mjs in name order (one child process each, forwarding --launcher and --mode), reads
+// the JSON document each prints, and writes bench/results/summary-<UTC stamp>.json with one PASS, FAIL or NOT MEASURED row per
+// budget B1..B7 and T1..T10. Exit 1 when a budget fails on the host class of the budget table; `--report-only` always exits 0.
+// Usage: node bench/run-all.mjs [--launcher <path>] [--mode dev|bundle] [--report-only]
 import { readdirSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
@@ -10,24 +10,25 @@ import { parseArgs } from 'node:util';
 import { describeRow, notMeasured, summarize } from './lib/stats.mjs';
 import { BENCH_DIR, RESULTS_DIR, describeHost, resolveTarget, runNode, writeResult } from './lib/target.mjs';
 
-/** The budgets each script answers for (design 06 section 8.3). */
+/** The budgets each script answers for (design 06 section 8.3, design 08 section 7). */
 const BUDGETS_OF = {
   'bench-api.mjs': ['B5'],
   'bench-first-import.mjs': ['B4'],
   'bench-idle.mjs': ['B1', 'B2', 'B3', 'B7'],
   'bench-search.mjs': [],
   'bench-start.mjs': ['B6'],
+  'bench-terminal.mjs': ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10'],
 };
 
 const { values } = parseArgs({
   args: process.argv.slice(2),
-  options: { launcher: { type: 'string' }, 'report-only': { type: 'boolean' } },
+  options: { launcher: { type: 'string' }, mode: { type: 'string' }, 'report-only': { type: 'boolean' } },
   strict: true,
 });
 
 let host;
 try {
-  host = describeHost(await resolveTarget({ launcher: values.launcher }));
+  host = describeHost(await resolveTarget({ launcher: values.launcher, mode: values.mode }));
 } catch (error) {
   process.stderr.write(`bench: ${error instanceof Error ? error.message : String(error)}\n`);
   process.exit(1);
@@ -38,6 +39,7 @@ const scripts = readdirSync(BENCH_DIR)
   .toSorted();
 const forwarded = [
   ...(values.launcher === undefined ? [] : ['--launcher', values.launcher]),
+  ...(values.mode === undefined ? [] : ['--mode', values.mode]),
   ...(values['report-only'] === true ? ['--report-only'] : []),
 ];
 
