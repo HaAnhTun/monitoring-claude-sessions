@@ -177,6 +177,24 @@ describe('the session (TC-UI-12 and design 6.3)', () => {
     expect(rig.fake.sockets.instances).toHaveLength(1);
   });
 
+  it('puts the folder path and the state on one line under the name', async () => {
+    renderPane(terminalState(PLAIN, { row: { kind: 'registry', state: 'working', waitingFor: null } }));
+    await regionOf(PLAIN);
+    const meta = screen.getByTitle(PLAIN.path).parentElement;
+    expect(meta).toHaveClass('workspace-header__meta');
+    expect(meta?.querySelector('.workspace-header__facts .badge--state')).not.toBeNull();
+  });
+
+  it('names each icon action by its word, which a narrow pane does not draw', async () => {
+    renderPane(terminalState(PLAIN));
+    await regionOf(PLAIN);
+    const redraw = screen.getByRole('button', { name: msg('workspace.pane.redraw') });
+    expect(redraw.querySelector('.workspace-header__glyph svg')).not.toBeNull();
+    expect(redraw.querySelector('.workspace-header__word')).toHaveTextContent(msg('workspace.pane.redraw'));
+    expect(redraw).toHaveAttribute('aria-label', msg('workspace.pane.redraw'));
+    expect(redraw).toHaveAttribute('title', msg('workspace.pane.redrawTip'));
+  });
+
   it('shows the word of a registry state and no link to the monitor before a transcript is tracked', async () => {
     renderPane(terminalState(PLAIN, { row: { kind: 'registry', state: 'working', waitingFor: null } }));
     await regionOf(PLAIN);

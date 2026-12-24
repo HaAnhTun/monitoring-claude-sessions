@@ -296,6 +296,18 @@ describe('the status line (design 04 6.3)', () => {
     expect(statusText(plain)).toBe(msg('terminal.ended.exited'));
   });
 
+  it('leaves the sentence of the ending to the banner of the pane: the status line keeps it for assistive technology only', async () => {
+    const rig = await renderLive();
+    const line = (): Element | null => rig.root.querySelector('.terminal-status');
+    expect(line()).not.toHaveClass('sr-only');
+    act(() => {
+      rig.socket.message({ type: 'exit', code: 0, signal: null });
+    });
+    expect(line()).toHaveClass('sr-only');
+    expect(line()).toHaveAttribute('role', 'status');
+    expect(statusText(rig)).toBe(msg('terminal.ended.exitCode', { code: 0 }));
+  });
+
   it('says the connection failed with Retry after a close that is our own bug', async () => {
     const rig = await renderLive();
     drop(rig.socket, 1009);

@@ -148,6 +148,7 @@
   margin: 0;
 }
 .session-stat {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -191,10 +192,11 @@
   line-height: var(--lh-xs);
 }
 
-/* The token figures sit in the tile as one line of two big numbers; the note about the subagents is the small line under them. */
+/* The token figures sit in the tile as one line of two big numbers; the note about the subagents is the small line under them.
+   The breakdown button is in the corner of the tile, so the figures have its whole width. */
 .session-stat__figures .token-figures--tiles {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 0 var(--sp-3);
 }
@@ -207,9 +209,9 @@
   gap: var(--sp-2);
 }
 .session-stat__figures .popover {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
+  position: absolute;
+  inset-block-start: var(--sp-1);
+  inset-inline-end: var(--sp-2);
 }
 .session-stat__figures .popover .btn {
   min-height: var(--ctl-h-inline);

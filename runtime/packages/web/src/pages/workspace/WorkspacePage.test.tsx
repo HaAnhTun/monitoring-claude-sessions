@@ -230,6 +230,30 @@ describe('which page it is', () => {
     ).toBeInTheDocument();
     expect(rig.api.callsTo('terminalState').length).toBeGreaterThan(1);
   });
+
+  it('says a failure of both reads once, in the pane, and its retry asks for the folders again as well', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    const rig = renderPage({
+      handlers: {
+        terminalState: () => (fail ? errorResponse('internal_error') : makeTerminalState([])),
+        listFolders: () => (fail ? errorResponse('internal_error') : makeFolderList([makeFolder(1)])),
+      },
+    });
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: msg('common.retryNow') })).toHaveLength(1);
+    });
+    const before = rig.api.callsTo('listFolders').length;
+    fail = false;
+    await user.click(within(alert).getByRole('button', { name: msg('common.retryNow') }));
+    await waitFor(() => {
+      expect(rig.api.callsTo('listFolders').length).toBeGreaterThan(before);
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: msg('workspace.pane.none.title') }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('the selection is the address', () => {

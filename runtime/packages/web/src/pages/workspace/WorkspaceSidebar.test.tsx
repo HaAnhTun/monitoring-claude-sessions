@@ -156,6 +156,23 @@ describe('WorkspaceSidebar', () => {
       });
     });
 
+    it('leaves the failure to the pane when the terminal state could not be read either', async () => {
+      const { api } = renderSidebar({
+        folders: errorResponse('internal_error'),
+        terminal: errorResponse('internal_error'),
+      });
+      await waitFor(() => {
+        expect(api.callsTo('listFolders').length).toBeGreaterThan(0);
+        expect(nav().querySelector('.workspace-sidebar__list')).toHaveAttribute('aria-busy', 'false');
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: msg('common.retryNow') })).toBeNull();
+        expect(nav().querySelector('.state--error')).toBeNull();
+      });
+      // the other actions of the column stay
+      expect(screen.getByRole('button', { name: msg('workspace.otherFolder') })).toBeInTheDocument();
+    });
+
     it('keeps the folders and says how old they are when a refresh fails', async () => {
       const { api, queryClient } = renderSidebar();
       await loaded();

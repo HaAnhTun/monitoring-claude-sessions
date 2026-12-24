@@ -2,7 +2,7 @@
    the cell colours and the font come from the terminal options the view builds from the tokens (`lib/term-theme.ts`), never from here.
    `xterm.css` is imported before this file in the components layer, so a plain rule below beats it and no `!important` is needed. */
 
-/* the whole view (`TerminalView`, the skip link target `#terminal`): the bar above and the box below, taking the room the pane gives */
+/* the whole view (`TerminalView`, the skip link target `#terminal`): the box and, drawn below it, the bar, taking the room the pane gives */
 .terminal-view {
   display: flex;
   flex: 1 1 auto;
@@ -16,14 +16,17 @@
   outline: none;
 }
 
-/* the status line, its one action and the hint: one row that wraps instead of growing the page sideways */
+/* the status line, its one action and the hint: one row that wraps instead of growing the page sideways. It is drawn below the
+   terminal, so the terminal starts high (design 05 section 7.4); in the document it stays before the terminal, so that its action is
+   reached with Tab without passing the program, which takes Tab for itself */
 .terminal-bar {
   display: flex;
   flex-wrap: wrap;
+  order: 1;
   align-items: center;
   gap: var(--sp-2) var(--sp-4);
   padding: var(--sp-2) var(--sp-4);
-  border-bottom: var(--border-w) solid var(--border);
+  border-top: var(--border-w) solid var(--border);
 }
 
 .terminal-status {
@@ -45,9 +48,12 @@
   background: var(--term-bg);
 }
 
+/* content-box: the fit addon reads the computed height and width of the host, which leave the padding out only then; with
+   border-box the grid was as much as the padding too large and the last row was cut */
 .terminal-host {
   position: absolute;
   inset: 0;
+  box-sizing: content-box;
   overflow: hidden;
   padding: 6px 0 0 10px;
   background: var(--term-bg);

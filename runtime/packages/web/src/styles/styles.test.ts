@@ -491,6 +491,76 @@ describe('style architecture (ADR 0071 decision 10)', () => {
       });
     });
 
+    describe('the Workspace layout (CAW-155, the limits of design 05 section 7.4)', () => {
+      const workspace = (selector: string, property: string, media: string | null = null): string =>
+        declared('workspace.css', selector, property, media);
+      const terminal = (selector: string, property: string): string => declared('terminal.css', selector, property);
+      const NARROW_PANE = '@container (max-width: 1099px)';
+      const NARROWER_PANE = '@container (max-width: 939px)';
+
+      it('keeps the screen-reader texts of a scrolled box inside it, so the page behind never grows', () => {
+        for (const selector of ['.workspace-sidebar__list', '.workspace-strip']) {
+          expect(workspace(selector, 'position'), selector).toBe('relative');
+        }
+      });
+
+      it('gives a pane without a project column the whole width', () => {
+        expect(workspace('.workspace-pane:first-child', 'grid-column')).toBe('1 / -1');
+      });
+
+      it('makes the overlay a sheet over the Menu bar below 900 px', () => {
+        const sheet = '@media (max-width: 899px)';
+        expect(workspace(".workspace-sidebar[data-overlay='true']", 'position', sheet)).toBe('fixed');
+        expect(workspace(".workspace-sidebar[data-overlay='true']", 'z-index', sheet)).toBe('25');
+      });
+
+      it('leaves the padding of the terminal host out of the height and width the fit reads', () => {
+        // the fit addon reads the computed height of the host, which is the content height only with content-box
+        expect(terminal('.terminal-host', 'box-sizing')).toBe('content-box');
+        expect(terminal('.terminal-host', 'padding')).toBe('6px 0 0 10px');
+      });
+
+      it('draws the status line below the terminal, so it takes no room above it', () => {
+        expect(terminal('.terminal-bar', 'order')).toBe('1');
+        expect(terminal('.terminal-bar', 'border-top')).toBe('var(--border-w) solid var(--border)');
+      });
+
+      it('lets the folder and session names keep their line, and the chips wrap under them', () => {
+        expect(workspace('.workspace-folder__head', 'flex-wrap')).toBe('wrap');
+        expect(workspace('.workspace-folder__name', 'max-width')).toBe('calc(100% - 10px - var(--sp-3))');
+        expect(workspace('.workspace-session__head', 'flex-wrap')).toBe('wrap');
+      });
+
+      it('keeps the two buttons of a recent session together', () => {
+        expect(workspace('.workspace-recent__actions', 'display')).toBe('flex');
+        expect(workspace('.workspace-recent__actions', 'flex')).toBe('none');
+        expect(workspace('.workspace-recent__actions', 'margin-inline-start')).toBe('auto');
+      });
+
+      it('keeps the session header to the name line and one line of path and figures', () => {
+        expect(workspace('.workspace-pane', 'container-type')).toBe('inline-size');
+        expect(workspace('.workspace-header', 'padding')).toBe('var(--sp-2) var(--sp-4)');
+        expect(workspace('.workspace-header__meta', 'display')).toBe('flex');
+        expect(workspace('.workspace-header__path', 'text-overflow')).toBe('ellipsis');
+        expect(workspace('.workspace-header__glyph', 'display')).toBe('none');
+      });
+
+      it('draws two actions of a narrow pane as icons', () => {
+        expect(workspace('.workspace-header__glyph', 'display', NARROW_PANE)).toBe('inline-flex');
+        expect(workspace('.workspace-header__word', 'display', NARROW_PANE)).toBe('none');
+      });
+
+      it('keeps only the output figure in the header of a narrower pane', () => {
+        const rest = '.workspace-header__facts .token-figures__item:nth-child(n + 2)';
+        expect(workspace(rest, 'display', NARROWER_PANE)).toBe('none');
+      });
+
+      it('takes the breakdown button of the token tile out of the line of its figures', () => {
+        expect(declared('session-detail.css', '.session-stat', 'position')).toBe('relative');
+        expect(declared('session-detail.css', '.session-stat__figures .popover', 'position')).toBe('absolute');
+      });
+    });
+
     it('has the .brand mark in shell.css: the product name at 13 px and 600, the brand orange only as a shape', () => {
       expect(declared('shell.css', '.brand', 'font-size')).toBe('var(--fs-md)');
       expect(declared('shell.css', '.brand', 'font-weight')).toBe('var(--fw-semibold)');

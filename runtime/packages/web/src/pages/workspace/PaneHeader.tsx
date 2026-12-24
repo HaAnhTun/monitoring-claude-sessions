@@ -6,6 +6,8 @@ import type { Ref } from 'react';
 import { Link } from 'react-router';
 
 import { Button } from '../../components/Button.tsx';
+import { Icon } from '../../components/Icon.tsx';
+import type { IconName } from '../../components/icons.ts';
 import { StateBadge } from '../../components/StateBadge.tsx';
 import { TokenFigures } from '../../components/TokenFigures.tsx';
 import { useT } from '../../i18n/context.ts';
@@ -63,6 +65,19 @@ function RowStatus({ row }: { row: RowState }) {
   }
 }
 
+/** An action that is its word in a wide pane and its icon in a narrow one (styles/workspace.css); the control carries the word as
+ * its label, so it keeps its name either way. */
+function ActionLabel({ icon, word }: { icon: IconName; word: string }) {
+  return (
+    <>
+      <span className="workspace-header__glyph">
+        <Icon name={icon} />
+      </span>
+      <span className="workspace-header__word">{word}</span>
+    </>
+  );
+}
+
 export function PaneHeader({ session, row, headingRef, ended, list, toggleRef, onRedraw, onStop }: PaneHeaderProps) {
   const t = useT();
   const monitorId = session.link.sessionId;
@@ -93,27 +108,41 @@ export function PaneHeader({ session, row, headingRef, ended, list, toggleRef, o
               </span>
             )}
           </div>
-          <p className="workspace-header__path muted" title={session.path}>
-            {session.path}
-          </p>
+          <div className="workspace-header__meta">
+            <p className="workspace-header__path muted" title={session.path}>
+              {session.path}
+            </p>
+            <div className="workspace-header__facts">
+              <RowStatus row={row} />
+              {session.viewers > 1 ? (
+                <span className="workspace-header__note">
+                  {t('workspace.session.viewers', { count: session.viewers })}
+                </span>
+              ) : null}
+            </div>
+          </div>
         </div>
-      </div>
-      <div className="workspace-header__facts">
-        <RowStatus row={row} />
-        {session.viewers > 1 ? (
-          <span className="workspace-header__note">{t('workspace.session.viewers', { count: session.viewers })}</span>
-        ) : null}
       </div>
       <div className="workspace-header__actions">
         {monitorId === null ? null : (
-          <Link className="btn btn-quiet" to={`/sessions/${encodeURIComponent(monitorId)}`}>
-            {t('workspace.session.openMonitor')}
+          <Link
+            className="btn btn-quiet"
+            aria-label={t('workspace.session.openMonitor')}
+            to={`/sessions/${encodeURIComponent(monitorId)}`}
+            title={t('workspace.session.openMonitor')}
+          >
+            <ActionLabel icon="sessions" word={t('workspace.session.openMonitor')} />
           </Link>
         )}
         {ended ? null : (
           <>
-            <Button variant="quiet" title={t('workspace.pane.redrawTip')} onClick={onRedraw}>
-              {t('workspace.pane.redraw')}
+            <Button
+              variant="quiet"
+              aria-label={t('workspace.pane.redraw')}
+              title={t('workspace.pane.redrawTip')}
+              onClick={onRedraw}
+            >
+              <ActionLabel icon="refresh" word={t('workspace.pane.redraw')} />
             </Button>
             <Button data-tone="danger" onClick={onStop}>
               {t('workspace.pane.stop')}

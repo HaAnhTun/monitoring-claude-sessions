@@ -343,12 +343,12 @@ export const TERMINAL_MIN_COLS = 80;
  * themes, the same in both languages unless said.
  *   - tallest row at 1024 px: 75 (the configuration table of Settings); 75 + 24 is above the old limit, so 80 stays
  *   - top of the first sessions row at 1440x900: 250; the limit becomes 274
- *   - top of the first transcript row at 1440x900: 283.5 in English; 283.5 + 24 is above the old limit, so 300 stays. In
- *     Vietnamese it is 309.5, which breaks the old limit: pinned below (`KD-vi-transcript-top`)
+ *   - top of the first transcript row at 1440x900: 283.5; 283.5 + 24 is above the old limit, so 300 stays
  * Measured in the same run and held to the design values, with no ratchet: four transcript rows in view at 600 px (three are
- * asked for); the narrowest terminal has 83 columns at 600 px (96 at 1024, 127 at 1280, 150 at 1440, 218 at 1920; 80 are asked
- * for); the first project row is at 114 px, and at 153 px in the overlay below 1024 px (limit 110, pinned below); the top of the
- * terminal is between 129 and 317 px (limit 96, pinned below). At most 7 Tab stops come before the main content (limit 10).
+ * asked for); the narrowest terminal has 82 columns at 600 px (94 at 1024, 125 at 1280, 148 at 1440, 217 at 1920; 80 are asked
+ * for). Since CAW-155 the first project row is at 106 px (66 px in the overlay below 900 px; limit 110), and the terminal starts
+ * at 95 px from 1024 px on (limit 96); an ended session, and every terminal below 900 px, start lower (pinned below). At most 7
+ * Tab stops come before the main content (limit 10).
  */
 export const MEASURED = {
   maxRowHeight1024: 75,
@@ -576,33 +576,7 @@ export function pins(
   return pages.flatMap((page) => viewports.map((viewport): DefectPin => ({ page, viewport, measured, ...options })));
 }
 
-/** The views of the Workspace that show the project column from 1024 px on (a state without folders shows no row). */
-const WITH_PROJECT_COLUMN = [
-  'workspace',
-  'workspace-projects',
-  'workspace-projects-end',
-  'workspace-session',
-  'terminal-colors',
-  'terminal-vi',
-  'terminal-ended',
-  'workspace-kill-dialog',
-  'workspace-resume-dialog',
-  'workspace-folder-picker-busy',
-  'workspace-not-found',
-] as const;
-/** The same, of the views that are also held to the wide sizes. */
-const WIDE_WITH_PROJECT_COLUMN = [
-  'workspace',
-  'workspace-projects',
-  'workspace-session',
-  'terminal-colors',
-  'terminal-vi',
-] as const;
-/** The views that open the project list where it is an overlay. */
-const WITH_PROJECT_OVERLAY = ['workspace-projects', 'workspace-projects-end', 'workspace-resume-dialog'] as const;
-
-const COLUMN_SIZES = ['1440x900', '1024x768'] as const;
-const WIDE_SIZES = ['1920x1080', '1280x720'] as const;
+/** The window size at which the shell draws its Menu bar and the project list is an overlay. */
 const OVERLAY_SIZES = ['600x900'] as const;
 
 /**
@@ -612,60 +586,17 @@ const OVERLAY_SIZES = ['600x900'] as const;
  */
 export const KNOWN_DEFECTS: readonly KnownDefect[] = [
   {
-    id: 'KD-main-bleed-clip',
-    rule: 'clippedText',
-    defect:
-      'main.main--bleed hides its vertical overflow while its content is taller than its box (1265 px in 860 px at 1440x900) on every Workspace view that shows the project list',
-    pins: [
-      ...pins(WITH_PROJECT_COLUMN, COLUMN_SIZES, 1),
-      ...pins(WIDE_WITH_PROJECT_COLUMN, WIDE_SIZES, 1),
-      ...pins(WITH_PROJECT_OVERLAY, OVERLAY_SIZES, 1),
-    ],
-  },
-  {
-    id: 'KD-terminal-host-padding',
-    rule: 'clippedText',
-    defect:
-      'the terminal host has 6 px of top padding that the fit does not subtract: where the height of the host leaves less than 6 px over a whole number of rows, the last row is cut by up to 5 px',
-    pins: pins(['workspace-session', 'workspace-kill-dialog'], OVERLAY_SIZES, 1),
-  },
-  {
-    id: 'KD-list-first-row',
-    rule: 'listFirstRowTop',
-    defect:
-      'the first project row starts at 114 px (top bar 40, heading 36, filter 30, gap 8), 4 px beyond the limit of 110; in the overlay below 1024 px the Menu bar of the shell adds 39 px',
-    pins: [
-      ...pins(WITH_PROJECT_COLUMN, COLUMN_SIZES, 114),
-      ...pins(WIDE_WITH_PROJECT_COLUMN, WIDE_SIZES, 114),
-      ...pins(WITH_PROJECT_OVERLAY, OVERLAY_SIZES, 153),
-    ],
-  },
-  {
     id: 'KD-terminal-top',
     rule: 'terminalTop',
     defect:
-      'the terminal starts far below 96 px: the session header wraps to two or three rows (61 to 119 px), the status line adds 28 px, the banner of an ended session 57 to 95 px, and below 1024 px the Menu bar 39 px',
+      'the terminal of an ended session starts below 96 px: its banner stands above it (39 px, 65 px where its buttons wrap); below 900 px the Menu bar of the shell adds 39 px above every terminal, and the header of a watched session takes a third line',
     pins: [
-      ...pins(['terminal-colors', 'terminal-vi'], ['1440x900', '1280x720', '1920x1080'], 129),
-      ...pins(['workspace-session'], ['1920x1080'], 129),
-      ...pins(['workspace-session'], ['1440x900', '1280x720'], 163),
-      ...pins(['workspace-kill-dialog'], ['1440x900'], 163),
-      ...pins(['terminal-ended'], ['1440x900'], 186),
-      ...pins(['terminal-colors', 'terminal-vi'], ['1024x768'], 163),
-      ...pins(['workspace-session', 'workspace-kill-dialog'], ['1024x768'], 187),
-      ...pins(['terminal-ended'], ['1024x768'], 254, { locale: 'en' }),
-      ...pins(['terminal-ended'], ['1024x768'], 278, { locale: 'vi' }),
-      ...pins(['terminal-colors', 'terminal-vi'], OVERLAY_SIZES, 202),
-      ...pins(['workspace-session', 'workspace-kill-dialog'], OVERLAY_SIZES, 226),
-      ...pins(['terminal-ended'], OVERLAY_SIZES, 317),
+      ...pins(['terminal-ended'], ['1440x900'], 134),
+      ...pins(['terminal-ended'], ['1024x768'], 160),
+      ...pins(['terminal-ended'], OVERLAY_SIZES, 199),
+      ...pins(['terminal-colors', 'terminal-vi'], OVERLAY_SIZES, 134),
+      ...pins(['workspace-session', 'workspace-kill-dialog'], OVERLAY_SIZES, 152),
     ],
-  },
-  {
-    id: 'KD-vi-transcript-top',
-    rule: 'transcriptFirstRowTop',
-    defect:
-      'in Vietnamese the token tile of the session header wraps to a third line at 1440 px, so the first transcript row starts at 309.5 px, beyond the old limit of 300',
-    pins: pins(['session-detail-transcript'], ['1440x900'], 309.5, { locale: 'vi' }),
   },
 ];
 

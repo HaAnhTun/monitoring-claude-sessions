@@ -1,6 +1,7 @@
 /* The Workspace page (CAW design 04 sections 2.4, 6 and 10): the grid of the project column and the terminal pane, the project column
    itself (filter, folders, live and recent sessions, footer) and the overlay it becomes below 1024 px. Every selector starts with
-   `.workspace`, every colour is a token (no colour literal: tokens-usage.test.ts), and nothing here restyles another file's classes.
+   `.workspace`, every colour is a token (no colour literal: tokens-usage.test.ts). Another file's classes are touched only for the room they take inside
+   the pane header (the token figures).
    The activity mark is a shape (disc, half disc, ring), never colour alone: its words are `sr-only` in the markup. */
 
 /* ---- the grid: list column and pane ---- */
@@ -65,8 +66,16 @@
     box-shadow: var(--elev-2);
   }
 }
+/* below 900 px the shell draws a Menu bar above the page: the sheet covers the window, as the navigation sheet does, so the first
+   project row starts where it does in the column (the list limit of design 05 section 7.4) */
+@media (max-width: 899px) {
+  .workspace-sidebar[data-overlay='true'] {
+    position: fixed;
+    z-index: 25;
+  }
+}
 .workspace-sidebar__heading {
-  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  padding: var(--sp-3) var(--sp-4) var(--sp-2);
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-weight: var(--fw-semibold);
@@ -80,6 +89,7 @@
 /* ---- the "Needs you" strip (ADR 0107): below the list, above the footer, and rendered only while a session needs the person. It
    keeps its height up to a share of the column and then scrolls itself; the list takes the rest. ---- */
 .workspace-strip {
+  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -159,7 +169,10 @@
 .workspace-sidebar__status:empty {
   display: none;
 }
+/* positioned: an absolutely placed child (a screen-reader text) of a scrolled row stays inside the scroller, instead of being
+   placed against the grid and making the page behind taller than the window */
 .workspace-sidebar__list {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   padding: 0 var(--sp-2);
@@ -232,11 +245,12 @@
 }
 .workspace-folder__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
+  column-gap: var(--sp-3);
   width: 100%;
   min-height: var(--row-h-list);
-  padding: 0 var(--sp-3);
+  padding: var(--sp-1) var(--sp-3);
   background: transparent;
   border: 0;
   border-radius: var(--radius);
@@ -254,8 +268,10 @@
 .workspace-session__link:focus-visible {
   outline-offset: -2px;
 }
+/* the name keeps the line of the mark and is cut only when it is longer than the whole head; the count and the time wrap under it */
 .workspace-folder__name {
   flex: 1 1 auto;
+  max-width: calc(100% - 10px - var(--sp-3));
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -278,6 +294,7 @@
 }
 .workspace-folder__time {
   flex: none;
+  margin-inline-start: auto;
   font-size: var(--fs-xs);
   font-weight: var(--fw-regular);
   white-space: nowrap;
@@ -335,8 +352,9 @@
 }
 .workspace-session__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
+  column-gap: var(--sp-3);
   min-width: 0;
 }
 .workspace-session__name {
@@ -405,12 +423,13 @@
   color: var(--text-muted);
   font-size: var(--fs-xs);
 }
-.workspace-recent__row .btn {
+/* Resume and the quiet native-terminal button (CAW-145) wrap together, at the end of their line */
+.workspace-recent__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
   margin-inline-start: auto;
-}
-/* the quiet native-terminal button (CAW-145) sits right after Resume, which already takes the free space */
-.workspace-recent__row .btn + .btn {
-  margin-inline-start: 0;
 }
 .workspace-recent__all {
   display: inline-block;
@@ -425,6 +444,12 @@
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
+  /* the header follows the width of the pane, which the column and the rail decide, not the width of the window */
+  container-type: inline-size;
+}
+/* no project column (no session in the browser, or no terminals on this system): the pane is the only child and takes both tracks */
+.workspace-pane:first-child {
+  grid-column: 1 / -1;
 }
 /* a notice (loading, nothing selected, locked, failed) sits at the top of the pane and scrolls on its own when it must */
 .workspace-pane > .state,
@@ -440,12 +465,13 @@
   color: var(--text-muted);
   font-size: var(--fs-sm);
 }
+/* two lines: the name, and under it the folder with the state and the figures (design 05 section 7.4: the terminal starts high) */
 .workspace-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-2) var(--sp-5);
-  padding: var(--sp-3) var(--sp-4);
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
   border-bottom: var(--border-w) solid var(--border);
   background: var(--surface);
 }
@@ -457,6 +483,14 @@
   min-width: 0;
 }
 .workspace-header__title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.workspace-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-4);
   min-width: 0;
 }
 .workspace-header__name {
@@ -485,17 +519,26 @@
 .workspace-header__name:focus {
   outline: none;
 }
+/* one line that gives way to the figures; the whole path is in the tooltip */
 .workspace-header__path {
+  flex: 1 1 6rem;
+  max-width: max-content;
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-size: var(--fs-sm);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .workspace-header__facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-2) var(--sp-4);
+  gap: 0 var(--sp-4);
   min-width: 0;
+}
+.workspace-header__facts .token-figures--line {
+  column-gap: var(--sp-4);
 }
 .workspace-header__note {
   color: var(--text-muted);
@@ -511,17 +554,39 @@
   border-color: var(--state-failed-fg);
   color: var(--state-failed-fg);
 }
+/* the icon of an action stands for its word only in a narrow pane; the control is named by its label attribute, so the word may go */
+.workspace-header__glyph {
+  display: none;
+}
+@container (max-width: 1099px) {
+  .workspace-header__glyph {
+    display: inline-flex;
+  }
+  .workspace-header__word {
+    display: none;
+  }
+}
+/* narrower still: the output figure alone; the others are on the page of the session in the monitor */
+@container (max-width: 939px) {
+  .workspace-header__facts .token-figures__item:nth-child(n + 2) {
+    display: none;
+  }
+}
 .workspace-ended {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3) var(--sp-5);
-  padding: var(--sp-3) var(--sp-4);
+  gap: var(--sp-2) var(--sp-5);
+  padding: var(--sp-2) var(--sp-4);
   border-bottom: var(--border-w) solid var(--border-strong);
   background: var(--surface-2);
 }
 .workspace-ended__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-4);
   min-width: 0;
 }
 .workspace-ended__title {

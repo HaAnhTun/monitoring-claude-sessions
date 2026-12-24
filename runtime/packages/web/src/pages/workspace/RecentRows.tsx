@@ -48,31 +48,33 @@ function RecentRow({ summary, onResume, onOpenNative }: RecentRowProps) {
       <span className="workspace-recent__time">
         <RelativeTime iso={summary.lastActivityAt} />
       </span>
-      <Button
-        variant="quiet"
-        data-nav-item=""
-        data-nav-id={`resume:${summary.id}`}
-        aria-label={[t('workspace.recent.resume'), summary.label].join(' ')}
-        title={t('workspace.recent.resumeTip')}
-        onClick={() => {
-          onResume(summary);
-        }}
-      >
-        {t('workspace.recent.resume')}
-      </Button>
-      {onOpenNative === null ? null : (
+      <div className="workspace-recent__actions">
         <Button
-          variant="icon"
-          icon="external"
+          variant="quiet"
           data-nav-item=""
-          data-nav-id={`native:${summary.id}`}
-          aria-label={[t('workspace.recent.openNative'), summary.label].join(' ')}
-          title={t('workspace.recent.openNativeTip')}
+          data-nav-id={`resume:${summary.id}`}
+          aria-label={[t('workspace.recent.resume'), summary.label].join(' ')}
+          title={t('workspace.recent.resumeTip')}
           onClick={() => {
-            onOpenNative(summary);
+            onResume(summary);
           }}
-        />
-      )}
+        >
+          {t('workspace.recent.resume')}
+        </Button>
+        {onOpenNative === null ? null : (
+          <Button
+            variant="icon"
+            icon="external"
+            data-nav-item=""
+            data-nav-id={`native:${summary.id}`}
+            aria-label={[t('workspace.recent.openNative'), summary.label].join(' ')}
+            title={t('workspace.recent.openNativeTip')}
+            onClick={() => {
+              onOpenNative(summary);
+            }}
+          />
+        )}
+      </div>
     </li>
   );
 }

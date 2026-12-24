@@ -247,6 +247,8 @@ export function WorkspaceSidebar({
 
   const loading = foldersData === undefined && !folders.isError;
   const failure = foldersData === undefined && folders.isError ? folders.error : null;
+  // The pane says a failed first load of the terminals itself, and its retry asks for the folders too: the column does not say it twice.
+  const saidByPane = terminal.data === undefined && (terminal.error ?? auth.error) !== null;
   const empty =
     foldersData !== undefined && view.rows.length === 0 && view.hiddenByFilter === 0 && filter.trim() === '';
   const refreshFailing = foldersData !== undefined && (folders.isError || terminal.isError);
@@ -258,7 +260,7 @@ export function WorkspaceSidebar({
   if (loading) {
     list = <Skeleton rows={6} variant="list" label={t('workspace.loading')} />;
   } else if (failure !== null) {
-    list = (
+    list = saidByPane ? null : (
       <ErrorState
         kind="load"
         size="inline"

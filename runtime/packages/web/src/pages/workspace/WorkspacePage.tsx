@@ -18,7 +18,7 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { usePageChrome } from '../../app/usePageChrome.ts';
 import { ApiError, describeApiError } from '../../data/api-errors.ts';
 import { AccessFlowContext, useAuthSession, useCreateAccessFlow } from '../../data/hooks/useAuth.ts';
-import { useLinkedSessions } from '../../data/hooks/useFolders.ts';
+import { useFolders, useLinkedSessions } from '../../data/hooks/useFolders.ts';
 import { useInstance } from '../../data/hooks/useInstance.ts';
 import { usePickFolder, useStartInFolder } from '../../data/hooks/useTerminalActions.ts';
 import { useTerminalState } from '../../data/hooks/useTerminalState.ts';
@@ -111,6 +111,8 @@ function WorkspaceScreen(): ReactNode {
     [sessions],
   );
   const linked = useLinkedSessions(linkedIds);
+  // the column reads the same query: the retry of the pane asks for it again
+  const { refetch: refetchFolders } = useFolders();
   const monitor = useMemo(
     () => new Map((linked.data?.items ?? []).map((summary) => [summary.id, summary])),
     [linked.data],
@@ -349,6 +351,7 @@ function WorkspaceScreen(): ReactNode {
         onResume={setResumeId}
         onRetry={() => {
           void terminal.refetch();
+          void refetchFolders();
         }}
         onOtherFolder={hideColumn ? otherFolder : undefined}
         onOpenList={

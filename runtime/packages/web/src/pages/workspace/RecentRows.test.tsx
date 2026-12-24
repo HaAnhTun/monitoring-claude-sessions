@@ -116,6 +116,14 @@ describe('RecentRows: open in the native terminal', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('keeps the two buttons of a row in one group, so they wrap together', async () => {
+    setup({ nativeOpen: true });
+    const native = await screen.findByRole('button', { name: nativeName(A.label) });
+    const resume = screen.getByRole('button', { name: `${msg('workspace.recent.resume')} ${A.label}` });
+    expect(native.parentElement).toHaveClass('workspace-recent__actions');
+    expect(resume.parentElement).toBe(native.parentElement);
+  });
+
   it('has no axe violation with the buttons, and with the dialog open (en and vi)', async () => {
     for (const locale of ['en', 'vi'] as const) {
       const user = userEvent.setup();

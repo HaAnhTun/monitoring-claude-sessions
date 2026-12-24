@@ -1,4 +1,4 @@
-// One open terminal session (design 04 7.7, 6.3): the region the program owns, the status line above it, the hint that names the way
+// One open terminal session (design 04 7.7, 6.3): the region the program owns, the status line below it, the hint that names the way
 // out, the pill that jumps back to the newest output, and the handle the page uses from outside. The default export is for
 // `React.lazy`: the page loads this file (and through the seam, xterm) only when a session is open, so the first chunk stays small.
 //
@@ -181,7 +181,8 @@ export default function TerminalView({ session, gone, focusOnLive, onEnded, wind
   return (
     <div id="terminal" className="terminal-view" tabIndex={-1} onFocus={onRootFocus}>
       <div className="terminal-bar">
-        <p className="terminal-status" role="status">
+        {/* the banner of the pane says how the session ended: here the sentence is for assistive technology only */}
+        <p className={status.kind === 'ended' ? 'terminal-status sr-only' : 'terminal-status'} role="status">
           {line?.text}
         </p>
         {action === null ? null : (
