@@ -2,9 +2,10 @@
 // Nothing real is opened to prove it: every process runs with `HOME`, `USERPROFILE`, `CLAUDE_CONFIG_DIR` and `MCS_HOME` in a
 // temp root that holds decoy settings files and decoy `sessions/<pid>.key` files. After the whole flow the decoys are byte
 // for byte the same, no process has opened a key file (every Node process records the files it opens), the key canary is in
-// no output, and the installer resolves every scope inside the root.
+// no output, and the installer resolves every scope inside the root. The layout store has a `settings.json` of its own, so
+// the last tests hold its code to its own folder, away from every Claude config directory.
 import { execFile } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,12 +15,33 @@ import {
   createRegistryReader,
   nodeExternalFs,
   projectFolderName,
+  resolveWorkspace,
   settingsPathFor,
+  userInstanceDirOf,
   type ExternalFs,
+  type WorkspaceRef,
 } from '@mcs/engine';
+import {
+  createNodeCustomizeFs,
+  customizePaths,
+  openCustomizeStore,
+  type CustomizeFs,
+  type CustomizeStore,
+} from '@mcs/engine/customize';
 import { CliEnvelopeSchema, HooksApplyResultSchema } from '@mcs/shared';
-import { CANARY, TranscriptBuilder, scanFilesFor, waitFor, writeRegistryEntry, type UserSandbox } from '@mcs/testkit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BOOTSTRAP_PANEL_FACTS, createStaticCatalogue } from '@mcs/shared/layout';
+import {
+  CANARY,
+  FIXTURE_EPOCH_MS,
+  FakeClock,
+  TranscriptBuilder,
+  makeJunction,
+  scanFilesFor,
+  waitFor,
+  writeRegistryEntry,
+  type UserSandbox,
+} from '@mcs/testkit';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { enableHooks, forward, hookSource, spoolEnvelopes, watchTranscriptsIn } from '../isolation/_hooks.ts';
 import { getJson, settled } from '../isolation/_data.ts';
@@ -36,6 +58,64 @@ const RUNTIME_DIR = fileURLToPath(new URL('../../', import.meta.url));
 
 const SETTINGS_FILE = /[\\/]settings(?:\.local)?\.json$/i;
 const KEY_FILE = /\.key$/i;
+
+/** The product code that may name a settings file of Claude Code: the hooks installer and the help of its commands. */
+const CLAUDE_SETTINGS_NAMED_IN = [
+  'packages/cli/src/commands/hooks/shared.ts',
+  'packages/engine/src/hooks/installer/settings-io.ts',
+];
+/**
+ * The layout store (ADR 0121) has a switch file of its own, `<instance>/customize/settings.json`. These files name that one
+ * and no settings file of Claude Code; the tests of the layout code below prove it. A file is added here only for that
+ * switch.
+ */
+const LAYOUT_SWITCH_NAMED_IN = [
+  'packages/engine/src/customize/paths.ts',
+  'packages/engine/src/customize/settings.ts',
+  'packages/engine/src/customize/store.ts',
+  'packages/engine/src/customize/watcher.ts',
+  'packages/shared/src/layout/files.ts',
+  'packages/shared/src/layout/json-schema.ts',
+];
+
+/**
+ * The layout code, and all it may import from outside its own folder. None of these modules leads to a home folder or to the
+ * environment, so the code can only work below the folder its caller gives it.
+ */
+const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
+  'packages/engine/src/customize': [
+    '@mcs/shared',
+    '@mcs/shared/layout',
+    'node:crypto',
+    'node:fs',
+    'node:fs/promises',
+    'node:path',
+    'node:timers/promises',
+    '../audit/writer.ts',
+    '../log/logger.ts',
+    '../platform/fsx.ts',
+    '../platform/watch-hint.ts',
+    '../runtime/error-ring.ts',
+    '../workspace/paths.ts',
+  ],
+  'packages/shared/src/layout': ['zod', '../api/ids.ts', '../api/terminal.ts', '../api/time.ts', '../ids.ts'],
+};
+/** A module of the same folder. */
+const OWN_MODULE = /^\.\/[\w-]+\.ts$/;
+const IMPORTED = /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
+/**
+ * What code needs to find a Claude config directory without an import (the environment, its name, a loader that hides the
+ * module it loads), and the other settings file of Claude Code.
+ */
+const FINDS_CLAUDE_HOME =
+  /\bprocess(?:\?\.|\.)[A-Za-z_]|\bprocess\[|=\s*process\b|\bglobalThis\b|\bgetBuiltinModule\b|\b(?:import|require)\s*\(\s*[^\s'")]|\bhomedir\b|CLAUDE_CONFIG_DIR|claude[-_]?home|\.claude\b|settings\.local/i;
+
+const isSource = (file: string): boolean => /\.[cm]?[jt]sx?$/.test(file) && !/\.test\.[cm]?[jt]sx?$/.test(file);
+const sourcesBelow = (root: string): string[] =>
+  readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter(isSource)
+    .map((file) => join(root, file));
+const fromRuntime = (file: string): string => relative(RUNTIME_DIR, file).split(sep).join('/');
 
 interface Decoy {
   readonly file: string;
@@ -326,17 +406,158 @@ describe('secrets and real settings are never read (SEC-24)', () => {
       join(RUNTIME_DIR, '..', 'skills', 'monitoring-claude-sessions', 'scripts'),
     ];
     const naming = roots
-      .flatMap((root) =>
-        readdirSync(root, { recursive: true, encoding: 'utf8' })
-          .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !/\.test\.[cm]?[jt]sx?$/.test(file))
-          .map((file) => join(root, file)),
-      )
+      .flatMap(sourcesBelow)
       .filter((file) => /\bsettings(?:\.local)?\.json\b/.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(RUNTIME_DIR, file).split(sep).join('/'))
+      .map(fromRuntime)
       .sort();
-    expect(naming).toEqual([
-      'packages/cli/src/commands/hooks/shared.ts',
-      'packages/engine/src/hooks/installer/settings-io.ts',
-    ]);
+    expect(naming).toEqual([...CLAUDE_SETTINGS_NAMED_IN, ...LAYOUT_SWITCH_NAMED_IN].sort());
+  });
+
+  it('gives the layout code no way to find a Claude config directory', () => {
+    const folders = Object.keys(LAYOUT_CODE);
+    // every file that is let name the switch is one of the files checked here
+    expect(LAYOUT_SWITCH_NAMED_IN.filter((file) => !folders.some((folder) => file.startsWith(`${folder}/`)))).toEqual(
+      [],
+    );
+    for (const [folder, allowed] of Object.entries(LAYOUT_CODE)) {
+      const sources = sourcesBelow(join(RUNTIME_DIR, folder));
+      expect(sources.length, folder).toBeGreaterThan(5);
+      for (const file of sources) {
+        const text = readFileSync(file, 'utf8');
+        expect(FINDS_CLAUDE_HOME.exec(text)?.[0], fromRuntime(file)).toBeUndefined();
+        const outside = [...text.matchAll(IMPORTED)]
+          .map((match) => match[1] ?? '')
+          .filter((from) => !OWN_MODULE.test(from) && !allowed.includes(from));
+        expect(outside, fromRuntime(file)).toEqual([]);
+      }
+    }
+  });
+});
+
+interface LayoutRig {
+  readonly ws: WorkspaceRef;
+  /** `<instance>/customize`: the one folder of the layout store. */
+  readonly folder: string;
+  /** The Claude config directories of the environment: the configured one and the one of the home folder. */
+  readonly claudeDirs: readonly string[];
+  /** Every call of the store to its file system, with each path of the call. */
+  readonly calls: { readonly op: keyof CustomizeFs; readonly file: string }[];
+  open(): CustomizeStore;
+}
+
+/** The user instance of an environment of its own, below the temp root, and a store whose file system is recorded. */
+function layoutRig(name: string, claudeSettings: string): LayoutRig {
+  const root = join(task.root, name);
+  const home = join(root, 'home');
+  const configured = join(root, 'claude-config');
+  const env = { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: configured };
+  // a path taken from the environment of the process would land in these folders too
+  for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+  const claudeDirs = [configured, join(home, '.claude')];
+  for (const dir of claudeDirs) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'settings.json'), claudeSettings);
+  }
+  const instance = userInstanceDirOf(env);
+  mkdirSync(instance, { recursive: true });
+  const ws = resolveWorkspace(dirname(instance), basename(instance));
+
+  const calls: LayoutRig['calls'] = [];
+  const real = createNodeCustomizeFs();
+  const note = (op: keyof CustomizeFs, ...files: string[]): void => {
+    calls.push(...files.map((file) => ({ op, file })));
+  };
+  const spy: CustomizeFs = {
+    read: (file, maxBytes) => (note('read', file), real.read(file, maxBytes)),
+    list: (dir) => (note('list', dir), real.list(dir)),
+    dirState: (dir) => (note('dirState', dir), real.dirState(dir)),
+    writeAtomic: (file, data) => (note('writeAtomic', file), real.writeAtomic(file, data)),
+    keepCopy: (copy, data) => (note('keepCopy', copy), real.keepCopy(copy, data)),
+    move: (from, to) => (note('move', from, to), real.move(from, to)),
+    remove: (file) => (note('remove', file), real.remove(file)),
+  };
+  return {
+    ws,
+    folder: join(ws.dir, 'customize'),
+    claudeDirs,
+    calls,
+    open: () =>
+      openCustomizeStore({
+        ws,
+        clock: new FakeClock(FIXTURE_EPOCH_MS),
+        catalogue: () => createStaticCatalogue(BOOTSTRAP_PANEL_FACTS),
+        fs: spy,
+        hint: false,
+      }),
+  };
+}
+
+/** A Claude config directory holds its settings file and nothing else, as it was. */
+function expectUntouched(claudeDirs: readonly string[], claudeSettings: string): void {
+  for (const dir of claudeDirs) {
+    expect(readdirSync(dir), dir).toEqual(['settings.json']);
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8'), dir).toBe(claudeSettings);
+  }
+}
+
+describe('the layout store never resolves a path in a Claude config directory (SEC-24)', () => {
+  it('reads and writes only inside its own folder of the user instance', async () => {
+    const claudeSettings = settingsDecoy('layout');
+    const rig = layoutRig('layout-own', claudeSettings);
+    for (const dir of rig.claudeDirs) {
+      expect(inside(dir, rig.folder), dir).toBe(false);
+      // whatever folder a caller gives, the switch is in a `customize` folder below it: never the settings file of `dir`
+      expect(customizePaths({ dir }).settings).toBe(join(dir, 'customize', 'settings.json'));
+    }
+
+    const store = rig.open();
+    await store.start();
+    await store.updateSettings({ enabled: true });
+    await store.applyOps({ baseHash: store.snapshot().hash, ops: [{ op: 'hide', panel: 'projects' }] });
+    await store.undo();
+    await store.reset('default');
+    await store.tickNow();
+    await store.stop(1000);
+
+    expect(store.snapshot().enabled).toBe(true);
+    expect(rig.calls).toContainEqual({ op: 'writeAtomic', file: join(rig.folder, 'settings.json') });
+    expect(rig.calls.filter(({ file }) => file !== rig.folder && !inside(rig.folder, file))).toEqual([]);
+    for (const file of Object.values({ ...customizePaths(rig.ws) })) {
+      expect(file === rig.folder || inside(rig.folder, file), file).toBe(true);
+    }
+    expectUntouched(rig.claudeDirs, claudeSettings);
+  });
+
+  // in both tests the linked file is a switch that says `true`: a store that used it would show it
+  const linkedSwitch = `${JSON.stringify({ schema: 'caw.customize/1', enabled: true })}\n`;
+
+  it('reads and writes nothing through a store folder that is a link into a Claude config directory', async () => {
+    const rig = layoutRig('layout-linked-folder', linkedSwitch);
+    makeJunction(rig.folder, rig.claudeDirs[0] ?? '');
+
+    const store = rig.open();
+    await store.load();
+    await expect(store.updateSettings({ enabled: true })).rejects.toMatchObject({ code: 'state_unwritable' });
+
+    expect(store.snapshot().enabled).toBe(false);
+    // the store looks at the folder and goes no further
+    expect(rig.calls.filter(({ op }) => op !== 'dirState')).toEqual([]);
+    expectUntouched(rig.claudeDirs, linkedSwitch);
+  });
+
+  it('neither uses nor replaces a switch file that is a link to a settings file of Claude Code', async () => {
+    const rig = layoutRig('layout-linked-file', linkedSwitch);
+    mkdirSync(rig.folder);
+    // a hard link: it needs no privilege on any platform
+    linkSync(join(rig.claudeDirs[0] ?? '', 'settings.json'), join(rig.folder, 'settings.json'));
+
+    const store = rig.open();
+    await store.load();
+    await expect(store.updateSettings({ enabled: false })).rejects.toMatchObject({ code: 'state_unwritable' });
+
+    expect(store.snapshot().enabled).toBe(false);
+    expect(store.snapshot().status.code).toBe('settings_unreadable');
+    expect(rig.calls.filter(({ op }) => ['writeAtomic', 'keepCopy', 'move', 'remove'].includes(op))).toEqual([]);
+    expectUntouched(rig.claudeDirs, linkedSwitch);
   });
 });

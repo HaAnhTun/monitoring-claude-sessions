@@ -246,9 +246,10 @@ function extraChecks({ skillDir, box, port }) {
     await check('hooks-dry-run', async () => {
       const folder = join(box.temp, 'hooks-dry-run');
       mkdirSync(folder, { recursive: true });
-      const settings = join(folder, 'settings.json');
+      // any name serves the dry run; only the hooks installer names the settings files of Claude Code (SEC-24)
+      const target = join(folder, 'dry-run-target.json');
       const launcher = join(skillDir, 'scripts', LAUNCHER_FILE);
-      await node([launcher, 'hooks', 'install', ...task, '--dry-run', '--settings-file', settings]);
+      await node([launcher, 'hooks', 'install', ...task, '--dry-run', '--settings-file', target]);
       const written = [
         ...readdirSync(folder).map((name) => join(folder, name)),
         ...[join(box.env.MCS_HOME, 'hooks')].filter((path) => existsSync(path)),
