@@ -410,6 +410,13 @@ describe('main: the note for people who still type mcs', () => {
     expect((await run(['status', '--repo', REPO, '--task', 'demo'], MCS)).lines).toEqual([]);
   });
 
+  it('is not shown for a command that came with the app: events never acted on the task default', async () => {
+    const ran = await run(['events'], MCS);
+    expect(ran.code).toBe(0);
+    expect(ran.lines).toEqual([]);
+    expect((await run(['help'], MCS)).out).toContain('verify, doctor, check, events and wait act on the app instance');
+  });
+
   it('is not shown for a command that defaults to a task', async () => {
     const ran = await run(['inspect'], MCS);
     expect(ran.code).toBe(0);

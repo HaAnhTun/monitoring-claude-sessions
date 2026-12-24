@@ -836,10 +836,19 @@ function helpHint(): string {
  */
 const LEGACY_NAME_NOTE = `without --task, --repo or --root this command now acts on the ${PRODUCT_NAME} app (before it acted on the task 'default'); pass --task default to keep the old behaviour`;
 
+/** Commands that came with the app: they never acted on the task `default`, so the note would be untrue for them. */
+const NEW_WITH_THE_APP: ReadonlySet<string> = new Set(['events', 'wait']);
+
 /** The result with the note appended to its warnings, when the program is `mcs` and nobody chose the app: the default did. */
-function withScopeNote(result: CommandResult, resolution: ScopeResolution, paths: MainPaths): CommandResult {
+function withScopeNote(
+  def: CommandDefinition,
+  result: CommandResult,
+  resolution: ScopeResolution,
+  paths: MainPaths,
+): CommandResult {
   const program = paths.program ?? 'mcs';
   if (program !== 'mcs' || resolution.scope !== 'user' || !resolution.defaulted) return result;
+  if (NEW_WITH_THE_APP.has(def.name)) return result;
   return { ...result, warnings: [...(result.warnings ?? []), LEGACY_NAME_NOTE] };
 }
 
@@ -891,7 +900,7 @@ async function dispatch(argv: readonly string[], paths: MainPaths, run: RunState
   // nobody reads the output any more: nothing is left to say, and writing again would fail again
   if (output?.signal.aborted === true) return result.exitCode ?? 0;
   const worded = resolution.scope === 'user' ? appResultOf(result) : result;
-  return renderResult(def, run.json, withScopeNote(worded, resolution, paths));
+  return renderResult(def, run.json, withScopeNote(def, worded, resolution, paths));
 }
 
 /**

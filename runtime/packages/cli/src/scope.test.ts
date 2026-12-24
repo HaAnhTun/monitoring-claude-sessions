@@ -158,6 +158,12 @@ describe('appCommandText: the selector of the app instance in a suggested comman
     expect(appCommandText('hint: mcs start --task user')).toBe('hint: mcs start');
   });
 
+  it('drops the selector of the two watching commands too: they default to the app', () => {
+    expect(appCommandText('run `caw events --task user` or `caw wait --task user`')).toBe(
+      'run `caw events` or `caw wait`',
+    );
+  });
+
   it('keeps what is not a command of the app: another slug, a longer slug, a task command of a person', () => {
     for (const text of [
       'mcs start --task demo',

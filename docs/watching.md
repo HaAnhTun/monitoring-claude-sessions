@@ -85,6 +85,7 @@ Text output is one line. With `--json` the output is one `mcs.cli/1` envelope wh
 
 For an outcome other than `met` the envelope is `ok: false` with `error: null`, the data present and `exitCode` 4, 5 or 6.
 `completion` is set for `--until completed` once the check was asked: `{ "outcome": "completed" | "failed" | "not_terminal", "ruleId": "..." }`.
+The check is asked while the session looks over, and at the latest when the timeout passes.
 After a timeout with `not_terminal` the text output adds a hint: nothing observed proves the end, so wait for `turn_ended`
 or install the hooks.
 

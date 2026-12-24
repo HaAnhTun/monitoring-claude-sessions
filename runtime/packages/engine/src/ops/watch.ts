@@ -234,6 +234,23 @@ export async function waitFor(ctx: OpContext, input: WaitInput, deps: WatchDeps 
     alreadyTrue: step.alreadyTrue,
   });
 
+  /**
+   * The result of a wait that is done. A timeout of `completed` says what is missing also when no state ever asked for the
+   * completion check (a finished turn without hooks): the check is asked once more here. Its `completed` is as good as any.
+   */
+  const conclude = async (step: Extract<WaitStep, { status: 'done' }>): Promise<WaitResult> => {
+    const unasked = step.outcome === 'timeout' && input.until === 'completed' && seen.completion === null;
+    if (!unasked || seen.state === null) return resultOf(step);
+    try {
+      const answer = await withReader(ctx, input.task, deps, (reader) => reader.explainCompletion({ sessionId }));
+      seen.completion = { outcome: answer.outcome, ruleId: answer.ruleId };
+    } catch {
+      // the timeout stands, only without the detail
+      return resultOf(step);
+    }
+    return resultOf(seen.completion.outcome === 'completed' ? { ...step, outcome: 'met' } : step);
+  };
+
   const inner = new AbortController();
   const forward = (): void => {
     inner.abort();
@@ -263,7 +280,7 @@ export async function waitFor(ctx: OpContext, input: WaitInput, deps: WatchDeps 
   try {
     const first = await readSession();
     let step = await prove(first.step);
-    if (step.status === 'done') return resultOf(step);
+    if (step.status === 'done') return await conclude(step);
 
     // subscribe at the seq of the read; a session that is not there yet is read again once the stream is open
     let readOnHello = first.asOfSeq === null;
@@ -276,7 +293,7 @@ export async function waitFor(ctx: OpContext, input: WaitInput, deps: WatchDeps 
 
     for (;;) {
       step = await prove(step);
-      if (step.status === 'done') return resultOf(step);
+      if (step.status === 'done') return await conclude(step);
       const wakeAt = Math.min(step.wakeAt ?? Number.POSITIVE_INFINITY, pollAt ?? Number.POSITIVE_INFINITY);
       const arrived = await arrive(wakeAt - clock.now());
       if (arrived === null) {

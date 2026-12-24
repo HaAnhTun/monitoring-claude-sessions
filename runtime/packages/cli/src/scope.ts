@@ -65,6 +65,8 @@ const APP_DEFAULT_COMMANDS: ReadonlySet<string> = new Set([
   'verify',
   'doctor',
   'check',
+  'events',
+  'wait',
 ]);
 
 /**

@@ -232,6 +232,29 @@ describe('waitFor', () => {
     });
   });
 
+  it('asks the completion check once at the timeout when no state had asked for it, so the answer can say why', async () => {
+    // a finished turn is no reason to ask while the wait runs; without hooks it would end without ever saying what is missing
+    const h = harness({ sessions: [TURN_ENDED], completion: { outcome: 'not_terminal', ruleId: 'S-8e' } });
+    const result = await waitFor(h.ctx, waitInput({ until: 'completed', timeoutMs: 5000 }), h.deps);
+    expect(result).toMatchObject({
+      outcome: 'timeout',
+      waitedMs: 5000,
+      completion: { outcome: 'not_terminal', ruleId: 'S-8e' },
+    });
+  });
+
+  it('is met when that last question is answered completed', async () => {
+    const h = harness({ sessions: [TURN_ENDED], completion: { outcome: 'completed', ruleId: 'S-1' } });
+    const result = await waitFor(h.ctx, waitInput({ until: 'completed', timeoutMs: 5000 }), h.deps);
+    expect(result).toMatchObject({ outcome: 'met', alreadyTrue: false, completion: { outcome: 'completed' } });
+  });
+
+  it('keeps the timeout when that last question cannot be answered', async () => {
+    const h = harness({ sessions: [TURN_ENDED] });
+    const result = await waitFor(h.ctx, waitInput({ until: 'completed', timeoutMs: 5000 }), h.deps);
+    expect(result).toMatchObject({ outcome: 'timeout', completion: null });
+  });
+
   it('answers completed from one read when the timeout is 0 and the check proves it, without a stream', async () => {
     const h = harness({ sessions: [OVER], completion: { outcome: 'completed', ruleId: 'S-1' } });
     const result = await waitFor(h.ctx, waitInput({ until: 'completed', timeoutMs: 0 }), h.deps);
