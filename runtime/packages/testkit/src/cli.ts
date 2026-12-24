@@ -165,7 +165,12 @@ interface Written {
   sessions: Record<string, string>[];
 }
 
-const quoted = (path: string): string => (/[\s"'&()]/.test(path) ? `"${path}"` : path);
+/**
+ * One word of a `next` line. The lines are for a POSIX shell (`VAR=x node ...`; Git Bash on Windows), which removes the
+ * backslashes of a bare Windows path and expands `$` inside double quotes: anything not plainly safe goes in single quotes.
+ */
+const quoted = (path: string): string =>
+  /^[A-Za-z0-9_./:=@-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
 
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);

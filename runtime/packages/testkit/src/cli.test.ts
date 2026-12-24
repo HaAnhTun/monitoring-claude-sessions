@@ -52,6 +52,20 @@ function sandbox(): Sandbox {
   };
 }
 
+/**
+ * The words a POSIX shell (Git Bash on Windows) passes on for `line`: single quotes and backslash escapes are applied, and
+ * any other character the shell would interpret fails the test.
+ */
+function shellWords(line: string): string[] {
+  const words = [''];
+  for (const [plain, single, escaped, space, unsafe] of line.matchAll(/'([^']*)'|\\(.)|( )|[\w./:=@-]+|(.)/g)) {
+    if (unsafe !== undefined) throw new Error(`the shell would interpret ${unsafe} in: ${line}`);
+    if (space !== undefined) words.push('');
+    else words.push(`${words.pop() ?? ''}${single ?? escaped ?? plain}`);
+  }
+  return words;
+}
+
 describe('list', () => {
   it('prints the scenario ids', async () => {
     const { run } = sandbox();
@@ -207,6 +221,24 @@ describe('demo', () => {
     expect(next).toContain(join('skills', 'monitoring-claude-sessions', 'scripts', 'mcs.mjs'));
     expect(next).toContain('--port 18920');
     expect(existsSync(join(out, 'hooks'))).toBe(false);
+  });
+
+  it.each(['out', "it's a $HOME (x) folder"])('prints next lines a shell reads back exactly: %s', async (name) => {
+    const s = sandbox();
+    const out = join(s.root, name);
+    const result = await s.run(['demo', '--out', out, '--letters', 'A']);
+    expect(result.code, result.stderr).toBe(0);
+    const lines = (result.json['next'] as string[]).map(shellWords);
+    expect(lines.map((words) => words[3])).toEqual(['init', 'start', 'stop']);
+    for (const words of lines) {
+      expect(words.slice(0, 3)).toEqual([
+        `CLAUDE_CONFIG_DIR=${join(out, 'claude-home')}`,
+        'node',
+        join(skillRoot(), 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs.mjs'),
+      ]);
+      expect(words[words.indexOf('--repo') + 1]).toBe(join(out, 'repo'));
+    }
+    expect(lines[0]?.at(-1)).toBe(join(out, 'demo.config.json'));
   });
 
   it('--with-workspace writes a Node task workspace with instance.json, --with-hooks only writes payload files', async () => {
