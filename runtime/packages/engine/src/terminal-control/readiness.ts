@@ -37,6 +37,8 @@ export interface ReadinessInput {
   readonly link: TerminalLink | null;
   /** The assessment of the monitor's row of the linked session; null when there is no row. */
   readonly monitor: StateAssessment | null;
+  /** The time of the newest record or hook event of that row; null when there is no row. */
+  readonly lastActivityAt: string | null;
   readonly nowMs: number;
   readonly profile: Pick<PromptProfile, 'readySettleMs' | 'readyFromRegistryOnly'>;
 }
@@ -62,14 +64,19 @@ function blockedBy(link: TerminalLink, cls: AttentionClass, monitor: StateAssess
   return 'dialog';
 }
 
-/** `ready` counts only after the settle time since the later of the link and the monitor state. */
+/**
+ * `ready` counts only after the settle time since the later of the link and the monitor state. The `since` of S-8b is not the
+ * age of that state: it is the time the registry was last observed, which every repeat renews, so a session that rests would
+ * settle again once a minute. The last record counts for that rule (a deviation from design 5.9, "monitor since").
+ */
 function settled(
   via: ReadyVia,
   link: TerminalLink,
   monitor: StateAssessment | null,
-  { nowMs, profile }: ReadinessInput,
+  { nowMs, profile, lastActivityAt }: ReadinessInput,
 ): Readiness {
-  const stamps = [epoch(link.since), epoch(monitor?.since ?? null)].filter((stamp) => stamp !== null);
+  const monitorSince = monitor?.rule === 'S-8b' ? lastActivityAt : (monitor?.since ?? null);
+  const stamps = [epoch(link.since), epoch(monitorSince)].filter((stamp) => stamp !== null);
   if (stamps.length === 0) return not('not_observable', 'no_evidence');
   if (nowMs - Math.max(...stamps) < profile.readySettleMs) return not('busy', 'settling');
   return { readiness: 'ready', reason: null, via };

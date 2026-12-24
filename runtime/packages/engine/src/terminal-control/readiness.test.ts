@@ -39,6 +39,7 @@ function decide(over: Partial<ReadinessInput> = {}): Readiness {
     live: true,
     link: link(),
     monitor: turnDone,
+    lastActivityAt: ago(10_000),
     nowMs: NOW,
     profile: VERIFIED_PROMPT_PROFILE,
     ...over,
@@ -206,13 +207,29 @@ describe('TC-CTL-42 the sources disagree', () => {
 describe('TC-CTL-43 the settle time', () => {
   it('counts from the later of the link and the monitor state', () => {
     const settling = { readiness: 'busy', reason: 'settling', via: null };
-    expect(decide({ monitor: row('S-8b', 'waiting_input', { since: ago(10) }) })).toEqual(settling);
+    const turnEnded = (since: string | null): StateAssessment =>
+      row('S-8e', 'turn_ended', { turnOutcome: 'ok', since });
+    expect(decide({ monitor: turnEnded(ago(10)) })).toEqual(settling);
     expect(decide({ link: link({ since: ago(10) }) })).toEqual(settling);
-    expect(decide({ monitor: row('S-8b', 'waiting_input', { since: null }) }).readiness).toBe('ready');
+    expect(decide({ monitor: turnEnded(null) }).readiness).toBe('ready');
+  });
+
+  it('does not count the `since` of S-8b, a registry stamp that every repeat renews: the last record counts', () => {
+    const observed = row('S-8b', 'waiting_input', { waitReason: 'user', since: ago(10) });
+    expect(decide({ monitor: observed, lastActivityAt: ago(60_000) })).toEqual({
+      readiness: 'ready',
+      reason: null,
+      via: 'turn_ended',
+    });
+    expect(decide({ monitor: observed, lastActivityAt: ago(10) })).toEqual({
+      readiness: 'busy',
+      reason: 'settling',
+      via: null,
+    });
   });
 
   it('is not observable when neither says since when', () => {
-    const verdict = decide({ link: link({ since: null }), monitor: row('S-8b', 'waiting_input', { since: null }) });
+    const verdict = decide({ link: link({ since: null }), lastActivityAt: null });
     expect(verdict).toEqual({ readiness: 'not_observable', reason: 'no_evidence', via: null });
   });
 });
