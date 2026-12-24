@@ -589,7 +589,8 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
       routeWritten = true;
       await drainer.start();
       board.start();
-      await board.flush();
+      // the first derivation is a write: a database that takes none must not hold the start, the board's timer does it later
+      if (await writer.flushUnlessRefused()) await board.flush();
       scheduler.start();
       registryPoller.start();
       jobsPoller.start();
