@@ -97,7 +97,7 @@ No critical finding. Ten high findings, all fixed.
 - **F7.** Evidence: (a) below 1024 px with nothing selected, Escape closed the overlay and the focus fell to the document; (b) from 1024 px with the column folded away
   and nothing selected there was no control at all to bring the list back. TC-AUDUX-09 and TC-AUDUX-15 (`WorkspacePage.test.tsx`).
 - **F8.** Evidence: the folder list was 0 px high at 640x360 and 44 px at 720x450 (`audit__zoom__workspace-attention__*`). Below 600 px of height the column now scrolls
-  as one; the list has its whole height (1274 px in the fixture). TC-AUDUX-10.
+  as one; the list has its whole height (1306 px in the fixture). TC-AUDUX-10.
 - **F9.** Evidence: `billing-service-2` stood on four lines at 360 px and on two at 600 px (`audit__workspace-attention-header__*`). The name keeps its width and the
   title takes what is left. TC-AUDUX-13.
 - **F10.** Evidence: the button leaves when the browser has answered. The focus moves to the line that says the answer. TC-AUDUX-08.
@@ -115,13 +115,14 @@ No critical finding. Ten high findings, all fixed.
 - **F16.** A screen reader may read the name of the delay twice. Nothing is hidden or wrong.
 - **F17.** The locked Workspace has no project list; the link lands on the main region, which holds the unlock form.
 - **F18.** Above the filter, the strip pushed the first folder of the list below the limit of the layout contract, so it was moved (CAW-148).
-- **F19.** 360 px is below the smallest width of the layout contract; the height of the header is pinned there as a known defect (`KD-terminal-top`).
+- **F19.** 360 px is below the smallest width of the layout contract, which holds no height of the header there.
 
 ## Drift
 
-- The new views with a terminal side are part of the layout contract (`e2e/qa/contract.ts`). They show three defects it already pins on every view of the same shape
-  (the clipped main column, the first project row at 114 px, the top of the terminal), so they were added to those pins with the measured values.
-
+- The new views with a terminal side are part of the layout contract (`e2e/qa/contract.ts`). The workspace layout fixes (CAW-155) removed the clipped main column
+  and the low first project row that the audit had seen on them. One pinned defect is left on one of them: at 600 px the terminal of `workspace-attention-header`
+  starts at 134 px, below the Menu bar, as on every terminal view there (`KD-terminal-top`). The same fixes let the count and the time of a folder head wrap under
+  its name, so the cut name of F12 no longer shows.
 - The strip could not show a failed or finished row in a fixture: what had ended before the page was opened is old news. The audit views make the rows end while the page
   is open.
 - A status dot of a system colour is black in forced colours; the check for a drawn dot reads the alpha of the colour, not its last figure.

@@ -9,6 +9,7 @@ vietnamese runtime/packages/web/src/i18n/messages/vi.ts the Vietnamese message c
 vietnamese runtime/packages/web/src/i18n/messages/vi.test.ts expected strings of the Vietnamese catalogue
 vietnamese runtime/packages/shared/src/api/cursor.test.ts non-ASCII sample of a cursor round trip
 vietnamese runtime/packages/shared/src/api/filters.test.ts non-ASCII samples of search folding
+vietnamese runtime/packages/web/e2e/qa/fixture-api.ts the made-up long title with stacked marks of the UX audit
 vietnamese skills/*/bundle/web/** compiled web assets, which hold the Vietnamese catalogue
 vietnamese skills/*/bundle/mcs-server.mjs character tables of a bundled text decoding package
 

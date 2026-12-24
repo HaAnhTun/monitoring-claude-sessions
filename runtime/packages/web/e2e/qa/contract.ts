@@ -594,7 +594,8 @@ export const KNOWN_DEFECTS: readonly KnownDefect[] = [
       ...pins(['terminal-ended'], ['1440x900'], 134),
       ...pins(['terminal-ended'], ['1024x768'], 160),
       ...pins(['terminal-ended'], OVERLAY_SIZES, 199),
-      ...pins(['terminal-colors', 'terminal-vi'], OVERLAY_SIZES, 134),
+      // the open session that needs the person (the UX audit, CAW-89): two lines of header below the Menu bar, as these two
+      ...pins(['terminal-colors', 'terminal-vi', 'workspace-attention-header'], OVERLAY_SIZES, 134),
       ...pins(['workspace-session', 'workspace-kill-dialog'], OVERLAY_SIZES, 152),
     ],
   },
