@@ -1,0 +1,159 @@
+// Draft of the layout wire schemas and the sixteen routes of design-G1 sections 2 and 4 (as amended after review), pasted into a
+// build-time copy of shared/src/api/routes.ts to weigh them in the initial chunk (spike item 9). NOT the contract: a weight
+// model with the same shape. The document variant is chosen by the harness.
+const SpikeId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
+const SpikePanelType = z.string().regex(/^[a-z][a-z0-9-]{1,31}\.[a-z][a-z0-9-]{0,31}(\.[a-z][a-z0-9-]{0,31})?$/);
+const SpikeSlot = z.string().regex(/^[a-z][a-z0-9-]{0,15}$/);
+const SpikeProposalId = z.string().regex(/^p-[0-9a-z]{8}$/);
+const SpikeClientId = z.string().regex(/^c-[0-9a-z]{4,16}$/);
+const SpikeHash = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+const SpikeHashPrefix = z.string().regex(/^sha256:[0-9a-f]{12,64}$/);
+const SpikeJson: z.ZodType = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.array(z.lazy(() => SpikeJson)),
+  z.record(z.string(), z.lazy(() => SpikeJson)),
+]);
+function spikeWithNotes<S extends z.ZodRawShape>(shape: S, id: string) {
+  const known = new Set(Object.keys(shape));
+  return z
+    .looseObject(shape)
+    .superRefine((value, ctx) => {
+      const extra = Object.keys(value).filter((key) => !known.has(key) && !key.startsWith('x-'));
+      if (extra.length > 0) ctx.addIssue({ code: 'unrecognized_keys', keys: extra, message: 'unknown key' });
+    })
+    .meta({ id, 'x-caw-notes': true });
+}
+const SpikeSize = z.union([
+  z.strictObject({ weight: z.number().positive().max(1000) }),
+  z.strictObject({ px: z.int().min(40).max(4000) }),
+]);
+const SpikePx = z.strictObject({ px: z.int().min(40).max(4000) });
+const SpikeText = z.union([
+  z.string().min(1).max(80),
+  z.strictObject({ en: z.string().min(1).max(80), vi: z.string().min(1).max(80).optional() }),
+]);
+// @full-begin
+const SpikePanel = spikeWithNotes(
+  {
+    use: SpikePanelType,
+    title: SpikeText.optional(),
+    config: z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), SpikeJson).default({}),
+  },
+  'SpikePanelInstance',
+);
+const SpikeNode: z.ZodType = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('panel'), id: SpikeId }),
+  z.strictObject({ type: z.literal('tabs'), active: SpikeId, items: z.array(SpikeId).min(2).max(12) }),
+  z.strictObject({
+    type: z.literal('split'),
+    dir: z.enum(['row', 'column']),
+    children: z
+      .array(
+        z.strictObject({
+          size: SpikeSize,
+          min: SpikePx.optional(),
+          get node() {
+            return SpikeNode;
+          },
+        }),
+      )
+      .min(2)
+      .max(12),
+  }),
+]);
+const SpikeLayoutDocumentSchema = spikeWithNotes(
+  {
+    schema: z.literal('caw.layout/1'),
+    id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
+    title: SpikeText,
+    description: SpikeText.optional(),
+    narrow: z.literal('tabs').default('tabs'),
+    root: SpikeNode,
+    panels: z.record(SpikeId, SpikePanel),
+  },
+  'SpikeLayoutDocument',
+);
+// @full-end
+const SpikeLayoutWireSchema = z.record(z.string(), SpikeJson);
+const SpikeFinding = z.strictObject({
+  severity: z.enum(['error', 'warning', 'info']),
+  code: z.string().max(64),
+  path: z.string().max(200),
+  message: z.string().max(500),
+  fix: z.string().max(500).optional(),
+});
+const SpikePlace = { beside: SpikeId.optional(), side: z.enum(['left', 'right', 'top', 'bottom']).optional(), into: SpikeId.optional() };
+const SpikeConfig = z.record(z.string(), SpikeJson);
+const SpikeOp = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('add'), use: SpikePanelType, id: SpikeId.optional(), ...SpikePlace, size: SpikeSize.optional(), config: SpikeConfig.optional(), title: SpikeText.optional() }),
+  z.strictObject({ op: z.literal('remove'), panel: SpikeId }),
+  z.strictObject({ op: z.literal('move'), panel: SpikeId, ...SpikePlace }),
+  z.strictObject({ op: z.literal('resize'), panel: SpikeId, size: SpikeSize, min: SpikePx.optional() }),
+  z.strictObject({ op: z.literal('hide'), panel: SpikeId }),
+  z.strictObject({ op: z.literal('show'), panel: SpikeId, ...SpikePlace, size: SpikeSize.optional() }),
+  z.strictObject({ op: z.literal('set'), panel: SpikeId, config: z.record(z.string(), z.union([SpikeJson, z.null()])).optional(), title: z.union([SpikeText, z.null()]).optional() }),
+]);
+const SpikeChange = z.strictObject({ kind: z.enum(['added', 'removed', 'moved', 'resized', 'changed']), panel: SpikeId });
+const SpikePending = z.strictObject({
+  id: SpikeProposalId,
+  createdBy: z.enum(['cli', 'disk', 'browser']),
+  createdAt: z.string(),
+  request: z.string().max(500),
+  changes: z.array(SpikeChange).max(12),
+  findings: z.strictObject({ errors: z.int().min(0), warnings: z.int().min(0) }),
+  stale: z.boolean(),
+  candidateHash: SpikeHash,
+});
+const SpikeSnapshot = z.strictObject({
+  enabled: z.boolean(),
+  revision: z.int().min(0),
+  hash: SpikeHash,
+  seq: z.int().min(0),
+  source: z.enum(['builtin', 'user', 'fallback']),
+  document: __DOCUMENT__,
+  panels: z.record(SpikeId, z.strictObject({ available: z.boolean(), reason: z.enum(['unknown_type', 'disabled', 'not_approved']).optional() })),
+  pending: SpikePending.nullable(),
+  pendingCount: z.int().min(0),
+  driftOnDisk: z.boolean(),
+  slots: z.record(SpikeSlot, z.strictObject({ bound: z.literal(true) })),
+  status: z.strictObject({ state: z.enum(['ok', 'degraded']), code: z.string().nullable() }),
+  canUndo: z.boolean(),
+});
+const SpikeMutation = z.strictObject({ applied: z.boolean(), unchanged: z.boolean().optional(), snapshot: SpikeSnapshot, findings: z.array(SpikeFinding).max(64) });
+const SpikeList = z.strictObject({ items: z.array(z.strictObject({ id: SpikeId, title: SpikeText, valid: z.boolean(), builtin: z.boolean(), shadow: z.boolean(), active: z.boolean() })).max(64) });
+const SpikeProposal = z.strictObject({ summary: SpikePending, document: __DOCUMENT__, findings: z.array(SpikeFinding).max(64) });
+const SpikeSlots = z.strictObject({ slots: z.record(SpikeSlot, z.strictObject({ session: z.string(), boundAt: z.string() })) });
+const SpikeReport = z.strictObject({
+  clientId: SpikeClientId,
+  layoutHash: SpikeHash,
+  ok: z.boolean(),
+  viewport: z.tuple([z.int(), z.int()]),
+  panels: z.array(z.strictObject({ id: SpikeId, use: SpikePanelType, status: z.enum(['mounted', 'placeholder', 'crashed']), attached: z.int().min(0) })).max(24),
+});
+function spikeRead(id: string, path: string, response: z.ZodType) {
+  return defineRoute({ id, method: 'GET', path, params: null, query: null, body: null, response, successStatus: 200, errors: [], access: 'reader', summary: 'spike', contentType: 'application/json' });
+}
+function spikeWrite(id: string, path: string, body: z.ZodType | null, response: z.ZodType) {
+  return defineRoute({ id, method: 'POST', path, params: null, query: null, body, response, successStatus: 200, errors: [], access: 'session', summary: 'spike', contentType: 'application/json' });
+}
+const SPIKE_LAYOUT_ROUTES = {
+  layoutGet: spikeRead('layoutGet', '/api/v3/layout', SpikeSnapshot),
+  layoutList: spikeRead('layoutList', '/api/v3/layout/layouts', SpikeList),
+  layoutProposals: spikeRead('layoutProposals', '/api/v3/layout/proposals', z.strictObject({ items: z.array(SpikePending).max(50) })),
+  layoutProposalGet: spikeRead('layoutProposalGet', '/api/v3/layout/proposal', SpikeProposal),
+  layoutProposalApply: spikeWrite('layoutProposalApply', '/api/v3/layout/proposal/apply', z.strictObject({ candidateHash: SpikeHash }), SpikeMutation),
+  layoutProposalReject: spikeWrite('layoutProposalReject', '/api/v3/layout/proposal/reject', z.strictObject({ restoreFile: z.boolean().optional() }), SpikeMutation),
+  layoutOps: spikeWrite('layoutOps', '/api/v3/layout/ops', z.strictObject({ baseHash: SpikeHashPrefix.optional(), ops: z.array(SpikeOp).min(1).max(16) }), SpikeMutation),
+  layoutSwitch: spikeWrite('layoutSwitch', '/api/v3/layout/switch', z.strictObject({ id: SpikeId }), SpikeMutation),
+  layoutUndo: spikeWrite('layoutUndo', '/api/v3/layout/undo', z.strictObject({ to: z.int().min(0).optional() }), SpikeMutation),
+  layoutReset: spikeWrite('layoutReset', '/api/v3/layout/reset', z.strictObject({ id: SpikeId }), SpikeMutation),
+  layoutSlots: spikeRead('layoutSlots', '/api/v3/layout/slots', SpikeSlots),
+  layoutSlotBind: spikeWrite('layoutSlotBind', '/api/v3/layout/slots/bind', z.strictObject({ session: z.string() }), SpikeSlots),
+  layoutSlotClear: spikeWrite('layoutSlotClear', '/api/v3/layout/slots/clear', null, SpikeSlots),
+  layoutReportPost: spikeWrite('layoutReportPost', '/api/v3/layout/report', SpikeReport, z.strictObject({ accepted: z.boolean(), rolledBack: z.boolean() })),
+  layoutReportGet: spikeRead('layoutReportGet', '/api/v3/layout/reports', z.strictObject({ items: z.array(SpikeReport).max(8) })),
+  layoutSettings: spikeWrite('layoutSettings', '/api/v3/layout/settings', z.strictObject({ enabled: z.boolean() }), SpikeMutation),
+};

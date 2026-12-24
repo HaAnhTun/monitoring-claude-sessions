@@ -1,0 +1,129 @@
+// Scratch page of the layout spike (items 1, 4 and the mixed px and percent child). A .txt template: it is copied to a scratch
+// folder outside the repository before it is built, so no check of the repository reads the import of the library.
+__PRELUDE__
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Group, Panel, Separator } from 'react-resizable-panels';
+import { z } from 'zod';
+
+import './page.css';
+
+// The first z.object of the page, as the schemas of the app create theirs at module load.
+z.object({ probe: z.string() }).safeParse({ probe: 'x' });
+
+/** Two controls that must be refused by the policy: they prove that the violation listener hears this page. */
+function evalControl(): void {
+  try {
+    new Function('return 1');
+  } catch {
+    // refused, as expected
+  }
+}
+
+function styleControl(): void {
+  const element = document.createElement('style');
+  element.textContent = 'body { outline: 0 }';
+  document.head.append(element);
+}
+
+function Box({ id }: { id: string }) {
+  return (
+    <div className="spike-fill" data-spike={id}>
+      {id}
+    </div>
+  );
+}
+
+/** Three panels and two separators in one group: F6 moves between the separators of one group only. */
+function Trio() {
+  return (
+    <div className="spike-mixed">
+      <Group id="trio" orientation="horizontal">
+        <Panel id="t-a">
+          <Box id="t-a" />
+        </Panel>
+        <Separator id="t1" aria-label="Resize first and second" />
+        <Panel id="t-b">
+          <Box id="t-b" />
+        </Panel>
+        <Separator id="t2" aria-label="Resize second and third" />
+        <Panel id="t-c">
+          <Box id="t-c" />
+        </Panel>
+      </Group>
+    </div>
+  );
+}
+
+/** The fallback of rule A3 (`resolveSizes`): the weights become percent of the length that is left after the px child. */
+function resolved(weights: readonly string[]): string[] {
+  const length = window.innerWidth;
+  return weights.map((weight) => String((Number(weight) * (length - 320)) / length));
+}
+
+/** Rows of the mixed child: `px` next to the percent strings of the adapter (rule A1 and A3 of design-G2). */
+function Mixed({ id, weights }: { id: string; weights: readonly (string | undefined)[] }) {
+  return (
+    <div className="spike-mixed" data-mixed={id}>
+      <Group id={id} orientation="horizontal" resizePreviewMode="separator">
+        <Panel id={`${id}-px`} defaultSize="320px" minSize="240px" groupResizeBehavior="preserve-pixel-size">
+          <Box id={`${id}-px`} />
+        </Panel>
+        {weights.map((weight, index) => [
+          <Separator key={`s${String(index)}`} id={`${id}-s${String(index)}`} aria-label={`Resize ${id}`} />,
+          <Panel
+            key={`p${String(index)}`}
+            id={`${id}-w${String(index)}`}
+            {...(weight === undefined ? {} : { defaultSize: weight })}
+          >
+            <Box id={`${id}-w${String(index)}`} />
+          </Panel>,
+        ])}
+      </Group>
+    </div>
+  );
+}
+
+function Page() {
+  return (
+    <main>
+      <button type="button" id="eval-control" onClick={evalControl}>
+        eval control
+      </button>
+      <button type="button" id="style-control" onClick={styleControl}>
+        style control
+      </button>
+      <div className="spike-frame">
+        <Group id="outer" orientation="horizontal" resizePreviewMode="separator">
+          <Panel id="a" defaultSize="30" minSize="20" maxSize="60">
+            <Box id="a" />
+          </Panel>
+          <Separator id="s1" aria-label="Resize A and B" />
+          <Panel id="b" defaultSize="70">
+            <Group id="inner" orientation="vertical" resizePreviewMode="separator">
+              <Panel id="c" defaultSize="50" minSize="10">
+                <Box id="c" />
+              </Panel>
+              <Separator id="s2" aria-label="Resize C and D" />
+              <Panel id="d" defaultSize="50" minSize="10">
+                <Box id="d" />
+              </Panel>
+            </Group>
+          </Panel>
+        </Group>
+      </div>
+      <Mixed id="one" weights={['100']} />
+      <Mixed id="two" weights={['50', '50']} />
+      <Mixed id="three" weights={['37.5', '62.5']} />
+      <Mixed id="omitted" weights={[undefined, undefined]} />
+      <Mixed id="resolved" weights={resolved(['37.5', '62.5'])} />
+      <Trio />
+    </main>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Page />
+  </StrictMode>,
+);

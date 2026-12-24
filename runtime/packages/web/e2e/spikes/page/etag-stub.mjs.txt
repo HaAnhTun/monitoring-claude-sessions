@@ -1,0 +1,47 @@
+// STUB, not product code (spike item 8): the smallest Express handler that answers a layout poll with an ETag and a 304, to
+// weigh the poll before any layout store exists. Run as: node etag-stub.mjs <path of the runtime package.json> <port>
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+
+const [manifest, port] = process.argv.slice(2);
+const express = createRequire(manifest)('express');
+
+const panels = Object.fromEntries(
+  Array.from({ length: 8 }, (_, index) => [
+    `panel-${index}`,
+    { use: 'caw.monitor', config: { view: 'summary', refreshSeconds: 30 } },
+  ]),
+);
+const snapshot = {
+  enabled: true,
+  revision: 14,
+  seq: 7,
+  source: 'user',
+  document: { schema: 'caw.layout/1', id: 'stub', title: 'Stub', root: { type: 'panel', id: 'panel-0' }, panels },
+  pending: null,
+  pendingCount: 0,
+  slots: {},
+  status: { state: 'ok', code: null },
+};
+
+const app = express();
+app.set('etag', false);
+app.get('/api/v3/layout', (request, response) => {
+  // as design-G1 3.7: the snapshot and its ETag are kept in memory; here the hash is made on each request (worst case)
+  const hash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex').slice(0, 12);
+  const etag = `W/"${snapshot.revision}-${hash}"`;
+  response.setHeader('ETag', etag);
+  response.setHeader('Cache-Control', 'no-store');
+  const offered = (request.headers['if-none-match'] ?? '').split(',').map((part) => part.trim());
+  if (offered.includes(etag)) {
+    response.status(304).end();
+    return;
+  }
+  response.json(snapshot);
+});
+app.get('/cpu', (_request, response) => {
+  response.json(process.cpuUsage());
+});
+app.listen(Number(port), '127.0.0.1', () => {
+  process.stdout.write('STUB READY\n');
+});

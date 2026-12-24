@@ -1,0 +1,40 @@
+/* Scratch styles of the spike pages only. A stylesheet file from 'self', so the real policy allows it. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+.spike-frame {
+  height: 420px;
+  width: 100%;
+}
+.spike-mixed {
+  height: 80px;
+  width: 100%;
+}
+.spike-fill,
+.spike-slot,
+.spike-host {
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.spike-host {
+  display: flex;
+  flex-direction: column;
+}
+.spike-host > .terminal-view {
+  flex: 1;
+  min-height: 0;
+}
+.spike-terminals {
+  height: 100%;
+}
+/* the library gives a separator `flex: 0 0 auto` inline, so its thickness comes from a minimum size */
+[data-separator] {
+  min-width: 6px;
+  min-height: 6px;
+  background: #888;
+}

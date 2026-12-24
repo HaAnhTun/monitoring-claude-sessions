@@ -1,0 +1,159 @@
+// Scratch page of the layout spike (items 2, 3, 5 and 7): the real TerminalView of the app, one per session, inside panels of the
+// library. A .txt template: copied to a scratch folder outside the repository before it is built.
+//
+// The views are rendered through portals into host elements that live as long as the page; a slot only attaches such a host to
+// its own element (design-G2 7.1). "Moving" a terminal therefore moves a DOM node and never remounts React.
+__PRELUDE__
+import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { Group, Panel, Separator } from 'react-resizable-panels';
+
+import { AppProviders } from '__WEB_SRC__/app/AppProviders.tsx';
+import { ActiveInstance } from '__WEB_SRC__/data/hooks/useInstance.ts';
+import TerminalView from '__WEB_SRC__/terminal/TerminalView.tsx';
+import '__WEB_SRC__/styles/index.css';
+import './page.css';
+
+const names = (new URLSearchParams(window.location.search).get('s') ?? '').split(',').filter((name) => name !== '');
+
+const parking = document.createElement('div');
+parking.hidden = true;
+document.body.append(parking);
+
+const hosts = new Map(
+  names.map((name) => {
+    const host = document.createElement('div');
+    host.className = 'spike-host';
+    host.dataset['host'] = name;
+    parking.append(host);
+    return [name, host] as const;
+  }),
+);
+
+interface SpikeApi {
+  swap: (first: number, second: number) => void;
+  park: (slot: number) => void;
+  unpark: (slot: number) => void;
+}
+
+/** How often an effect ran: two for one mount shows that StrictMode really runs effects twice in this build. */
+const probe = window as unknown as { __effects: number; __spike: SpikeApi };
+probe.__effects = 0;
+
+function Slot({ name }: { name: string | undefined }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const host = name === undefined ? undefined : hosts.get(name);
+    if (host === undefined) return undefined;
+    ref.current?.append(host);
+    return () => {
+      parking.append(host);
+    };
+  }, [name]);
+  return <div ref={ref} className="spike-slot" />;
+}
+
+function Row({ slots }: { slots: readonly (string | undefined)[] }) {
+  if (slots.length <= 2) {
+    return (
+      <Group id="row" orientation="horizontal" resizePreviewMode="separator">
+        <Panel id="left" defaultSize="55">
+          <Slot name={slots[0]} />
+        </Panel>
+        <Separator id="s" aria-label="Resize left and right" />
+        <Panel id="right" defaultSize="45">
+          <Slot name={slots[1]} />
+        </Panel>
+      </Group>
+    );
+  }
+  return (
+    <Group id="row" orientation="horizontal" resizePreviewMode="separator">
+      {[
+        ['left', '55', 0, 2],
+        ['right', '45', 1, 3],
+      ].map(([side, size, top, bottom], index) => [
+        index === 0 ? null : <Separator key="s" id="s" aria-label="Resize left and right" />,
+        <Panel key={side} id={String(side)} defaultSize={String(size)}>
+          <Group id={`${String(side)}-column`} orientation="vertical" resizePreviewMode="separator">
+            <Panel id={`${String(side)}-top`} defaultSize="50">
+              <Slot name={slots[Number(top)]} />
+            </Panel>
+            <Separator id={`${String(side)}-s`} aria-label="Resize top and bottom" />
+            <Panel id={`${String(side)}-bottom`} defaultSize="50">
+              <Slot name={slots[Number(bottom)]} />
+            </Panel>
+          </Group>
+        </Panel>,
+      ])}
+    </Group>
+  );
+}
+
+function sessionOf(name: string) {
+  return {
+    name,
+    path: '',
+    folderKey: null,
+    createdAt: new Date(0).toISOString(),
+    cols: 80,
+    rows: 24,
+    viewers: 0,
+    link: {
+      status: 'pending' as const,
+      sessionId: null,
+      transcript: 'none' as const,
+      registryStatus: null,
+      waitingFor: null,
+      reason: null,
+    },
+  };
+}
+
+function Page() {
+  const [slots, setSlots] = useState<(string | undefined)[]>(names);
+  useEffect(() => {
+    probe.__effects += 1;
+    probe.__spike = {
+      swap: (first, second) => {
+        setSlots((now) => {
+          const next = [...now];
+          next[first] = now[second];
+          next[second] = now[first];
+          return next;
+        });
+      },
+      park: (slot) => {
+        setSlots((now) => now.map((name, index) => (index === slot ? undefined : name)));
+      },
+      unpark: (slot) => {
+        setSlots((now) => now.map((name, index) => (index === slot ? names[slot] : name)));
+      },
+    };
+  }, []);
+  return (
+    <>
+      <div className="spike-terminals">
+        <Row slots={slots} />
+      </div>
+      {names.map((name) =>
+        createPortal(
+          <TerminalView session={sessionOf(name)} gone={false} focusOnLive={false} onEnded={() => undefined} />,
+          hosts.get(name)!,
+          name,
+        ),
+      )}
+    </>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <AppProviders>
+      <ActiveInstance fallback={null} failed={() => 'the instance did not answer'}>
+        <Page />
+      </ActiveInstance>
+    </AppProviders>
+  </StrictMode>,
+);
