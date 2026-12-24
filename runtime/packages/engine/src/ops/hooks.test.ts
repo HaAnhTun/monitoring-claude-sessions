@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { CHANGES_HEADER, changeEntryText } from '../audit/writer.ts';
 import { defaultSkillDir } from '../config/defaults.ts';
 import type { HooksSeams } from '../hooks/installer/apply.ts';
+import { handlerLogPath } from '../hooks/installer/handler-log.ts';
 import { readRouteFile } from '../ingest/routes-file.ts';
 import type { Logger } from '../log/logger.ts';
 import { doctorCheck, install, setEnabled, status, summary, uninstall, verify, type HooksOpDeps } from './hooks.ts';
@@ -514,5 +515,39 @@ describe('the lines of discover and doctor (CR-WP-14-2)', () => {
     const stale = await doctorCheck(w.ctx, ws, w.deps);
     expect(stale).toMatchObject({ ok: false, level: 'warn', detail: 'installed (project-local), script stale' });
     expect(stale.fix).toContain('mcs hooks install --yes');
+  });
+
+  it('the doctor check reports the codes of the handler log, with their counts and last times, and keeps its verdict', async () => {
+    const w = world();
+    const log = handlerLogPath(w.mcsHome);
+    mkdirSync(path.dirname(log), { recursive: true });
+    const line = (code: string, at: number): string =>
+      `${JSON.stringify({ at, code, event: 'FIXTURE', instanceId: null, pid: 1, detail: 'FIXTURE detail' })}\n`;
+    writeFileSync(
+      log,
+      line('SPOOL_FULL', NOW - 7_200_000) + line('FOREIGN_CALLER', NOW - 3_600_000) + line('FOREIGN_CALLER', NOW),
+    );
+    const codes =
+      'handler log: FOREIGN_CALLER x2 (last 2026-10-19T12:00:00Z), SPOOL_FULL x1 (last 2026-10-19T10:00:00Z)';
+
+    const none = await doctorCheck(w.ctx, null, w.deps);
+    expect(none).toMatchObject({ ok: true });
+    expect(none.detail).toBe(`not installed (optional: live hook events are opt-in); ${codes}`);
+
+    await install(w.ctx, { yes: true }, w.deps);
+    const ws = { slug: 'demo', root: w.ctx.root, dir: w.ws, realDir: w.ws };
+    const disabled = await doctorCheck(w.ctx, ws, w.deps);
+    expect(disabled).toMatchObject({ ok: false, fix: 'mcs hooks enable --task demo' });
+    expect(disabled.detail).toBe(`installed (project-local), but hooks are not enabled for task demo; ${codes}`);
+
+    await setEnabled(w.ctx, { task: 'demo', enabled: true }, w.deps);
+    const healthy = await doctorCheck(w.ctx, ws, w.deps);
+    expect(healthy).toEqual({
+      id: 'hooks',
+      ok: true,
+      level: 'warn',
+      detail: `installed (project-local), script current; ${codes}`,
+    });
+    expect(JSON.stringify(healthy)).not.toContain('FIXTURE detail');
   });
 });

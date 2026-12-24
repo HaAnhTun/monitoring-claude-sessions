@@ -19,6 +19,8 @@ export const UNKNOWN_LOG_CODE = 'UNKNOWN';
 
 // A code of the handler is upper case words joined by underscores (`SPOOL_FULL`); anything else may be hostile text.
 const CODE_SHAPE = /^[A-Z][A-Z0-9_]{0,39}$/;
+// A later time (the end of year 9999) cannot be written as a date by the readers, so its line is no line of the handler.
+const MAX_AT = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
 const LF = String.fromCharCode(10);
 
 export interface HandlerLogCount {
@@ -103,7 +105,7 @@ function addLine(tally: Map<string, Tally>, text: string): void {
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return;
   const at: unknown = Reflect.get(value, 'at');
-  if (typeof at !== 'number' || !Number.isFinite(at) || at < 0) return;
+  if (typeof at !== 'number' || !Number.isFinite(at) || at < 0 || at > MAX_AT) return;
   const raw: unknown = Reflect.get(value, 'code');
   let code = typeof raw === 'string' && CODE_SHAPE.test(raw) ? raw : UNKNOWN_LOG_CODE;
   if (!tally.has(code) && code !== UNKNOWN_LOG_CODE && tally.size >= HANDLER_LOG_MAX_CODES) code = UNKNOWN_LOG_CODE;

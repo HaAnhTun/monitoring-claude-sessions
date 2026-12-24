@@ -145,6 +145,13 @@ describe('summarizeHandlerLog', () => {
     expect(JSON.stringify(result)).not.toContain('onerror');
   });
 
+  it('skips a line whose time no date can hold, so that the readers of the summary can format every time', async () => {
+    const { file } = logIn(makeTemp('hlog-time').path);
+    const last = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+    writeFileSync(file, line('UNCAUGHT', last) + line('UNCAUGHT', last + 1) + line('SPOOL_FULL', 1e300));
+    expect(await summarizeHandlerLog(file)).toEqual([{ code: 'UNCAUGHT', count: 1, lastAt: last }]);
+  });
+
   it('bounds the number of distinct codes; the overflow is counted under UNKNOWN', async () => {
     const { file } = logIn(makeTemp('hlog-many').path);
     const lines: string[] = [];

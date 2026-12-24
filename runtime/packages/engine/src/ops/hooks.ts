@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
   HOOKS_SCOPES,
   McsError,
+  isoSecondsZ,
   type DoctorCheck,
   type HooksApplyResult,
   type HooksScope,
@@ -316,18 +317,9 @@ export async function summary(ctx: OpContext, deps: HooksOpDeps = {}): Promise<s
   return head;
 }
 
-/**
- * The `hooks` line of `mcs doctor` (the key `hooks` of `DoctorDeps.extraChecks`). Hooks are opt-in, so "not installed" is fine;
- * a stale or missing copy, an incomplete install, or an install that is not enabled for the selected task is a warning with the
- * command that repairs it. It reads only: the probe of `hooks verify` is a separate command.
- */
-export async function doctorCheck(
-  ctx: OpContext,
-  ws: WorkspaceRef | null,
-  deps: HooksOpDeps = {},
-): Promise<DoctorCheck> {
+/** The verdict of the `hooks` line of doctor: what is installed, and what repairs it. */
+async function installVerdict(result: HooksStatusResult, ws: WorkspaceRef | null): Promise<DoctorCheck> {
   const id = 'hooks';
-  const result = await statusOf(ctx, undefined, deps);
   if (result.installs.length === 0) {
     return { id, ok: true, level: 'warn', detail: 'not installed (optional: live hook events are opt-in)' };
   }
@@ -365,6 +357,27 @@ export async function doctorCheck(
     }
   }
   return { id, ok: true, level: 'warn', detail: `installed (${scopes}), script ${result.script.state}` };
+}
+
+/**
+ * The `hooks` line of `mcs doctor` (the key `hooks` of `DoctorDeps.extraChecks`). Hooks are opt-in, so "not installed" is fine;
+ * a stale or missing copy, an incomplete install, or an install that is not enabled for the selected task is a warning with the
+ * command that repairs it. The codes of the handler log follow in the detail, with their counts and last times; they do not
+ * change the verdict, because the log has no time window and a code such as `FOREIGN_CALLER` reports something done on
+ * purpose. It reads only: the probe of `hooks verify` is a separate command.
+ */
+export async function doctorCheck(
+  ctx: OpContext,
+  ws: WorkspaceRef | null,
+  deps: HooksOpDeps = {},
+): Promise<DoctorCheck> {
+  const result = await statusOf(ctx, undefined, deps);
+  const check = await installVerdict(result, ws);
+  if (result.handlerLog.length === 0) return check;
+  const codes = result.handlerLog
+    .map((entry) => `${entry.code} x${String(entry.count)} (last ${isoSecondsZ(entry.lastAt)})`)
+    .join(', ');
+  return { ...check, detail: `${check.detail}; handler log: ${codes}` };
 }
 
 // ---- enable and disable ------------------------------------------------------------------------------------------------------------
