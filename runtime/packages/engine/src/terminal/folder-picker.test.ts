@@ -1,6 +1,7 @@
 // The folder picker (CAW-31, design 02 section 8): the one constant PowerShell script, one dialog at a time, an abort that ends the
 // child, and an answer that is checked before it is used. The unit cases script `execFileText`; the last block runs the real
 // `fake-picker.mjs` of the testkit through the hook, with the real child runner (a Node process, no dialog).
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { fakeClaudeInvocation } from '@mcs/testkit';
@@ -150,6 +151,11 @@ describe('TC-UNIT-14 the answer', () => {
   it('keeps accents and spaces', async () => {
     const r = rig({ answers: [result({ stdout: 'D:\\FIXTURE work\\R\u00e9sum\u00e9\n' })] });
     expect(await r.picker.pick(new AbortController().signal)).toBe('D:\\FIXTURE work\\R\u00e9sum\u00e9');
+  });
+
+  it('spells the byte order mark as an escape in its source, never as the invisible character', () => {
+    const source = readFileSync(new URL('./folder-picker.ts', import.meta.url), 'utf8');
+    expect(source.includes(String.fromCharCode(0xfeff))).toBe(false);
   });
 
   it('ignores a byte order mark in front of the line', async () => {

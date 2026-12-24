@@ -40,6 +40,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { bootServer, type BootInput, type BootResult, type RunningServer } from '../src/boot.ts';
 import { controlAddress, requestControl } from '../src/control-channel.ts';
 import { pageOrigin, postExchange, writeHeaders } from './terminal/helpers/auth.ts';
+import { FAKE_FIRST_PID } from './terminal/helpers/terminal-harness.ts';
 
 const makeTemp = useTempDirs();
 const REAL_BOOT = fileURLToPath(new URL('../dist/boot.js', import.meta.url));
@@ -642,11 +643,16 @@ async function userFixture(): Promise<Fixture & { readonly work: string }> {
   return { root, skillDir, runtimeDir, ws: ws.dir, id, env, work };
 }
 
+/** The scripted terminals of these tests, with pids that name no process: the real service signals them like real ones. */
+function scriptedPtys(): FakePtyBackend {
+  return new FakePtyBackend({ firstPid: FAKE_FIRST_PID });
+}
+
 /** The real user services over the scripted pty: the host, the access service, the folder service, no folder dialog. */
-function realUserServices(root: string): RuntimeFactories['createUserServices'] {
+function realUserServices(root: string, backend = scriptedPtys()): RuntimeFactories['createUserServices'] {
   return (ctx, services) =>
     createUserServices(ctx, services, {
-      terminal: { backend: new FakePtyBackend(), env: () => ({}) },
+      terminal: { backend, env: () => ({}) },
       picker: null,
       folders: { daMemory: createDaMemoryReader({ dir: path.join(root, 'no-da-memory'), cacheMs: 0 }), homeDir: root },
     });
@@ -690,7 +696,8 @@ describe('the user instance wires the terminal side (CAW-32, design 02 section 9
   it('redeems the code of the control op over HTTP and serves the state, create and kill routes with the cookie', async () => {
     const f = await userFixture();
     const port = await allocatePort();
-    await booted(f, port, { factories: { createUserServices: realUserServices(f.root) } });
+    const backend = scriptedPtys();
+    await booted(f, port, { factories: { createUserServices: realUserServices(f.root, backend) } });
 
     const cookie = await signIn(f, port);
     expect(cookie).toMatch(/^caw_[0-9a-f]{8}=[A-Za-z0-9_-]{43}$/);
@@ -707,6 +714,8 @@ describe('the user instance wires the terminal side (CAW-32, design 02 section 9
     expect(created.status).toBe(200);
     const session = routes.terminalCreateSession.response.parse(JSON.parse(created.body)).session;
     expect((await stateOf()).sessions.map((row) => row.name)).toEqual([session.name]);
+    // the real tree kill stands behind the scripted pty, so its pid must name no process of this machine
+    expect(backend.last?.pid).toBe(FAKE_FIRST_PID);
 
     const killed = await postWith(port, routes.terminalKillSession.path.replace(':name', session.name), cookie);
     expect(killed.status).toBe(200);

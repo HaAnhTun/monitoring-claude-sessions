@@ -701,7 +701,7 @@ from `allocatePort([18500, 18599])` (04 11.4, 05 4.5) and the config has no `web
 | `MCS_TEST_INIT_CRASH` | test | `ops.workspace.init` | `before-rename` -> exit 70 (T-LC-10) | 01 2.10 |
 | `MCS_TEST_FAKE_TERMINALS` | test | `testHook` (`test-hooks.ts`) | `1` = the instance hosts scripted terminal sessions instead of real pseudo consoles | CAW-06 |
 | `MCS_TEST_OPEN_FILE` | test | `testHook` (`test-hooks.ts`) | a file path: the open-in-shell action records its target there instead of starting a program | CAW-06 |
-| `MCS_TEST_FOLDER_PICKER` | test | `testHook` (`test-hooks.ts`) | a folder path (or `cancel`): the folder picker answers it instead of showing the Windows dialog | CAW-06 |
+| `MCS_TEST_FOLDER_PICKER` | test | `folderPickerHook` (`test-hooks.ts`) | a script path: the folder picker runs it with Node instead of showing the Windows dialog and passes it `FAKE_PICKER_RESULT` (the path to answer, unset for a cancel) on top of the child environment allow-list | CAW-06 |
 | `MCS_TEST_CASES` | test | lifecycle property tests (`engine/src/lifecycle/properties.test.ts`) | cases per scenario template, default 500; 1 replays one failing seed together with `MCS_TEST_SEED` | LF-3 |
 | `MCS_PERF_FACTOR` | test | performance tests | budget multiplier (default 1) | 01 2.10, 02 2.10 |
 | `MCS_E2E_CLAUDE` | test | optional real-provider E2E | `1` enables | 02 3.7 |

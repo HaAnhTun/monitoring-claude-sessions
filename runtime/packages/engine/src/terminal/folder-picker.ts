@@ -70,7 +70,7 @@ export type PickedFolder =
   /** `issue` is one of `FOLDER_PATH_ISSUES` or `not_one_line`. */
   | { readonly kind: 'invalid'; readonly issue: string };
 
-const BYTE_ORDER_MARK = '﻿';
+const BYTE_ORDER_MARK = '\uFEFF';
 
 /** Reads what the dialog printed: a normalised drive path, a cancel, or why the text is refused. Pure. */
 export function parsePickedFolder(stdout: string): PickedFolder {
