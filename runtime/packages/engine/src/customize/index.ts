@@ -15,4 +15,6 @@ export {
   type ProposalFilter,
 } from './store.ts';
 export type { ProposeInput, ProposeResult } from './proposals.ts';
+export type { SlotBinding, SlotTable } from './slots.ts';
+export { matchesEtag, pendingSummaryOf, type LayoutResponse } from './snapshot.ts';
 export type { TickJob } from './watcher.ts';

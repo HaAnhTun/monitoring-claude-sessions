@@ -2,7 +2,8 @@
 // server holds one and starts it. It has no actor: applying, undoing, switching and resetting are what a person does in the
 // browser, and no CLI command calls them. Every change runs in one promise chain per store and under the instance mutex,
 // and reads the files again before it decides, so two processes never interleave. A store that runs looks at its files
-// every second, turns an edited working copy into a proposal and defends what it committed.
+// every second, turns an edited working copy into a proposal and defends what it committed. The slots and the render reports
+// are memory (ADR 0122); the one change it makes by itself is to roll back a layout that a browser could not render.
 import {
   BUILTIN_LAYOUTS,
   DEFAULT_LAYOUT,
@@ -24,6 +25,7 @@ import {
   type LocalizedText,
   type PanelCatalogue,
   type Proposal,
+  type ReportSummary,
   type Revision,
 } from '@mcs/shared/layout';
 import { McsError, isoMsZ, type Clock } from '@mcs/shared';
@@ -64,7 +66,10 @@ import {
   type ProposeInput,
   type ProposeResult,
 } from './proposals.ts';
+import { createReportRing, createRollbackGuard, markedFailures, rollbackTarget } from './report.ts';
 import { DEFAULT_SETTINGS, readSettings, writeSettings } from './settings.ts';
+import { createSlotTable, type SlotTable } from './slots.ts';
+import { createResponder, type LayoutResponse } from './snapshot.ts';
 import { createPoller, scanSignature, type Poller, type TickJob } from './watcher.ts';
 
 /** A tick does not wait long for another writer: it looks again a second later. */
@@ -160,6 +165,17 @@ export interface CustomizeStore {
   /** `restoreFile`: a working copy that still holds the rejected edit gets the applied layout; the edit goes to `trash/`. */
   rejectProposal(id: string, options?: { readonly restoreFile?: boolean | undefined }): Promise<void>;
   updateSettings(patch: { readonly enabled?: boolean | undefined }): Promise<CustomizeSettings>;
+  /** Memory only. The routes bind and sweep; nothing in the store does. */
+  readonly slots: SlotTable;
+  /** In memory: the snapshot as `GET /layout` serves it, with its ETag. */
+  response(): LayoutResponse;
+  /**
+   * Keeps the newest report of a client; `layout_invalid` for anything else. A report that says the served layout could not
+   * be rendered, from a client that was seen rendering it, rolls it back; a busy mutex leaves that for the next tick.
+   */
+  postReport(report: unknown): Promise<{ readonly rolledBack: boolean }>;
+  /** In memory: the reports of the last two minutes. */
+  reports(): ReportSummary;
 }
 
 /** The revision a resize made last, so the next one of the same drag replaces it. */
@@ -175,6 +191,9 @@ interface Change {
   readonly resize?: boolean;
   readonly movedWorkingCopy?: boolean;
   readonly proposal?: string;
+  /** Default `ui`: the person's own gesture. */
+  readonly by?: Revision['by'];
+  readonly rollbackOf?: number;
 }
 
 /** An error of the operating system, such as a folder that cannot be read; the errors of the store and of the engine pass. */
@@ -185,6 +204,10 @@ const builtinDocument = (id: string): LayoutDocument | undefined => BUILTIN_LAYO
 
 class Store implements CustomizeStore {
   readonly name = 'customize';
+  readonly slots: SlotTable;
+  readonly #reports: ReturnType<typeof createReportRing>;
+  readonly #guard: ReturnType<typeof createRollbackGuard>;
+  readonly #respond: ReturnType<typeof createResponder>;
   readonly #options: CustomizeStoreOptions;
   readonly #fs: CustomizeFs;
   readonly #io: FilesIo;
@@ -216,6 +239,10 @@ class Store implements CustomizeStore {
 
   constructor(options: CustomizeStoreOptions) {
     this.#options = options;
+    this.slots = createSlotTable(options.clock);
+    this.#reports = createReportRing(options.clock);
+    this.#guard = createRollbackGuard(options.clock);
+    this.#respond = createResponder(options.clock.now());
     this.#fs = { ...createNodeCustomizeFs(), ...options.fs };
     this.#io = createFilesIo({ fs: this.#fs, paths: customizePaths(options.ws) });
     this.#poller = createPoller({
@@ -246,6 +273,7 @@ class Store implements CustomizeStore {
   async stop(): Promise<void> {
     this.#running = false;
     this.#trusted = null;
+    this.#guard.clear();
     await this.#poller.stop();
     await this.#tail;
   }
@@ -451,6 +479,67 @@ class Store implements CustomizeStore {
     );
   }
 
+  response(): LayoutResponse {
+    return this.#respond({
+      snapshot: this.#snapshot,
+      pending: this.proposals(),
+      catalogue: this.#options.catalogue(),
+      slots: this.slots.snapshot(),
+      slotsVersion: this.slots.version,
+    });
+  }
+
+  async postReport(value: unknown): Promise<{ readonly rolledBack: boolean }> {
+    const { report, seenRendering } = this.#reports.post(value);
+    const wanted =
+      !report.ok &&
+      seenRendering &&
+      report.layoutHash === this.#view.served.hash &&
+      this.#guard.request(report.layoutHash);
+    return { rolledBack: wanted && (await this.#rollback()) };
+  }
+
+  reports(): ReportSummary {
+    return this.#reports.summary();
+  }
+
+  // ---- the guarded rollback ----------------------------------------------------------------------------------------------
+
+  /** One try at the rollback that is wanted; never rejects. */
+  async #rollback(): Promise<boolean> {
+    const hash = this.#guard.pending;
+    if (hash === null) return false;
+    try {
+      const done = await this.#mutate(
+        undefined,
+        async (state) => {
+          if (state.served.hash !== hash) return false;
+          const failed = await markedFailures(this.#io, state.topSeq);
+          if (failed.has(hash)) return false;
+          for (const earlier of this.#guard.failed) failed.add(earlier);
+          failed.add(hash);
+          const doc = await rollbackTarget(this.#io, state.served, failed, this.#options.catalogue());
+          if (doc === null) return false;
+          const of = state.served.seq;
+          const audit: CustomizeAuditAction = { action: 'rollback', of };
+          const result = await this.#commit(state, { doc, kind: 'rollback', by: 'system', rollbackOf: of, audit });
+          return result.applied;
+        },
+        // a report does not wait for another writer
+        TICK_MUTEX_TIMEOUT_MS,
+      );
+      if (done) this.#guard.committed(hash);
+      else this.#guard.drop(hash);
+      return done;
+    } catch (error) {
+      // another writer: the rollback stays wanted and the next tick tries again
+      if (error instanceof CustomizeError && error.code === 'layout_busy') return false;
+      this.#guard.drop(hash);
+      this.#report('layout_rollback_failed');
+      return false;
+    }
+  }
+
   // ---- the poll ----------------------------------------------------------------------------------------------------------
 
   async #tick(): Promise<void> {
@@ -466,6 +555,7 @@ class Store implements CustomizeStore {
         this.#snapshot = this.#snapshotOf();
       }
     }
+    await this.#rollback();
     for (const [index, job] of (this.#options.tickJobs ?? []).entries()) {
       // said once until this job works again: the ring of errors is short, and every job runs every second
       const key = `layout_tick_job_failed:${String(index)}`;
@@ -614,7 +704,11 @@ class Store implements CustomizeStore {
     return stageProposal(this.#io, this.#fs, all, draft, this.#options.clock.now());
   }
 
-  async #mutate<T>(baseHash: string | undefined, change: (state: ActiveState) => Promise<T>): Promise<T> {
+  async #mutate<T>(
+    baseHash: string | undefined,
+    change: (state: ActiveState) => Promise<T>,
+    atMostMs = Number.POSITIVE_INFINITY,
+  ): Promise<T> {
     return this.#queued(() =>
       this.#locked(async () => {
         await this.#restore();
@@ -624,7 +718,7 @@ class Store implements CustomizeStore {
           throw new CustomizeError('layout_stale');
         }
         return change(state);
-      }),
+      }, atMostMs),
     ).catch((error: unknown) => {
       throw isSystemError(error) ? new CustomizeError('state_unwritable', undefined, error) : error;
     });
@@ -665,7 +759,8 @@ class Store implements CustomizeStore {
       state,
       doc,
       kind: change.kind,
-      by: 'ui',
+      by: change.by ?? 'ui',
+      ...(change.rollbackOf === undefined ? {} : { rollbackOf: change.rollbackOf }),
       workingCopy: change.kind === 'reset' ? 'keep' : 'write',
       replaces,
       movedWorkingCopy: change.movedWorkingCopy === true,
@@ -673,9 +768,9 @@ class Store implements CustomizeStore {
       warnings: warnings.length,
       ...(change.proposal === undefined ? {} : { proposal: change.proposal }),
     });
-    // the person's own commit is what is trusted from now on
+    // what was committed is what is trusted from now on; only the person's own commit ends the tamper notice
     this.#trusted = null;
-    this.#tampered = false;
+    if (change.by !== 'system') this.#tampered = false;
     this.#lastResize = change.resize === true ? { seq: next.served.seq, atMs: nowMs } : null;
     await this.#adopt(next);
     this.#options.logger?.info('layout_commit', { code: change.kind, count: next.served.seq });

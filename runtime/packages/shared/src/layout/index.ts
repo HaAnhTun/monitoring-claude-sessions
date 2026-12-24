@@ -23,3 +23,6 @@ export * from './width.ts';
 export * from './fixes.ts';
 export * from './validate.ts';
 export * from './wireframe.ts';
+export * from './report.ts';
+export * from './api.ts';
+export * from './json-schema.ts';
