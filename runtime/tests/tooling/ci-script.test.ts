@@ -22,7 +22,7 @@ function stubSource(name: string): string {
     `const key = ${JSON.stringify(name)}.replace('@ARGS', args.includes('slow') ? 'slow' : args[0] ?? '');`,
     "appendFileSync(process.env.STUB_LOG, `${key.split(':')[0]} ${args.join(' ')}\\n`);",
     "const codes = JSON.parse(process.env.STUB_CODES ?? '{}');",
-    'process.exit(codes[key] ?? 0);',
+    "process.exit(codes[key + ' ' + args[1]] ?? codes[key] ?? 0);",
     '',
   ].join('\n');
 }
@@ -114,6 +114,7 @@ afterEach(() => {
 });
 
 // `build` runs before `test`: about 150 tests spawn `dist/main.js`, `dist/hook.js` or `dist/boot.js` and read `.mcs-build.json`.
+// `docs:check` follows `build` because it asks the built CLI for its commands.
 const GATES = [
   'format:check',
   'lint',
@@ -122,6 +123,7 @@ const GATES = [
   'check:text',
   'check:docs',
   'build',
+  'docs:check',
   'test',
   'test:pty',
   'smoke',
@@ -147,6 +149,7 @@ describe('scripts/ci.mjs', () => {
       'check-text ',
       'check-docs ',
       'npm run build',
+      'npm run docs:check',
       'vitest run --project unit --project web --project integration --project isolation --project resilience',
       'test-pty ',
       'smoke ',
@@ -188,7 +191,9 @@ describe('scripts/ci.mjs', () => {
     const run = runCi([], { eslint: 1 });
     expect(run.order).toEqual(['format:check', 'lint']);
     expect(run.rows.get('lint')).toBe('FAIL (exit 1)');
-    expect(run.notRun).toBe('typecheck, check:deps, check:text, check:docs, build, test, test:pty, smoke, audit');
+    expect(run.notRun).toBe(
+      'typecheck, check:deps, check:text, check:docs, build, docs:check, test, test:pty, smoke, audit',
+    );
     expect(run.status).toBe(1);
     expect(run.calls).toHaveLength(2);
   });
@@ -251,7 +256,7 @@ describe('scripts/ci.mjs', () => {
     expect(audit.status).toBe(1);
     const build = runCi([], { 'npm:run': 2 });
     expect(build.rows.get('build')).toBe('FAIL (exit 2)');
-    expect(build.notRun).toBe('test, test:pty, smoke, audit');
+    expect(build.notRun).toBe('docs:check, test, test:pty, smoke, audit');
     expect(build.status).toBe(1);
   });
 
@@ -263,6 +268,14 @@ describe('scripts/ci.mjs', () => {
       expect(run.notRun).toContain('build');
       expect(run.status).toBe(1);
     }
+  });
+
+  it('a stale document fails the docs:check gate and stops the run', () => {
+    const run = runCi(['--offline'], { 'npm:run docs:check': 1 });
+    expect(run.rows.get('build')).toBe('PASS');
+    expect(run.rows.get('docs:check')).toBe('FAIL (exit 1)');
+    expect(run.notRun).toBe('test, test:pty, smoke');
+    expect(run.status).toBe(1);
   });
 
   it('builds before it tests: the tests that spawn dist/ need the build and its stamp', () => {

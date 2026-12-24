@@ -107,7 +107,7 @@ affects every session that uses it, so nothing installs them by default:
 $MCS hooks install                 # dry run: shows the settings file and the entries
 $MCS hooks install --yes           # writes them (asks first on a terminal)
 $MCS hooks enable --task <slug>    # route events to one task (writes the task's files, never a settings file)
-$MCS hooks verify                  # settings file, paths, handler version, route file and a synthetic probe
+$MCS hooks verify --task <slug>    # settings file, paths, handler version, route file and a synthetic probe
 $MCS hooks uninstall --yes
 ```
 

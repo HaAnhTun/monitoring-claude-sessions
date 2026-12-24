@@ -38,6 +38,10 @@ const steps = [
   // `build` runs before `test`: about 150 tests spawn dist/main.js, dist/hook.js or dist/boot.js and read .mcs-build.json.
   // The standalone `test:int`, `test:isolation` and `test:resilience` scripts need `npm run build` first as well.
   ['build', npmCli, ['run', 'build']],
+  // @wp-begin WP-130
+  // Generated tables and command lines of the documents (ADR 0075); after `build`: it asks the built CLI for its commands.
+  ['docs:check', npmCli, ['run', 'docs:check']],
+  // @wp-end WP-130
   [
     'test',
     binPath('vitest'),

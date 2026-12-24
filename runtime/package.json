@@ -62,7 +62,9 @@
     "bench:terminal": "node bench/bench-terminal.mjs",
     "gate:clean": "node scripts/gate-clean.mjs",
     "scan:private": "node scripts/scan-private-data.mjs",
-    "release-check": "node scripts/release-check.mjs"
+    "release-check": "node scripts/release-check.mjs",
+    "docs:gen": "node scripts/gen-docs.mjs",
+    "docs:check": "node scripts/gen-docs.mjs --check && node scripts/doc-commands.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

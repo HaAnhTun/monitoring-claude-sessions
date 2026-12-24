@@ -108,7 +108,7 @@ Code, ảnh hưởng mọi phiên dùng file đó, nên mặc định không có
 $MCS hooks install                 # chạy thử: cho biết file settings và các mục sẽ thêm
 $MCS hooks install --yes           # ghi thật (trên terminal sẽ hỏi trước)
 $MCS hooks enable --task <slug>    # định tuyến sự kiện về một task (ghi file của task, không bao giờ ghi file settings)
-$MCS hooks verify                  # file settings, đường dẫn, phiên bản handler, route file và một phép thử tổng hợp
+$MCS hooks verify --task <slug>    # file settings, đường dẫn, phiên bản handler, route file và một phép thử tổng hợp
 $MCS hooks uninstall --yes
 ```
 
