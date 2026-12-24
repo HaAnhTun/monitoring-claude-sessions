@@ -65,8 +65,9 @@ No critical finding. Two high findings, both fixed.
 
 - **Evidence (code, not run from an elevated shell):** `engine/src/ops/instance-upgrade.ts` starts the app after a restart through the generic start, and the gate of
   ADR 0114 is in `ops/app.ts`. `upgrade --user --restart --yes` with an upgrade pending therefore starts an elevated app without `--allow-elevated`.
-- **Accepted because:** ADR 0114 calls the refusal a guard rail that any program of the person can override, the path needs a person in an elevated shell and a
-  pending upgrade, and `doctor` shows the elevation. A follow-up should put the gate on this path.
+- **Accepted because:** ADR 0114 calls the refusal a guard rail that any program of the person can override, and the path needs a person in an elevated shell and a
+  pending upgrade. Nothing shows afterwards that the running app is elevated: this path prints no warning, and the `app.elevated` check of `doctor` looks only at
+  the shell that runs it (ADR 0114 decision 6). A follow-up should put the gate on this path.
 
 ### AUDSEC-F5 (low, accepted): an event stream after expiry
 
@@ -100,22 +101,36 @@ cleared. ADR 0097 describes the handler of printed addresses only. The confirmat
 
 "Existing" names the tests that already send the probe. They ran green in this audit, the browser spec TC-SEC-44 excepted: it was read, not run.
 
-| Area | Probes                                                                                                          | Result                                                                                                                                 |
-| ---- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Access code: wrong repeatedly, reuse, place in URL, Referer, logs, format                                       | Holds. 32 random bytes, one use, 120 s, limiter, fragment only. Existing TC-SEC-01, 04, 08, 41                                         |
-| 2    | Cookie: flags, failure, Lock terminals, idle and absolute lifetime                                              | Holds, but F5. `HttpOnly`, `SameSite=Strict`, no `__Host-` prefix and no `Secure` by ADR 0085. TC-SEC-02, 05, 06, 07                   |
-| 3    | Host: foreign, port variants, `[::1]`, trailing dot, user info, HTTP/1.0, `X-Forwarded-Host`, absolute form     | Holds. TC-AUDSEC-03; existing TC-SEC-11, 19                                                                                            |
-| 4    | Origin and fetch metadata: none, `null`, other port or scheme, foreign upgrade, state change by GET             | Holds for writes and the socket; F6 for stream places. TC-SEC-12 to 15, 18                                                             |
-| 5    | WebSocket: cookie, other instance, size limits, resize bounds, many clients, slow reader, after kill, protocol  | F1 (handshake), F8 (ping flood). Else holds: gateway and `sec-stack-*` suites, TC-AUDSEC-04, TC-SEC-03, 27, 53                         |
-| 6    | Terminal REST: names, body over 4 KiB, content type, `__proto__`, arrays, extra fields                          | Holds. TC-SEC-20, 22, 23                                                                                                               |
-| 7    | Folders: UNC, device, relative, `..`, trailing dot and space, 8.3, long, DA paths, `folders.json`, picker       | Holds: UNC and device forms refused, `/mnt/d/..` stays on the drive. TC-SEC-21. A trailing dot or short name is kept as spelled        |
-| 8    | Command and environment: `terminal.command` and `args` with metacharacters, shim, strip, marker, elevation      | F2 (native window), F4. In-app route holds: TC-PTY-06, TC-SEC-30, TC-AUDSEC-22. No code reads `CAW_TERMINAL`                           |
-| 9    | Control channel: token, oversize, concurrent, minting only there, pipe rights, `open --print` inside a terminal | See below. Control channel suite; DACL and low integrity probed; a second account not tried                                            |
-| 10   | Hook: foreign-caller markers, a marker with a Claude event name                                                 | Holds: a Claude event is never dropped (`cli/src/hook/foreign-callers.test.ts`). A caller that runs the hook is the person             |
-| 11   | `caw.event/1` lines, open stream, stream limits, polling fallback                                               | Lines hold ids, states and times. The open stream holds more: F3                                                                       |
-| 12   | Browser: CSP nonce, Permissions-Policy, `frame-ancestors`, hostile OSC and links, notification text             | Holds: `app.test.ts`, `static.int.test.ts`, TC-SEC-44; text comes from the catalogue. F9                                               |
-| 13   | Canaries in the output of the security suites                                                                   | None of the testkit canaries, no login link, cookie, Bearer value or `Set-Cookie` in the output. TC-SEC-40, 41                         |
-| 14   | Supply chain since the start of the terminal work                                                               | New: `@lydell/node-pty` (ADR 0080), `ws` (0081), `@types/ws`, `@xterm/*` (0097, 0135); exact pins, npm registry, no new install script |
+| Area | Probes                                                                                                                                             | Result                                                                                                                                                             |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | Access code: wrong repeatedly, reuse, place in URL, Referer, logs, format, constant-time compare                                                   | Holds. 32 random bytes, one use, 120 s, limiter, fragment only. Existing TC-SEC-01, 04, 08, 41. Compares use `timingSafeEqual` (see below)                         |
+| 2    | Cookie: flags, failure, Lock terminals, idle and absolute lifetime                                                                                 | Holds, but F5. `HttpOnly`, `SameSite=Strict`, no `__Host-` prefix and no `Secure` by ADR 0085. TC-SEC-02, 05, 06, 07                                               |
+| 3    | Host: foreign, port variants, `[::1]`, trailing dot, user info, HTTP/1.0, `X-Forwarded-Host`, absolute form                                        | Holds. TC-AUDSEC-03; existing TC-SEC-11, 19                                                                                                                        |
+| 4    | Origin and fetch metadata: none, `null`, other port or scheme, foreign upgrade, state change by GET                                                | Holds for writes and the socket; F6 for stream places. TC-SEC-12 to 15, 18                                                                                         |
+| 5    | WebSocket: cookie, other instance, size limits, resize bounds, many clients, slow reader, after kill, protocol                                     | F1 (handshake), F8 (ping flood). Else holds: gateway and `sec-stack-*` suites, TC-AUDSEC-04, TC-SEC-03, 27, 53                                                     |
+| 6    | Terminal REST: names, body over 4 KiB, content type, `__proto__`, arrays, extra fields                                                             | Holds. TC-SEC-20, 22, 23                                                                                                                                           |
+| 7    | Folders: UNC, device, relative, `..`, trailing dot and space, 8.3, long, DA paths, `folders.json`, picker                                          | Holds: UNC and device forms refused, `/mnt/d/..` stays on the drive. TC-SEC-21. A trailing dot or short name is kept as spelled                                    |
+| 8    | Command and environment: `terminal.command` and `args` with metacharacters, shim, strip, marker, elevation                                         | F2 (native window), F4. In-app route holds: TC-PTY-06, TC-SEC-30, TC-AUDSEC-22. No code reads `CAW_TERMINAL`                                                       |
+| 9    | Control channel: token, oversize, concurrent, minting only there, pipe rights, `open --print` inside a terminal, token path in a child environment | See below. Control channel suite; DACL and low integrity probed; a second account not tried. No variable that the app sets holds the token or its path (see below) |
+| 10   | Hook: foreign-caller markers, a marker with a Claude event name                                                                                    | Holds: a Claude event is never dropped (`cli/src/hook/foreign-callers.test.ts`). A caller that runs the hook is the person                                         |
+| 11   | `caw.event/1` lines, open stream, stream limits, polling fallback                                                                                  | Lines hold ids, states and times. The open stream holds more: F3                                                                                                   |
+| 12   | Browser: CSP nonce, Permissions-Policy, `frame-ancestors`, hostile OSC and links, notification text                                                | Holds: `app.test.ts`, `static.int.test.ts`, TC-SEC-44; text comes from the catalogue. F9                                                                           |
+| 13   | Canaries in the output of the security suites                                                                                                      | None of the testkit canaries, no login link, cookie, Bearer value or `Set-Cookie` in the output. TC-SEC-40, 41                                                     |
+| 14   | Supply chain since the start of the terminal work                                                                                                  | New: `@lydell/node-pty` (ADR 0080), `ws` (0081), `@types/ws`, `@xterm/*` (0097, 0135); exact pins, npm registry, no new install script                             |
+
+### Constant-time compare
+
+Read from the code. Every compare of a presented secret with the stored one uses `timingSafeEqual`: the access code against every outstanding ticket with no early
+exit, the session cookie and the Bearer value of the control token on SHA-256 hashes (`engine/src/runtime/access-service.ts`, and `server/src/boot.ts` for the token
+of the running boot), and the token on the control channel on its bytes after a length check, which shows only the fixed length (`server/src/control-channel.ts`).
+`engine/src/runtime/access-service.test.ts` counts the compares for the tickets and the Bearer value.
+
+### The token and the environment of a child
+
+Read from the code, not probed in a running session. No code writes the control token, an access code or a cookie, or the path of the token file, into an
+environment variable: the server gets the environment of the command that starts it, and a session gets that environment through `engine/src/terminal/env.ts`, which
+adds only terminal settings and the session markers. `MCS_HOME` is not stripped, so a session inherits it when it is set, and the token file lies below that folder
+(see the accepted residual risks).
 
 ### Control channel on Windows
 
@@ -134,7 +149,9 @@ Not tried (one account on the audit machine). To verify with a second account B 
 - **A program inside a terminal of the app can sign itself in.** It runs as the person, so `caw open --print` gives it a code, and the exchange gives it a session that
   can start and write to terminals. A prompt-injected agent is such a program. Nothing in the app claims to isolate it; `CAW_TERMINAL` is a hint, not an
   authorization.
-- The control token is the root of trust: whoever reads it is the person (ADR 0084, 0093).
+- The control token is the root of trust: whoever reads it is the person (ADR 0084, 0093). Every program of the person, one inside a terminal included, can read
+  `run/control.token`. A session inherits `MCS_HOME` when it is set; removing it would not hide the file (the command line of the server names the instance folder) and
+  would send a `caw` command in the session to another home.
 - The browser sends the cookie to every server on `127.0.0.1` (ADR 0085).
 - The login link is on the command line and in the history of the browser for its 120 seconds (ADR 0094).
 - The elevation refusal is a guard rail (ADR 0114).
