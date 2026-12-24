@@ -30,7 +30,7 @@ describe.skipIf(process.env['CAW_REAL_CLAUDE'] !== '1')('spike C: the bytes of S
       for (const [index, candidate] of CANDIDATES.entries()) {
         const above = `above${String(index)}q`;
         const below = `below${String(index)}q`;
-        // Typed text, not a paste, one key event at a time, as a person at the terminal sends it.
+        // Not a paste: each word and each candidate sequence is written as its own unbracketed chunk, with a quiet between them.
         session.write(above);
         await session.quiet(400);
         session.write(candidate.bytes);

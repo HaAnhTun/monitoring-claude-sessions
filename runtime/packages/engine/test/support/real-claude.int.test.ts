@@ -1,15 +1,19 @@
 // The guards of the real-claude spike helper (CAW-77). No claude is started here: these are the refusals, the throw-away folder,
 // the one report line, the local stub API and the rule that no vitest project runs a `*.live.test.ts` file.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import type * as NodeFs from 'node:fs';
 import { createServer } from 'node:net';
 import os from 'node:os';
+import type * as NodeOs from 'node:os';
 import path from 'node:path';
+import type * as NodePath from 'node:path';
 
 import { allocatePort, useTempDirs } from '@mcs/testkit';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import config from '../../../../vitest.config.ts';
 import { hostPlatform } from '../../src/platform/host.ts';
+import type * as Host from '../../src/platform/host.ts';
 import {
   RealClaudeRefused,
   openRealClaude,
@@ -138,6 +142,53 @@ describe('the guard of the real claude', () => {
       expect(body).toContain('"stop_reason":"tool_use"');
       expect(stub.turns()).toEqual([{ texts: ['hello 7'], afterTool: false, agent: false }]);
     });
+  });
+});
+
+// The same gate as a Linux host runs it, so that the POSIX comparison is checked on every host.
+describe('the guard of the real claude on a POSIX host', () => {
+  const HOME = '/home/someone';
+
+  async function posixGate(): Promise<typeof realClaudeGate> {
+    vi.resetModules();
+    vi.doMock('node:path', async () => {
+      const { posix } = await vi.importActual<typeof NodePath>('node:path');
+      return { ...posix, default: posix };
+    });
+    vi.doMock('node:os', async () => {
+      const actual = await vi.importActual<typeof NodeOs>('node:os');
+      const posixOs = { ...actual, homedir: () => HOME, tmpdir: () => '/tmp' };
+      return { ...posixOs, default: posixOs };
+    });
+    vi.doMock('node:fs', async () => {
+      const actual = await vi.importActual<typeof NodeFs>('node:fs');
+      // No link to resolve: none of these folders is on this machine.
+      const realpathSync = Object.assign((folder: string) => folder, { native: (folder: string) => folder });
+      return { ...actual, realpathSync, default: { ...actual, realpathSync } };
+    });
+    vi.doMock('../../src/platform/host.ts', async () => ({
+      ...(await vi.importActual<typeof Host>('../../src/platform/host.ts')),
+      hostPlatform: 'linux',
+      pathsCaseInsensitive: false,
+    }));
+    return (await import('./real-claude.ts')).realClaudeGate;
+  }
+
+  afterEach(() => {
+    for (const id of ['node:path', 'node:os', 'node:fs', '../../src/platform/host.ts']) vi.doUnmock(id);
+    vi.resetModules();
+  });
+
+  it('refuses the real Claude home, what lies in it and what holds it, and takes a folder of the temp folder', async () => {
+    const gate = await posixGate();
+    const env = { CAW_REAL_CLAUDE: '1' };
+    const stubbed = { ...env, ANTHROPIC_BASE_URL: 'http://127.0.0.1:18321' };
+    for (const dir of [`${HOME}/.claude`, `${HOME}/.claude/projects`, `${HOME}/.claude/..config`, HOME, '/']) {
+      expect(() => gate({ ...env, CLAUDE_CONFIG_DIR: dir }), dir).toThrow('config-dir-is-real-home');
+    }
+    expect(gate({ ...env, CLAUDE_CONFIG_DIR: `${HOME}/.claude-spike` }).stubPort).toBeNull();
+    expect(gate({ ...stubbed, CLAUDE_CONFIG_DIR: '/tmp/mcs-config-abc' }).stubPort).toBe(18_321);
+    expect(() => gate({ ...stubbed, CLAUDE_CONFIG_DIR: '/srv/config' })).toThrow('config-dir-not-temporary');
   });
 });
 

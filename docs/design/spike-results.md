@@ -70,8 +70,8 @@ answer is yes, so **a blind CR would change the user's settings**. Type only whe
 
 ## Spike C: Shift+Enter
 
-Typed (not pasted) input, one key at a time: after `ESC CR`, after `LF` and after backslash then CR nothing was sent, and the next
-Enter submitted two lines. A plain CR submitted at once. CAW sends `ESC CR` (ADR 0110): that default holds for 2.1.358. What the
+Typed (not pasted) input, each word and each candidate sequence written as its own unbracketed chunk: after `ESC CR`, after `LF`
+and after backslash then CR nothing was sent, and the next Enter submitted two lines. A plain CR submitted at once. CAW sends `ESC CR` (ADR 0110): that default holds for 2.1.358. What the
 browser sends for the key is covered by the terminal tests, not by this spike.
 
 ## Spike D: the registry and the hooks

@@ -20,11 +20,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import os from 'node:os';
 import path from 'node:path';
 
-import { TerminalSectionSchema, folderPathKey } from '@mcs/shared';
+import { TerminalSectionSchema } from '@mcs/shared';
 import { makeTempDir, waitFor } from '@mcs/testkit';
 
 import { listRegistryEntries } from '../../src/external/registry.ts';
 import { projectFolderName } from '../../src/ingest/transcripts/discovery.ts';
+import { pathKey } from '../../src/platform/paths.ts';
 import { forceKillTree, listDescendantPids, pidAlive } from '../../src/platform/process.ts';
 import type { EnvSource } from '../../src/terminal/env.ts';
 import { createDefaultTerminalService, type TerminalService } from '../../src/terminal/index.ts';
@@ -48,20 +49,10 @@ export interface Gate {
   readonly stubPort: number | null;
 }
 
-/** The comparable spelling of a folder: links resolved where it exists, then the case rule of the file system. */
-function pathKey(folder: string): string {
-  let resolved = path.resolve(folder);
-  try {
-    resolved = realpathSync.native(resolved);
-  } catch {
-    // A folder that does not exist yet is compared by its spelling.
-  }
-  return folderPathKey(resolved);
-}
-
 function holds(outer: string, inner: string): boolean {
   const relative = path.relative(pathKey(outer), pathKey(inner));
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  // A child may be named `..x`: only the step `..` itself leaves the folder.
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)\/?$/;
