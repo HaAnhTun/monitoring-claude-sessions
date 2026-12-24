@@ -851,7 +851,7 @@ CLI maps to `NOT_FOUND`). `ROUTE_INVALID` doubles as a handler-log code.
 
 | Set | Codes | Owner | Code path |
 |---|---|---|---|
-| Hook handler log `code` | `HANDLER_UNAVAILABLE`, `STDIN_PARSE_ERROR`, `ROUTES_UNREADABLE`, `ROUTE_INVALID`, `SPOOL_WRITE_FAILED`, `SPOOL_FULL`, `UNCAUGHT` | 02 2.11 | `cl/hook/handler-log.ts` -> `$MCS_HOME/logs/hook-handler.jsonl` |
+| Hook handler log `code` | `HANDLER_UNAVAILABLE`, `STDIN_PARSE_ERROR`, `ROUTES_UNREADABLE`, `ROUTE_INVALID`, `SPOOL_WRITE_FAILED`, `SPOOL_FULL`, `FOREIGN_CALLER` (ADR 0109), `UNCAUGHT` | 02 2.11 | `cl/hook/handler-log.ts` -> `$MCS_HOME/logs/hook-handler.jsonl` |
 | `HOOKS_FAILED` `details.reason` | `SETTINGS_INVALID_JSON`, `SETTINGS_NOT_OBJECT`, `SETTINGS_HOOKS_NOT_OBJECT`, `SETTINGS_EVENT_NOT_ARRAY`, `SCOPE_NOT_ALLOWED`, `LOCKED`, `REAL_SETTINGS_IN_TEST`, `WRITE_VALIDATION_FAILED`, `SETTINGS_CHANGED_CONCURRENTLY`, `RENAME_FAILED`, `POST_CHECK_FAILED` | 02 3.1 | installer |
 | `HooksWarningCode` | `HOOKS_SETTINGS_NOT_IGNORED`, `HOOKS_USER_SCOPE`, `HOOKS_LIVE_RELOAD` | 02 3.1 | |
 | Control channel errors | `BAD_REQUEST`, `FORBIDDEN`, `INSTANCE_MISMATCH`, `NOT_READY`, `BACKUP_FAILED` | 01 4.3 | `sh/protocol/control.ts` |
