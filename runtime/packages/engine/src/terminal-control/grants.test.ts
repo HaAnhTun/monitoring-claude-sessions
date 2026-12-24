@@ -285,10 +285,18 @@ describe('TC-CTL-29 a person takes a session back', () => {
 
   it('lets a person name the session again in a new grant', () => {
     const { store } = setup();
-    store.create(INPUT);
+    const first = store.create(INPUT);
     store.takeOver('docs-1');
+    expect(store.takenOver()).toEqual(['docs-1']);
     const { grant } = store.create(INPUT);
     expect(store.roleOf(grant.id, 'docs-1')).toBe('named');
+    expect(store.roleOf(first.grant.id, 'docs-1')).toBe('taken_over');
+    // A grant can use it, so the view must not say that none can.
+    expect(store.takenOver()).toEqual([]);
+    expect(store.controlled().map((row) => [row.name, row.grantId])).toEqual([['docs-1', grant.id]]);
+    // Taken back from the new grant too: no grant can use it again.
+    expect(store.takeOver('docs-1')).toBe(1);
+    expect(store.takenOver()).toEqual(['docs-1']);
   });
 });
 
