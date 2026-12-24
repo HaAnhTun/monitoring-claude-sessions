@@ -261,6 +261,8 @@ Keys of `runtime.json`:
 | `terminal.maxInputBytes`                | integer         | `262144`                                                                                 | 1024 to 262144                          |
 | `terminal.maxSessions`                  | integer         | `8`                                                                                      | 1 to 64                                 |
 | `terminal.replayBytes`                  | integer         | `1048576`                                                                                | 65536 to 16777216                       |
+| `terminal.restore`                      | string          | `"ask"`                                                                                  | one of `ask`, `off`                     |
+| `terminal.restoreSpacingMs`             | integer         | `400`                                                                                    | 0 to 5000                               |
 | `terminal.startTimeoutMs`               | integer         | `10000`                                                                                  | 1000 to 60000                           |
 
 <!-- /generated -->
