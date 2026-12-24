@@ -8,7 +8,9 @@
 //   await h.close();                                      // throws when a port, a socket, a timer or a process is left
 //
 // What is real: the app (`createApp`: guards, error mapper, contracts), the terminal side as the boot code builds it
-// (`createTerminalServer`: auth, terminal, event, socket and folder routes, the gateway, the upgrade listener), the access service
+// (`createTerminalServer`: auth, terminal, event, socket and folder routes, the gateway, the upgrade listener), agent control
+// beside it (`createControlServer` over the plane of the user services: control routes, grant verifier, `control` frame; off at
+// the start, as on every instance), the access service
 // (the code of `mint()` goes through the real exchange route), the engine host over the terminal service (`createUserServices`:
 // names, limits, replay, kill, census, linker, folder service), a workspace of kind `user` with its database, and an HTTP server on
 // a port of the testkit. What is scripted: the pseudo terminal (`FakePtyBackend`, so nothing is ever spawned), the clock
@@ -65,6 +67,7 @@ import {
 } from '@mcs/testkit';
 
 import { createApp, createHttpServer, type ServerTiming } from '../../../src/app.ts';
+import { createControlServer } from '../../../src/control/index.ts';
 import { createAccessVerifier } from '../../../src/http/access-guard.ts';
 import { readLegacyTask } from '../../../src/routes/meta.ts';
 import type { TerminalEventLimits } from '../../../src/terminal/events.ts';
@@ -360,11 +363,13 @@ async function start(
     started.push(component);
   }
 
+  const control = createControlServer({ plane: user.control ?? null, now: () => clock.now() });
   const terminal = createTerminalServer({
     ctx,
     ports: host,
     access,
     folders: user.folders ?? null,
+    control: control.feed,
     logger: ctx.logger,
     ...(options.limits === undefined ? {} : { limits: options.limits }),
   });
@@ -374,8 +379,8 @@ async function start(
     port: () => port,
     nudge: () => undefined,
     task: await readLegacyTask(ws.dir),
-    access: createAccessVerifier(access, ctx.instanceId),
-    extraModules: terminal.modules,
+    access: createAccessVerifier(access, ctx.instanceId, control.verifier),
+    extraModules: [...terminal.modules, ...control.modules],
   });
   const server: Server = createHttpServer(app, ctx.config.runtime.server.requestTimeoutMs, options.timing);
   server.on('upgrade', terminal.upgrades.listener(app));
@@ -392,6 +397,8 @@ async function start(
   let closing: Promise<void> | null = null;
   const shutDown = async (): Promise<void> => {
     for (const socket of sockets.splice(0)) socket.client.destroy();
+    // the waits of agent control first, as the real shutdown does
+    await control.close();
     // the sockets of the terminal first: `closeAllConnections` does not know an upgraded socket (design 02 5.5)
     await terminal.close();
     await new Promise<void>((resolve) => {
