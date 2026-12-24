@@ -9,6 +9,7 @@ import { ApiError, describeApiError } from '../data/api-errors.ts';
 import { pathFor } from '../data/endpoints.ts';
 import { useT } from '../i18n/context.ts';
 import { mergeEvents, type JumpTarget } from '../lib/timeline-model.ts';
+import { useStreamControls } from '../stream/StreamProvider.tsx';
 import {
   MAX_TRANSCRIPT_EVENTS,
   createTranscriptReducer,
@@ -214,6 +215,10 @@ export function useTranscriptWindow(
     }
     void runRefresh();
   }, [runRefresh, startOver, getControl]);
+
+  // while the stream is live nothing polls: its `transcript/append` changes ask for the refresh
+  const transcripts = useStreamControls()?.transcripts;
+  useEffect(() => transcripts?.register(sessionId, agent, refresh), [transcripts, sessionId, agent, refresh]);
 
   useEffect(() => {
     if (live) return undefined;

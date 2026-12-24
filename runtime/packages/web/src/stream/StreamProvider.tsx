@@ -23,14 +23,7 @@ import { qk } from '../data/query-keys.ts';
 import { useT } from '../i18n/context.ts';
 import { createLiveBufferRegistry, type LiveBufferRegistry } from './live-buffer.ts';
 import { createPatchLedger, type PatchLedger } from './patch-ledger.ts';
-import {
-  createPendingChanges,
-  createReconciler,
-  installLedgerReapply,
-  NO_TRANSCRIPTS,
-  type PendingChanges,
-  type TranscriptRegistry,
-} from './reconcile.ts';
+import { createPendingChanges, createReconciler, installLedgerReapply, type PendingChanges } from './reconcile.ts';
 import {
   createStreamClient,
   type EventSourceLike,
@@ -38,6 +31,7 @@ import {
   type StreamSnapshot,
   type WindowLike,
 } from './stream-client.ts';
+import { createTranscriptRegistry, type MountedTranscripts } from './transcript-registry.ts';
 
 /** The snapshot of "no client yet": before the instance is known, after the provider unmounted, or without a provider. */
 export const IDLE_STREAM_SNAPSHOT: StreamSnapshot = {
@@ -110,6 +104,8 @@ export interface StreamControls {
   ledger: PatchLedger;
   /** The mounted live feeds register here to receive `event/append` and `tool_call/upsert` (5.7). */
   liveBuffers: LiveBufferRegistry;
+  /** The mounted transcript viewers register here to be refreshed on `transcript/append` (5.4). */
+  transcripts: MountedTranscripts;
   /** Rule R3: membership changes a list did not show, per list query. */
   pending: PendingChanges;
   /** "Retry now" of the connection chip. */
@@ -140,8 +136,6 @@ export interface StreamProviderProps {
   windowTarget?: WindowLike | null;
   /** Polite announcements of the reconciler ("Alert: <title>"). */
   announce?: (message: string) => void;
-  /** The mounted transcript viewers (04 5.4). */
-  transcriptRegistry?: TranscriptRegistry;
   /** R3 exception: the list is scrolled to the top. */
   listAtTop?: (queryKey: QueryKey) => boolean;
   /** `session/delete`: the detail page shows "This session was removed by retention cleanup". */
@@ -155,6 +149,7 @@ export function StreamProvider(props: StreamProviderProps): ReactElement {
   const [host] = useState(createStreamHost);
   const [ledger] = useState(() => createPatchLedger());
   const [liveBuffers] = useState(createLiveBufferRegistry);
+  const [transcripts] = useState(createTranscriptRegistry);
   const [pending] = useState(createPendingChanges);
   const [monitorUpdated, setMonitorUpdated] = useState<MonitorUpdate | null>(null);
   const live = useSyncExternalStore(host.subscribe, () => host.snapshot().status === 'open');
@@ -172,7 +167,7 @@ export function StreamProvider(props: StreamProviderProps): ReactElement {
       ledger,
       liveBuffers,
       pending,
-      transcriptRegistry: props.transcriptRegistry ?? NO_TRANSCRIPTS,
+      transcriptRegistry: transcripts,
       alertText: (title) => alertText(title),
       ...(props.announce === undefined ? {} : { announce: props.announce }),
       ...(props.listAtTop === undefined ? {} : { listAtTop: props.listAtTop }),
@@ -231,6 +226,7 @@ export function StreamProvider(props: StreamProviderProps): ReactElement {
     () => ({
       ledger,
       liveBuffers,
+      transcripts,
       pending,
       retryNow: () => {
         host.retryNow();
@@ -238,7 +234,7 @@ export function StreamProvider(props: StreamProviderProps): ReactElement {
       monitorUpdated,
       host,
     }),
-    [ledger, liveBuffers, pending, host, monitorUpdated],
+    [ledger, liveBuffers, transcripts, pending, host, monitorUpdated],
   );
 
   return (

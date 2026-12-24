@@ -1,9 +1,19 @@
-import type { TranscriptEntry } from '@mcs/shared';
+import type { StreamChange, TranscriptEntry } from '@mcs/shared';
 import { act, waitFor } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { StreamProvider } from '../stream/StreamProvider.tsx';
 import { createFakeApi, errorResponse, type FakeApi, type FakeHandler, type FakeHandlers } from '../test/fake-api.ts';
-import { makeInstance, makeTranscript, makeTranscriptWindow, sessionId } from '../test/fixtures/index.ts';
+import { createFakeEventSources } from '../test/fake-event-source.ts';
+import {
+  FIXTURE_EPOCH,
+  iso,
+  makeInstance,
+  makeTranscript,
+  makeTranscriptWindow,
+  sessionId,
+} from '../test/fixtures/index.ts';
 import { msg } from '../test/msg.ts';
 import { renderHookWithProviders } from '../test/render.tsx';
 import { useTranscriptWindow, type UseTranscriptWindowOptions } from './useTranscriptWindow.ts';
@@ -404,5 +414,57 @@ describe('useTranscriptWindow', () => {
       });
       expect(index).toBeNull();
     });
+  });
+});
+
+describe('useTranscriptWindow under the stream (04 5.4)', () => {
+  function transcriptAppend(instanceId: string, sid: string, agentId: string): StreamChange {
+    return {
+      seq: 1000,
+      at: iso(0),
+      instanceId,
+      kind: 'transcript',
+      op: 'append',
+      sessionId: sid,
+      data: { agentId, sizeBytes: 1000 },
+    };
+  }
+
+  it('fetches the new entries when the stream says the transcript of this agent grew', async () => {
+    const server = windowServer(3);
+    const instance = makeInstance();
+    const api = createFakeApi({ instance: () => instance, transcriptWindow: server.handler });
+    const sources = createFakeEventSources();
+    const rendered = renderHookWithProviders(() => useTranscriptWindow(SID, null), {
+      api,
+      instance,
+      live: true,
+      wrap: (children: ReactNode) =>
+        createElement(StreamProvider, { esFactory: sources.factory, windowTarget: new EventTarget(), children }),
+    });
+    await waitFor(() => {
+      expect(rendered.result.current.state.status).toBe('ready');
+    });
+    act(() => {
+      sources.last().open();
+      sources.last().emit('hello', {
+        instanceId: instance.instanceId,
+        epoch: FIXTURE_EPOCH,
+        headSeq: instance.headSeq,
+        heartbeatMs: 15_000,
+        serverTime: iso(0),
+        runtimeVersion: instance.runtimeVersion,
+        codeStamp: instance.codeStamp,
+      });
+    });
+    server.state.total = 5;
+    act(() => {
+      sources.last().emit('change', transcriptAppend(instance.instanceId, SID, 'main'));
+    });
+    await waitFor(() => {
+      expect(rendered.result.current.state.events).toHaveLength(5);
+    });
+    expect(server.state.calls.at(-1)?.get('after')).toBe('3');
+    rendered.unmount();
   });
 });
