@@ -158,10 +158,14 @@ describe('TC-CTL-99 what is checked before anything is sent, and what a spawn an
         : ok(waited('ready')),
     );
     const data = await promptSession(app.ctx, { name: 'api-1', text: 'a', wait: true, timeoutMs: 1000 }, app.deps);
-    expect(data).toMatchObject({ name: 'api-1', token: TOKEN, wait: { outcome: 'ready' } });
+    expect(data).toMatchObject({
+      data: { name: 'api-1', token: TOKEN, wait: { outcome: 'ready' } },
+      warnings: [],
+      waitError: null,
+    });
     expect(app.calls[1]?.path).toContain(`/wait?after=${TOKEN}&`);
     const without = await promptSession(app.ctx, { name: 'api-1', text: 'a', wait: false, timeoutMs: 1000 }, app.deps);
-    expect(without.wait).toBeNull();
+    expect(without.data.wait).toBeNull();
   });
 
   const spawned = (startedReady: boolean, prompt: unknown) =>
@@ -193,5 +197,54 @@ describe('TC-CTL-99 what is checked before anything is sent, and what a spawn an
     expect(answer.notTyped).toBe(false);
     expect(answer.data.wait?.outcome).toBe('ready');
     expect(app.calls[1]?.path).not.toContain('after=');
+  });
+});
+
+describe('TC-CTL-99 a wait that fails after the session was started or the prompt typed', () => {
+  const spawned = (prompt: unknown) => ok({ name: 'app-1', folder: 'app', state: STATE, startedReady: true, prompt });
+  const sent = ok({ token: TOKEN, submittedAt: AT, state: STATE, duplicate: false });
+
+  it.each([
+    [403, 'grant_scope', 'CTL_SCOPE'],
+    [429, 'control_budget', 'CTL_SCOPE'],
+    [409, 'control_disabled', 'CTL_DENIED'],
+  ])('after a spawn keeps the name and the token when the wait answers %i %s', async (status, reason, code) => {
+    const app = harness((call) =>
+      call.method === 'POST' ? spawned({ token: TOKEN, submittedAt: AT }) : refusal(status, reason),
+    );
+    const answer = await newSession(app.ctx, { prompt: 'a', wait: true, timeoutMs: 1000 }, app.deps);
+    expect(answer.data).toMatchObject({ name: 'app-1', prompt: { token: TOKEN }, wait: null });
+    expect(answer.notTyped).toBe(false);
+    expect(answer.waitError).toMatchObject({ code, details: { reason } });
+    expect(answer.warnings).toHaveLength(1);
+    expect(answer.warnings[0]).toContain('WAS sent');
+    expect(answer.warnings[0]).toContain(reason);
+    expect(answer.warnings[0]).toContain(`term wait app-1 --after ${TOKEN}`);
+  });
+
+  it('after a spawn without a prompt names the session and claims no prompt', async () => {
+    const app = harness((call) => (call.method === 'POST' ? spawned(null) : refusal(403, 'grant_scope')));
+    const answer = await newSession(app.ctx, { wait: true, timeoutMs: 1000 }, app.deps);
+    expect(answer.data).toMatchObject({ name: 'app-1', wait: null });
+    expect(answer.waitError?.code).toBe('CTL_SCOPE');
+    expect(answer.warnings[0]).toContain('term wait app-1`');
+    expect(answer.warnings[0]).not.toContain('sent');
+  });
+
+  it('after a prompt keeps the token when the wait answers grant_scope', async () => {
+    const app = harness((call) => (call.method === 'POST' ? sent : refusal(403, 'grant_scope')));
+    const answer = await promptSession(app.ctx, { name: 'api-1', text: 'a', wait: true, timeoutMs: 1000 }, app.deps);
+    expect(answer.data).toMatchObject({ name: 'api-1', token: TOKEN, wait: null });
+    expect(answer.waitError?.code).toBe('CTL_SCOPE');
+    expect(answer.warnings[0]).toContain('WAS sent');
+    expect(answer.warnings[0]).toContain(`term wait api-1 --after ${TOKEN}`);
+  });
+
+  it('keeps the token when the app stops during the wait, and does not say that nothing was sent', async () => {
+    const app = harness((call) => (call.method === 'POST' ? sent : { ok: false, reason: 'refused' }));
+    const answer = await promptSession(app.ctx, { name: 'api-1', text: 'a', wait: true, timeoutMs: 1000 }, app.deps);
+    expect(answer.data.token).toBe(TOKEN);
+    expect(answer.waitError?.code).toBe('INSTANCE_NOT_RUNNING');
+    expect(answer.warnings[0]).not.toContain('nothing was sent');
   });
 });

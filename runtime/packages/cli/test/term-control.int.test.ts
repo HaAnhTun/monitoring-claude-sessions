@@ -286,13 +286,13 @@ async function startApp(options: { autoturn?: boolean } = {}) {
   };
 
   let bearer = '';
-  /** Turns control on and creates a grant over `work` with every verb; the shell gets its bearer. */
-  const grant = async (): Promise<void> => {
+  /** Turns control on and creates a grant over `work`, by default with every verb; the shell gets its bearer. */
+  const grant = async (verbs = ['observe', 'spawn', 'prompt', 'interrupt', 'kill', 'note']): Promise<void> => {
     const folder = (await person('addFolder', { path: work })) as { key: string };
     await person('controlSetMode', { mode: 'on' });
     const created = (await person('controlCreateGrant', {
       label: 'script',
-      verbs: ['observe', 'spawn', 'prompt', 'interrupt', 'kill', 'note'],
+      verbs,
       folders: [folder.key],
       named: [],
       ttlSeconds: 3600,
@@ -424,6 +424,29 @@ describe('TC-CTL-101 what is never typed (spike B)', () => {
 });
 
 describe('TC-CTL-102 a wait that does not end well', () => {
+  it(
+    'keeps the name and the token when the grant may type but may not wait, and exits 27',
+    async () => {
+      const app = await startApp();
+      await app.grant(['spawn', 'prompt']);
+      const made = await app.term('new', app.work, '--prompt', 'FIXTURE first task', '--wait');
+      expect(made).toMatchObject({ code: 27, data: { folder: 'app', wait: null }, error: null });
+      expect((made.data['prompt'] as { token: string }).token).toMatch(/^pt_/);
+      const name = String(made.data['name']);
+      expect(name).toMatch(/^app-/);
+      // the session is ready again once its turn is over; a busy one is refused with nothing typed
+      await vi.waitFor(
+        async () => {
+          const next = await app.term('prompt', name, 'FIXTURE second task', '--wait');
+          expect(next).toMatchObject({ code: 27, data: { name, wait: null }, error: null });
+          expect(tokenOf(next)).toMatch(/^pt_/);
+        },
+        { timeout: 60_000, interval: 500 },
+      );
+    },
+    TEST_MS,
+  );
+
   it(
     'exits 25 for a busy session, 4 at the timeout and 5 when the session ends',
     async () => {

@@ -66,6 +66,8 @@ interface Script {
   readonly outcome?: ControlWaitOutcome;
   readonly notTyped?: ControlReadiness;
   readonly fail?: McsError;
+  /** The wait of `new` or `prompt` failed after the delivery. */
+  readonly waitFail?: McsError;
 }
 
 function ops(script: Script = {}) {
@@ -84,18 +86,23 @@ function ops(script: Script = {}) {
   const fake: typeof opsTermWork = {
     newSession: (_ctx, input) =>
       call(input, {
-        data: { ...spawned, wait: input.wait ? waited(script.outcome ?? 'ready') : null },
+        data: { ...spawned, wait: input.wait && !script.waitFail ? waited(script.outcome ?? 'ready') : null },
         notTyped: script.notTyped !== undefined,
-        warnings: script.notTyped === undefined ? [] : ['the prompt was not typed'],
+        warnings: script.waitFail ? ['only the wait failed'] : script.notTyped ? ['the prompt was not typed'] : [],
+        waitError: script.waitFail ?? null,
       }),
     promptSession: (_ctx, input) =>
       call(input, {
-        name: input.name,
-        token: TOKEN,
-        submittedAt: AT,
-        state: stateOf('busy'),
-        duplicate: false,
-        wait: input.wait ? waited(script.outcome ?? 'ready') : null,
+        data: {
+          name: input.name,
+          token: TOKEN,
+          submittedAt: AT,
+          state: stateOf('busy'),
+          duplicate: false,
+          wait: input.wait && !script.waitFail ? waited(script.outcome ?? 'ready') : null,
+        },
+        warnings: script.waitFail ? ['only the wait failed'] : [],
+        waitError: script.waitFail ?? null,
       }),
     waitSession: (_ctx, input) => call(input, waited(script.outcome ?? 'ready')),
     sessionResult: (_ctx, input) => call(input, RESULT),
@@ -248,6 +255,26 @@ describe('TC-CTL-108 exit codes and output', () => {
     expect(result.exitCode).toBe(code);
     expect(result.warnings).toEqual(['the prompt was not typed']);
     expect(TermNewDataSchema.parse(result.data).name).toBe('app-1');
+  });
+
+  it.each([
+    ['CTL_SCOPE', 27],
+    ['CTL_DENIED', 26],
+    ['INSTANCE_NOT_RUNNING', 1],
+  ] as const)('a wait that fails with %s after a delivery exits %s and keeps the data', async (error, code) => {
+    const fake = ops({ waitFail: new McsError(error, 'A sentence.') });
+    for (const [command, positionals, values] of [
+      [fake.commands.prompt, ['app-1', 'x'], { wait: true }],
+      [fake.commands.create, [], { prompt: 'x', wait: true }],
+    ] as const) {
+      const result = await run(command, [...positionals], values);
+      expect(result.exitCode, command.name).toBe(code);
+      expect(result.warnings).toEqual(['only the wait failed']);
+      expect(result.text?.join('\n')).toContain(TOKEN);
+      const envelope = CliEnvelopeSchema.parse(resultEnvelope(command.name, result));
+      expect(envelope).toMatchObject({ ok: false, exitCode: code, error: null });
+      expect(JSON.stringify(envelope.data)).toContain(TOKEN);
+    }
   });
 
   it('prints the token of a prompt and the session of a new one', async () => {

@@ -1,7 +1,7 @@
 # 0119 The `term` command line of agent control
 
 Status: Accepted (CAW, 2026-12-25, gate "script grants only"). Owner: agent control. The program side of 0116, over the rules of 0117 and 0118. Keeps 0060 (the MCP server
-is read-only) and 0079 (monitoring stays read-only).
+is read-only) and 0079 (monitoring stays read-only). Amends decision 3 of 0115: the command line reads `CAW_TERMINAL` for the guard of decision 8 only; the server never does.
 
 ## Context
 
@@ -37,6 +37,10 @@ It must add no second rule about what may be typed, keep the bearer of the grant
 
    A request that types (a prompt, a spawn with a prompt) and gets no answer that can be read is 29, never 1. `term new` whose prompt was not typed exits by the state of the
    session (20, 24, 25 or 5) and says that the session stays.
+
+   **A `--wait` that fails after the delivery** (the grant lacks `observe` or has no wait left, control was paused, the session taken back, the app stopped) does not become
+   an error that loses what was done: `data` keeps the name and the token with `wait: null`, a warning says that the prompt was sent, and the exit code is that of the
+   failure (1, 26, 27, ...). `wait` needs `observe` and a wait slot, which `new` and `prompt` do not, so this can happen with a grant that was right for the delivery.
 
 5. **Output** is the `mcs.cli/1` envelope when `--json` is given or stdout is not a terminal, text otherwise. The text of `result` is below a line that says it is untrusted
    transcript text; a note of an agent is labelled and kept on one line; every byte goes through the terminal module (0046).

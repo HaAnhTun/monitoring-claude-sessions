@@ -1094,6 +1094,7 @@ export type {
   NewSessionInput,
   NewSessionResult,
   PromptSessionInput,
+  PromptSessionResult,
   WaitSessionInput,
   WaitUntilState,
 } from './ops/term-work.ts';
