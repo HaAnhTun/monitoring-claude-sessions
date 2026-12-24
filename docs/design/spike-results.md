@@ -1,16 +1,17 @@
 # Spike results (CAW)
 
-What had to be measured on a real machine before the features that depend on it are built. A row is `pending` until somebody has
-measured it: `pending` means unverified, and each dependant states the safe default it takes then. The owner or the lead keeps the
-status column. Spike F (the order and exit codes of a real reboot) is a manual step of the restore feature; spike E is not run (the
-command palette is deferred).
+What had to be measured on a real machine before the features that depend on it are built. A row is `pending` until the owner or
+the lead has recorded a result: `pending` means unverified, and each dependant states the safe default it takes then. The owner or
+the lead keeps the status column. A `pending` row with a date and evidence was measured and waits for that confirmation. Spike F
+(the order and exit codes of a real reboot) is a manual step of the restore feature; spike E is not run (the command palette is
+deferred).
 
 | Spike | Question | Status | Date | Who | Evidence |
 |---|---|---|---|---|---|
 | A | Does `Notification` work on `http://127.0.0.1` in Chrome and in an Edge `--app` window, and in a hidden window and with Focus Assist on? | pending | | | not measured: needs a person at the screen (steps below) |
-| B | Can a program type a prompt into the real `claude` on ConPTY: bracketed paste and CR, readiness without hooks, leading characters, settings that skip the question? | pass | 2026-12-24 | agent run of CAW-77; lead to confirm | `claude` 2.1.358: paste alone sends nothing, CR submits; ready about 1 s after the spawn; `!` runs a command without asking; details below |
-| C | Which bytes add a line in the input box without sending it? | pass | 2026-12-24 | agent run of CAW-77; lead to confirm | `claude` 2.1.358: `ESC CR`, `LF` and backslash then CR each add a line; a plain CR submits |
-| D | What does the registry say at a permission dialog and during the approved tool, and what does `background_tasks` count at Stop? | pass | 2026-12-24 | agent run of CAW-77; lead to confirm | `claude` 2.1.358: `waiting` at the dialog, `busy` with a new stamp during the tool; background shells and agents are both counted |
+| B | Can a program type a prompt into the real `claude` on ConPTY: bracketed paste and CR, readiness without hooks, leading characters, settings that skip the question? | pending | 2026-12-24 | measured by an agent run of CAW-77; the owner or the lead has to confirm | `claude` 2.1.358: paste alone sends nothing, CR submits; ready about 1 s after the spawn; `!` runs a command without asking; details below |
+| C | Which bytes add a line in the input box without sending it? | pending | 2026-12-24 | measured by an agent run of CAW-77; the owner or the lead has to confirm | `claude` 2.1.358: `ESC CR`, `LF` and backslash then CR each add a line; a plain CR submits |
+| D | What does the registry say at a permission dialog and during the approved tool, and what does `background_tasks` count at Stop? | pending | 2026-12-24 | measured by an agent run of CAW-77; the owner or the lead has to confirm | `claude` 2.1.358: `waiting` at the dialog, `busy` with a new stamp during the tool; background shells and agents are both counted |
 | G | Does `whoami /groups` tell an elevated shell from a normal one in the shells the owner uses? | pending | | | not measured: the owner's shells (steps below) |
 
 ## How B, C and D were measured
@@ -84,8 +85,11 @@ In `manual` mode, with hooks in the settings of the throw-away folder:
 - At Stop, `background_tasks` holds every task that still runs: a background shell such as a dev server (`type: "shell"`) and a
   background agent (`type: "subagent"`), each with `status: "running"`. The hook script of the product stores the length of that
   list, so **a finished turn with a dev server counts one background task**.
-- After a turn that leaves a background shell running, the registry `status` is **`shell`**, a word the product does not know
-  (`engine/src/external/registry.ts` reads it as no status). After a background agent it is `idle`.
+- After a turn that leaves a background shell running, the registry `status` is **`shell`**, a word the product does not know.
+  The two readers of `engine/src/external/registry.ts` then differ. The loose one (`listRegistryEntries`, used by the link and the
+  resume check) keeps the entry and sees no status. The strict event reader (`createRegistryReader`, used by the monitor's ingest)
+  drops the whole entry and counts a read failure, so **the monitor gets no registry event at all** for that session while the
+  status is `shell`. After a background agent the status is `idle`.
 
 ## Manual steps
 

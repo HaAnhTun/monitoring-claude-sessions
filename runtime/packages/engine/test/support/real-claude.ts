@@ -11,8 +11,10 @@
 //    that port. The config folder must then lie in the temp folder. No account, no token and no network is used (a proxy that
 //    refuses everything is set for the child), and the stand-in sees exactly what a model would have received.
 //
-// What a probe reports is ONE line, `CAW_SPIKE {json}`: key names, enumerated words, booleans and millisecond or item counts.
-// `reportSpike` refuses anything else, so a prompt, an id, a folder or terminal output cannot get into it.
+// What a probe reports is ONE line, `CAW_SPIKE {json}`: key names, single words, the listed phrases of the client, version numbers,
+// booleans and millisecond or item counts. `reportSpike` refuses anything else, so a sentence, an id, a folder or terminal bytes
+// cannot get into it. One word of letters does pass: no probe puts a prompt or a piece of the screen into a field, and a value that
+// the client wrote goes through `reportWord`.
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import os from 'node:os';
@@ -83,15 +85,27 @@ export function realClaudeGate(env: EnvSource): Gate {
 // ---- the report line -----------------------------------------------------------------------------------------------------
 
 const REPORT_KEY = /^[A-Za-z][A-Za-z0-9_]{0,47}$/;
-/** An enumerated word (no digit, separator or control character) or a version number. */
-const REPORT_WORD = /^(?:[A-Za-z][A-Za-z_ -]{0,39}|\d{1,4}\.\d{1,4}\.\d{1,4})$/;
+/** One enumerated word (no space, digit, path separator or control character) or a version number. */
+const REPORT_WORD = /^(?:[A-Za-z][A-Za-z_-]{0,39}|\d{1,4}\.\d{1,4}\.\d{1,4})$/;
+/** The phrases of the client that hold a space and that a probe reports. No other text with a space is a word. */
+const CLIENT_PHRASES: ReadonlySet<string> = new Set(['permission prompt', 'dialog open']);
 /** A number is a time or a count; a bare number could be a process id. */
 const REPORT_NUMBER_KEY = /(?:Ms|Count)$/;
+
+function isReportWord(text: string): boolean {
+  return CLIENT_PHRASES.has(text) || REPORT_WORD.test(text);
+}
+
+/** A value the client wrote, as a field of the report: `unlisted` for a text that is not a word, null for no text. */
+export function reportWord(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  return isReportWord(value) ? value : 'unlisted';
+}
 
 function reportable(value: unknown, key: string): boolean {
   if (value === null || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value) && REPORT_NUMBER_KEY.test(key);
-  if (typeof value === 'string') return REPORT_WORD.test(value);
+  if (typeof value === 'string') return isReportWord(value);
   if (Array.isArray(value)) return value.every((item) => reportable(item, key));
   if (typeof value !== 'object') return false;
   return Object.entries(value).every(([name, item]) => REPORT_KEY.test(name) && reportable(item, name));

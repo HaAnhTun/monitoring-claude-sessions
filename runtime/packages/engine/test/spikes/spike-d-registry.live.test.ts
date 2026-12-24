@@ -11,7 +11,7 @@ import path from 'node:path';
 import { waitFor } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
-import { pause, reportSpike, withRealClaude, type RealClaude } from '../support/real-claude.ts';
+import { pause, reportSpike, reportWord, withRealClaude, type RealClaude } from '../support/real-claude.ts';
 
 const PASTE_START = '\u001B[200~';
 const PASTE_END = '\u001B[201~';
@@ -65,10 +65,6 @@ function installHooks(claude: RealClaude): () => HookLine[] {
       : [];
 }
 
-/** A word of the client, or `unlisted` for a text that is not one: the report never takes free text. */
-const word = (value: unknown): string | null =>
-  typeof value !== 'string' ? null : /^[A-Za-z_ -]{1,40}$/.test(value) ? value : 'unlisted';
-
 const of = (lines: HookLine[], event: string): HookLine[] =>
   lines.filter((line) => line.payload['hook_event_name'] === event);
 
@@ -79,8 +75,8 @@ function backgroundOf(line: HookLine | undefined): Record<string, unknown> {
   return {
     fieldPresent: Array.isArray(tasks),
     taskCount: entries.length,
-    types: entries.map((entry) => word(entry['type'])),
-    states: entries.map((entry) => word(entry['status'])),
+    types: entries.map((entry) => reportWord(entry['type'])),
+    states: entries.map((entry) => reportWord(entry['status'])),
     entryKeys: [...new Set(entries.flatMap((entry) => Object.keys(entry)))].sort(),
   };
 }
@@ -133,12 +129,9 @@ describe.skipIf(process.env['CAW_REAL_CLAUDE'] !== '1')(
           probe: 'permission',
           waitingSeen,
           statusAtDialog: atDialog?.status ?? null,
-          waitingFor: word(atDialog?.waitingFor),
+          waitingFor: reportWord(atDialog?.waitingFor),
           dialogStampAfterRequestMs: since(atDialog?.statusUpdatedAtMs, request.at),
-          notificationType:
-            typeof notification?.payload['notification_type'] === 'string'
-              ? notification.payload['notification_type']
-              : null,
+          notificationType: reportWord(notification?.payload['notification_type']),
           notificationAfterRequestMs: since(notification?.at, request.at),
           busySeenAfterApproval: busySeen,
           statusDuringTool: duringTool?.status ?? null,
@@ -200,7 +193,7 @@ describe.skipIf(process.env['CAW_REAL_CLAUDE'] !== '1')(
             case: kind,
             asked: dialog,
             entryFound: atStop !== null,
-            statusAfterStop: word(atStop?.statusWord),
+            statusAfterStop: reportWord(atStop?.statusWord),
             statusKnownToTheProduct: atStop !== null && atStop.status !== null,
             stopBackground: backgroundOf(of(hooks(), 'Stop')[0]),
             subagentStopCount: of(hooks(), 'SubagentStop').length,

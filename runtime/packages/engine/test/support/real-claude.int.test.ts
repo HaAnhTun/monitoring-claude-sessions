@@ -10,7 +10,14 @@ import { describe, expect, it } from 'vitest';
 
 import config from '../../../../vitest.config.ts';
 import { hostPlatform } from '../../src/platform/host.ts';
-import { RealClaudeRefused, openRealClaude, realClaudeGate, reportSpike, withRealClaude } from './real-claude.ts';
+import {
+  RealClaudeRefused,
+  openRealClaude,
+  realClaudeGate,
+  reportSpike,
+  reportWord,
+  withRealClaude,
+} from './real-claude.ts';
 
 const temps = useTempDirs();
 const REAL_HOME = path.join(os.homedir(), '.claude');
@@ -148,9 +155,29 @@ describe('the one report line', () => {
     expect(JSON.parse(lines[0]?.slice('CAW_SPIKE '.length) ?? '')).toMatchObject({ spike: 'B', readyMs: 1200 });
   });
 
+  it('takes the listed phrases of the client, and maps every other text with a space to unlisted', () => {
+    const lines: string[] = [];
+    reportSpike('D', { waitingFor: 'permission prompt', dialog: ['dialog open'] }, (text) => lines.push(text));
+    expect(lines).toHaveLength(1);
+
+    for (const word of ['permission prompt', 'dialog open', 'permission_prompt', 'shell', '2.1.0']) {
+      expect(reportWord(word)).toBe(word);
+    }
+    for (const text of ['reply with the word ok', 'permission prompt now', ' dialog open', 'id 7', '']) {
+      expect(reportWord(text)).toBe('unlisted');
+    }
+    for (const value of [null, undefined, 4242, ['shell']]) expect(reportWord(value)).toBeNull();
+  });
+
   it('refuses a prompt, an id, a folder, a terminal byte or a bare number, and prints nothing', () => {
     const canaries: Record<string, unknown>[] = [
       { prompt: 'reply with the word ok 7' },
+      // Letters and spaces only: nothing but the space tells these from a word of the client.
+      { prompt: 'reply with the word ok' },
+      { note: 'delete the old branch' },
+      { owner: 'Some Person' },
+      { waitingFor: 'permission prompt for the old branch' },
+      { nested: { list: ['shell', 'delete the old branch'] } },
       { id: '0f8fad5b-d9cb-469f-a165-70867728950e' },
       { folder: os.tmpdir() },
       { bytes: '\u001B[?2004h' },
