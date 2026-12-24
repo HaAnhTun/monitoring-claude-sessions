@@ -458,6 +458,22 @@ interface Job {
 /** The queue holds batches and exclusive jobs in submission order: a job never overtakes a batch submitted before it. */
 type Entry = { readonly kind: 'batch'; readonly queued: Queued } | { readonly kind: 'job'; readonly job: Job };
 
+/** The codes of a database that cannot take a write now, whatever is in it. */
+const STORAGE_FAULTS: ReadonlySet<string> = new Set([
+  'db_busy',
+  'db_locked',
+  'db_full',
+  'db_io',
+  'db_readonly',
+  'db_cantopen',
+  'db_corrupt',
+]);
+
+function isStorageFault(error: unknown): boolean {
+  if (isDbError(error)) return STORAGE_FAULTS.has(error.code);
+  return error instanceof Error && error.message.includes('ENOSPC');
+}
+
 export function createIngestWriter(options: IngestWriterOptions): IngestWriterHandle {
   const { db, scope } = options;
   const cfg = options.lifecycle ?? DEFAULT_LIFECYCLE_CFG;
@@ -1602,9 +1618,10 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
   /**
    * The one item that cannot be stored: recorded by reference, its cursor advances, the pipeline goes on (02 4.6 step 7). The
    * record names what failed (the constraint and the table SQLite named, the kind of the item) and where the item was read
-   * (`origin` is the cursor of the batch it was split from), never a value of the item.
+   * (`origin` is the cursor of the batch it was split from), never a value of the item. `false` when the database could not
+   * take the record either: then the item is not the cause, and it must not be dropped.
    */
-  function dropPoison(batch: IngestBatch, error: unknown, origin: CursorUpdate | undefined): void {
+  function dropPoison(batch: IngestBatch, error: unknown, origin: CursorUpdate | undefined): boolean {
     const [item] = batch.items;
     try {
       withWriteTx(db, scope, (tx) => {
@@ -1636,12 +1653,23 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
         finalizeHealth(c, [batch.source]);
       });
     } catch (second) {
-      // even the record could not be written: keep going, the next tick tries the next batch
       options.logger?.error(
         'ingest_drop_failed',
         commitFailureLogFields(describeFailure(second), { source: batch.source, items: batch.items }),
       );
+      // any other failure of the record itself: keep going, the next tick tries the next batch
+      return !isStorageFault(second);
     }
+    return true;
+  }
+
+  /**
+   * Waits before a batch that the database could not take is tried again. The turn of the event loop is given up in any
+   * case, so that a delay that ends at once never starves the timers and the I/O of the process.
+   */
+  async function backOff(): Promise<void> {
+    await Promise.race([sleep(retryMaxMs), closing]);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 
   /**
@@ -1714,8 +1742,10 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
             const done = await process([{ batch: first, ...from }], 1);
             return done && (await process([{ batch: second, ...from }], 1));
           }
-          dropPoison(batch, error, origin);
-          return true;
+          if (dropPoison(batch, error, origin)) return true;
+          // the database takes no write at all: nothing is dropped, the batch goes back to the queue
+          stats.paused = false;
+          return false;
         }
         for (const part of group) {
           if (!(await process([part], 1))) return false;
@@ -1785,7 +1815,7 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
         const group = takeGroup();
         const ok = await process(group, 3);
         if (!ok && !isClosed()) {
-          // a full disk: put the batches back at the front and wait
+          // the database takes no writes (a full disk, read-only, I/O): put the batches back at the front and try later
           queue.unshift(...group.map((queued): Entry => ({ kind: 'batch', queued })));
           for (const { batch } of group) {
             queuedItems += itemCount(batch);
@@ -1793,7 +1823,8 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
           }
           stats.queued = queuedItems;
           stats.queuedBytes = queuedBytes;
-          if (!stats.paused) break;
+          // a full disk waits at the top of the loop; any other refusal of the database waits here
+          if (!stats.paused) await backOff();
           continue;
         }
         notifyDrain();

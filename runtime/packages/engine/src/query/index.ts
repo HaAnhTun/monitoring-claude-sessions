@@ -51,6 +51,7 @@ import {
   eventLoopDelayP99Ms,
   parseStoredIngestHealth,
   toAlertItem,
+  unstoredHealth,
 } from './health.ts';
 
 export type { AuditQueries, AuditReader, QueryDeps, TranscriptQueries } from '../runtime/context.ts';
@@ -275,10 +276,13 @@ function metaQueries(db: InstanceDb, deps: QueryDeps): MetaQueries & AuditQuerie
   const version = proc?.runtimeVersion ?? RUNTIME_VERSION;
   const codeStamp = proc?.bootCodeStamp ?? UNKNOWN_STAMP;
 
-  /** The stored ingestion report of this instance, or `null` when there is none or it is damaged. */
+  /**
+   * The newest ingestion report of this instance: the one the database refused to store, else the stored one; `null` when
+   * there is none or it is damaged.
+   */
   function storedReport(ctx: RepoContext): IngestHealth | null {
     const row = ingestRepo.get(ctx);
-    return row === undefined ? null : parseStoredIngestHealth(row.reportJson);
+    return unstoredHealth(db) ?? (row === undefined ? null : parseStoredIngestHealth(row.reportJson));
   }
 
   function openAlerts(ctx: RepoContext): AlertItem[] {

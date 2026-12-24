@@ -21,7 +21,7 @@ import { listSegments } from '../ingest/spool/segments.ts';
 import type { TranscriptStats } from '../ingest/transcripts/importer.ts';
 import type { Logger } from '../log/logger.ts';
 import type { InstanceContext } from '../runtime/context.ts';
-import { eventLoopDelayP99Ms, parseStoredIngestHealth } from '../query/health.ts';
+import { eventLoopDelayP99Ms, holdUnstoredHealth, parseStoredIngestHealth } from '../query/health.ts';
 import { createAlertInputTracker, emitAlertInputs, type AlertInputSnapshot } from './alert-inputs.ts';
 
 const HOUR_MS = 3_600_000;
@@ -690,7 +690,9 @@ export function createIngestHealthEvaluator(
         });
         if (changed) createChangeSink(tx).record('ingest_health', INSTANCE_KEY, 'update');
       });
+      holdUnstoredHealth(db, null);
     } catch (error) {
+      holdUnstoredHealth(db, next);
       ctx.logger.warn('ingest_health_write_failed', { code: error instanceof Error ? error.name : 'unknown' });
     }
   }

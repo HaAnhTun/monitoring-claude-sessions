@@ -1274,7 +1274,7 @@ Cost: the graceful path needs no PowerShell (about 60 ms, E3); the forced path c
   checks `instanceId` equality; prints `verified <url>: health, instance, sessions (<N>), overview all valid` (N = total from the
   sessions page) exit 0; else `ERROR: <endpoint>: <problem>; ...` exit 1. Legacy engine -> delegate.
 - `serve` (foreground): `spawnForeground(process.execPath, [serverMain, 'serve', ...same argv as 4.7])` so the process carries the
-  runtime marker; the CLI forwards SIGINT/SIGBREAK/SIGHUP to the child by sending the control `shutdown` (the child also receives the
+  runtime marker; the CLI forwards SIGINT/SIGTERM/SIGBREAK/SIGHUP to the child by sending the control `shutdown` (the child also receives the
   console's Ctrl+C itself); exit code = child exit code mapped (0 -> 0, others -> 1 with the 4.1 name printed). `--state-file` (legacy
   flag) is accepted and ignored with `warning: --state-file is ignored by the Node runtime (it always uses <ws>/state.json)`. Before
   spawning, `probeInstance` must not be `running`/`starting`/`legacy-running` (else `INSTANCE_RUNNING`, exit 1).

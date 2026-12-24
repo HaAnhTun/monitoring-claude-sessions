@@ -4,7 +4,7 @@
 import { join } from 'node:path';
 
 import { summarizeToolInput, type HookEnvelopeV1 } from '@mcs/shared/protocol';
-import { FakeClock, useTempDirs } from '@mcs/testkit';
+import { FakeClock, useTempDirs, waitFor } from '@mcs/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openInstanceDb, type InstanceDb } from '../db/open.ts';
@@ -567,6 +567,53 @@ describe('malformed input (T-PL-07) and poison items (T-PL-08)', () => {
 });
 
 // ---- what a failed commit says, for every kind of constraint, and that it says no value (CAW-146) ---------------------------
+
+describe('a database that takes no write at all (CAW-166)', () => {
+  it.each([
+    ['read-only', 1544],
+    ['an I/O error', 778],
+    ['busy', 5],
+  ])('%s: the batch is kept and tried again, and it is stored once the fault clears', async (_name, errcode) => {
+    const waits: { ms: number; wake: () => void }[] = [];
+    // the delay before a kept batch is the cap of the retries, far above the two retry delays of one commit
+    const r = rig({
+      retryMaxMs: 1000,
+      sleep: (ms) => new Promise<void>((wake) => waits.push({ ms, wake })),
+    });
+    const original = r.db.driver.transaction.bind(r.db.driver);
+    r.db.driver.transaction = <T>(fn: () => T, mode?: 'deferred' | 'immediate'): T =>
+      original<T>(() => {
+        fn();
+        throw Object.assign(new Error('FIXTURE injected'), { code: 'ERR_SQLITE_ERROR', errcode });
+      }, mode);
+    const sequence = labSequence().slice(0, 3);
+    r.writer.submit(batchOf(sequence, cursor(300, 3)));
+    // the writer retries, splits, and then waits with the batch instead of dropping anything
+    await waitFor(
+      () => {
+        if (waits[0]?.ms === 1000) return true;
+        waits.shift()?.wake();
+        return false;
+      },
+      { what: 'the writer to wait with the batch', intervalMs: 1 },
+    );
+    expect(count(r.db, 'events')).toBe(0);
+    expect(count(r.db, 'ingest_errors')).toBe(0);
+    expect(r.writer.stats.queued).toBe(3);
+
+    r.db.driver.transaction = original;
+    await waitFor(
+      () => {
+        for (const wait of waits.splice(0)) wait.wake();
+        return count(r.db, 'events') === 3;
+      },
+      { what: 'the kept batch to be stored', intervalMs: 5 },
+    );
+    expect(count(r.db, 'ingest_errors')).toBe(0);
+    expect(new SpoolCursorsRepo(r.db).get(CTX, SEG)?.offsetBytes).toBe(300);
+    expect(r.writer.stats.paused).toBe(false);
+  });
+});
 
 describe('the names of a failed commit (CAW-146)', () => {
   /** A value the failing statement is given: it must never reach the log line or the record. */

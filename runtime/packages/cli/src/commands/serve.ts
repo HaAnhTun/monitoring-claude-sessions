@@ -1,6 +1,7 @@
 // `serve` (01 6.3, 4.10; 06 2.3): the server of the app (the default) or of a task in the foreground of this terminal. Option table and
-// rendering only; the operations are `opsApp.serveUser` and `ops.lifecycle.serveForeground`, which forward Ctrl+C (SIGINT, SIGBREAK,
-// SIGHUP) to the server as a graceful shutdown. The app is never guarded here: a `signal` shutdown is never refused (06 3.1).
+// rendering only; the operations are `opsApp.serveUser` and `ops.lifecycle.serveForeground`, which forward Ctrl+C and the
+// stop signals (SIGINT, SIGTERM, SIGBREAK, SIGHUP) to the server as a graceful shutdown. The app is never guarded here: a
+// `signal` shutdown is never refused (06 3.1).
 import { opsApp, opsLifecycle, type ServeInput, type UserServeInput } from '@mcs/engine';
 
 import type { CommandDefinition, OptionTable } from '../main.ts';

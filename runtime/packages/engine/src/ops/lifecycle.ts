@@ -1420,7 +1420,7 @@ export async function restart(
 
 // ---- serve (foreground) -----------------------------------------------------------------------------------------------------------------
 
-const FORWARDED_SIGNALS = ['SIGINT', 'SIGBREAK', 'SIGHUP'] as const;
+const FORWARDED_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const;
 
 /** Resolves when the runtime answers ready, then opens the URL (`serve --open`); gives up when `cancelled()` says so. */
 async function openWhenReady(

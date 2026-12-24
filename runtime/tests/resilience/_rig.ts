@@ -23,6 +23,7 @@ import {
   type InstanceContext,
   type InstanceDb,
   type InstanceRuntime,
+  type InstanceRuntimeOptions,
 } from '@mcs/engine';
 import { RUNTIME_VERSION } from '@mcs/shared';
 import { spoolSegmentName } from '@mcs/shared/protocol';
@@ -138,7 +139,7 @@ afterEach(async () => {
 });
 
 /** Opens the database of the rig and starts the real runtime over it, then ingests until idle. */
-export async function boot(rig: Rig): Promise<Booted> {
+export async function boot(rig: Rig, options: InstanceRuntimeOptions = {}): Promise<Booted> {
   const ctx = await buildInstanceContext({
     instanceDir: rig.dir,
     env: { MCS_HOME: rig.mcsHome, CLAUDE_CONFIG_DIR: rig.claudeHome },
@@ -147,7 +148,7 @@ export async function boot(rig: Rig): Promise<Booted> {
     runtimeDir: rig.runtimeDir,
     build: BUILD,
   });
-  const runtime = createInstanceRuntime(ctx);
+  const runtime = createInstanceRuntime(ctx, options);
   let stopped = false;
   const run: Booted = {
     ctx,

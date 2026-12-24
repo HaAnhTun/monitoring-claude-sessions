@@ -1826,16 +1826,18 @@ describe('serveForeground (01 4.10)', () => {
     const result = await done;
     expect(result).toMatchObject({ exitCode: 0, interrupted: true });
     expect(signals.listenerCount('SIGINT')).toBe(0);
+    expect(signals.listenerCount('SIGTERM')).toBe(0);
     expect(signals.listenerCount('SIGBREAK')).toBe(0);
     expect(signals.listenerCount('SIGHUP')).toBe(0);
   });
 
-  it('SIGBREAK and SIGHUP are forwarded too, and a missing token does not break the wait', async () => {
+  it('SIGTERM, SIGBREAK and SIGHUP are forwarded too, and a missing token does not break the wait', async () => {
     const w = world();
     w.probes = [stopped()];
     const signals = new EventEmitter();
     const done = serveForeground(w.ctx, { task: 'demo' }, { ...w.deps, signals: signals as never });
     await spawned(w);
+    signals.emit('SIGTERM');
     signals.emit('SIGBREAK');
     signals.emit('SIGHUP');
     await settle();

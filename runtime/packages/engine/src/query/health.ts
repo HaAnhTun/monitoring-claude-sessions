@@ -46,6 +46,22 @@ export function parseStoredIngestHealth(reportJson: string): IngestHealth | null
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * The report of a refresh that could not be stored, per database. A full disk or a read-only database refuses the health row
+ * too, and the stored one then says what was true before the fault; the health queries answer this one until a write works.
+ */
+const unstored = new WeakMap<object, IngestHealth>();
+
+/** `report` is what `db` could not store; `null` after a report was stored. */
+export function holdUnstoredHealth(db: object, report: IngestHealth | null): void {
+  if (report === null) unstored.delete(db);
+  else unstored.set(db, report);
+}
+
+export function unstoredHealth(db: object): IngestHealth | null {
+  return unstored.get(db) ?? null;
+}
+
 export interface EmptyIngestHealthInput {
   readonly nowMs: number;
   /** When this process started (`runtime.startedAt`). */
