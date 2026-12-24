@@ -24,8 +24,16 @@ export function LiveRegion({ text }: { text: string }) {
   );
 }
 
-/** Owns the live region and gives the tree `useAnnounce()`. */
+/**
+ * Owns the live region and gives the tree `useAnnounce()`. A page has one live region, so a provider below another one adds
+ * nothing: the app puts it above the stream provider, and the shell (which tests also mount alone) keeps its own.
+ */
 export function AnnouncerProvider({ children }: { children: ReactNode }) {
+  const nested = useContext(AnnounceContext) !== NO_OP;
+  return nested ? children : <PageAnnouncer>{children}</PageAnnouncer>;
+}
+
+function PageAnnouncer({ children }: { children: ReactNode }) {
   const [text, setText] = useState('');
   const [announcer] = useState<Announcer>(() => createAnnouncer({ setText }));
   const [announce] = useState<Announce>(

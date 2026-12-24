@@ -10,6 +10,7 @@ import { createQueryClient } from '../data/query-client.ts';
 import { I18nProvider, useActiveLocale } from '../i18n/I18nProvider.tsx';
 import { browserLanguages, resolveLocale } from '../i18n/locale.ts';
 import { catalogues, translate } from '../i18n/translate.ts';
+import { AnnouncerProvider, useAnnounce } from '../state/announcer.tsx';
 import { usePrefs } from '../state/prefs-store.ts';
 import { StreamProvider } from '../stream/StreamProvider.tsx';
 import { ErrorBoundary } from './ErrorBoundary.tsx';
@@ -53,6 +54,16 @@ function RootCrashFallback() {
   );
 }
 
+/** The one realtime stream of the app, speaking its alerts into the page's live region. */
+function AppStream({ children }: { children: ReactNode }) {
+  const announce = useAnnounce();
+  return (
+    <StreamProvider listAtTop={viewIsAtTop} announce={announce}>
+      {children}
+    </StreamProvider>
+  );
+}
+
 export interface AppProvidersProps {
   children: ReactNode;
   /** Defaults to the data layer's client: retry policy of 04-ui.md 5.2, never throws query errors into boundaries (3.4). */
@@ -75,9 +86,11 @@ export function AppProviders({ children, queryClient }: AppProvidersProps) {
             {/* The one realtime stream of the app (04 5.6): same-origin EventSource on /api/v3/stream, created once the
                 instance is known. It tells the data hooks to stop polling while it is live and patches or invalidates their
                 queries; the connection and ingestion indicators read its snapshot. Connectivity is not ingestion health. */}
-            <StreamProvider listAtTop={viewIsAtTop}>
-              <BrowserRouter>{children}</BrowserRouter>
-            </StreamProvider>
+            <AnnouncerProvider>
+              <AppStream>
+                <BrowserRouter>{children}</BrowserRouter>
+              </AppStream>
+            </AnnouncerProvider>
           </ApiContext>
         </QueryClientProvider>
       </I18nProvider>

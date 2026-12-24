@@ -408,6 +408,48 @@ describe('AppProviders with the realtime stream', () => {
     await expectRow('FIXTURE after reset');
   });
 
+  function criticalAlert(seq: number, title: string): StreamChange {
+    return {
+      seq,
+      at: iso(0),
+      instanceId: instance.instanceId,
+      kind: 'alert',
+      op: 'upsert',
+      sessionId: null,
+      data: {
+        id: 5,
+        seq,
+        ruleId: 'inactivity',
+        rule: 'inactivity',
+        severity: 'critical',
+        status: 'open',
+        title,
+        scope: { kind: 'session', key: 'FIXTURE' },
+        sessionId: null,
+        since: iso(-60),
+        lastFiredAt: iso(-10),
+        fireCount: 1,
+        resolvedAt: null,
+        resolvedReason: null,
+        detail: {},
+      },
+    };
+  }
+
+  // CAW-162: the announcer of the page stands above the stream provider, so the reconciler's announcement is spoken.
+  it('announces a critical stream alert in the one live region of the page', async () => {
+    await mount();
+    await expectRow('FIXTURE first session');
+    await openStream();
+    act(() => {
+      sources.last().emit('change', criticalAlert(11, 'FIXTURE critical alert'));
+    });
+    await flush(150);
+    const regions = document.querySelectorAll('#live-region');
+    expect(regions).toHaveLength(1);
+    expect(regions[0]).toHaveTextContent(msg('live.stream.alert', { title: 'FIXTURE critical alert' }));
+  });
+
   it('closes the source when the app unmounts', async () => {
     const { unmount } = render(
       <AppProviders>
