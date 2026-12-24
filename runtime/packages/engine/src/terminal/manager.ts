@@ -87,7 +87,10 @@ export interface TerminalService {
   /** The root pid plus its descendants (on the shim route cmd.exe -> claude.exe), ascending; cached 5 s. Empty for an unknown name and for a session the watchdog found gone. */
   claudePids(name: string): Promise<number[]>;
   sweepOrphans(): Promise<SweepResult>;
-  /** Refuses new creates, ends every session, removes the registry file, stops the timers. Idempotent, never rejects. */
+  /**
+   * Refuses new creates, ends every session, closes the registry (its file stays while a child outlived the shutdown), stops
+   * the timers. Idempotent, never rejects.
+   */
   shutdown(): Promise<void>;
   /** For `process.on('exit')`: a synchronous kill of every root pid that may still run. Starts nothing, never throws. */
   emergencyKillSync(): void;
@@ -532,6 +535,8 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
     // An aborted create settles in microtasks; the bound only guards against a create that never does.
     await settleWithin(Promise.allSettled([...inflight]), config.startTimeoutMs);
     await settleWithin(killEverything('shutdown'), config.killTimeoutMs + SHUTDOWN_GRACE_MS);
+    // A lost process that has died meanwhile needs no record; one that is still alive keeps the file.
+    pruneLost();
     try {
       await deps.registry?.close();
     } catch {

@@ -282,17 +282,56 @@ describe('TC-UNIT-10 registry file', () => {
     expect(again).not.toContain(6002);
   });
 
-  it('close() waits for a pending write, deletes the file and makes later calls no-ops', async () => {
+  it('close() waits for a pending write, keeps the file of a child still listed and makes later calls no-ops', async () => {
     const t = rig();
     const file = path.join(t.dir, OWN_FILE);
     t.registry.add(4001, T0);
     await t.registry.close();
-    expect(existsSync(file)).toBe(false);
+    expect(readJson(file)).toMatchObject({ children: [{ pid: 4001, spawnedAtMs: T0 }] });
     t.registry.add(4002, T0);
-    t.registry.remove(4002);
+    t.registry.remove(4001);
     await t.registry.flush();
-    expect(existsSync(file)).toBe(false);
+    expect(readJson(file)).toMatchObject({ children: [{ pid: 4001, spawnedAtMs: T0 }] });
     await expect(t.registry.close()).resolves.toBeUndefined();
+    expect(childPidsIn(readFileSync(file, 'utf8'))).toEqual([4001]);
+  });
+
+  it('close() deletes the file when the last child was removed just before it', async () => {
+    const t = rig();
+    const file = path.join(t.dir, OWN_FILE);
+    t.registry.add(4001, T0);
+    await t.registry.flush();
+    expect(existsSync(file)).toBe(true);
+    t.registry.remove(4001);
+    await t.registry.close();
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('close() writes the changes that were still pending, so the file lists only what is left', async () => {
+    const t = rig();
+    t.registry.add(4001, T0 + 1);
+    t.registry.add(4002, T0 + 2);
+    t.registry.remove(4001);
+    await t.registry.close();
+    expect(childPidsIn(readFileSync(path.join(t.dir, OWN_FILE), 'utf8'))).toEqual([4002]);
+  });
+
+  it('close() writes the file of a child again when the write of its record had failed', async () => {
+    let failNext = true;
+    const t = rig({
+      writeFile: (file, text) => {
+        if (failNext) {
+          failNext = false;
+          return Promise.reject(new Error('cannot write'));
+        }
+        writeFileSync(file, text);
+        return Promise.resolve();
+      },
+    });
+    t.registry.add(4001, T0);
+    await t.registry.flush();
+    await t.registry.close();
+    expect(childPidsIn(readFileSync(path.join(t.dir, OWN_FILE), 'utf8'))).toEqual([4001]);
   });
 
   it('close() with nothing written is fine, and never rejects', async () => {

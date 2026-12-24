@@ -75,8 +75,9 @@ reconnects, what happens to it when the host dies, and what the application says
    - `liveCount()` counts starting, live and lost sessions. `beginDrain()` makes `create` reject with `SHUTTING_DOWN`, and a create that is still starting
      is refused as soon as its child has started (the child is killed); the server calls it in the same tick as the decision to stop, never on a
      refusal. `shutdown()` does the same, aborts the wait of a create that is still starting, ends every session as
-     `shutdown`, waits at most `killTimeoutMs` plus 3 s, removes the registry file and stops the timers. `emergencyKillSync()` is for `process.on('exit')`:
-     it only kills root pids synchronously, because nothing can be spawned there (`pty.kill()` forks a helper).
+     `shutdown`, waits at most `killTimeoutMs` plus 3 s, closes the registry and stops the timers. The registry file is removed then, unless it still lists
+     a child that outlived the shutdown (a lost one): that file stays, and the sweep of a later start ends the child. `emergencyKillSync()` is for
+     `process.on('exit')`: it only kills root pids synchronously, because nothing can be spawned there (`pty.kill()` forks a helper).
    - The liveness watchdog runs only while a session or a lost process exists. Two consecutive probes that find a root pid gone, without an exit event,
      end the session through its own kill path. That pid may have been reused by then, so for such a session the tree kill is skipped, a process
      that answers for the pid afterwards is not taken for a lost child (the session is not counted and its registry entry is removed),

@@ -236,8 +236,8 @@ export function createUserServices(
           // the sessions end here, so their links are forgotten and their viewers told before the host lets go
           await terminal.shutdown();
         } finally {
-          // The hook stays on while a process may still run (a lost session, a shutdown that gave up): the shutdown removed the
-          // registry of orphans, so the exit of this process is the last thing that can end it.
+          // The hook stays on while a process may still run (a lost session, a shutdown that gave up): the exit of this process
+          // is the last try to end it here. The registry file that the shutdown keeps for it serves the sweep of a later start.
           if (terminal.liveCount() === 0) exitHook.off('exit', onExit);
           host.close();
         }

@@ -107,7 +107,7 @@ interface FileOutcome {
 /**
  * Builds the registry of one owner process. `add` and `remove` are synchronous and cheap: the file is rewritten by one writer
  * at a time, changes made meanwhile are coalesced, and a failed write is logged by its code and retried at the next change.
- * The file exists only while there is a child. `sweep()` never throws.
+ * The file exists only while there is a child, so it outlives `close()` when one was never removed. `sweep()` never throws.
  */
 export function createChildRegistry(options: ChildRegistryOptions): FlushableChildRegistry {
   const deps: RegistryDeps = {
@@ -192,7 +192,9 @@ export function createChildRegistry(options: ChildRegistryOptions): FlushableChi
     dirty = false;
     await flush();
     try {
-      await unlinkWithRetry(ownFile);
+      // Written once more from memory: the file goes when nothing is listed. A child that is still listed outlived this
+      // owner, and its record must be on disk, or no later start could sweep it.
+      await persist();
     } catch (error) {
       warn(error);
     }

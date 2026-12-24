@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { TerminalSectionSchema, type Clock, type TerminalSection } from '@mcs/shared';
@@ -19,6 +20,7 @@ import {
   type TerminalLogger,
   type TerminalService,
 } from './manager.ts';
+import { REGISTRY_DIR, createChildRegistry, registryFileName } from './registry.ts';
 import { KILL_TREE_WAIT_MS } from './session.ts';
 import type {
   ChildRegistry,
@@ -879,6 +881,56 @@ describe('shutdown', () => {
     await vi.advanceTimersByTimeAsync(1000 + KILL_TREE_WAIT_MS);
     await done;
     expect(r.registry?.closes).toBe(1);
+  });
+
+  it('forgets a lost child whose process died before the registry closes', async () => {
+    const r = rig({ backendOptions: { pty: { autoExitOnKill: false } }, config: { killTimeoutMs: 1000 } });
+    const { info } = await create(r);
+    const ended = r.service.kill(info.name);
+    await vi.advanceTimersByTimeAsync(1000 + KILL_TREE_WAIT_MS);
+    await ended;
+    expect(r.registry?.removed).toEqual([]);
+    r.dead.add(info.pid);
+    await r.service.shutdown();
+    expect(r.registry?.removed).toEqual([info.pid]);
+    expect(r.registry?.closes).toBe(1);
+  });
+
+  it('keeps the registry file of a child that outlives it, and the next start sweeps that child', async () => {
+    const mcsHome = tempDir('terminal-shutdown').path;
+    const r = rig({ backendOptions: { pty: { autoExitOnKill: false } }, config: { killTimeoutMs: 1000 } });
+    const owner = { pid: 5000, startedAtMs: FIXTURE_EPOCH_MS - 60_000 };
+    const swept: number[] = [];
+    const deps = {
+      pidAlive: (pid: number) => !r.dead.has(pid),
+      processStartTimes: (pids: readonly number[]) =>
+        Promise.resolve(new Map(pids.map((pid) => [pid, FIXTURE_EPOCH_MS]))),
+      killTree: (pid: number) => {
+        swept.push(pid);
+        r.dead.add(pid);
+        return Promise.resolve();
+      },
+    };
+    const service = createTerminalService({ ...r.deps, registry: createChildRegistry({ mcsHome, owner, deps }) });
+    const survivor = await service.create({ folder: FOLDER });
+    r.backend.ptyOptions = {};
+    await service.create({ folder: FOLDER });
+
+    const done = service.shutdown();
+    await vi.advanceTimersByTimeAsync(1000 + KILL_TREE_WAIT_MS);
+    await done;
+    const file = join(mcsHome, REGISTRY_DIR, registryFileName(owner));
+    const record: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    expect(record).toMatchObject({ children: [{ pid: survivor.pid, spawnedAtMs: FIXTURE_EPOCH_MS }] });
+    expect(record).toHaveProperty('children.length', 1);
+
+    // The server process is gone; the next one starts.
+    r.dead.add(owner.pid);
+    const next = createChildRegistry({ mcsHome, owner: { pid: 6000, startedAtMs: FIXTURE_EPOCH_MS }, deps });
+    const restarted = createTerminalService({ ...r.deps, registry: next });
+    await expect(restarted.sweepOrphans()).resolves.toEqual({ files: 1, killed: 1, skipped: 0 });
+    expect(swept).toEqual([survivor.pid]);
+    expect(existsSync(file)).toBe(false);
   });
 
   it('survives a registry that fails to close', async () => {

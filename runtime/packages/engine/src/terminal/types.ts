@@ -122,7 +122,7 @@ export type TerminalChange =
 export interface ChildRegistry {
   add(pid: number, spawnedAtMs: number): void;
   remove(pid: number): void;
-  /** Deletes this owner's file. */
+  /** Ends the writing. This owner's file is deleted, unless it still lists a child: that one stays for the next sweep. */
   close(): Promise<void>;
   sweep(): Promise<SweepResult>;
 }

@@ -451,7 +451,8 @@ describe('createDefaultTerminalService', () => {
 
   it('escalates a kill with forceKillTree', async () => {
     const w = workspace();
-    const backend = new FakePtyBackend({ pty: { autoExitOnKill: false } });
+    // The registry asks the real pidAlive about the fake child after the kill, so its pid must be one no process can hold.
+    const backend = new FakePtyBackend({ firstPid: DEAD_CHILD, pty: { autoExitOnKill: false } });
     const service = createDefaultTerminalService({
       config: terminalConfig({ killTimeoutMs: 500 }),
       logger: capturingLogger().logger,
@@ -464,7 +465,7 @@ describe('createDefaultTerminalService', () => {
     const ended = service.kill('work-1');
     await vi.advanceTimersByTimeAsync(500 + KILL_TREE_WAIT_MS);
     await ended;
-    expect(forceKillTree).toHaveBeenCalledWith(1000);
+    expect(forceKillTree).toHaveBeenCalledWith(DEAD_CHILD);
     // Like every other test here, it shuts the service down: a registry write still in flight would recreate the folder of the
     // test after its clean-up and leave a temp folder behind. Real timers: the registry's retries must not wait for a fake clock.
     vi.useRealTimers();
