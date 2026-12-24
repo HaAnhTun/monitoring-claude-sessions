@@ -98,8 +98,18 @@ describe('the listen address (SEC-01)', () => {
   it('SEC-01 there is no option and no configuration key for another address', async () => {
     const flag = await task.mcs(['start', '--task', 'demo', '--host', '0.0.0.0']);
     expect(flag.code).toBe(2);
-    const key = await task.mcs(['config', 'set', 'server.host', '0.0.0.0', '--task', 'demo']);
-    expect(key.code).not.toBe(0);
+    // `configure` takes every key of the task configuration (the setup of `initTask` sets `server.portScan` with it)
+    const key = await task.mcs([
+      'configure',
+      '--task',
+      'demo',
+      '--set',
+      'server.host=0.0.0.0',
+      '--reason',
+      'security suite',
+    ]);
+    expect(key.code, key.stderr || key.stdout).toBe(1);
+    expect(key.stdout + key.stderr).toContain('Unrecognized key: "host"');
     await expectLoopbackOnly(task.port);
   }, 60_000);
 });

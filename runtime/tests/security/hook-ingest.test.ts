@@ -230,10 +230,14 @@ describe('a nudge on a real server (SEC-10, SEC-11)', () => {
       const reply = await rawRequest(task.port, {
         method: 'POST',
         path,
-        headers: [['Content-Type', 'application/json']],
+        // the headers every POST route but the nudge asks for: with them a route that exists answers itself, not with 403
+        headers: [
+          ['Content-Type', 'application/json'],
+          ['X-MCS-Request', '1'],
+        ],
         body: '{}',
       });
-      expect([403, 404, 405], path).toContain(reply.status);
+      expect([404, 405], `${path} answered ${String(reply.status)}`).toContain(reply.status);
     }
     const token = readFileSync(join(task.ws, 'run', 'control.token'), 'utf8').trim();
     expect(token).toMatch(/^[0-9a-f]{64}$/);

@@ -3,6 +3,7 @@
 // cleanup, export and restore stay inside their folders. Every "outside" is a decoy folder in the temp root whose files carry
 // a canary: the proof is that the canary appears nowhere and the decoys keep their bytes.
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -306,6 +307,8 @@ describe('paths of transcripts and hooks (SEC-13, SEC-14)', () => {
     expect(await search(CANARY.prompt)).toEqual([]);
   });
 
+  // SEC-13 of 05 section 5.6 is "ignored and counted". Only "ignored" is covered here: the product has no counter for a
+  // hook path outside the root (the ingest code `PATH_OUTSIDE_ROOT` is declared and nothing emits it).
   it('SEC-13 keeps the event of a hook that names a file outside the root, and never opens that file', async () => {
     const routeFile = join(task.mcsHome, 'routes', `${task.instanceId}.json`);
     expect(readFileSync(routeFile, 'utf8')).toContain(SESSION_A);
@@ -402,6 +405,33 @@ describe('cleanup, export and restore (SEC-15)', () => {
     return { dir, snapshot: () => snapshotTree(dir) };
   }
 
+  const backupsDir = (): string => join(task.ws, 'data', 'backups');
+
+  /** Takes a backup and returns the id of the new folder. */
+  async function takeBackup(): Promise<string> {
+    const names = (): string[] => (existsSync(backupsDir()) ? readdirSync(backupsDir()) : []);
+    const earlier = new Set(names());
+    const made = await cli(['backup']);
+    expect(made.code).toBe(0);
+    const added = names().filter((name) => !earlier.has(name));
+    expect(added).toHaveLength(1);
+    return added[0] ?? '';
+  }
+
+  /**
+   * A complete, valid backup under `id` in a folder outside the workspace, linked into `data/backups`: a command that
+   * followed the link would take it for a backup of its own, so restore could use it and cleanup could empty it.
+   */
+  function linkedBackup(purpose: string, source: string, id: string): { snapshot: () => string } {
+    const decoy = decoyFolder(purpose, ['canary.txt']);
+    cpSync(join(backupsDir(), source), decoy.dir, { recursive: true });
+    const manifestFile = join(decoy.dir, 'manifest.json');
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as Record<string, unknown>;
+    writeFileSync(manifestFile, JSON.stringify({ ...manifest, backupId: id }));
+    makeJunction(join(backupsDir(), id), decoy.dir);
+    return decoy;
+  }
+
   it('SEC-15 lists first: without --yes nothing is deleted', async () => {
     const rotated = join(task.ws, 'logs', 'runtime.log.1');
     mkdirSync(dirname(rotated), { recursive: true });
@@ -439,14 +469,27 @@ describe('cleanup, export and restore (SEC-15)', () => {
     const before = temps.snapshot();
     mkdirSync(join(task.ws, 'logs'), { recursive: true });
     mkdirSync(join(task.ws, 'data'), { recursive: true });
+    // the control: one old file of each scope that really is inside, so that a run that deletes nothing fails
+    const inside = { 'stale-state': 'data/old.tmp', logs: 'logs/runtime.log.2' } as const;
+    const old = new Date(Date.now() - 40 * 86_400_000);
+    for (const rel of Object.values(inside)) {
+      writeFileSync(join(task.ws, rel), 'old');
+      utimesSync(join(task.ws, rel), old, old);
+    }
     makeJunction(join(task.ws, 'linked'), temps.dir);
     makeJunction(join(task.ws, 'data', 'linked.tmp'), temps.dir);
     // named like a rotated log, so that the logs scope looks at it
     makeJunction(join(task.ws, 'logs', 'runtime.log.9'), temps.dir);
-    for (const scope of ['stale-state', 'logs']) {
+    for (const scope of ['stale-state', 'logs'] as const) {
       const run = await cli(['cleanup', '--scope', scope, '--yes']);
       expect(run.code, scope).toBe(0);
-      expect(run.envelope.data, scope).toMatchObject({ applied: true, count: 0, remaining: [] });
+      expect(run.envelope.data, scope).toMatchObject({
+        applied: true,
+        count: 1,
+        targets: [{ path: inside[scope] }],
+        remaining: [],
+      });
+      expect(existsSync(join(task.ws, inside[scope])), scope).toBe(false);
     }
     expect(temps.snapshot()).toBe(before);
   }, 90_000);
@@ -476,17 +519,15 @@ describe('cleanup, export and restore (SEC-15)', () => {
   }, 120_000);
 
   it('SEC-15 restore refuses an id with separators, a .partial folder and a backup folder that is a junction', async () => {
-    const made = await cli(['backup']);
-    expect(made.code).toBe(0);
-    const backups = join(task.ws, 'data', 'backups');
-    const real = readdirSync(backups)[0] ?? '';
+    const real = await takeBackup();
+    const backups = backupsDir();
     const partial = '20200101T000000Z-manual.partial';
     mkdirSync(join(backups, partial), { recursive: true });
-    // a complete, valid backup folder moved outside and linked back under an id of its own
-    const decoy = decoyFolder('sec-ops-restore', ['canary.txt']);
-    const linked = '20200101T000000Z-manual';
-    makeJunction(join(backups, linked), join(backups, real));
-    makeJunction(join(backups, '20200102T000000Z-manual'), decoy.dir);
+    // a second name for the real backup, and a valid backup outside linked in under an id of its own
+    const alias = '20200101T000000Z-manual';
+    makeJunction(join(backups, alias), join(backups, real));
+    const linked = '20200102T000000Z-manual';
+    const decoy = linkedBackup('sec-ops-restore', real, linked);
     const before = [snapshotTree(task.ws), decoy.snapshot()];
     for (const id of [
       `../backups/${real}`,
@@ -495,8 +536,8 @@ describe('cleanup, export and restore (SEC-15)', () => {
       `${real}/../${real}`,
       join(backups, real),
       partial,
+      alias,
       linked,
-      '20200102T000000Z-manual',
       `${real}.`,
       `${real} `,
       'CON',
@@ -510,10 +551,23 @@ describe('cleanup, export and restore (SEC-15)', () => {
   }, 180_000);
 
   it('SEC-15 cleanup of backups leaves what a linked backup folder points at', async () => {
+    const real = await takeBackup();
+    const linked = '20200103T000000Z-manual';
+    const decoy = linkedBackup('sec-ops-cleanup', real, linked);
+    const partial = '20200104T000000Z-manual.partial';
+    mkdirSync(join(backupsDir(), partial), { recursive: true });
+    const before = decoy.snapshot();
     const run = await cli(['cleanup', '--scope', 'backups', '--keep', '0', '--yes']);
     expect(run.code).toBe(0);
-    const names = readdirSync(join(task.ws, 'data', 'backups'));
-    // the links and the unfinished folder stay: only whole backups of this workspace are targets
-    expect(names).toEqual(expect.arrayContaining(['20200101T000000Z-manual.partial', '20200102T000000Z-manual']));
-  }, 60_000);
+    const data = run.envelope.data as { applied: boolean; count: number; targets: { path: string }[] };
+    expect(data.applied).toBe(true);
+    expect(data.count).toBeGreaterThanOrEqual(1);
+    const targets = data.targets.map((target) => target.path);
+    expect(targets).toContain(`data/backups/${real}`);
+    expect(targets).not.toContain(`data/backups/${linked}`);
+    // the real backup is gone; the link, what it points at and the unfinished folder stay
+    expect(existsSync(join(backupsDir(), real))).toBe(false);
+    expect(readdirSync(backupsDir())).toEqual(expect.arrayContaining([partial, linked]));
+    expect(decoy.snapshot()).toBe(before);
+  }, 90_000);
 });
