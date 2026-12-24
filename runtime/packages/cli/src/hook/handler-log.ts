@@ -1,5 +1,5 @@
 // The handler's own log: `$MCS_HOME/logs/hook-handler.jsonl` (02 2.11). Never throws, never holds payload text.
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 
 /** Closed set of codes (registry 8, "Hook handler log code"). */
 export type HandlerLogCode =
@@ -81,4 +81,34 @@ export function logHandler(
   } catch {
     // The log is a diagnostic aid; a handler that cannot write it must still exit 0.
   }
+}
+
+/**
+ * `logHandler`, at most one line per code in `windowMs`: for a line that would repeat with every event and push the real
+ * errors out of the part of the log that is read. The time of the last one is kept in `hook-handler.<CODE>.stamp`;
+ * concurrent handlers may both write their line.
+ */
+export function logHandlerOnce(
+  mcsHome: string | null,
+  entry: HandlerLogEntry,
+  windowMs: number,
+  now: number = Date.now(),
+  pid: number = process.pid,
+): void {
+  if (mcsHome === null) return;
+  const dir = `${mcsHome}/logs`;
+  const stamp = `${dir}/hook-handler.${entry.code}.stamp`;
+  try {
+    const last = Number(readFileSync(stamp, 'utf8'));
+    if (now >= last && now - last < windowMs) return;
+  } catch {
+    // No line of this code yet.
+  }
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(stamp, String(now));
+  } catch {
+    // Without the stamp every line is written, as `logHandler` does.
+  }
+  logHandler(mcsHome, entry, now, pid);
 }

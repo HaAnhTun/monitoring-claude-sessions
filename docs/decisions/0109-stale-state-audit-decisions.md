@@ -25,12 +25,15 @@ alert. The audit drove the lifecycle, the terminal linker and the hook handler t
 2. **The observation need not be `registryLive`.** An unchanged status is announced again only every 60 s, while `registryLive` holds for
    two polls (10 s). A veto tied to liveness would give the alert back for most of each minute.
 3. **A `resume` start after the end reopens the session.** A `SessionStart` of source `resume` later than `SessionEnd` by more than
-   `lifecycle.reopenToleranceMs` ends S-3. The turn, the tools, the dialogs, the blocking notifications and the pending background tasks
-   from before that end count no more. The other start sources change nothing.
+   `lifecycle.reopenToleranceMs` ends S-3. The turn and its prompt, the tools, the dialogs, the blocking notifications and the pending
+   background tasks from before that end count no more, so a session closed during its first turn waits for a prompt (S-8f). A subagent
+   or workflow run is an active child again only with something written (or a run launched) more than the same tolerance after that end.
+   The other start sources change nothing.
 4. **A foreign hook caller is dropped, failing open.** The handler drops a payload only when it carries a marker of the table
    `FOREIGN_CALLER_MARKERS` (`cursor_version`) and names an event that is not one of the installed Claude Code events. Nothing is spooled;
-   the handler log gets one `FOREIGN_CALLER` line with the marker name. The code is upper case like the other handler codes, because the
-   reader of that log counts any other shape as `UNKNOWN`.
+   the handler log gets a `FOREIGN_CALLER` line with the marker name, at most one an hour (such a tool fires with every event, and the
+   log is read by its tail). The ingest health does not count the code as an error; `hooks status` and `doctor` list it. The code is
+   upper case like the other handler codes, because the reader of that log counts any other shape as `UNKNOWN`.
 5. **No rule id changes**, so `ATTENTION_RULES` stays as it is.
 
 ## Alternatives rejected

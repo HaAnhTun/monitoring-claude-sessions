@@ -511,6 +511,7 @@ export function deriveModel(
         state: view.state,
         basis: view.basis,
         lastAgentActivity: facts.lastAgentActivity,
+        launchedAt: facts.launched?.at ?? null,
         nextCheckAt: view.nextCheckAt,
       });
     }

@@ -400,6 +400,14 @@ describe('T-HE-04 parseHandlerLog', () => {
     ]);
   });
 
+  it('does not count a dropped foreign caller as an error', () => {
+    const lines = [line({ code: 'FOREIGN_CALLER', instanceId: null }), line({ code: 'ROUTE_INVALID' })];
+    expect(parse(lines)).toEqual({
+      errors: [{ code: 'ROUTE_INVALID', count: 1, lastAt: NOW - 1000 }],
+      failing: false,
+    });
+  });
+
   it('keeps at most 20 distinct codes', () => {
     const lines = Array.from({ length: 30 }, (_, i) => line({ code: `CODE_${String(i)}` }));
     expect(parse(lines).errors).toHaveLength(20);

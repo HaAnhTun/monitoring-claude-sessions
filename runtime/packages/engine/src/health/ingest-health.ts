@@ -37,6 +37,8 @@ const EVENT_LOOP_WARN_MS = 50;
 export const INGEST_HEALTH_PARTIAL = 'INGEST_HEALTH_PARTIAL';
 /** The handler log codes that make the hooks `failing` (02 8.2 rule 2). */
 const FAILING_HANDLER_CODES: ReadonlySet<string> = new Set(['HANDLER_UNAVAILABLE', 'SPOOL_FULL', 'SPOOL_WRITE_FAILED']);
+/** The handler log codes that report something done on purpose: they are not errors of the handler (ADR 0109). */
+const EXPECTED_HANDLER_CODES: ReadonlySet<string> = new Set(['FOREIGN_CALLER']);
 /** The errors of `persisted.lastError` that mean the database cannot take writes at all (02 8.2 rule 4). */
 const DB_ERROR_CODES: ReadonlySet<string> = new Set([
   'db_full',
@@ -252,7 +254,8 @@ const HandlerLogLineSchema = z.looseObject({
 
 /**
  * The failures of the hook handler in the last hour, from the tail of `hook-handler.jsonl`: the lines of this instance and the
- * lines without an instance (the handler could not know it). A line that is damaged, cut by the tail or of another shape is skipped.
+ * lines without an instance (the handler could not know it). A line that is damaged, cut by the tail or of another shape is skipped,
+ * and so is a line of `EXPECTED_HANDLER_CODES`.
  */
 export function parseHandlerLog(
   text: string,
@@ -271,6 +274,7 @@ export function parseHandlerLog(
     const parsed = HandlerLogLineSchema.safeParse(value);
     if (!parsed.success) continue;
     const entry = parsed.data;
+    if (EXPECTED_HANDLER_CODES.has(entry.code)) continue;
     if (entry.instanceId !== null && entry.instanceId !== instanceId) continue;
     if (now - entry.at > HOUR_MS) continue;
     const known = byCode.get(entry.code);

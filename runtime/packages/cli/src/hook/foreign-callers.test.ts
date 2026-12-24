@@ -24,7 +24,8 @@ const SECRET = 'FIXTURE-FOREIGN-TEXT';
 
 interface World {
   readonly transcript: string;
-  send(payload: Record<string, unknown>, argvEvent: string): Promise<void>;
+  /** `afterMs` moves the clock of the handler. */
+  send(payload: Record<string, unknown>, argvEvent: string, afterMs?: number): Promise<void>;
   spooled(): HookEnvelopeV1[];
   logged(): Record<string, unknown>[];
 }
@@ -59,11 +60,11 @@ function world(): World {
       .map((line) => JSON.parse(line) as unknown);
   return {
     transcript: `${transcripts}/${SID}.jsonl`,
-    async send(payload, argvEvent) {
+    async send(payload, argvEvent, afterMs = 0) {
       const bytes = Buffer.from(JSON.stringify(payload));
       const deps: HookDeps = {
         env: { MCS_HOME: home },
-        now: () => Date.UTC(2026, 9, 11, 14, 5),
+        now: () => Date.UTC(2026, 9, 11, 14, 5) + afterMs,
         pid: 99,
         stdinIsTty: false,
         readStdin: () => Promise.resolve({ kept: bytes, total: bytes.length }),
@@ -112,6 +113,14 @@ describe('TC-STALE-07 foreign hook callers', () => {
       ]);
     },
   );
+
+  it('logs a repeating caller once an hour', async () => {
+    const w = world();
+    for (const afterMs of [0, 1, 3_599_999, 3_600_000]) await w.send(foreign(w, 'stop'), 'Stop', afterMs);
+    expect(w.spooled()).toEqual([]);
+    const first = Date.UTC(2026, 9, 11, 14, 5);
+    expect(w.logged().map((line) => line['at'])).toEqual([first, first + 3_600_000]);
+  });
 
   it('logs nothing for a session this machine does not monitor', async () => {
     const w = world();

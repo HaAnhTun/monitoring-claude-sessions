@@ -148,6 +148,8 @@ export interface WorkflowSummary {
   readonly state: LifecycleState;
   readonly basis: Basis;
   readonly lastAgentActivity: number | null;
+  /** When the run was launched; a run of a resumed process has this before its first agent writes. */
+  readonly launchedAt?: number | null;
   readonly nextCheckAt: number | null;
 }
 
@@ -179,7 +181,7 @@ export interface SessionSignals {
   /** `now - lastEvidence` in ms, never negative; infinite without evidence. */
   readonly quiet: number;
   readonly hookPath: boolean;
-  /** The prompt of the current or last turn. */
+  /** The prompt of the current or last turn; null also when a resume replaced the process that got it. */
   readonly prompt: Stamp | null;
   /** The end of the last turn: the later of the turn end and an interrupt. */
   readonly turnEnd: TurnBoundary | null;
@@ -270,7 +272,8 @@ function resolvedAt(hash: string, facts: SessionFacts, tools: readonly ToolCallR
 
 /**
  * The SessionEnd that a `resume` SessionStart followed by more than the tolerance, else null (ADR 0109): a new process
- * holds the session, and nothing that was open in the closed one (turn, dialog, tool, background task) is open in it.
+ * holds the session, and nothing that was open in the closed one (turn, dialog, tool, background task, subagent, workflow
+ * run) is open in it.
  */
 function endBeforeResume(facts: SessionFacts, cfg: LifecycleCfg): Stamp | null {
   const resume = facts.starts.resume;
@@ -305,7 +308,7 @@ export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: numb
   const txTurnAt = maxOf([facts.lastPromptTx?.at, facts.lastTurnEndTx?.stamp.at]);
   const hookPath =
     facts.lastPromptHook !== null && hookTurnAt !== null && (txTurnAt === null || hookTurnAt >= txTurnAt - tol);
-  const prompt = hookPath ? facts.lastPromptHook : facts.lastPromptTx;
+  const latestPrompt = hookPath ? facts.lastPromptHook : facts.lastPromptTx;
   const endRegister = hookPath ? facts.lastTurnEndHook : facts.lastTurnEndTx;
   const endBoundary: TurnBoundary | null =
     endRegister === null ? null : { stamp: endRegister.stamp, kind: endRegister.value.kind, info: endRegister.value };
@@ -317,8 +320,9 @@ export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: numb
   }
   const closed = endBeforeResume(facts, cfg);
   const ofClosedProcess = (stamp: Stamp): boolean => closed !== null && compareStamp(stamp, closed) <= 0;
-  const inTurn =
-    prompt !== null && !ofClosedProcess(prompt) && (turnEnd === null || compareStamp(prompt, turnEnd.stamp) > 0);
+  // as if there were none: a session closed in its first turn then waits for a prompt like a new one (S-8f)
+  const prompt = latestPrompt !== null && ofClosedProcess(latestPrompt) ? null : latestPrompt;
+  const inTurn = prompt !== null && (turnEnd === null || compareStamp(prompt, turnEnd.stamp) > 0);
 
   const mainTools = rows.tools.filter((row) => row.agentId === null);
   const openTools = inTurn
@@ -358,8 +362,15 @@ export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: numb
 
   const registryLive =
     facts.registry !== null && facts.registry.value.pidAlive && now - facts.registry.stamp.at <= 2 * cfg.registryPollMs;
-  const activeAgents = rows.agents.filter((agent) => ACTIVE_CHILD_STATES.has(agent.state));
-  const activeRuns = rows.workflows.filter((run) => run.state === 'running');
+  // a child of a replaced process counts again only with something written since that process ended
+  const sinceClose = (...times: (number | null | undefined)[]): boolean =>
+    closed === null || (maxOf(times) ?? 0) > closed.at + cfg.reopenToleranceMs;
+  const activeAgents = rows.agents.filter(
+    (agent) => ACTIVE_CHILD_STATES.has(agent.state) && sinceClose(agent.lastActivityAt, agent.fileMtime),
+  );
+  const activeRuns = rows.workflows.filter(
+    (run) => run.state === 'running' && sinceClose(run.lastAgentActivity, run.launchedAt),
+  );
 
   let pendingAtEnd = 0;
   for (const register of [facts.lastTurnEndHook, facts.lastTurnEndTx]) {

@@ -37,7 +37,7 @@ import {
   type RouteMatchVia,
 } from '@mcs/shared/protocol';
 
-import { logHandler, type HandlerLogCode } from './handler-log.ts';
+import { logHandler, logHandlerOnce, type HandlerLogCode } from './handler-log.ts';
 import { nudgeAll, readNudgeTarget, type NudgeTarget } from './nudge.ts';
 import { readRoutes } from './routes-reader.ts';
 import { appendEnvelope } from './spool-writer.ts';
@@ -56,6 +56,8 @@ const CLAUDE_PID_RE = /^[0-9]{1,10}$/;
  * the events that would end them here.
  */
 const FOREIGN_CALLER_MARKERS = ['cursor_version'] as const;
+/** A tool that is dropped fires with every one of its events: one log line in this time says enough. */
+const FOREIGN_CALLER_LOG_WINDOW_MS = 3_600_000;
 
 type Payload = Record<string, unknown>;
 type Data = Record<string, EnvelopeDataValue>;
@@ -557,7 +559,8 @@ export async function handleHook(argv: readonly string[], deps: HookDeps): Promi
   // after the route match, so that only an event that would have been stored is logged
   const marker = foreignCallerMarker(payload);
   if (marker !== null) {
-    log('FOREIGN_CALLER', marker, null, event);
+    const entry = { code: 'FOREIGN_CALLER', event, instanceId: null, detail: marker } as const;
+    logHandlerOnce(mcsHome, entry, FOREIGN_CALLER_LOG_WINDOW_MS, deps.now(), deps.pid);
     return;
   }
   const flags = [...(stdin.total > STDIN_MAX_BYTES ? ['stdin_truncated'] : []), ...idFlags];

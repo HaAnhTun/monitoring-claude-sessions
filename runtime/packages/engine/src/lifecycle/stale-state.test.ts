@@ -346,11 +346,43 @@ describe('TC-STALE-05 a session resumed after SessionEnd', () => {
       ...start(DAY, 'resume'),
       ...registry('idle', DAY + sec(1)),
     ];
+    // closed during its first turn: nothing of that turn is left, so it waits for a prompt like a new session
     const view = viewAt(open, DAY + sec(2));
-    expect(attention(view).posture).not.toBe('needs_you');
-    expect(view.state).not.toBe('working');
+    expect(view).toMatchObject({ state: 'waiting_input', ruleId: 'S-8f', waitReason: 'user' });
+    expect(attention(view).posture).toBe('ready');
+    const silent = viewAt(open.slice(0, -1), DAY + min(20));
+    expect(silent).toMatchObject({ state: 'waiting_input', ruleId: 'S-8f' });
+    expect(attention(silent).posture).toBe('ready');
     const background = [...prompt(0), ...stop(sec(10), 1), ...end(sec(20)), ...start(DAY, 'resume')];
     expect(viewAt([...background, ...registry('idle', DAY + sec(1))], DAY + sec(2)).ruleId).toBe('S-8b');
+  });
+
+  const agentTop = { agent_id: FIXTURE_AGENT_ID, agent_type: 'general-purpose' };
+  const subagent = (dt: number): Tagged[] => hook('SubagentStart', dt, {}, agentTop);
+  const workflow = (dt: number): Tagged[] =>
+    hook('PostToolUse', dt, { tool_name: 'Workflow', run_id: 'wf_fixture-001' });
+
+  it.each([
+    ['subagent', subagent],
+    ['workflow run', workflow],
+  ])('a %s of the closed process is not waited for, so its silence is no `done` later', (_kind, child) => {
+    const closed = [...prompt(0), ...child(sec(5)), ...stop(sec(10), 1), ...end(sec(20))];
+    expect(viewAt(closed.slice(0, -1), sec(15))).toMatchObject({ state: 'waiting_agent', ruleId: 'S-8a' });
+    const resumed = [...closed, ...start(sec(120), 'resume')];
+    for (const at of [sec(122), min(20), min(45)]) {
+      const view = viewAt([...resumed, ...registry('idle', at - sec(1))], at);
+      expect(view).toMatchObject({ state: 'waiting_input', ruleId: 'S-8b' });
+      expect(attention(view).posture).toBe('ready');
+    }
+  });
+
+  it.each([
+    ['subagent', subagent],
+    ['workflow run', workflow],
+  ])('a %s the resumed process starts is waited for', (_kind, child) => {
+    const events = [...yesterday, ...start(DAY, 'resume'), ...prompt(DAY + sec(1)), ...child(DAY + sec(2))];
+    const view = viewAt([...events, ...stop(DAY + sec(3))], DAY + sec(4));
+    expect(view).toMatchObject({ state: 'waiting_agent', ruleId: 'S-8a' });
   });
 
   it('a new turn of the resumed process counts as usual', () => {
