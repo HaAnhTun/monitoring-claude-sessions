@@ -37,12 +37,22 @@ const STUB_PREFIX = '\0mcs-stub/node_modules/zod/';
 // zod's classic schemas call these two when `toJSONSchema` or `~standard` of a schema is read: they still give back a function.
 const FACTORIES = new Set(['createToJSONSchemaMethod', 'createStandardJSONSchemaMethod']);
 
+// Not generator code, although it lives in one of the two modules: zod's classic schemas call it for their public `minLength`,
+// `maxLength`, `format`, `minValue`, `maxValue`, `isInt`, `minDate` and `maxDate`. The stub passes the real one on.
+const KEPT = new Set(['aggregateChecks']);
+/** Marks the import of a real module from its own stub: it no longer ends in `.js`, so `resolveId` below leaves it alone. */
+const REAL_QUERY = '?mcs-real';
+
 async function stubOf(file: string): Promise<string> {
   const real: unknown = await import(/* @vite-ignore */ pathToFileURL(file).href);
   const names = typeof real === 'object' && real !== null ? Object.keys(real) : [];
   return [
     "const notShipped = () => { throw new Error('JSON Schema generation is not part of the web build'); };",
-    ...names.map((name) => `export const ${name} = ${FACTORIES.has(name) ? '() => ' : ''}notShipped;`),
+    ...names.map((name) =>
+      KEPT.has(name)
+        ? `export { ${name} } from ${JSON.stringify(file + REAL_QUERY)};`
+        : `export const ${name} = ${FACTORIES.has(name) ? '() => ' : ''}notShipped;`,
+    ),
   ].join('\n');
 }
 
@@ -50,8 +60,9 @@ async function stubOf(file: string): Promise<string> {
  * Leaves zod's JSON Schema generator out of the web build (CAW-195; All JS budget, ADR 0101). zod's classic schemas import the
  * generator statically, so every bundle that declares a schema carries it, about 5.5 kB gzip here. The browser validates answers
  * and never asks a schema for its JSON Schema (`schemas/**` is generated in Node, from the unchanged zod), so the two generator
- * modules are replaced by stubs with the same export names, taken from the real modules. Build only: tests and the dev server
- * keep the real ones.
+ * modules are replaced by stubs with the same export names, taken from the real modules. All of them throw when used, except
+ * those in `KEPT`, which the bundler takes from the real module without the rest of it. Build only: tests and the dev server
+ * keep the real modules.
  */
 export function zodWithoutJsonSchema(): Plugin {
   /** Module name to the file of the real module. */

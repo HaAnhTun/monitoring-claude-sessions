@@ -14,11 +14,28 @@ import { zodWithoutJsonSchema } from '../../vite.config.ts';
 // plugin of the web build and run the output.
 
 const ENTRY = 'virtual:entry';
-const ENTRY_CODE = `
-  export { ErrorEnvelopeSchema } from '@mcs/shared';
-`;
-/** The `$schema` address of a generated document and a message of the generator's cycle check: both only in the generator. */
-const GENERATOR_TEXT = ['https://json-schema.org/draft/2020-12/schema', 'Cycle detected'];
+const ENTRY_CODE = [
+  "export { ErrorEnvelopeSchema } from '@mcs/shared';",
+  "import { z } from 'zod';",
+  'export const limited = {',
+  '  text: z.string().min(1).max(5),',
+  '  email: z.email(),',
+  '  number: z.number().max(3),',
+  '  int: z.int(),',
+  "  date: z.date().max(new Date('2030-01-01T00:00:00.000Z')),",
+  '};',
+].join('\n');
+/** The entry's zod is the one of `@mcs/shared`, which declares it and brings it into the web build. */
+const SHARED_INDEX = fileURLToPath(new URL('../../../shared/src/index.ts', import.meta.url));
+/**
+ * The `$schema` address of a generated document, a message of the generator's cycle check and one of its processors: all only in
+ * the two replaced modules.
+ */
+const GENERATOR_TEXT = [
+  'https://json-schema.org/draft/2020-12/schema',
+  'Cycle detected',
+  'Date cannot be represented in JSON Schema',
+];
 
 interface Schema {
   safeParse(value: unknown): { success: boolean };
@@ -41,7 +58,11 @@ async function buildEntry(
     plugins: [
       {
         name: 'test-entry',
-        resolveId: (id) => (id === ENTRY ? `\0${ENTRY}` : null),
+        async resolveId(id, importer) {
+          if (id === ENTRY) return `\0${ENTRY}`;
+          if (id !== 'zod' || importer !== `\0${ENTRY}`) return null;
+          return this.resolve(id, SHARED_INDEX, { skipSelf: true });
+        },
         load: (id) => (id === `\0${ENTRY}` ? ENTRY_CODE : null),
       },
       ...plugins,
@@ -63,10 +84,20 @@ async function buildEntry(
   return { code: chunks[0]?.code ?? '', warnings };
 }
 
+/** The properties of a schema that zod reads out of its checks, with a function of one of the two replaced modules. */
+interface Limited {
+  text: { minLength: unknown; maxLength: unknown };
+  email: { format: unknown };
+  number: { maxValue: unknown };
+  int: { isInt: unknown };
+  date: { maxDate: unknown };
+}
+
 describe('the web build without the JSON Schema generator of zod', () => {
   let code = '';
   let warnings: string[] = [];
   let schema: Schema;
+  let limited: Limited;
   let folder = '';
 
   beforeAll(async () => {
@@ -74,8 +105,11 @@ describe('the web build without the JSON Schema generator of zod', () => {
     folder = mkdtempSync(join(tmpdir(), 'mcs-zod-stub-'));
     const file = join(folder, 'entry.mjs');
     writeFileSync(file, code);
-    schema = ((await import(/* @vite-ignore */ pathToFileURL(file).href)) as { ErrorEnvelopeSchema: Schema })
-      .ErrorEnvelopeSchema;
+    const entry = (await import(/* @vite-ignore */ pathToFileURL(file).href)) as {
+      ErrorEnvelopeSchema: Schema;
+      limited: Limited;
+    };
+    ({ ErrorEnvelopeSchema: schema, limited } = entry);
   }, 60_000);
 
   afterAll(() => {
@@ -100,6 +134,15 @@ describe('the web build without the JSON Schema generator of zod', () => {
     expect(schema.safeParse(good).success).toBe(true);
     expect(schema.safeParse({ error: 1 }).success).toBe(false);
     expect(() => schema['~standard'].validate(good)).not.toThrow();
+  });
+
+  it('still answers the limits and the format of a schema', () => {
+    expect(limited.text.minLength).toBe(1);
+    expect(limited.text.maxLength).toBe(5);
+    expect(limited.email.format).toBe('email');
+    expect(limited.number.maxValue).toBe(3);
+    expect(limited.int.isInt).toBe(true);
+    expect(limited.date.maxDate).toEqual(new Date('2030-01-01T00:00:00.000Z'));
   });
 
   it('refuses to make a JSON Schema with a message that says why', () => {

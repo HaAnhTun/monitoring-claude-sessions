@@ -81,8 +81,11 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
 
 - All JS has 4.7 kB (about 1 percent) of room. The next feature of any size has to make room or bring a new owner decision.
 - Room made later without a new limit (CAW-195): the restore UI (ADR 0113) took All JS to 446.3 kB. The web build now replaces zod's two
-  JSON Schema generator modules, which the browser never calls, with stubs (`zodWithoutJsonSchema` in `vite.config.ts`): 440.8 kB, initial JS
-  187.2 kB. In a built page `toJSONSchema` of a schema throws; tests, the dev server and `schemas/**` use the real modules.
+  JSON Schema generator modules, which the browser never calls for a JSON Schema, with stubs (`zodWithoutJsonSchema` in
+  `vite.config.ts`): 441.2 kB, initial JS 187.8 kB. One function of those modules, `aggregateChecks`, stays real, because zod reads the
+  public limit and format properties of a schema through it (`maxLength`, `maxValue`, `format` and the like). In a built page
+  `toJSONSchema` (of a schema and `z.toJSONSchema`) and `~standard.jsonSchema` throw; tests, the dev server and `schemas/**` use the
+  real modules.
 - The initial limit allows about 30 kB of growth in what every first load pays. It is served from loopback, and the growth is visible in
   the table that each build prints.
 - The browser suite needs an installed Chrome and several minutes, so it does not run in `npm run ci`. A layout change can pass the CI
