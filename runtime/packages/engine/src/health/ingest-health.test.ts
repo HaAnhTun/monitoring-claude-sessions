@@ -408,6 +408,15 @@ describe('T-HE-04 parseHandlerLog', () => {
     });
   });
 
+  it('skips a line whose time cannot be written as a date', () => {
+    const last = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+    const beyond = [line({ at: last + 1, code: 'SPOOL_FULL' }), line({ at: 8.7e15, code: 'SPOOL_FULL' })];
+    expect(parse(beyond)).toEqual({ errors: [], failing: false });
+    expect(parse([...beyond, line({ at: last })]).errors).toEqual([
+      { code: 'HANDLER_UNAVAILABLE', count: 1, lastAt: last },
+    ]);
+  });
+
   it('keeps at most 20 distinct codes', () => {
     const lines = Array.from({ length: 30 }, (_, i) => line({ code: `CODE_${String(i)}` }));
     expect(parse(lines).errors).toHaveLength(20);

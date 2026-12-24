@@ -15,6 +15,7 @@ import { createChangeSink, INSTANCE_KEY } from '../db/change-sink.ts';
 import type { InstanceDb, RepoContext } from '../db/open.ts';
 import { IngestHealthRepo } from '../db/repos/ingest-health.ts';
 import { withWriteTx } from '../db/write.ts';
+import { HANDLER_LOG_MAX_AT } from '../hooks/installer/handler-log.ts';
 import type { SpoolStats } from '../ingest/spool/spool-drainer.ts';
 import { listSegments } from '../ingest/spool/segments.ts';
 import type { TranscriptStats } from '../ingest/transcripts/importer.ts';
@@ -247,7 +248,7 @@ export function computeIngestHealth(
 // ---- the handler log (02 2.11) ---------------------------------------------------------------------------------------------
 
 const HandlerLogLineSchema = z.looseObject({
-  at: z.number().int().nonnegative(),
+  at: z.number().int().nonnegative().max(HANDLER_LOG_MAX_AT),
   code: z.string().min(1).max(64),
   instanceId: z.string().nullable(),
 });

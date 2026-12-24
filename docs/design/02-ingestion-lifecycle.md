@@ -570,7 +570,7 @@ may set 2). A synchronous handler therefore adds about 0.07 s per lifecycle even
 | Failure | Handler behavior | Observable where |
 |---|---|---|
 | `dist/hook.js` missing or fails to import | stub drains stdin, exit 0 | handler log `HANDLER_UNAVAILABLE`; `mcs hooks verify`; health `receiving.hooks.handlerErrors` |
-| Node missing (bad `command` path) | Claude Code reports a non-blocking error (cannot be prevented) | transcript attachment `hook_non_blocking_error` whose `command` contains `--mcs-hook` (E9) -> importer emits `hook.handler_error` -> health and alert input `hook_failing`; `mcs doctor` checks the path |
+| Node missing (bad `command` path) | Claude Code reports a non-blocking error (cannot be prevented) | transcript attachment `hook_non_blocking_error` whose `command` contains `--mcs-hook` (E9) -> importer emits `hook.handler_error` -> health and alert input `hook_failing`; `mcs hooks verify` checks the path (V3) |
 | invalid stdin JSON | exit 0 | handler log `STDIN_PARSE_ERROR` (event name only) |
 | routes dir unreadable / route invalid | skip the route | handler log `ROUTES_UNREADABLE` / `ROUTE_INVALID` (route file name only) |
 | spool write fails / segment full | skip that instance | handler log `SPOOL_WRITE_FAILED` / `SPOOL_FULL` (instance id) |
