@@ -376,6 +376,9 @@ const CASES: Partial<Record<RouteId, () => Promise<void>>> = {
   terminalState: async () => {
     await ask(routes.terminalState, { api: user.api });
   },
+  terminalRestorable: async () => {
+    await ask(routes.terminalRestorable, { api: user.api });
+  },
   terminalEvents: async () => {
     const hellos: string[] = [];
     const client = createEventsClient({
