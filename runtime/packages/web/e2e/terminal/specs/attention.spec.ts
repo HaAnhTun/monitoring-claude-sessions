@@ -98,27 +98,23 @@ test('TC-ATT-30 title, favicon, strip and one notification after the delay; sile
   const title = (): Promise<string> => page.title();
   const said = async (from = 0): Promise<readonly string[]> => (await view.announcements()).slice(from);
 
-  await test.step('the first load shows what waits and announces nothing', async () => {
+  await test.step('the first load shows what waits', async () => {
     await expect(att.row(a.name)).toContainText(att.reason('permission'));
     await expect(att.heading(1)).toBeVisible();
     await expect.poll(title).toContain(att.titlePrefix(1));
     await expect.poll(() => faviconHref(page)).toBe('/favicon-attention.svg');
-    expect(await shown()).toBe(0);
-  });
-
-  await test.step('answered, the strip, the title and the icon are plain again', async () => {
-    await a.drive.status('idle');
-    await expect(att.strip).toHaveCount(0);
-    await expect.poll(title).not.toContain(att.titlePrefix(1));
-    await expect.poll(() => faviconHref(page)).toBe('/favicon.svg');
   });
 
   await test.step('a session that starts to wait: the strip at once, one fixed notification after the delay', async () => {
+    // `a` goes on waiting: an event the first load had wrongly scheduled for it would fall due before the one of `b`
+    await view.setView(HIDDEN);
     const asked = Date.now();
     await b.drive.status('waiting', PERMISSION);
     await expect(att.row(b.name)).toContainText(att.reason('permission'));
-    await view.setView(HIDDEN);
-    await expect.poll(shown, DUE).toBe(1);
+    await expect(att.heading(2)).toBeVisible();
+    // the live region gets its text after the notification: once it is there, everything due so far was shown
+    await expect.poll(() => said(), DUE).toContain(att.announcement(b.name));
+    expect(await shown(), 'the only notification: the first load was silent').toBe(1);
     const [notification] = await view.notifications();
     expect(notification).toMatchObject({
       title: att.notification.title,
@@ -127,16 +123,22 @@ test('TC-ATT-30 title, favicon, strip and one notification after the delay; sile
       silent: true,
     });
     expect((notification?.at ?? 0) - asked, 'not before the delay').toBeGreaterThanOrEqual(DELAY_MS);
-    await expect.poll(title).toContain(att.titlePrefix(1));
-    await expect.poll(() => faviconHref(page)).toBe('/favicon-attention.svg');
-    await expect.poll(() => said()).toContain(att.announcement(b.name));
     expect(await said(), 'what waited at the first load was never announced').not.toContain(att.announcement(a.name));
+    await expect.poll(title).toContain(att.titlePrefix(2));
+    await expect.poll(() => faviconHref(page)).toBe('/favicon-attention.svg');
     await view.setView(AWAY);
   });
 
-  await test.step('a permission answered inside the delay says nothing', async () => {
+  await test.step('answered, the strip, the title and the icon are plain again', async () => {
+    await a.drive.status('idle');
     await b.drive.status('idle');
     await expect(att.strip).toHaveCount(0);
+    await expect.poll(title).not.toContain(att.titlePrefix(1));
+    await expect.poll(title).not.toContain(att.titlePrefix(2));
+    await expect.poll(() => faviconHref(page)).toBe('/favicon.svg');
+  });
+
+  await test.step('a permission answered inside the delay says nothing', async () => {
     await c.drive.status('waiting', PERMISSION);
     await expect(att.row(c.name)).toBeVisible();
     const seenAt = Date.now();
@@ -145,7 +147,8 @@ test('TC-ATT-30 title, favicon, strip and one notification after the delay; sile
     expect(Date.now() - seenAt, 'the answer came inside the delay, or this step proves nothing').toBeLessThan(DELAY_MS);
     // the event of this one falls due after the one of the answered permission would have
     await d.drive.status('waiting', PERMISSION);
-    await expect.poll(shown, DUE).toBe(2);
+    await expect.poll(() => said(), DUE).toContain(att.announcement(d.name));
+    expect(await shown()).toBe(2);
     expect(await said()).not.toContain(att.announcement(c.name));
   });
 
