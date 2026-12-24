@@ -284,6 +284,7 @@ const SAMPLE_PARAMS: Readonly<Record<string, string>> = {
   eventId: '1',
   name: SESSION_NAME,
   key: 'demo-folder',
+  id: 'g_0123456789ab',
 };
 
 function pathOf(id: RouteId, overrides: Record<string, string> = {}): string {
@@ -298,9 +299,16 @@ function pathOf(id: RouteId, overrides: Record<string, string> = {}): string {
 
 const methodOf = (id: RouteId): 'GET' | 'POST' => routes[id].method;
 const ids = Object.keys(routes) as RouteId[];
-const SESSION_ROUTES = ids.filter((id) => ACCESS_POLICY[id] === 'session');
+/**
+ * The routes of agent control (ADR 0116) are in the registry and no server mounts them yet. They are kept out of the matrices
+ * below and proven absent by their own test, which fails when one is mounted: the route then belongs back in the matrices.
+ */
+const NOT_MOUNTED = ids.filter((id) => /^\/api\/v3\/(terminal\/)?control\//.test(routes[id].path));
+const SESSION_ROUTES = ids.filter((id) => ACCESS_POLICY[id] === 'session' && !NOT_MOUNTED.includes(id));
 const READER_ROUTES = ids.filter((id) => ACCESS_POLICY[id] === 'reader');
-const WRITES = WRITE_ROUTE_IDS.filter((id) => ACCESS_POLICY[id] === 'session' || ACCESS_POLICY[id] === 'ticket');
+const WRITES = WRITE_ROUTE_IDS.filter(
+  (id) => (ACCESS_POLICY[id] === 'session' || ACCESS_POLICY[id] === 'ticket') && !NOT_MOUNTED.includes(id),
+);
 const WRITES_WITH_SESSION = WRITES.filter((id) => ACCESS_POLICY[id] === 'session');
 
 /** A cookie header for a credential value. */
@@ -351,6 +359,21 @@ describe('every route of ACCESS_POLICY that is not open, by cookie state (TC-SEC
     expect(s.folders.add).not.toHaveBeenCalled();
     expect(s.folders.remove).not.toHaveBeenCalled();
     expect(s.ports.sessions.list()).toHaveLength(1);
+  });
+
+  it('serves no route of agent control yet: 404 route_not_found with a valid cookie and without one', async () => {
+    const s = await startStack();
+    const { valid } = await cookieStates(s);
+    expect(NOT_MOUNTED).toHaveLength(17);
+    for (const id of NOT_MOUNTED) {
+      for (const cookie of [undefined, valid]) {
+        const reply = await send(s, methodOf(id), pathOf(id), {
+          ...(cookie === undefined ? {} : { cookie }),
+          ...(methodOf(id) === 'POST' ? { body: '{}', origin: pageOrigin(s.port) } : {}),
+        });
+        expect([reply.status, codeOf(reply)], id).toEqual([404, 'route_not_found']);
+      }
+    }
   });
 
   it('lets a valid cookie through to the handler of every one of them (nothing but the credential was wrong before)', async () => {

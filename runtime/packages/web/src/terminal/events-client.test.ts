@@ -173,13 +173,13 @@ afterEach(() => {
 });
 
 describe('opening and the frames', () => {
-  it('start() opens one source at the events path and listens for the three events', () => {
+  it('start() opens one source at the events path and listens for every event of the feed', () => {
     const h = setup();
     expect(h.client.snapshot().status).toBe('idle');
     h.client.start();
     expect(h.client.snapshot().status).toBe('connecting');
     expect(h.sources.urls()).toEqual([URL_OF_EVENTS]);
-    expect(h.sources.last().eventNames.sort()).toEqual(['heartbeat', 'hello', 'sessions']);
+    expect(h.sources.last().eventNames.sort()).toEqual(['control', 'heartbeat', 'hello', 'sessions']);
     h.client.stop();
   });
 

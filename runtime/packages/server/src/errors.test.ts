@@ -106,10 +106,21 @@ describe('sendError', () => {
     expect(upgrade.getHeader('upgrade')).toBe('websocket');
     expect(upgrade.getHeader('connection')).toBe('Upgrade');
     for (const code of ERROR_CODES) {
-      if (code === 'access_required' || code === 'access_code_invalid') continue;
+      if (code === 'access_required' || code === 'access_code_invalid' || code === 'grant_required') continue;
       expect(send(code).getHeader('www-authenticate'), code).toBeUndefined();
       if (code !== 'upgrade_required') expect(send(code).getHeader('upgrade'), code).toBeUndefined();
     }
+  });
+
+  it('TC-CTL-06 the headers of the control codes: the grant challenge and the two retry hints (ADR 0116)', () => {
+    expect(send('grant_required').getHeader('www-authenticate')).toBe('CAW-Grant');
+    expect(send('session_busy').getHeader('retry-after')).toBe('2');
+    expect(send('human_active').getHeader('retry-after')).toBe('8');
+    for (const code of ['session_blocked', 'control_disabled', 'prompt_stalled', 'taken_over'] as const) {
+      expect(send(code).getHeader('retry-after'), code).toBeUndefined();
+    }
+    // the sentence of a stalled prompt says that it may have arrived: a client must not send it again blindly
+    expect(ERROR_MESSAGES.prompt_stalled).toContain('may or may not have been delivered');
   });
 
   it('retryAfterSeconds sets Retry-After in whole seconds, at least 1, and replaces the static value', () => {

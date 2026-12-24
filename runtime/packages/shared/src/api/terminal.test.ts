@@ -38,6 +38,7 @@ import {
   TerminalStateSchema,
   clampTerminalSize,
 } from './terminal.ts';
+import { ControlEventSchema } from './control.ts';
 
 const AT = '2026-11-14T09:30:05.000Z';
 const SID = '0b9f3f3e-6f0e-4c1e-9a53-0f4f2f1c9d11';
@@ -566,9 +567,29 @@ describe('socket protocol v1 (design 02 5.4)', () => {
 });
 
 describe('terminal events (design 02 6)', () => {
-  it('names the three events in the order a client sees them', () => {
-    expect([...TERMINAL_EVENT_NAMES]).toEqual(['hello', 'sessions', 'heartbeat']);
+  it('names the four events in the order a client sees them', () => {
+    expect([...TERMINAL_EVENT_NAMES]).toEqual(['hello', 'sessions', 'heartbeat', 'control']);
     expect(Object.keys(TerminalEventSchemas)).toEqual([...TERMINAL_EVENT_NAMES]);
+  });
+
+  it('control is the control view with a version, strict, and never a bearer (ADR 0116)', () => {
+    expect(TerminalEventSchemas.control).toBe(ControlEventSchema);
+    const frame = {
+      version: 1,
+      mode: 'off',
+      pausedReason: null,
+      grants: [],
+      controlled: [],
+      takenOver: [],
+      notes: [],
+      launchUnprompted: false,
+      auditHealthy: true,
+      accessCodes: { lastAt: null, count: 0 },
+      generatedAt: AT,
+    };
+    expect(TerminalEventSchemas.control.safeParse(frame).success).toBe(true);
+    expect(TerminalEventSchemas.control.safeParse({ ...frame, bearer: 'x' }).success).toBe(false);
+    expect(TerminalEventSchemas.control.safeParse({ ...frame, accessCodes: undefined }).success).toBe(false);
   });
 
   it('hello carries the instance, the epoch, the time and the heartbeat interval', () => {

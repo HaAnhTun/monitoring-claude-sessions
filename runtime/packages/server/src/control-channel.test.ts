@@ -721,6 +721,60 @@ describe('access: the one-use code of the login link (06 1.8, ADR 0094)', () => 
   });
 });
 
+describe('control-status and control-pause before the control plane is wired (ADR 0116)', () => {
+  const OPS = ['control-status', 'control-pause'] as const;
+
+  it('answers UNSUPPORTED with a valid token in every phase, and never reaches the minter of access codes', async () => {
+    let minted = 0;
+    const h = await start({
+      onAccess: () => {
+        minted += 1;
+        return { code: 'k'.repeat(43), expiresAtMs: 0, ttlSeconds: 120 };
+      },
+    });
+    for (const phase of ['ready', 'starting', 'stopping'] as const) {
+      h.state.phase = phase;
+      for (const op of OPS) {
+        expect(await request(h, { op }), `${op} ${phase}`).toEqual({ v: 1, ok: false, error: 'UNSUPPORTED' });
+      }
+    }
+    expect(minted).toBe(0);
+    expect(h.shutdowns).toEqual([]);
+  });
+
+  it('still asks for the instance id and the token first', async () => {
+    const h = await start();
+    for (const op of OPS) {
+      expect(await request(h, { op, token: 'cd'.repeat(32) })).toEqual({ v: 1, ok: false, error: 'FORBIDDEN' });
+      expect(await request(h, { op, instanceId: randomUUID() })).toEqual({
+        v: 1,
+        ok: false,
+        error: 'INSTANCE_MISMATCH',
+      });
+    }
+  });
+
+  it('mints a code for the operation access only', async () => {
+    let minted = 0;
+    const h = await start({
+      onAccess: () => {
+        minted += 1;
+        return { code: 'k'.repeat(43), expiresAtMs: 0, ttlSeconds: 120 };
+      },
+    });
+    for (const body of [
+      { op: 'terminals' },
+      ...OPS.map((op) => ({ op })),
+      { op: 'ingest-replay', fromSegment: null },
+    ]) {
+      await request(h, body);
+    }
+    expect(minted).toBe(0);
+    await request(h, { op: 'access' });
+    expect(minted).toBe(1);
+  });
+});
+
 describe('a service that throws (CR-WP-18-6)', () => {
   const SECRET_MESSAGE = 'writer closed at a secret-looking place';
 

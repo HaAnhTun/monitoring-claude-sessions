@@ -51,6 +51,23 @@ export const ERROR_CODES = [
   'shutting_down',
   'terminal_unavailable',
   'claude_not_found',
+  // agent control (ADR 0116)
+  'prompt_invalid',
+  'grant_required',
+  'control_disabled',
+  'grant_scope',
+  'grant_not_found',
+  'session_busy',
+  'session_blocked',
+  'not_observable',
+  'human_active',
+  'session_replaced',
+  'taken_over',
+  'spawn_launch_unsafe',
+  'control_budget',
+  'prompt_unverified',
+  'prompt_stalled',
+  'interrupt_stalled',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -106,6 +123,22 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   shutting_down: 503,
   terminal_unavailable: 503,
   claude_not_found: 503,
+  prompt_invalid: 400,
+  grant_required: 401,
+  control_disabled: 403,
+  grant_scope: 403,
+  grant_not_found: 404,
+  session_busy: 409,
+  session_blocked: 409,
+  not_observable: 409,
+  human_active: 409,
+  session_replaced: 409,
+  taken_over: 409,
+  spawn_launch_unsafe: 409,
+  control_budget: 429,
+  prompt_unverified: 503,
+  prompt_stalled: 504,
+  interrupt_stalled: 504,
 };
 
 /**

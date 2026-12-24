@@ -3,6 +3,8 @@
 //   - `reader`: a live session cookie, or on GET and HEAD only the control token of `run/control.token` as `Authorization: Bearer`.
 //     The header is never accepted on a write: a leaked token must not be able to start or stop anything through the API.
 //   - `ticket`: no credential (the handler redeems the access code), only the Origin requirement.
+//   - `grant` (ADR 0116): refused. This guard has no grant verifier, and the cookie or the control token must never open a
+//     route of an agent.
 // `requireOrigin` (every write, and the terminal socket) wants the `Origin` header present and exactly one of the two allowed
 // origins; it runs first, so a request from another page is `403 origin_not_allowed` whatever it carries. A refused write is
 // answered with the connection closed: its body is never read. A refusal repeats nothing the client sent and writes no log line
@@ -77,6 +79,10 @@ export function accessGuard(verifier: AccessVerifier, options: AccessGuardOption
     const safe = SAFE_METHODS.has(req.method);
     // the body of a refused write is never read, so the connection is not kept for the next request
     const refusal = safe ? {} : { closeConnection: true };
+    if (options.access === 'grant') {
+      sendError(res, 'grant_required', refusal);
+      return;
+    }
     if (options.requireOrigin && !isAllowedOrigin(headerText(req.headers.origin), portOf(options.port))) {
       sendError(res, 'origin_not_allowed', refusal);
       return;

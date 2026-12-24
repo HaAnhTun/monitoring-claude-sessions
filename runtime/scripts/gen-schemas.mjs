@@ -235,7 +235,7 @@ export function generateAll(shared) {
         $comment: GENERATED_MARKER,
         title: 'GET /api/v3/terminal/events events',
         description:
-          'The data of each server-sent event name of the terminal feed: hello, sessions (the full list of live sessions, latest wins) and heartbeat.',
+          'The data of each server-sent event name of the terminal feed: hello, sessions (the full list of live sessions, latest wins), heartbeat and control (the agent control view, latest wins).',
         oneOf: terminalEvents.map((name) => ({ $ref: `#/$defs/${name}` })),
         $defs: defs,
       }),
@@ -292,6 +292,10 @@ const ACCESS_LEGEND = [
     'the one route that redeems the one-time access code (`authExchange`) and answers with the session cookie.',
   ],
   ['session', 'a valid session cookie (an HttpOnly cookie that `authExchange` sets).'],
+  [
+    'grant',
+    'the bearer of a control grant that a person created (`Authorization: Bearer`, ADR 0116); no cookie, no control token and no request with an `Origin` header. Exactly the routes below `/api/v3/control/`.',
+  ],
 ];
 
 function referenceMarkdown(routeDocs, commonErrors, streamEvents, exportTypes, socketDoc, terminalEvents) {
@@ -318,6 +322,7 @@ function referenceMarkdown(routeDocs, commonErrors, streamEvents, exportTypes, s
     '',
     'Each route section names who may call it (`Access:`). The access and terminal routes and the folder routes exist on the user',
     'instance only; a task instance answers `route_not_found` for them.',
+    'The agent control routes (ADR 0116) are served only by a user instance that has a control plane; without one they answer `route_not_found`.',
     '',
     ...ACCESS_LEGEND.map(([value, meaning]) => `- \`${value}\`: ${meaning}`),
     '',
@@ -376,7 +381,7 @@ function referenceMarkdown(routeDocs, commonErrors, streamEvents, exportTypes, s
   lines.push(
     terminalEvents.length === 0
       ? 'Not generated yet.'
-      : `\`GET /api/v3/terminal/events\` (\`terminalEvents\`) is a server-sent event stream. Event names: ${terminalEvents.map((name) => `\`${name}\``).join(', ')}; \`sessions\` carries the full list of live sessions and a client keeps the newest \`version\`. Schemas: ${link('api/terminal-events.schema.json')}.`,
+      : `\`GET /api/v3/terminal/events\` (\`terminalEvents\`) is a server-sent event stream. Event names: ${terminalEvents.map((name) => `\`${name}\``).join(', ')}; \`sessions\` carries the full list of live sessions and \`control\` the agent control view; a client keeps the newest \`version\` of each. Schemas: ${link('api/terminal-events.schema.json')}.`,
     '',
     '## Export lines',
     '',

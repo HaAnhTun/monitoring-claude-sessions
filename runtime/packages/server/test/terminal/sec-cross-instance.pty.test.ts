@@ -75,6 +75,8 @@ const SAMPLE_PARAMS: Readonly<Record<string, string>> = {
   sessionId: SAMPLE_SESSION_ID,
   name: 'work-1',
   key: 'demo-folder',
+  // the grant id of a control route (ADR 0116)
+  id: 'g_0123456789ab',
 };
 
 function codeOf(reply: { body: string }): ErrorCode | undefined {

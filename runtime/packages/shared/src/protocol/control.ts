@@ -3,8 +3,19 @@
 // 4096 bytes, one reply line, then close.
 
 import { ACCESS_CODE_RE } from './access.ts';
+import { CONTROL_MODES, type ControlMode } from './control-grants.ts';
 
-export const CONTROL_OPS = ['identify', 'shutdown', 'backup', 'ingest-replay', 'terminals', 'access'] as const;
+export const CONTROL_OPS = [
+  'identify',
+  'shutdown',
+  'backup',
+  'ingest-replay',
+  'terminals',
+  'access',
+  // agent control (ADR 0116): read its state, and stop it. No operation turns it on, resumes it or creates a grant.
+  'control-status',
+  'control-pause',
+] as const;
 export type ControlOp = (typeof CONTROL_OPS)[number];
 
 export const CONTROL_PHASES = ['starting', 'ready', 'stopping'] as const;
@@ -54,7 +65,9 @@ export type ControlRequest =
       fromSegment: string | null /* SPOOL_SEGMENT_RE (02 2.7) or null = all */;
     }
   | { v: 1; op: 'terminals'; instanceId: string; token: string }
-  | { v: 1; op: 'access'; instanceId: string; token: string };
+  | { v: 1; op: 'access'; instanceId: string; token: string }
+  | { v: 1; op: 'control-status'; instanceId: string; token: string }
+  | { v: 1; op: 'control-pause'; instanceId: string; token: string };
 
 /** One terminal session of a `terminals` reply: its name and when it started. No other terminal data crosses the channel. */
 export interface ControlTerminalSession {
@@ -84,13 +97,16 @@ export type ControlResponse =
   | { v: 1; ok: true; op: 'ingest-replay'; segments: number }
   | { v: 1; ok: true; op: 'terminals'; live: number; max: number; sessions: ControlTerminalSession[] }
   | { v: 1; ok: true; op: 'access'; code: string; expiresAt: string; ttlSeconds: number }
+  /** `grants` counts the live grants; no name, label or secret of a grant crosses the channel. */
+  | { v: 1; ok: true; op: 'control-status'; mode: ControlMode; grants: number }
+  | { v: 1; ok: true; op: 'control-pause'; mode: 'paused' }
   | { v: 1; ok: false; error: ControlErrorCode };
 
 /** A request is at most this many UTF-8 bytes. */
 export const CONTROL_REQUEST_MAX_BYTES = 4096;
 /** The server closes a connection that stays idle this long. */
 export const CONTROL_IDLE_TIMEOUT_MS = 2000;
-/** Client timeout for `identify`, `shutdown`, `terminals` and `access`. */
+/** Client timeout of every operation but `backup` and `ingest-replay`. */
 export const CONTROL_CLIENT_TIMEOUT_MS = 2000;
 /** Client timeout for `backup`: the reply is sent when the copy finished. */
 export const CONTROL_BACKUP_TIMEOUT_MS = 600_000;
@@ -138,7 +154,7 @@ function isMember<T extends string>(list: readonly T[], v: unknown): v is T {
 }
 
 /** UTF-8 length of a string without `TextEncoder` (the protocol folder needs no globals beyond the language). */
-function utf8Length(text: string): number {
+export function utf8Length(text: string): number {
   let bytes = 0;
   for (const ch of text) {
     const cp = ch.codePointAt(0) ?? 0;
@@ -183,7 +199,7 @@ export function parseControlRequest(line: string): ControlRequest | null {
       ? { v: 1, op, instanceId, token, reason, force: true }
       : null;
   }
-  if (op === 'terminals' || op === 'access') {
+  if (op === 'terminals' || op === 'access' || op === 'control-status' || op === 'control-pause') {
     return onlyKeys(o, ['v', 'op', 'instanceId', 'token']) ? { v: 1, op, instanceId, token } : null;
   }
   if (op === 'backup') {
@@ -256,6 +272,17 @@ export function parseControlResponse(line: string): ControlResponse | null {
   if (op === 'ingest-replay') {
     const { segments } = o;
     return onlyKeys(o, ['v', 'ok', 'op', 'segments']) && isCount(segments) ? { v: 1, ok: true, op, segments } : null;
+  }
+  if (op === 'control-status') {
+    const { mode, grants } = o;
+    return onlyKeys(o, ['v', 'ok', 'op', 'mode', 'grants']) && isMember(CONTROL_MODES, mode) && isCount(grants)
+      ? { v: 1, ok: true, op, mode, grants }
+      : null;
+  }
+  if (op === 'control-pause') {
+    return onlyKeys(o, ['v', 'ok', 'op', 'mode']) && o['mode'] === 'paused'
+      ? { v: 1, ok: true, op, mode: 'paused' }
+      : null;
   }
   if (op === 'terminals') {
     const { live, max } = o;

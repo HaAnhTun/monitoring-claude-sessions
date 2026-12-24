@@ -12,6 +12,7 @@ export * from './config/runtime/index.ts';
 export * from './cli/envelope.ts';
 export * from './cli/results.ts';
 export * from './cli/watch.ts';
+export * from './cli/term-results.ts';
 export * from './attention.ts';
 export * from './wait-machine.ts';
 
@@ -30,6 +31,7 @@ export * from './api/panels.ts';
 export * from './api/stream.ts';
 export * from './api/terminal.ts';
 export * from './api/restore.ts';
+export * from './api/control.ts';
 export * from './api/export.ts';
 export * from './api/routes.ts';
 

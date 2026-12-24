@@ -8,7 +8,8 @@
 // The user instance adds two operations and one refusal (06 1.8, ADR 0093, ADR 0094). `terminals` answers the census of the
 // terminal sessions (the count, the limit and at most 50 names with their start times) in every phase, but asks the census only
 // while the phase is `ready`. `access` mints the one-use code of the login link, only when ready, and only where a minter is
-// wired (a task instance answers `UNSUPPORTED`). `shutdown` carries an optional `force` and may be refused with
+// wired (a task instance answers `UNSUPPORTED`). `control-status` and `control-pause` (agent control, ADR 0116) answer
+// `UNSUPPORTED` until a control plane is wired behind them. `shutdown` carries an optional `force` and may be refused with
 // `TERMINALS_LIVE`: the server decides, this module only passes the question on. No code and no session name is ever logged:
 // the events carry a route and a status, nothing else.
 //
@@ -414,8 +415,23 @@ class ChannelServer {
           .map(({ name, startedAt }) => ({ name, startedAt })),
       };
     }
+    // no control plane is wired behind the channel yet; these two must not reach any branch below
+    if (request.op === 'control-status' || request.op === 'control-pause') return refusal('UNSUPPORTED');
     if (request.op === 'access' && o.onAccess === undefined) return refusal('UNSUPPORTED');
     if (o.phase() !== 'ready') return refusal('NOT_READY');
+    if (request.op === 'access') {
+      // a minter that has no access service answers null
+      const minted = o.onAccess?.() ?? null;
+      if (minted === null) return refusal('UNSUPPORTED');
+      return {
+        v: 1,
+        ok: true,
+        op: 'access',
+        code: minted.code,
+        expiresAt: isoMsZ(minted.expiresAtMs),
+        ttlSeconds: minted.ttlSeconds,
+      };
+    }
     if (request.op === 'backup') {
       let outcome: BackupOutcome;
       try {
@@ -428,22 +444,10 @@ class ChannelServer {
         ? { v: 1, ok: true, op: 'backup', bytes: outcome.bytes, dbSchemaVersion: outcome.dbSchemaVersion }
         : refusal(outcome.error);
     }
-    if (request.op === 'ingest-replay') {
-      if (request.fromSegment !== null && !SPOOL_SEGMENT_RE.test(request.fromSegment)) return refusal('BAD_REQUEST');
-      const outcome = await o.onIngestReplay(request.fromSegment);
-      return outcome.ok ? { v: 1, ok: true, op: 'ingest-replay', segments: outcome.segments } : refusal(outcome.error);
-    }
-    // what is left is `access`, in the phase ready, with a minter wired; a minter that has no access service answers null
-    const minted = o.onAccess?.() ?? null;
-    if (minted === null) return refusal('UNSUPPORTED');
-    return {
-      v: 1,
-      ok: true,
-      op: 'access',
-      code: minted.code,
-      expiresAt: isoMsZ(minted.expiresAtMs),
-      ttlSeconds: minted.ttlSeconds,
-    };
+    // what is left is `ingest-replay`: an operation added to the protocol and not handled above fails the type check here
+    if (request.fromSegment !== null && !SPOOL_SEGMENT_RE.test(request.fromSegment)) return refusal('BAD_REQUEST');
+    const outcome = await o.onIngestReplay(request.fromSegment);
+    return outcome.ok ? { v: 1, ok: true, op: 'ingest-replay', segments: outcome.segments } : refusal(outcome.error);
   }
 }
 

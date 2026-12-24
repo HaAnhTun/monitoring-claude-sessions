@@ -54,7 +54,13 @@ const NEVER_ISSUED = Buffer.alloc(32, 9).toString('base64url');
 const ECHO_MARK = 'zq-echo-mark';
 
 const ALL_IDS = Object.keys(ACCESS_POLICY) as RouteId[];
-const idsOf = (access: RouteAccess): RouteId[] => ALL_IDS.filter((id) => ACCESS_POLICY[id] === access);
+/**
+ * The routes of agent control (ADR 0116) are in the registry and no server mounts them yet. The matrices run over the mounted
+ * routes; a test below proves the others absent, so that mounting one fails it: the route then belongs back in the matrices.
+ */
+const NOT_MOUNTED = ALL_IDS.filter((id) => /^\/api\/v3\/(terminal\/)?control\//.test(routes[id].path));
+const MOUNTED_IDS = ALL_IDS.filter((id) => !NOT_MOUNTED.includes(id));
+const idsOf = (access: RouteAccess): RouteId[] => MOUNTED_IDS.filter((id) => ACCESS_POLICY[id] === access);
 const SESSION_ROUTES = idsOf('session');
 const READER_ROUTES = idsOf('reader');
 const OPEN_ROUTES = idsOf('open');
@@ -334,19 +340,25 @@ function expectRefused(reply: Reply, code: ErrorCode, label: string): void {
 // ---- the matrix over ACCESS_POLICY ---------------------------------------------------------------------------------------------
 
 describe('every route of ACCESS_POLICY, by what it asks for', () => {
-  it('the policy has exactly the four kinds this suite knows, and every kind has routes', () => {
-    const known: readonly RouteAccess[] = ['open', 'reader', 'session', 'ticket'];
+  it('the policy has exactly the five kinds this suite knows, and every mounted kind has routes', () => {
+    const known: readonly RouteAccess[] = ['open', 'reader', 'session', 'ticket', 'grant'];
     for (const id of ALL_IDS) expect(known, id).toContain(ACCESS_POLICY[id]);
-    expect(ALL_IDS.sort()).toEqual(Object.keys(routes).sort());
+    expect([...ALL_IDS].sort()).toEqual(Object.keys(routes).sort());
+    // the 17 control routes: 8 of a person, 9 of an agent; every grant route is one of them
+    expect(NOT_MOUNTED).toHaveLength(17);
+    expect(NOT_MOUNTED.filter((id) => ACCESS_POLICY[id] === 'grant')).toEqual(
+      ALL_IDS.filter((id) => ACCESS_POLICY[id] === 'grant'),
+    );
     expect(SESSION_ROUTES.length + READER_ROUTES.length + OPEN_ROUTES.length + TICKET_ROUTES.length).toBe(
-      ALL_IDS.length,
+      MOUNTED_IDS.length,
     );
     for (const group of [SESSION_ROUTES, READER_ROUTES, OPEN_ROUTES, TICKET_ROUTES]) {
       expect(group.length).toBeGreaterThan(0);
     }
     // every write that needs the session has a body that would change something
     for (const id of WRITE_ROUTE_IDS) {
-      if (ACCESS_POLICY[id] === 'session') expect(WRITE_BODIES[id], id).toBeTypeOf('function');
+      if (ACCESS_POLICY[id] === 'session' && !NOT_MOUNTED.includes(id))
+        expect(WRITE_BODIES[id], id).toBeTypeOf('function');
     }
     // and every route of the session kind is either a GET or a known write
     for (const id of SESSION_ROUTES) {
@@ -379,6 +391,25 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
       expect(after, id).not.toEqual(before);
       before = after;
     }
+  });
+
+  it('serves no route of agent control yet: every one is 404 route_not_found, whatever the credential', async () => {
+    const s = await startStack();
+    const samples: Readonly<Record<string, string>> = { id: 'g_0123456789ab', name: s.live.name };
+    const credentials: readonly Credential[] = [{}, { cookie: s.valid }, { bearer: CONTROL_TOKEN }];
+    const before = await snapshot(s);
+    for (const id of NOT_MOUNTED) {
+      const url = routes[id].path.replace(/:(\w+)/g, (_match, param: string) => samples[param] ?? '');
+      for (const credential of credentials) {
+        const reply = await s.h.http(methodOf(id), url, {
+          cookie: credential.cookie ?? null,
+          ...(credential.bearer === undefined ? {} : { headers: { Authorization: `Bearer ${credential.bearer}` } }),
+          ...(methodOf(id) === 'POST' ? { body: {} } : {}),
+        });
+        expectRefused(reply, 'route_not_found', id);
+      }
+    }
+    expect(await snapshot(s)).toEqual(before);
   });
 
   it('TC-SEC-02: a session route without a live cookie is 401 access_required with WWW-Authenticate, and the real service is unchanged', async () => {
@@ -523,7 +554,7 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
 
   it('TC-SEC-18: no GET route has a side effect, and every answer of the API says Cache-Control: no-store', async () => {
     const s = await startStack();
-    const gets = ALL_IDS.filter((id) => methodOf(id) === 'GET');
+    const gets = MOUNTED_IDS.filter((id) => methodOf(id) === 'GET');
     expect(gets.length).toBeGreaterThan(30);
     const before = await snapshot(s);
     for (const id of gets) {
@@ -551,7 +582,7 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
 describe('hostile names and paths against the real service', () => {
   it('TC-SEC-20: a session name the pattern refuses is 400 validation_failed on every :name route, and the real session is untouched', async () => {
     const s = await startStack();
-    const named = ALL_IDS.filter((id) => routes[id].path.includes(':name'));
+    const named = MOUNTED_IDS.filter((id) => routes[id].path.includes(':name'));
     expect(named).toEqual(expect.arrayContaining(['terminalKillSession', 'terminalSocket']));
     const { name } = s.live;
     // the path segment as it is sent (already percent-encoded where it has to be)
