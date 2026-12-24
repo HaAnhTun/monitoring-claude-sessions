@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { stubResizeObserver } from '../test/fake-terminal.ts';
 import { useScrollAnchor, type ScrollAnchorOptions } from './useScrollAnchor.ts';
 
 interface FakeRow {
@@ -163,6 +164,30 @@ describe('useScrollAnchor', () => {
     env.sync();
     rerender({ key: '2' });
     expect(env.state.scrollTop).toBe(60);
+  });
+
+  it('restores the anchor when rows get another size without a change of the rows (content-visibility)', () => {
+    const observed = stubResizeObserver();
+    const env = makeScroller(rows('a', 'b', 'c', 'd', 'e', 'f'));
+    env.state.scrollTop = 120; // c: top -20
+    const ref = { current: env.scroller };
+    const { result, unmount } = renderHook(() => useScrollAnchor(ref, 'k', OLDEST_FIRST));
+    result.current.captureAnchor();
+    env.state.rows = env.state.rows.map((row) => (row.key === 'a' ? { ...row, height: 90 } : row));
+    observed.trigger();
+    expect(env.state.scrollTop).toBe(160);
+    unmount();
+    expect(observed.active()).toBe(0);
+  });
+
+  it('leaves a followed list where it is when rows get another size', () => {
+    const observed = stubResizeObserver();
+    const env = makeScroller(rows('a', 'b', 'c', 'd', 'e', 'f'));
+    const ref = { current: env.scroller };
+    renderHook(() => useScrollAnchor(ref, 'k', { follow: true, newestFirst: true }));
+    env.state.scrollTop = 30;
+    observed.trigger();
+    expect(env.state.scrollTop).toBe(30);
   });
 
   it('does nothing without a scroller element', () => {

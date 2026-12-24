@@ -1,6 +1,6 @@
 // Scroll anchoring for the transcript list (04-ui.md 4.4.3 rule 6, ADR 0038): the first visible row stays where it is while rows
 // are added above it, hidden or shown; while following, the list snaps to the latest edge instead. No virtualization, plain DOM.
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 export interface ScrollAnchorOptions {
   /** Follow mode: after a layout change the scroller snaps to the latest edge instead of restoring the anchor. */
@@ -43,6 +43,29 @@ function findRow(scroller: HTMLElement, key: string): HTMLElement | null {
     if (row.dataset['rowKey'] === key) return row;
   }
   return null;
+}
+
+/**
+ * The rows also change size without a change of the rows: `content-visibility: auto` gives a row its real height only when it
+ * comes near the view (ADR 0038). The anchor is restored then too, so that the next restore does not start from an offset
+ * that no longer holds. Following, the list is left as it is.
+ */
+function useResizeRestore(
+  scrollerRef: RefObject<HTMLElement | null>,
+  options: RefObject<ScrollAnchorOptions>,
+  restoreAnchor: () => void,
+): void {
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (scroller === null || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      if (!options.current.follow) restoreAnchor();
+    });
+    for (const child of scroller.children) observer.observe(child);
+    return () => {
+      observer.disconnect();
+    };
+  }, [scrollerRef, options, restoreAnchor]);
 }
 
 /**
@@ -93,6 +116,7 @@ export function useScrollAnchor(
     }
     captureAnchor();
   }, [layoutKey, scrollerRef, restoreAnchor, captureAnchor]);
+  useResizeRestore(scrollerRef, optionsRef, restoreAnchor);
 
   return { captureAnchor, restoreAnchor };
 }
