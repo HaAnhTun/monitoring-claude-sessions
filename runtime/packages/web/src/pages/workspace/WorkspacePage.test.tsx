@@ -184,6 +184,13 @@ describe('which page it is', () => {
     expect(where()).toBe('/overview');
   });
 
+  it('leaves a link of the old page to the legacy hash redirect on a task instance', () => {
+    renderPage({ kind: 'task', route: '/#sid=FIXTURE-session' });
+    // the redirect of the app is not mounted here: the page must not move away and lose the hash before it does its work
+    expect(screen.queryByRole('heading', { level: 1, name: 'Overview page' })).not.toBeInTheDocument();
+    expect(where()).toBe('/');
+  });
+
   it('shows the project column and the pane of a user instance, with one h1', async () => {
     renderPage();
     await sidebar();

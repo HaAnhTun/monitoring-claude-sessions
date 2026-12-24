@@ -24,6 +24,7 @@ import { usePickFolder, useStartInFolder } from '../../data/hooks/useTerminalAct
 import { useTerminalState } from '../../data/hooks/useTerminalState.ts';
 import { useT } from '../../i18n/context.ts';
 import { selectedKeyOf } from '../../lib/attention-rows.ts';
+import { parseHash } from '../../lib/prefs.ts';
 import { parseUrlState, workspaceSpec } from '../../lib/url-state.ts';
 import { nextNeeding } from '../../lib/workspace-attention.ts';
 import { paneStateOf, type EndedInfo, type LiveSession, type PaneTerminalState } from '../../lib/workspace-view.ts';
@@ -75,8 +76,10 @@ function sessionSearch(name: string): string {
 /** The route component of `/`. */
 export function WorkspacePage() {
   const instance = useInstance().data;
-  // A task instance has no terminals: a bookmark of `/` still lands on the page it always had.
-  if (instance?.kind === 'task') return <Navigate to="/overview" replace />;
+  const { hash } = useLocation();
+  // A task instance has no terminals: a bookmark of `/` still lands on the page it always had. A link of the old page
+  // (`/#sid=...`) is for `LegacyHashRedirect` to answer; moving to the Overview here would drop the hash before it does.
+  if (instance?.kind === 'task') return parseHash(hash).sid === '' ? <Navigate to="/overview" replace /> : null;
   return <WorkspaceScreen />;
 }
 
