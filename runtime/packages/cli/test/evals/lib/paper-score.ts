@@ -356,28 +356,45 @@ export function parseShell(script: string): ShellCommand[] {
   return commands;
 }
 
-const SHELL_FENCES = new Set(['', 'sh', 'bash', 'shell', 'zsh', 'console', 'powershell', 'pwsh']);
+const SHELL_LABELS = new Set(['sh', 'bash', 'shell', 'zsh', 'console', 'powershell', 'pwsh']);
 
-/** The shell fences of an answer as one script, and the text outside every fence. */
+interface Fence {
+  readonly language: string;
+  readonly body: string[];
+}
+
+/**
+ * The shell fences of an answer as one script, and the text outside them. Once an answer has a fence labelled as a shell, an
+ * unlabelled one is prose (a wireframe shown to the person); without one, unlabelled fences hold the commands, unless they
+ * hold data.
+ */
 export function extractCommands(reply: string): { script: string; prose: string } {
-  const script: string[] = [];
-  const prose: string[] = [];
-  let fence: { language: string; body: string[] } | null = null;
-  const close = (): void => {
-    if (fence === null) return;
-    const text = fence.body.join('\n');
-    const data = fence.language === '' && /^\s*[[{]/.test(text);
-    if (SHELL_FENCES.has(fence.language) && !data && text !== '') script.push(text);
-    fence = null;
-  };
+  const parts: (string | Fence)[] = [];
+  let fence: Fence | null = null;
   for (const line of reply.replaceAll('\r\n', '\n').split('\n')) {
     const mark = /^\s*```\s*([\w-]*)\s*$/.exec(line);
-    if (fence === null && mark !== null) fence = { language: (mark[1] ?? '').toLowerCase(), body: [] };
-    else if (fence !== null && mark !== null && mark[1] === '') close();
+    if (fence === null && mark !== null) {
+      fence = { language: (mark[1] ?? '').toLowerCase(), body: [] };
+      parts.push(fence);
+    } else if (fence !== null && mark !== null && mark[1] === '') fence = null;
     else if (fence !== null) fence.body.push(line);
-    else prose.push(line);
+    else parts.push(line);
   }
-  close();
+  const labelled = parts.some((part) => typeof part !== 'string' && SHELL_LABELS.has(part.language));
+  const script: string[] = [];
+  const prose: string[] = [];
+  for (const part of parts) {
+    if (typeof part === 'string') {
+      prose.push(part);
+      continue;
+    }
+    const text = part.body.join('\n');
+    const unlabelled = part.language === '';
+    if (unlabelled && labelled) prose.push(text);
+    else if (unlabelled ? !/^\s*[[{]/.test(text) && text !== '' : SHELL_LABELS.has(part.language) && text !== '') {
+      script.push(text);
+    }
+  }
   return { script: script.join('\n'), prose: prose.join('\n').trim() };
 }
 

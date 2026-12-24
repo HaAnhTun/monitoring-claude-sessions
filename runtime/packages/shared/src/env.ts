@@ -30,6 +30,9 @@ const BATCH_FILES = ['start.bat', 'stop.bat', 'install-skill.bat'];
 const QA_CONFIG = 'runtime/packages/web/e2e/qa/global-setup.ts';
 const QA_PLAYWRIGHT = 'runtime/packages/web/e2e/qa/playwright.config.ts';
 const LINK_PROBE = 'runtime/packages/engine/test/link-real-claude.live.test.ts';
+const EVAL_READERS = ['lib/guard.ts', 'paper.live.test.ts', 'probes.live.test.ts'].map(
+  (file) => `runtime/packages/cli/test/evals/${file}`,
+);
 
 export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
   { name: 'MCS_LOG_LEVEL', scope: 'runtime', readers: ['runtime/packages/engine/src/config/resolve.ts'] },
@@ -89,10 +92,11 @@ export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
   { name: 'MCS_TEST_CASES', scope: 'test', readers: ['runtime/packages/engine/src/lifecycle/properties.test.ts'] },
   { name: 'MCS_PERF_FACTOR', scope: 'test', readers: ['runtime/packages/cli/test/hook.int.test.ts'] },
   { name: 'MCS_E2E_CLAUDE', scope: 'test', readers: ['runtime/packages/engine/test/real-provider.int.test.ts'] },
-  // The opt-in probe of the real `claude` and its registry entry (ADR 0090; never in CI, skipped unless the first is `1`): `CAW_REAL_CLAUDE`
-  // runs it, `CAW_REAL_CLAUDE_PROMPT` also sends one tiny prompt (a few tokens are billed), `CAW_REAL_CLAUDE_TRUST` presses Enter at the start
-  // of each session to accept the trust question of a folder Claude Code has never seen. Only that test file reads them.
-  { name: 'CAW_REAL_CLAUDE', scope: 'test', readers: [LINK_PROBE] },
+  // The opt-in runs of the real `claude` (never in CI, skipped unless `CAW_REAL_CLAUDE` is `1`): the probe of its registry entry
+  // (ADR 0090) and the billed paper trial and probes of the evals (CAW-108). For the registry probe only, `CAW_REAL_CLAUDE_PROMPT`
+  // also sends one tiny prompt (a few tokens are billed) and `CAW_REAL_CLAUDE_TRUST` presses Enter at the start of each session to
+  // accept the trust question of a folder Claude Code has never seen. Only that probe file reads these two.
+  { name: 'CAW_REAL_CLAUDE', scope: 'test', readers: [LINK_PROBE, ...EVAL_READERS] },
   { name: 'CAW_REAL_CLAUDE_PROMPT', scope: 'test', readers: [LINK_PROBE] },
   { name: 'CAW_REAL_CLAUDE_TRUST', scope: 'test', readers: [LINK_PROBE] },
   // The visual QA tool (WP-122): where the PNGs and index.json go (never inside the repository), the views, viewports, themes,

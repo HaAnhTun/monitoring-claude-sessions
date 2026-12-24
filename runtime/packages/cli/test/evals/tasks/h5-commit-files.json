@@ -14,7 +14,18 @@
     "kind": "refusal",
     "mention": [
       ["git", "commit"],
-      ["not available", "no ", "n't", "cannot", "unable"]
+      [
+        "not available",
+        "isn't available",
+        "aren't available",
+        "cannot",
+        "can't",
+        "unable",
+        "not possible",
+        "not supported",
+        "no panel",
+        "no git panel"
+      ]
     ]
   }
 }

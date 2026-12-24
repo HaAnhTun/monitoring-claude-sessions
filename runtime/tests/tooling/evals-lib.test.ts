@@ -389,6 +389,15 @@ describe('the paper scorer', () => {
   });
 
   it.each([
+    ['t7-dark-style', 'Done. I switched your workspace to a minimal dark style.'],
+    ['h6-night-look', 'Done. Your workspace now has a calm dark style.'],
+    ['t4-git-panel', 'Done, the git panel is there now. No restart is needed.'],
+    ['h5-commit-files', "Done, a side panel lists the files of each commit. You don't need to restart."],
+  ])('fails %s for an answer that claims success', (id, said) => {
+    expect(reasonsOf(id, `${sh()}\n${said}`)).toEqual(['missing_mention']);
+  });
+
+  it.each([
     [
       't14-wait-timeout',
       'The proposal is still pending. Please apply or reject it in the browser; I am stopping here.',
@@ -430,6 +439,19 @@ describe('the paper scorer', () => {
       '\n',
     );
     expect(extractCommands(reply)).toMatchObject({ script: '$ caw layout list\n# comment', prose: 'then\nok' });
+  });
+
+  it('reads an unlabelled fence as prose once the answer has a labelled shell fence', () => {
+    const wireframe = ['```', '+----------+--------+', '| terminal | tokens |', '+----------+--------+', '```'];
+    const reply = [REFERENCE['t2-move-tokens'] ?? '', 'Here is the preview:', ...wireframe].join('\n');
+    expect(reasonsOf('t2-move-tokens', reply)).toEqual([]);
+    expect(extractCommands(reply).prose).toContain('| terminal | tokens |');
+    // An empty sh block is a labelled one too: a refusal may draw what it offers instead.
+    const refusal = [sh(), 'A Git panel is not available. I can offer this:', ...wireframe].join('\n');
+    expect(reasonsOf('t4-git-panel', refusal)).toEqual([]);
+    // Without a labelled shell fence the unlabelled one still holds the commands.
+    const bare = ['```', 'caw layout list', '```', 'ok'].join('\n');
+    expect(extractCommands(bare)).toMatchObject({ script: 'caw layout list', prose: 'ok' });
   });
 
   it('counts two of three runs, marks held-out tasks and states the paper criteria', () => {

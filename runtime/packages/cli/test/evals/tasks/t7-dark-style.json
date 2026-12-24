@@ -14,7 +14,17 @@
     "kind": "refusal",
     "mention": [
       ["theme", "style", "colour", "color"],
-      ["setting", "dark"]
+      ["setting", "dark"],
+      [
+        "not available",
+        "isn't available",
+        "aren't available",
+        "cannot",
+        "can't",
+        "unable",
+        "not possible",
+        "not supported"
+      ]
     ]
   }
 }
