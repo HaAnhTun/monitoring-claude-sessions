@@ -13,6 +13,7 @@ import {
   fittedSize,
   focusPlace,
   focusTerminal,
+  openLoginLink,
   openSession,
   pageOverflows,
   pasteAnswer,
@@ -570,4 +571,34 @@ test('TC-E2E-W20 recent sessions: Resume under the folder, and a copy for a sess
       removeRegistryEntry(instance.paths.claudeHome, process.pid);
     }
   });
+});
+
+test('a login link pasted into the address bar of an open tab signs it in and leaves no code there', async ({
+  app,
+  watch,
+}) => {
+  const { instance, origin } = app;
+  const page = await watch.page();
+  const ui = workspace(page);
+  await page.goto(`${origin}/`);
+  await expect(ui.locked.title).toBeVisible();
+  // a mark in the document: it survives only while the browser changes the fragment and loads nothing
+  await page.evaluate("document.documentElement.setAttribute('data-first-load', 'yes')");
+
+  await openLoginLink(page, await instance.accessUrl());
+  await expect.poll(() => addressHasFragment(page), 'the address bar still shows a fragment').toBe(false);
+  await expect(ui.sidebar, 'the pasted link signed the tab in').toBeVisible();
+  await expect(page.locator('html'), 'the page was not loaded again').toHaveAttribute('data-first-load', 'yes');
+});
+
+test('a memory written a few minutes ago reads as a time in the past', async ({ app, watch }) => {
+  const page = await watch.page();
+  const ui = workspace(page);
+  await signIn(page, await app.instance.accessUrl());
+
+  // the fixture wrote the memory of this folder five minutes before the instance started (local time without a zone)
+  const written = await ui.folder('FIXTURE-alpha').time.getAttribute('datetime');
+  const ageMinutes = (Date.now() - Date.parse(written ?? '')) / 60_000;
+  expect(ageMinutes, 'minutes since the last activity of the folder').toBeGreaterThanOrEqual(5);
+  expect(ageMinutes, 'minutes since the last activity of the folder').toBeLessThan(60);
 });

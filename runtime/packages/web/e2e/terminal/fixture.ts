@@ -147,7 +147,13 @@ function fakePickerScript(): string {
 
 /** Starts an instance of this suite. Throws, having removed everything, when a step fails. */
 export async function launchTerminalApp(purpose: string): Promise<TerminalApp> {
-  const sandbox = await createUserSandbox({ purpose, portRange: TERMINAL_E2E_PORTS });
+  const sandbox = await createUserSandbox({
+    purpose,
+    portRange: TERMINAL_E2E_PORTS,
+    // The memory of the world is written by this process in its local time, without a zone, so the server has to read it in
+    // the same zone (a test child runs with TZ=UTC otherwise, and a fresh memory reads as hours in the future).
+    env: { TZ: Intl.DateTimeFormat().resolvedOptions().timeZone },
+  });
   try {
     const world = writeWorld(sandbox);
     const picker = fakePickerScript();

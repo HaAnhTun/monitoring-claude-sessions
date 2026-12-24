@@ -30,13 +30,13 @@ function announcementOf(outcome: AccessOutcome, t: TFunction): string | null {
 }
 
 /**
- * Redeems the login link of a user instance (design 04 4.5), once, for the whole shell: it asks the session first
- * (`GET /auth/session`), and when the address bar carries `#code=<code>` and the browser holds no session it sends the one
- * exchange, takes the fragment out of the address bar when that request has settled, and announces the outcome through the one
- * live region. A browser that is already signed in only loses the fragment. The code is read from the address bar and goes to
- * the one request; it is never rendered, announced or stored, and the gate draws nothing of its own (the locked state of the
- * Workspace shows the paste field and the failures). The flow is the one of `AccessFlowContext`, so a code pasted into the
- * Workspace is announced here too.
+ * Redeems the login link of a user instance (design 04 4.5), for the whole shell, when the page loads and when a link is
+ * pasted into the address bar of the open tab: it asks the session first (`GET /auth/session`), and when the address bar
+ * carries `#code=<code>` and the browser holds no session it sends the one exchange, takes the fragment out of the address bar
+ * when that request has settled, and announces the outcome through the one live region. A browser that is already signed in
+ * only loses the fragment. The code is read from the address bar and goes to the one request; it is never rendered, announced
+ * or stored, and the gate draws nothing of its own (the locked state of the Workspace shows the paste field and the failures).
+ * The flow is the one of `AccessFlowContext`, so a code pasted into the Workspace is announced here too.
  */
 export function AccessGate() {
   const t = useT();
@@ -67,6 +67,29 @@ export function AccessGate() {
     }
     void redeemFragment(flow);
   }, [authenticated, flow]);
+
+  // A link pasted into the address bar of an open tab changes only the fragment: nothing loads and nothing mounts again, so the
+  // effect above does not run. The session is read again first: the page may still believe in one that ended on the server,
+  // and would drop the new code.
+  const { refetch } = session;
+  useEffect(() => {
+    const onHashChange = (): void => {
+      if (readAccessCode(window.location.hash) === null) {
+        stripAccessFragment();
+        return;
+      }
+      void refetch({ cancelRefetch: false }).then(({ data }) => {
+        // never read so far: the effect above redeems the code once the session is known
+        if (data === undefined) return;
+        if (data.authenticated) stripAccessFragment();
+        else void redeemFragment(flow);
+      });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [refetch, flow]);
 
   return null;
 }

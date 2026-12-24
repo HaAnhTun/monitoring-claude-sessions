@@ -161,6 +161,73 @@ describe('AccessGate', () => {
     expect(screen.queryByText(CODE)).toBeNull();
   });
 
+  // A link pasted into the address bar of an open tab changes only the fragment: the browser loads nothing, so nothing mounts
+  // again and only `hashchange` tells the page.
+  describe('a login link pasted into an already open tab', () => {
+    /** The gate is mounted, without a code, and has read the session once. */
+    async function openTab(options: Parameters<typeof renderGate>[0] = {}) {
+      const rendered = renderGate(options);
+      await waitFor(() => {
+        expect(rendered.queryClient.isFetching()).toBe(0);
+        expect(rendered.api.callsTo('authSession').length).toBeGreaterThan(0);
+      });
+      return rendered;
+    }
+
+    /** What the browser does for the pasted link: a new history entry with the fragment, then `hashchange`. */
+    function pasteLink(hash: string): void {
+      window.history.pushState(null, '', `/${hash}`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+
+    it('redeems the code once and takes it out of the address bar', async () => {
+      const { api } = await openTab();
+      pasteLink(`#code=${CODE}`);
+      await waitFor(() => {
+        expect(liveText()).toBe(msg('access.unlocked'));
+      });
+      expect(window.location.hash).toBe('');
+      expect(api.callsTo('authExchange')).toHaveLength(1);
+      expect(api.callsTo('authExchange')[0]?.body).toEqual({ code: CODE });
+    });
+
+    it('only removes the code when the browser already holds the session', async () => {
+      const { api } = await openTab({ authenticated: true });
+      pasteLink(`#code=${CODE}`);
+      await waitFor(() => {
+        expect(window.location.hash).toBe('');
+      });
+      expect(api.callsTo('authExchange')).toHaveLength(0);
+    });
+
+    it('asks the session again, so a session that ended on the server does not discard the new code', async () => {
+      const { api, server } = await openTab({ authenticated: true });
+      server.authenticated = false;
+      pasteLink(`#code=${CODE}`);
+      await waitFor(() => {
+        expect(liveText()).toBe(msg('access.unlocked'));
+      });
+      expect(window.location.hash).toBe('');
+      expect(api.callsTo('authExchange')).toHaveLength(1);
+    });
+
+    it('removes a malformed code at once and asks nothing', async () => {
+      const { api } = await openTab();
+      const reads = api.callsTo('authSession').length;
+      pasteLink('#code=short');
+      expect(window.location.hash).toBe('');
+      expect(api.callsTo('authSession')).toHaveLength(reads);
+      expect(api.callsTo('authExchange')).toHaveLength(0);
+    });
+
+    it('leaves a fragment that is no login link alone', async () => {
+      const { api } = await openTab();
+      pasteLink('#main');
+      expect(window.location.hash).toBe('#main');
+      expect(api.callsTo('authExchange')).toHaveLength(0);
+    });
+  });
+
   it('renders nothing visible of its own', () => {
     const { container } = renderGate();
     expect(container.querySelector('.notice')).toBeNull();

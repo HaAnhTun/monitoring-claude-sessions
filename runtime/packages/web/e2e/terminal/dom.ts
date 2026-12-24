@@ -363,6 +363,8 @@ export interface FolderDom {
   /** The words a screen reader hears for a level of the mark. */
   activityWords(level: 'full' | 'half' | 'none'): Locator;
   readonly summary: Locator;
+  /** The age of the last activity on the head row; its `datetime` attribute is the instant itself. */
+  readonly time: Locator;
   /** "brain N · action M". */
   counts(brain: number, action: number): Locator;
   readonly newSession: Locator;
@@ -414,6 +416,7 @@ export function workspace(page: Page, locale: Locale = 'en') {
       mark: head.locator('.workspace-mark'),
       activityWords: (level) => head.getByText(t(`workspace.folder.activity.${level}`), { exact: true }),
       summary: root.locator('.workspace-folder__summary'),
+      time: head.locator('.workspace-folder__time time'),
       counts: (brain, action) => root.getByText(t('workspace.folder.counts', { brain, action }), { exact: true }),
       newSession: root.getByRole('button', { name: t('workspace.newSession'), exact: true }),
       session: (session) => root.locator(`a[data-nav-id="session:${session}"]`),

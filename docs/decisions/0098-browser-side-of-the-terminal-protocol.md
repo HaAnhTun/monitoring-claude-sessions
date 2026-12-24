@@ -62,9 +62,10 @@ ADR 0087 fixed what the server sends and accepts: protocol v1 on `caw.terminal.v
     lock and aborts a pending request (status `paused`) and reopens on visible, so a background tab neither holds a stream nor a place in the queue. The lock manager is a seam:
     without one (no Web Locks, the tests) a client opens directly, and a lock manager that fails opens directly too. With six connections per origin: n tabs keep n monitor streams,
     plus ONE events stream, so n + 1 connections are held (per-tab streams would hold 2n: three tabs would take all six, and every create, kill and page load would wait behind them).
-    The socket of a session is a further connection per tab that shows a terminal. How a browser counts an upgraded connection against its HTTP pool is **not measured** in this
-    package: the design assumes it leaves the pool after the handshake, which gives n + 1; if a browser counted it, n tabs with an open terminal would hold 2n + 1 (five for two
-    tabs). The browser tests of the Workspace count the `EventSource` requests of two pages and are where this is measured; this paragraph is amended if the assumption is wrong. The
+    The socket of a session is a further connection per tab that shows a terminal. It leaves the HTTP pool after the handshake, so the count stays n + 1 whatever the tabs show.
+    The design assumed this and CAW-159 measured it (installed Chrome, loopback): with 5 event streams and 10 sockets open on one origin a `fetch` was still answered, with 6 event
+    streams it stalled. A Workspace page with an open terminal therefore holds three long-lived connections (two event streams and one socket), of which two take a place in the
+    pool. The browser tests of the Workspace count the `EventSource` requests of two pages. The
     server's cap of 8 streams (0087) stays a backstop.
 
 ## Consequences

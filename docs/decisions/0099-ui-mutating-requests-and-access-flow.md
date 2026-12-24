@@ -44,6 +44,9 @@ else.
    design 04: ADR 0085 chose `#code=`, 120 seconds). `redeemFragment` sends the code of the address bar and calls `stripAccessFragment` after the request
    has settled, whatever the outcome, with `history.replaceState` keeping the path, the query and the history state (the router's). A malformed `#code=...`
    is removed without a request. The paste field accepts the whole printed link or the bare code (`readAccessInput`); anything else sends nothing.
+   A link pasted into the address bar of an already open tab changes only the fragment and loads nothing, so `AccessGate` also listens for
+   `hashchange` (CAW-159): it reads the session again, so that one that ended on the server does not cost the new code, then redeems the code, or only
+   removes it when the browser is signed in.
 9. **The code is never stored.** It is not a mutation (the exchange is a plain `post`, so it stays out of the mutation cache), not part of a query key, a
    snapshot of the flow, an error (a failure that is not an `ApiError` is wrapped without its message), a log, web storage or the DOM, except the paste
    field a person typed it in. Tests look in each of those places.
