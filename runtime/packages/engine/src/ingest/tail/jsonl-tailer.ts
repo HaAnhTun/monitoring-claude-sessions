@@ -39,6 +39,12 @@ export interface ReadOptions {
    * slice cannot return megabytes of lines to parse in one go (T-TR-11).
    */
   sliceBytes?: number;
+  /**
+   * With `sliceBytes`: when the bytes READ reach the limit at the end of a chunk, the slice ends at the last line start of
+   * that chunk. Without it another chunk is read to finish the line and the rest of that chunk is thrown away, so that a
+   * caller whose limit is its chunk size reads every file twice. A slice that has no finished line yet reads on.
+   */
+  wholeChunks?: boolean;
 }
 
 export interface ReadResult {
@@ -110,6 +116,7 @@ export async function readLines(
   const lines: RawLine[] = [];
   const sliceBytes = opts.sliceBytes ?? Number.POSITIVE_INFINITY;
   const timeUp = (): boolean => performance.now() >= deadline || splitter.lineStart - from >= sliceBytes;
+  const wholeChunks = opts.wholeChunks ?? false;
   let pos = from;
   let stopped = false;
   if (from < to) {
@@ -122,6 +129,8 @@ export async function readLines(
         if (bytesRead === 0) break; // the file is shorter than `to`: truncated while reading
         stopped = splitter.push(buffer.subarray(0, bytesRead), pos, timeUp, lines);
         pos += bytesRead;
+        // the slice is full: end it here, unless no line is finished yet (a slice always progresses)
+        stopped ||= wholeChunks && pos < to && pos - from >= sliceBytes && splitter.lineStart > from;
         if (stopped) break;
       }
     } finally {

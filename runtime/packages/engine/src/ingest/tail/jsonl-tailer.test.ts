@@ -296,6 +296,25 @@ ${rec(3)}
     ).rejects.toBeInstanceOf(RangeError);
   });
 
+  it('with `wholeChunks` ends the slice at the chunk that reaches the slice size: no chunk is read for one line', async () => {
+    const file = join(workDir(), 'slicec.jsonl');
+    const one = Buffer.byteLength(rec(0)) + 1;
+    writeFileSync(file, Array.from({ length: 10 }, (_, i) => rec(i)).join('\n') + '\n');
+    // three lines and a half in a chunk that is the slice too: the fourth line waits for the next slice
+    const chunk = one * 3 + Math.floor(one / 2);
+    const opts = { chunkBytes: chunk, acceptValidUnterminatedTail: true, sliceBytes: chunk, wholeChunks: true };
+    const first = await readLines(file, 0, sizeOf(file), FAR, opts);
+    expect(first.lines).toHaveLength(3);
+    expect(first).toMatchObject({ eof: false, nextOffset: one * 3, nextLineNo: 4, partialBytes: 0 });
+    // without it the line that reaches the size is finished from a second chunk
+    expect((await readLines(file, 0, sizeOf(file), FAR, { ...opts, wholeChunks: false })).lines).toHaveLength(4);
+
+    // a line longer than the chunk is still read to its end: a slice always progresses
+    const long = await readLines(file, 0, sizeOf(file), FAR, { ...opts, chunkBytes: 8, sliceBytes: 8 });
+    expect(long.lines).toHaveLength(1);
+    expect(long.nextOffset).toBe(one);
+  });
+
   it('numbers lines from the given first line number', async () => {
     const file = join(workDir(), 'num.jsonl');
     writeFileSync(file, `${rec(1)}\n${rec(2)}\n`);

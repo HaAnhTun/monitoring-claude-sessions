@@ -568,6 +568,7 @@ export function createTranscriptImporter(options: TranscriptImporterOptions): Tr
       const res = await readLines(file.path, pos, size, performance.now() + settings.sliceMs, {
         chunkBytes,
         sliceBytes: chunkBytes,
+        wholeChunks: true,
         acceptValidUnterminatedTail: true,
         firstLineNo: lineNo,
         resumeSkip: skipping,
@@ -758,6 +759,7 @@ export function createTranscriptImporter(options: TranscriptImporterOptions): Tr
     const res = await readLines(file.path, from, to, deadline, {
       chunkBytes,
       sliceBytes: chunkBytes,
+      wholeChunks: true,
       acceptValidUnterminatedTail: acceptTail,
       firstLineNo,
       resumeSkip,
