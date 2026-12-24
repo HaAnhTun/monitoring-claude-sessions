@@ -635,6 +635,136 @@ mcs stop [--task SLUG] [--timeout-ms MS] [--force]
 | `--task`       | yes   | no       | task to stop (task scope; default: the task "default" when it exists)    |
 | `--timeout-ms` | yes   | no       | how long to wait for the server to exit (default: process.stopTimeoutMs) |
 
+## `term audit`
+
+show the newest lines of the agent control audit (metadata only; works without the app)
+
+```text
+mcs term audit [--last N]
+```
+
+| Option   | Value | Required | Description                          |
+| -------- | ----- | -------- | ------------------------------------ |
+| `--last` | yes   | no       | at most this many lines (default 50) |
+
+## `term interrupt`
+
+interrupt the running turn of a session; nothing is sent at a dialog or to an idle one
+
+```text
+mcs term interrupt NAME
+```
+
+No options of its own.
+
+## `term kill`
+
+end a session that this grant started
+
+```text
+mcs term kill NAME
+```
+
+No options of its own.
+
+## `term ls`
+
+list the sessions the grant may use, with whether each takes a prompt
+
+```text
+mcs term ls
+```
+
+No options of its own.
+
+## `term new`
+
+start a session in a folder of the grant, with an optional first prompt
+
+```text
+mcs term new [FOLDER] [--prompt TEXT|- | --prompt-file FILE] [--wait] [--timeout DURATION]
+```
+
+| Option          | Value | Required | Description                                                                |
+| --------------- | ----- | -------- | -------------------------------------------------------------------------- |
+| `--prompt`      | yes   | no       | the first prompt, or - to read it from stdin (at most 16384 bytes)         |
+| `--prompt-file` | yes   | no       | read the first prompt from a file                                          |
+| `--timeout`     | yes   | no       | how long to wait: 45, 45s, 30m, 2h, up to 24h (default 30m); 0 checks once |
+| `--wait`        | no    | no       | then wait until the session is ready, blocked or ended                     |
+
+## `term note`
+
+put a short note on a session row, shown in the app as untrusted text
+
+```text
+mcs term note TEXT --name NAME [--ttl DURATION]
+```
+
+| Option   | Value | Required | Description                                     |
+| -------- | ----- | -------- | ----------------------------------------------- |
+| `--name` | yes   | no       | the session                                     |
+| `--ttl`  | yes   | no       | how long the note stays (default 30m, up to 4h) |
+
+## `term pause`
+
+stop agent control at once: every grant is revoked; no session is ended
+
+```text
+mcs term pause
+```
+
+No options of its own.
+
+## `term prompt`
+
+type one prompt into a session that is ready; never into a dialog or a running turn
+
+```text
+mcs term prompt NAME TEXT|- [--key KEY] [--wait] [--timeout DURATION]
+```
+
+| Option      | Value | Required | Description                                                                      |
+| ----------- | ----- | -------- | -------------------------------------------------------------------------------- |
+| `--key`     | yes   | no       | the same key again within ten minutes types nothing and answers the first result |
+| `--timeout` | yes   | no       | how long to wait: 45, 45s, 30m, 2h, up to 24h (default 30m); 0 checks once       |
+| `--wait`    | no    | no       | then wait until the session is ready, blocked or ended                           |
+
+## `term result`
+
+show the answer of one turn, read from the transcript (untrusted text)
+
+```text
+mcs term result NAME [--turn TOKEN|last]
+```
+
+| Option   | Value | Required | Description                           |
+| -------- | ----- | -------- | ------------------------------------- |
+| `--turn` | yes   | no       | the token of a prompt (default: last) |
+
+## `term status`
+
+show whether agent control is on and, with CAW_GRANT, what the grant allows
+
+```text
+mcs term status
+```
+
+No options of its own.
+
+## `term wait`
+
+wait until a session is ready, blocked or ended (exit 0, 20, 5; 4 timeout, 23 replaced)
+
+```text
+mcs term wait NAME [--until ready,blocked,ended] [--after TOKEN] [--timeout DURATION]
+```
+
+| Option      | Value | Required | Description                                                                |
+| ----------- | ----- | -------- | -------------------------------------------------------------------------- |
+| `--after`   | yes   | no       | the token of a prompt: ready then counts only for the turn of that prompt  |
+| `--timeout` | yes   | no       | how long to wait: 45, 45s, 30m, 2h, up to 24h (default 30m); 0 checks once |
+| `--until`   | yes   | no       | what ends the wait, comma separated (default ready,blocked,ended)          |
+
 ## `upgrade`
 
 upgrade a task to this runtime: backup, database migrations, instance.json (dry run unless --yes)

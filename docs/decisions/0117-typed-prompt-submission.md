@@ -30,7 +30,7 @@ startup dialog that offers a new default mode the registry says `waiting` and th
    writes nothing, so a late CR cannot submit what the person typed.
 5. **Launch safety reads flags and settings.** `launchSafety(args)` (`terminal/command.ts`) names `--dangerously-skip-permissions`,
    `--allow-dangerously-skip-permissions`, `--settings`, `--allowedTools`, `--allowed-tools`, `--permission-prompt-tool` and a `--permission-mode` other than `default`,
-   `manual`, `plan` or `dontAsk`. `readLaunchSettings` (`terminal-control/launch-settings.ts`) reads the user file and the two project files and reports the same judgement
+   `manual`, `plan` or `dontAsk`. `readLaunchSettings` (`terminal-control/launch-settings.ts`) reads the user file and the two project files (read only: the static check of SEC-24, `tests/security/secrets-never-read.test.ts`, lists it as the one reader besides the hooks installer and refuses a write there) and reports the same judgement
    for `permissions.defaultMode`; a file it cannot read or parse counts as permissive. No precedence between files is guessed, and `bypassPermissions` in a project file
    counts although the measured version ignores it.
 

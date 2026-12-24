@@ -65,6 +65,11 @@ const CLAUDE_SETTINGS_NAMED_IN = [
   'packages/engine/src/hooks/installer/settings-io.ts',
 ];
 /**
+ * The launch safety of agent control (ADR 0117) reads the settings files of a session before a program may drive it. It
+ * reads and never writes; a test below holds it to that.
+ */
+const CLAUDE_SETTINGS_READ_BY = ['packages/engine/src/terminal-control/launch-settings.ts'];
+/**
  * The layout store (ADR 0121) has a switch file of its own, `<instance>/customize/settings.json`. These files name that one
  * and no settings file of Claude Code; the tests of the layout code below prove it. A file is added here only for that
  * switch.
@@ -396,7 +401,7 @@ describe('secrets and real settings are never read (SEC-24)', () => {
     expect(seen).toEqual([`${String(PID)}.json`]);
   });
 
-  it('names a settings file only in the hooks installer and its commands', () => {
+  it('names a settings file only in the hooks installer, its commands and the launch safety', () => {
     const packages = join(RUNTIME_DIR, 'packages');
     const roots = [
       ...readdirSync(packages)
@@ -410,7 +415,24 @@ describe('secrets and real settings are never read (SEC-24)', () => {
       .filter((file) => /\bsettings(?:\.local)?\.json\b/.test(readFileSync(file, 'utf8')))
       .map(fromRuntime)
       .sort();
-    expect(naming).toEqual([...CLAUDE_SETTINGS_NAMED_IN, ...LAYOUT_SWITCH_NAMED_IN].sort());
+    expect(naming).toEqual([...CLAUDE_SETTINGS_NAMED_IN, ...CLAUDE_SETTINGS_READ_BY, ...LAYOUT_SWITCH_NAMED_IN].sort());
+  });
+
+  it('gives the launch safety no way to write a settings file', () => {
+    for (const file of CLAUDE_SETTINGS_READ_BY) {
+      const text = readFileSync(join(RUNTIME_DIR, file), 'utf8');
+      const imported = [...text.matchAll(IMPORTED)].map((match) => match[1] ?? '');
+      expect(
+        imported.filter((from) => /\bfs\b|child_process/.test(from)),
+        file,
+      ).toEqual(['node:fs/promises']);
+      // the two calls it takes from the file system, and the one way it opens a file
+      expect(/import \{([^}]*)\} from 'node:fs\/promises';/.exec(text)?.[1]?.trim(), file).toBe('open, stat');
+      expect(
+        [...text.matchAll(/\bopen\(([^)]*)\)/g)].map((match) => match[1]),
+        file,
+      ).toEqual(["file, 'r'"]);
+    }
   });
 
   it('gives the layout code no way to find a Claude config directory', () => {
