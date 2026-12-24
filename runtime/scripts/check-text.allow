@@ -1,0 +1,48 @@
+# Justified exceptions of the text gate (`npm run check:text`, ADR 0076 decision 2).
+# One entry per line: <rule> <path>[:<line>] <reason>. `*` is one path segment, `**` any number. A secret entry names its
+# line. An entry that allows nothing fails the gate: remove it with the text it allowed.
+
+# Vietnamese text
+vietnamese README.md:3 the link to the Vietnamese README, in its own language
+vietnamese README.vi.md the Vietnamese README
+vietnamese runtime/packages/web/src/i18n/messages/vi.ts the Vietnamese message catalogue
+vietnamese runtime/packages/web/src/i18n/messages/vi.test.ts expected strings of the Vietnamese catalogue
+vietnamese runtime/packages/shared/src/api/cursor.test.ts non-ASCII sample of a cursor round trip
+vietnamese runtime/packages/shared/src/api/filters.test.ts non-ASCII samples of search folding
+vietnamese skills/*/bundle/web/** compiled web assets, which hold the Vietnamese catalogue
+vietnamese skills/*/bundle/mcs-server.mjs character tables of a bundled text decoding package
+
+# Upstream copyright lines, which the licences of the bundled packages require
+email skills/*/bundle/THIRD-PARTY-NOTICES.txt author addresses in upstream copyright lines
+
+# Made-up values in tests
+email runtime/packages/shared/src/protocol/sanitize.test.ts made-up addresses that the redaction test removes
+home-path runtime/packages/engine/src/terminal/node-pty-backend.test.ts made-up working folder of a spawn test
+home-path runtime/packages/shared/src/protocol/routes.test.ts made-up home folders of a path resolution test
+home-path runtime/packages/testkit/src/fake-claude/install.test.ts made-up non-ASCII user folder of a quoting test
+secret runtime/packages/engine/src/ingest/transcripts/normalize-record.test.ts:331 made-up token that redaction removes
+secret runtime/packages/engine/src/ingest/transcripts/normalize-record.test.ts:520 made-up token that redaction removes
+long-hex runtime/packages/engine/src/db/migrations.test.ts checksum of a frozen migration
+long-hex runtime/packages/engine/test/db-migrations.int.test.ts checksum of a frozen migration
+long-hex runtime/packages/engine/test/db-open.int.test.ts checksum of a frozen migration
+long-hex runtime/packages/engine/src/ops/probe.test.ts made-up control tokens
+long-hex runtime/packages/engine/src/reader/api-reader.test.ts made-up control tokens
+long-hex runtime/packages/engine/src/reader/open.test.ts made-up control token
+long-hex runtime/packages/engine/src/runtime/access-service.test.ts made-up control tokens
+long-hex runtime/packages/server/src/app.test.ts made-up control token
+long-hex runtime/packages/server/src/http/access-guard.test.ts made-up control tokens
+long-hex runtime/packages/server/src/route-adapter.test.ts made-up control token
+
+# Public commit ids and digests of public files
+long-hex runtime/scripts/native-pins.json SHA-256 pins of the native terminal files
+long-hex runtime/scripts/bundle-notices.mjs upstream commit address in a licence notice
+long-hex skills-lock.json commit and content hash of a locked skill
+long-hex skills/*/bundle/.mcs-build.json content hashes of the bundle
+long-hex skills/*/bundle/mcs-cli.mjs upstream commit addresses in comments of bundled packages
+long-hex skills/*/bundle/THIRD-PARTY-NOTICES.txt upstream commit address in a licence notice
+long-hex docs/decisions/0048-local-ci-and-inactive-github-workflow.md commit ids of pinned actions
+long-hex docs/decisions/0065-github-actions-docker-posix-and-ci-status.md commit ids of pinned actions
+long-hex docs/decisions/0080-node-pty-terminal-addon.md SHA-256 pins of the native terminal files
+long-hex docs/design/03-data-api-realtime.md digests of the frozen schema
+long-hex docs/design/05-tooling-testing-security.md commit ids of pinned actions
+long-hex docs/design/98-contract-registry.md checksum of a frozen migration

@@ -303,7 +303,7 @@ function referenceMarkdown(routeDocs, commonErrors, streamEvents, exportTypes, s
     '',
     'Generated from the route registry of `@mcs/shared` (`packages/shared/src/api/routes.ts`). Every request part and every',
     'response has a JSON Schema (draft 2020-12) under `schemas/api/`; inputs are described as received (`io: input`), responses as',
-    'sent. The contract rules (versioning, ids, times, pagination, errors) are in `docs/design/03-data-api-realtime.md`.',
+    'sent. The contract rules (versioning, errors, pagination) are in `docs/decisions/0026-api-v3-conventions.md`; see also `docs/api.md`.',
     '',
     '## Routes',
     '',

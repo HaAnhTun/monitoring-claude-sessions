@@ -1,5 +1,6 @@
 // The patterns of private data, in one place: the history scanner (scan-private-data.mjs) and the tree text gate (check-text,
-// ADR 0076 decision 2) read this table, so the two cannot disagree. Zero dependencies, no file or process access.
+// ADR 0076 decision 2) read this table, so the two cannot disagree. The long-hex and Vietnamese-letter rules belong to the
+// tree gate alone (the scanner looks for personal data, and a commit hash or a translated line is none). Zero dependencies, no file or process access.
 // Every expression starts at a fixed boundary and has bounded repetitions, so a very long line is scanned in linear time.
 
 /** Rules whose hits are review items: they fail a run only in strict mode. */
@@ -160,4 +161,48 @@ export function redact(text, spans) {
     done = span.end;
   }
   return out + text.slice(done);
+}
+
+/** 40 or more hex digits: a commit id, a digest or a key written out. A run of one digit is a placeholder, not one of them. */
+const LONG_HEX = /(?<![0-9A-Fa-f])[0-9A-Fa-f]{40,}(?![0-9A-Fa-f])/g;
+
+export function findLongHex(text) {
+  const hits = [];
+  each(LONG_HEX, text, (match) => {
+    if (!/^(.)\1*$/.test(match[0])) {
+      hits.push({ rule: 'long-hex', value: match[0], start: match.index, end: match.index + match[0].length });
+    }
+  });
+  return hits;
+}
+
+/**
+ * Letters that Vietnamese has and the other Latin alphabets in use here lack, as code point ranges: a-breve, d-stroke,
+ * i and u with tilde, o and u with horn, and the precomposed block with two marks or a mark below. Written as numbers, so
+ * this file holds none of them.
+ */
+const VIETNAMESE_RANGES = [
+  [0x0102, 0x0103],
+  [0x0110, 0x0111],
+  [0x0128, 0x0129],
+  [0x0168, 0x0169],
+  [0x01a0, 0x01a1],
+  [0x01af, 0x01b0],
+  [0x1ea0, 0x1ef9],
+];
+const VIETNAMESE = new RegExp(
+  `[${VIETNAMESE_RANGES.map((range) => range.map((code) => String.fromCodePoint(code)).join('-')).join('')}]`,
+  'u',
+);
+/** The combining marks of the decomposed spelling: from the grave accent to the dot below. */
+const COMBINING = new RegExp(`[${String.fromCodePoint(0x0300)}-${String.fromCodePoint(0x0323)}]`, 'u');
+
+/**
+ * The first Vietnamese letter of `text`, as a list with at most one hit: one finding per line is enough. A decomposed
+ * (NFD) spelling is composed first; its position is then that of the composed text, at or before the letter.
+ */
+export function findVietnamese(text) {
+  const composed = COMBINING.test(text) ? text.normalize('NFC') : text;
+  const match = VIETNAMESE.exec(composed);
+  return match === null ? [] : [{ rule: 'vietnamese', value: match[0], start: match.index, end: match.index + 1 }];
 }

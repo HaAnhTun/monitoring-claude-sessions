@@ -31,6 +31,9 @@ const steps = [
   ['typecheck', 'scripts/typecheck.mjs', []],
   ['check:deps', 'scripts/check-deps.mjs', []],
   // @wp-begin WP-75
+  // The text gate (no private data, no Vietnamese outside the allowed paths) and the documents gate (ADR 0076).
+  ['check:text', 'scripts/check-text.mjs', []],
+  ['check:docs', 'scripts/check-docs.mjs', []],
   // @wp-end WP-75
   // `build` runs before `test`: about 150 tests spawn dist/main.js, dist/hook.js or dist/boot.js and read .mcs-build.json.
   // The standalone `test:int`, `test:isolation` and `test:resilience` scripts need `npm run build` first as well.

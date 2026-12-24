@@ -25,11 +25,14 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:deps": "node scripts/check-deps.mjs",
+    "check:text": "node scripts/check-text.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
     "test": "vitest run --project unit --project web --project integration --project isolation --project resilience",
     "test:unit": "vitest run --project unit --project web",
     "test:int": "vitest run --project integration",
     "test:isolation": "vitest run --project isolation",
     "test:resilience": "vitest run --project resilience",
+    "test:stress": "node scripts/stress.mjs",
     "test:tooling": "vitest run --project tooling",
     "test:pty": "node scripts/test-pty.mjs",
     "test:pty:soak": "node scripts/pty-soak.mjs --runs 3",
@@ -50,6 +53,7 @@
     "pretest:int": "node scripts/lib.mjs require-build",
     "pretest:isolation": "node scripts/lib.mjs require-build",
     "pretest:resilience": "node scripts/lib.mjs require-build",
+    "pretest:stress": "node scripts/lib.mjs require-build",
     "docker:posix": "node scripts/docker-posix.mjs",
     "test:slow": "vitest run --project slow",
     "bundle": "node scripts/bundle.mjs",
@@ -57,7 +61,8 @@
     "bench": "node bench/run-all.mjs",
     "bench:terminal": "node bench/bench-terminal.mjs",
     "gate:clean": "node scripts/gate-clean.mjs",
-    "scan:private": "node scripts/scan-private-data.mjs"
+    "scan:private": "node scripts/scan-private-data.mjs",
+    "release-check": "node scripts/release-check.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

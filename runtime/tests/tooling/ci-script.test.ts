@@ -58,6 +58,8 @@ function makeRoot(): string {
   writeFileSync(join(root, 'node_modules', '@playwright', 'test', 'cli.js'), stubSource('playwright'));
   writeFileSync(join(root, 'scripts', 'typecheck.mjs'), stubSource('typecheck'));
   writeFileSync(join(root, 'scripts', 'check-deps.mjs'), stubSource('check-deps'));
+  writeFileSync(join(root, 'scripts', 'check-text.mjs'), stubSource('check-text'));
+  writeFileSync(join(root, 'scripts', 'check-docs.mjs'), stubSource('check-docs'));
   writeFileSync(join(root, 'scripts', 'smoke.mjs'), stubSource('smoke'));
   writeFileSync(join(root, 'scripts', 'bundle.mjs'), stubSource('bundle'));
   writeFileSync(join(root, 'scripts', 'test-pty.mjs'), stubSource('test-pty:@ARGS'));
@@ -112,7 +114,19 @@ afterEach(() => {
 });
 
 // `build` runs before `test`: about 150 tests spawn `dist/main.js`, `dist/hook.js` or `dist/boot.js` and read `.mcs-build.json`.
-const GATES = ['format:check', 'lint', 'typecheck', 'check:deps', 'build', 'test', 'test:pty', 'smoke', 'audit'];
+const GATES = [
+  'format:check',
+  'lint',
+  'typecheck',
+  'check:deps',
+  'check:text',
+  'check:docs',
+  'build',
+  'test',
+  'test:pty',
+  'smoke',
+  'audit',
+];
 
 describe('scripts/ci.mjs', () => {
   it('runs the gates of 05 section 8.1 in order and exits 0 when all pass', () => {
@@ -130,6 +144,8 @@ describe('scripts/ci.mjs', () => {
       'eslint . --max-warnings 0',
       'typecheck ',
       'check-deps ',
+      'check-text ',
+      'check-docs ',
       'npm run build',
       'vitest run --project unit --project web --project integration --project isolation --project resilience',
       'test-pty ',
@@ -172,7 +188,7 @@ describe('scripts/ci.mjs', () => {
     const run = runCi([], { eslint: 1 });
     expect(run.order).toEqual(['format:check', 'lint']);
     expect(run.rows.get('lint')).toBe('FAIL (exit 1)');
-    expect(run.notRun).toBe('typecheck, check:deps, build, test, test:pty, smoke, audit');
+    expect(run.notRun).toBe('typecheck, check:deps, check:text, check:docs, build, test, test:pty, smoke, audit');
     expect(run.status).toBe(1);
     expect(run.calls).toHaveLength(2);
   });
@@ -237,6 +253,16 @@ describe('scripts/ci.mjs', () => {
     expect(build.rows.get('build')).toBe('FAIL (exit 2)');
     expect(build.notRun).toBe('test, test:pty, smoke, audit');
     expect(build.status).toBe(1);
+  });
+
+  // The text and documents gates read sources only, so they stand before the build (ADR 0076).
+  it('a finding of check:text or check:docs stops the run before the build', () => {
+    for (const gate of ['check:text', 'check:docs']) {
+      const run = runCi(['--offline'], { [gate.replace(':', '-')]: 1 });
+      expect(run.rows.get(gate)).toBe('FAIL (exit 1)');
+      expect(run.notRun).toContain('build');
+      expect(run.status).toBe(1);
+    }
   });
 
   it('builds before it tests: the tests that spawn dist/ need the build and its stamp', () => {
