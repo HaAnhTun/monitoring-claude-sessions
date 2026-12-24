@@ -69,6 +69,23 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   terminal_limit: 'Too many terminal sessions are running.',
   resume_unavailable: 'This session cannot be resumed in a terminal.',
   picker_busy: 'A folder dialog is already open.',
+  prompt_invalid: 'The prompt cannot be typed as given.',
+  grant_required: 'A valid control grant is required.',
+  control_disabled: 'Agent control is off. Turn it on in the app window.',
+  grant_scope: 'The grant does not allow this operation.',
+  grant_not_found: 'There is no such grant.',
+  session_busy: 'The session is working or its input is in use.',
+  session_blocked: 'The session waits for a decision from a person.',
+  not_observable: 'The monitor cannot tell the state of the session.',
+  human_active: 'A person is typing in this session.',
+  session_replaced: 'The session in this terminal was replaced.',
+  taken_over: 'A person took over this session.',
+  spawn_launch_unsafe: 'New sessions would start without permission prompts.',
+  control_budget: 'A limit of the grant was reached.',
+  prompt_unverified: 'Typed prompts are not enabled in this build.',
+  prompt_stalled:
+    'No sign that the prompt was received. It may or may not have been delivered: check before sending it again.',
+  interrupt_stalled: 'No sign that the interrupt took effect.',
 };
 
 /** `Retry-After` in seconds (03 5.2 and 6.4). */
@@ -76,14 +93,18 @@ const RETRY_AFTER_SECONDS: Readonly<Partial<Record<ErrorCode, string>>> = {
   db_busy: '1',
   search_busy: '2',
   export_busy: '2',
+  session_busy: '2',
+  // the guard that keeps an agent out of a session a person types in
+  human_active: '8',
   // the access service passes the real wait as `retryAfterSeconds`; this is the window of its limiter when it does not
   access_rate_limited: '60',
 };
 
-/** The headers a code always carries (02 2.2): the challenge of the access code and the upgrade a socket path asks for. */
+/** The headers a code always carries (02 2.2): the challenges of the access code and of a grant, the upgrade of a socket path. */
 const CODE_HEADERS: Readonly<Partial<Record<ErrorCode, Readonly<Record<string, string>>>>> = {
   access_required: { 'WWW-Authenticate': 'CAW-Access' },
   access_code_invalid: { 'WWW-Authenticate': 'CAW-Access' },
+  grant_required: { 'WWW-Authenticate': 'CAW-Grant' },
   upgrade_required: { Upgrade: 'websocket', Connection: 'Upgrade' },
 };
 

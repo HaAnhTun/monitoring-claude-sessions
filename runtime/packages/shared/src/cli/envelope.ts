@@ -2,9 +2,19 @@
 // `schemas/cli-envelope.v1.schema.json`. Per-command `data` types live in `cli/results.ts`.
 import { z } from 'zod';
 
-import { type CliErrorCode, CliErrorCodeSchema, type McsError, cliExitCode } from '../errors.ts';
+import {
+  CONTROL_EXIT_CODES,
+  type CliErrorCode,
+  CliErrorCodeSchema,
+  type ControlExitCode,
+  type McsError,
+  cliExitCode,
+} from '../errors.ts';
 
 export const CLI_SCHEMA = 'mcs.cli/1' as const;
+
+/** Every exit code an envelope can carry. */
+const ENVELOPE_EXIT_CODES = [0, 1, 2, 3, 4, 5, 6, ...CONTROL_EXIT_CODES] as const;
 
 export interface CliError {
   code: CliErrorCode;
@@ -17,8 +27,11 @@ export interface CliEnvelope<T> {
   schema: typeof CLI_SCHEMA;
   command: string;
   ok: boolean;
-  /** 4, 5 and 6 are the outcomes of `wait` (`WAIT_EXIT_CODES` of `cli/watch.ts`): data and no error. */
-  exitCode: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  /**
+   * 4, 5 and 6 are the outcomes of `wait` (`WAIT_EXIT_CODES` of `cli/watch.ts`): data and no error. 20 to 29 belong to
+   * agent control, as the code of an error or as the outcome of `term wait` (`cli/term-results.ts`).
+   */
+  exitCode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | ControlExitCode;
   data: T | null;
   error: CliError | null;
   warnings: string[];
@@ -33,7 +46,7 @@ export const CliErrorSchema = z.strictObject({
 
 /**
  * Envelope schema for a given `data` schema. Beyond the shapes it checks what the contract says about the exit code:
- * `ok` means exit 0 and no error; a failure has a non-zero exit code, and an error fixes it (`USAGE` = 2, `TERMINALS_LIVE` = 3, others = 1).
+ * `ok` means exit 0 and no error; a failure has a non-zero exit code, and an error fixes it (`cliExitCode`).
  * A failure may carry `data` and no error (a check that found problems, a wait that was not met: exit codes 4, 5 and 6 are
  * never the code of an error).
  */
@@ -43,15 +56,7 @@ export function cliEnvelopeSchema<T extends z.ZodType>(data: T) {
       schema: z.literal(CLI_SCHEMA),
       command: z.string().min(1),
       ok: z.boolean(),
-      exitCode: z.union([
-        z.literal(0),
-        z.literal(1),
-        z.literal(2),
-        z.literal(3),
-        z.literal(4),
-        z.literal(5),
-        z.literal(6),
-      ]),
+      exitCode: z.literal(ENVELOPE_EXIT_CODES),
       data: data.nullable(),
       error: CliErrorSchema.nullable(),
       warnings: z.array(z.string()),

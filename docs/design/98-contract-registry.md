@@ -780,7 +780,7 @@ usage, 130 interrupted; 01 6.2); "Proc exit" is the server process exit code (01
 
 ### 7.2 CLI error codes (owner 01 6.2, `sh/errors.ts`, union `CliErrorCode`; C19 resolved)
 
-All exit 1 except `USAGE` (exit 2) and `TERMINALS_LIVE` (exit 3, a stop or restart refused because terminals are live). Emitted in `CliEnvelope.error.code`.
+All exit 1 except `USAGE` (exit 2), `TERMINALS_LIVE` (exit 3, a stop or restart refused because terminals are live) and the `CTL_*` codes of agent control (ADR 0116), whose exit is in their row. Emitted in `CliEnvelope.error.code`.
 
 | Code | Raised by (01 section) | Proc exit when raised at boot |
 |---|---|---|
@@ -816,6 +816,14 @@ All exit 1 except `USAGE` (exit 2) and `TERMINALS_LIVE` (exit 3, a stop or resta
 | `NOT_FOUND` | readers, `ingest replay --from` missing segment, completion `target_not_found` | - |
 | `API_ERROR` | `ApiReader` non-2xx | - |
 | `INTERNAL` | uncaught (stack with `MCS_DEBUG=1`) | 70 |
+| `CTL_BLOCKED` | agent control: the session waits for a person (exit 20) | - |
+| `CTL_REPLACED` | agent control: `/clear` or `/resume` replaced the session (exit 23) | - |
+| `CTL_NOT_OBSERVABLE` | agent control: the monitor cannot tell the state, or typed prompts are not enabled (exit 24) | - |
+| `CTL_BUSY` | agent control: the session is busy or a person types in it (exit 25) | - |
+| `CTL_DENIED` | agent control: control off, grant missing or ended, session taken over (exit 26) | - |
+| `CTL_SCOPE` | agent control: outside the grant, or a budget reached (exit 27) | - |
+| `CTL_REJECTED` | agent control: refused by a rule, for example a prompt that cannot be typed (exit 28) | - |
+| `CTL_STALLED` | agent control: it may or may not have been delivered; read before sending again (exit 29) | - |
 
 ### 7.3 Server process exit codes (owner 01 4.1)
 

@@ -8,6 +8,33 @@ import { ConfigInspectionSchema } from '../cli/results.ts';
 import { IngestHealthSchema, NudgeBodySchema } from '../schemas/ingest.ts';
 import { CompletionQuerySchema, CompletionResponseSchema } from './completion.ts';
 import {
+  CONTROL_LIMITS,
+  CONTROL_ROUTE_PREFIX,
+  ControlAuditQuerySchema,
+  ControlAuditResponseSchema,
+  ControlCreateGrantBodySchema,
+  ControlCreateGrantResponseSchema,
+  ControlGrantParamsSchema,
+  ControlInterruptResponseSchema,
+  ControlKillResponseSchema,
+  ControlNoteBodySchema,
+  ControlNoteResponseSchema,
+  ControlPromptBodySchema,
+  ControlPromptResponseSchema,
+  ControlResultQuerySchema,
+  ControlResultResponseSchema,
+  ControlRevokeGrantResponseSchema,
+  ControlSessionsResponseSchema,
+  ControlSetModeBodySchema,
+  ControlSpawnBodySchema,
+  ControlSpawnResponseSchema,
+  ControlTakeOverResponseSchema,
+  ControlViewSchema,
+  ControlWaitQuerySchema,
+  ControlWaitResponseSchema,
+  ControlWhoamiResponseSchema,
+} from './control.ts';
+import {
   ActivityEventSchema,
   AlertItemSchema,
   AlertRulesViewSchema,
@@ -87,9 +114,10 @@ export type RouteContentType = 'application/json' | 'application/x-ndjson' | 'te
 /**
  * Who may call a route (02 2.1, A1). `open`: any local client that passes the guards. `reader`: a session cookie, or on a
  * GET the control token as a Bearer header; served open when no access service is wired (a task instance). `session`: a
- * valid session cookie. `ticket`: the one route that redeems an access code (it needs a body).
+ * valid session cookie. `ticket`: the one route that redeems an access code (it needs a body). `grant` (ADR 0116): the
+ * bearer of a control grant and nothing else; exactly the routes below `/api/v3/control/`.
  */
-export type RouteAccess = 'open' | 'reader' | 'session' | 'ticket';
+export type RouteAccess = 'open' | 'reader' | 'session' | 'ticket' | 'grant';
 
 /** The body limit of a route with a body that names none (02 2.1). */
 export const DEFAULT_MAX_BODY_BYTES = 4096;
@@ -163,6 +191,10 @@ export function defineRoute<
     throw new Error(`route ${spec.id}: a JSON route needs a response schema`);
   }
   const access = spec.access ?? 'open';
+  // the path decides the credential class: a grant opens nothing else, and nothing else opens a route of an agent
+  if ((access === 'grant') !== spec.path.startsWith(CONTROL_ROUTE_PREFIX)) {
+    throw new Error(`route ${spec.id}: the access 'grant' and the path ${CONTROL_ROUTE_PREFIX} belong together`);
+  }
   if (spec.contentType === 'websocket') {
     if (spec.method !== 'GET' || spec.response !== null || spec.successStatus !== 101) {
       throw new Error(`route ${spec.id}: a websocket route is a GET with no response schema and the status 101`);
@@ -213,14 +245,17 @@ export const COMMON_ERROR_CODES: readonly ErrorCode[] = [
 
 /**
  * Every code the route can answer: the common ones, then the ones its metadata implies (a route behind a credential can
- * answer `access_required`; a route with a body can answer `csrf_rejected`, `payload_too_large` and `body_invalid_json`),
- * then its own. A route that omits `access` and `body` (as the partial route of a test may) implies nothing.
+ * answer `access_required`; a route behind a grant answers the codes of the grant guard instead; a route with a body can
+ * answer `csrf_rejected`, `payload_too_large` and `body_invalid_json`), then its own. A route that omits `access` and `body` (as the partial route of a test may) implies nothing.
  */
 export function routeErrors(
   route: Pick<RouteDefinition, 'errors'> & Partial<Pick<RouteDefinition, 'access' | 'body'>>,
 ): ErrorCode[] {
   const derived: ErrorCode[] = [];
   if (route.access === 'session' || route.access === 'reader') derived.push('access_required');
+  if (route.access === 'grant') {
+    derived.push('grant_required', 'control_disabled', 'control_budget', 'access_rate_limited');
+  }
   if (route.body !== undefined && route.body !== null) {
     derived.push('csrf_rejected', 'payload_too_large', 'body_invalid_json');
   }
@@ -982,6 +1017,285 @@ export const routes = {
     access: 'session',
   }),
   // @wp-end CAW-93
+  // @wp-begin CAW-95
+  // agent control (ADR 0116): eight routes of a person behind the cookie, nine of an agent behind the bearer of a grant.
+  // There is no route that sends keys, answers a dialog, runs a command or creates a grant without a person
+  controlState: defineRoute({
+    id: 'controlState',
+    method: 'GET',
+    path: '/api/v3/terminal/control/state',
+    params: null,
+    query: null,
+    body: null,
+    response: ControlViewSchema,
+    successStatus: 200,
+    errors: [],
+    summary: 'The agent control view: the mode, the grants, the controlled sessions and the notes; no secret.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  controlSetMode: defineRoute({
+    id: 'controlSetMode',
+    method: 'POST',
+    path: '/api/v3/terminal/control/mode',
+    params: null,
+    query: null,
+    body: ControlSetModeBodySchema,
+    response: ControlViewSchema,
+    successStatus: 200,
+    errors: ['terminal_unavailable'],
+    summary: 'Turns agent control on or off; it is off at every start and off revokes every grant.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  controlCreateGrant: defineRoute({
+    id: 'controlCreateGrant',
+    method: 'POST',
+    path: '/api/v3/terminal/control/grants',
+    params: null,
+    query: null,
+    body: ControlCreateGrantBodySchema,
+    response: ControlCreateGrantResponseSchema,
+    successStatus: 200,
+    errors: ['control_disabled', 'grant_not_found', 'control_budget'],
+    summary: 'Creates a grant that a script or an agent can use; the answer is the only time its bearer is shown.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  controlRevokeGrant: defineRoute({
+    id: 'controlRevokeGrant',
+    method: 'POST',
+    path: '/api/v3/terminal/control/grants/:id/revoke',
+    params: ControlGrantParamsSchema,
+    query: null,
+    body: EmptyBodySchema,
+    response: ControlRevokeGrantResponseSchema,
+    successStatus: 200,
+    errors: ['grant_not_found'],
+    summary: 'Revokes one grant; its bearer stops working at once and no session is ended.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  controlPause: defineRoute({
+    id: 'controlPause',
+    method: 'POST',
+    path: '/api/v3/terminal/control/pause',
+    params: null,
+    query: null,
+    body: EmptyBodySchema,
+    response: ControlViewSchema,
+    successStatus: 200,
+    errors: [],
+    summary: 'Pauses agent control: every grant is revoked and every wait ends; no session is ended.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  controlResume: defineRoute({
+    id: 'controlResume',
+    method: 'POST',
+    path: '/api/v3/terminal/control/resume',
+    params: null,
+    query: null,
+    body: EmptyBodySchema,
+    response: ControlViewSchema,
+    successStatus: 200,
+    errors: ['control_disabled'],
+    summary: 'Ends a pause; refused while the audit cannot be written.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  controlTakeOver: defineRoute({
+    id: 'controlTakeOver',
+    method: 'POST',
+    path: '/api/v3/terminal/control/sessions/:name/take-over',
+    params: TerminalNameParamsSchema,
+    query: null,
+    body: EmptyBodySchema,
+    response: ControlTakeOverResponseSchema,
+    successStatus: 200,
+    errors: ['terminal_not_found'],
+    summary: 'Takes a session back from every grant; from then on no grant can use it.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  controlAudit: defineRoute({
+    id: 'controlAudit',
+    method: 'GET',
+    path: '/api/v3/terminal/control/audit',
+    params: null,
+    query: ControlAuditQuerySchema,
+    body: null,
+    response: ControlAuditResponseSchema,
+    successStatus: 200,
+    errors: [],
+    summary: 'The newest lines of the control audit: metadata only, no prompt, result, path or secret.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  controlWhoami: defineRoute({
+    id: 'controlWhoami',
+    method: 'GET',
+    path: '/api/v3/control/grant',
+    params: null,
+    query: null,
+    body: null,
+    response: ControlWhoamiResponseSchema,
+    successStatus: 200,
+    errors: [],
+    summary: 'What the grant of the caller allows, what it used and when it ends.',
+    contentType: 'application/json',
+    access: 'grant',
+  }),
+  controlSessions: defineRoute({
+    id: 'controlSessions',
+    method: 'GET',
+    path: '/api/v3/control/sessions',
+    params: null,
+    query: null,
+    body: null,
+    response: ControlSessionsResponseSchema,
+    successStatus: 200,
+    errors: ['grant_scope'],
+    summary: 'The sessions in the scope of the grant with their readiness; other sessions do not exist for it.',
+    contentType: 'application/json',
+    access: 'grant',
+  }),
+  controlSpawn: defineRoute({
+    id: 'controlSpawn',
+    method: 'POST',
+    path: '/api/v3/control/sessions',
+    params: null,
+    query: null,
+    body: ControlSpawnBodySchema,
+    response: ControlSpawnResponseSchema,
+    successStatus: 200,
+    errors: [
+      'folder_invalid',
+      'control_budget',
+      'spawn_launch_unsafe',
+      'prompt_invalid',
+      'prompt_unverified',
+      'prompt_stalled',
+      'session_busy',
+      'human_active',
+      'terminal_limit',
+      'terminal_unavailable',
+      'claude_not_found',
+      'grant_scope',
+    ],
+    summary:
+      'Starts a session in a folder of the grant, launched as the app launches any session, with an optional prompt.',
+    contentType: 'application/json',
+    access: 'grant',
+    maxBodyBytes: CONTROL_LIMITS.promptBodyMaxBytes,
+  }),
+  controlPrompt: defineRoute({
+    id: 'controlPrompt',
+    method: 'POST',
+    path: '/api/v3/control/sessions/:name/prompt',
+    params: TerminalNameParamsSchema,
+    query: null,
+    body: ControlPromptBodySchema,
+    response: ControlPromptResponseSchema,
+    successStatus: 200,
+    errors: [
+      'terminal_not_found',
+      'grant_scope',
+      'taken_over',
+      'prompt_invalid',
+      'prompt_unverified',
+      'session_busy',
+      'session_blocked',
+      'not_observable',
+      'human_active',
+      'control_budget',
+      'prompt_stalled',
+    ],
+    summary: 'Types one prompt into a session that the monitor observed as ready; never into a dialog.',
+    contentType: 'application/json',
+    access: 'grant',
+    maxBodyBytes: CONTROL_LIMITS.promptBodyMaxBytes,
+  }),
+  controlWait: defineRoute({
+    id: 'controlWait',
+    method: 'GET',
+    path: '/api/v3/control/sessions/:name/wait',
+    params: TerminalNameParamsSchema,
+    query: ControlWaitQuerySchema,
+    body: null,
+    response: ControlWaitResponseSchema,
+    successStatus: 200,
+    errors: ['terminal_not_found', 'grant_scope', 'taken_over', 'control_budget', 'control_disabled'],
+    summary: 'Waits until a session is ready, blocked or ended, or until the time runs out.',
+    contentType: 'application/json',
+    access: 'grant',
+  }),
+  controlResult: defineRoute({
+    id: 'controlResult',
+    method: 'GET',
+    path: '/api/v3/control/sessions/:name/result',
+    params: TerminalNameParamsSchema,
+    query: ControlResultQuerySchema,
+    body: null,
+    response: ControlResultResponseSchema,
+    successStatus: 200,
+    errors: ['terminal_not_found', 'grant_scope', 'taken_over', 'not_observable', 'session_replaced'],
+    summary: 'The answer of one turn read from the transcript, bounded and labelled untrusted; never terminal output.',
+    contentType: 'application/json',
+    access: 'grant',
+  }),
+  controlInterrupt: defineRoute({
+    id: 'controlInterrupt',
+    method: 'POST',
+    path: '/api/v3/control/sessions/:name/interrupt',
+    params: TerminalNameParamsSchema,
+    query: null,
+    body: EmptyBodySchema,
+    response: ControlInterruptResponseSchema,
+    successStatus: 200,
+    errors: [
+      'terminal_not_found',
+      'grant_scope',
+      'taken_over',
+      'session_blocked',
+      'not_observable',
+      'human_active',
+      'session_busy',
+      'interrupt_stalled',
+    ],
+    summary: 'Interrupts a running turn; sends nothing at a dialog or to an idle session.',
+    contentType: 'application/json',
+    access: 'grant',
+  }),
+  controlKill: defineRoute({
+    id: 'controlKill',
+    method: 'POST',
+    path: '/api/v3/control/sessions/:name/kill',
+    params: TerminalNameParamsSchema,
+    query: null,
+    body: EmptyBodySchema,
+    response: ControlKillResponseSchema,
+    successStatus: 200,
+    errors: ['terminal_not_found', 'grant_scope', 'taken_over'],
+    summary: 'Ends a session that this grant started.',
+    contentType: 'application/json',
+    access: 'grant',
+  }),
+  controlNote: defineRoute({
+    id: 'controlNote',
+    method: 'POST',
+    path: '/api/v3/control/sessions/:name/note',
+    params: TerminalNameParamsSchema,
+    query: null,
+    body: ControlNoteBodySchema,
+    response: ControlNoteResponseSchema,
+    successStatus: 200,
+    errors: ['terminal_not_found', 'grant_scope', 'taken_over', 'control_budget'],
+    summary: 'Puts a short note of the agent on a session row, shown as untrusted text.',
+    contentType: 'application/json',
+    access: 'grant',
+  }),
+  // @wp-end CAW-95
   // @wp-begin WP-29
   explainCompletion: defineRoute({
     id: 'explainCompletion',
@@ -1063,12 +1377,30 @@ export const ACCESS_POLICY: Readonly<Record<RouteId, RouteAccess>> = {
   terminalOpenNative: 'session',
   terminalRestorable: 'session',
   terminalRestorableForget: 'session',
+  controlState: 'session',
+  controlSetMode: 'session',
+  controlCreateGrant: 'session',
+  controlRevokeGrant: 'session',
+  controlPause: 'session',
+  controlResume: 'session',
+  controlTakeOver: 'session',
+  controlAudit: 'session',
+  controlWhoami: 'grant',
+  controlSessions: 'grant',
+  controlSpawn: 'grant',
+  controlPrompt: 'grant',
+  controlWait: 'grant',
+  controlResult: 'grant',
+  controlInterrupt: 'grant',
+  controlKill: 'grant',
+  controlNote: 'grant',
   explainCompletion: 'open',
 };
 
 /**
  * Every route that changes something: the POST routes (there is no DELETE, 02 D2). The nudge of the spool is the one that
- * stays `open`; every other one needs the session cookie or, for the exchange, the one-time access code.
+ * stays `open`; every other one needs the session cookie, for the exchange the one-time access code, or for the writes of
+ * an agent the bearer of a grant.
  */
 export const WRITE_ROUTE_IDS: readonly RouteId[] = [
   'ingestNudge',
@@ -1082,6 +1414,17 @@ export const WRITE_ROUTE_IDS: readonly RouteId[] = [
   'terminalResume',
   'terminalOpenNative',
   'terminalRestorableForget',
+  'controlSetMode',
+  'controlCreateGrant',
+  'controlRevokeGrant',
+  'controlPause',
+  'controlResume',
+  'controlTakeOver',
+  'controlSpawn',
+  'controlPrompt',
+  'controlInterrupt',
+  'controlKill',
+  'controlNote',
 ];
 
 // ---- URL building --------------------------------------------------------------------------------------------------

@@ -69,10 +69,16 @@ describe('CliErrorCode (98 7.2, C19)', () => {
     expect(CLI_ERROR_CODES).not.toContain('E_ATTEMPTS_TIME_FORMAT');
   });
 
-  it('exits 2 for USAGE, 3 for TERMINALS_LIVE and 1 for everything else', () => {
+  it('exits 2 for USAGE, 3 for TERMINALS_LIVE, 20 to 29 for the control codes and 1 for everything else', () => {
     expect(cliExitCode('USAGE')).toBe(2);
     expect(cliExitCode('TERMINALS_LIVE')).toBe(3);
-    for (const code of CLI_ERROR_CODES.filter((c) => c !== 'USAGE' && c !== 'TERMINALS_LIVE')) {
+    for (const code of CLI_ERROR_CODES.filter((c) => c.startsWith('CTL_'))) {
+      expect(cliExitCode(code), code).toBeGreaterThanOrEqual(20);
+      expect(cliExitCode(code), code).toBeLessThanOrEqual(29);
+    }
+    for (const code of CLI_ERROR_CODES.filter(
+      (c) => c !== 'USAGE' && c !== 'TERMINALS_LIVE' && !c.startsWith('CTL_'),
+    )) {
       expect(cliExitCode(code), code).toBe(1);
     }
   });
@@ -239,6 +245,20 @@ describe('CliEnvelope (01 6.2)', () => {
     expect(accepts({ exitCode: 7 })).toBe(false);
     expect(accepts({ exitCode: 130 })).toBe(false);
   });
+
+  it('accepts the control exit codes 20 and 23 to 29, never 21 or 22, and ties an error to its own', () => {
+    const base = { schema: CLI_SCHEMA, command: 'term wait', ok: false, data: null, error: null, warnings: [] };
+    for (const exitCode of [20, 23, 24, 25, 26, 27, 28, 29]) {
+      expect(CliEnvelopeSchema.safeParse({ ...base, exitCode }).success, String(exitCode)).toBe(true);
+    }
+    for (const exitCode of [19, 21, 22, 30]) {
+      expect(CliEnvelopeSchema.safeParse({ ...base, exitCode }).success, String(exitCode)).toBe(false);
+    }
+    const busy = failureEnvelope('term prompt', toCliError(new McsError('CTL_BUSY', 'busy')));
+    expect(busy.exitCode).toBe(25);
+    expect(CliEnvelopeSchema.safeParse(busy).success).toBe(true);
+    expect(CliEnvelopeSchema.safeParse({ ...busy, exitCode: 1 }).success).toBe(false);
+  });
 });
 
 describe('toConfigInspection (01 6.4, I-20)', () => {
@@ -367,8 +387,17 @@ describe('control protocol (01 4.3, zod-free)', () => {
     { v: 1, op: 'ingest-replay', instanceId: ID, token: TOKEN, fromSegment: null },
   ];
 
-  it('lists the six ops, three phases and eight error codes', () => {
-    expect([...CONTROL_OPS]).toEqual(['identify', 'shutdown', 'backup', 'ingest-replay', 'terminals', 'access']);
+  it('lists the eight ops, three phases and eight error codes', () => {
+    expect([...CONTROL_OPS]).toEqual([
+      'identify',
+      'shutdown',
+      'backup',
+      'ingest-replay',
+      'terminals',
+      'access',
+      'control-status',
+      'control-pause',
+    ]);
     expect([...CONTROL_PHASES]).toEqual(['starting', 'ready', 'stopping']);
     expect([...CONTROL_ERROR_CODES]).toEqual([
       'BAD_REQUEST',

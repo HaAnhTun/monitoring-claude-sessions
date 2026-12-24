@@ -365,6 +365,45 @@ const READER_ROUTE_IDS: readonly string[] = [
   'sessionTimeline',
 ];
 
+/**
+ * The 17 routes of agent control (ADR 0116). Their rows (method, path, codes, access) are pinned in `control.test.ts`; here
+ * they are named once, so that every table of this file still covers the whole registry.
+ */
+const CONTROL_HUMAN_ROUTE_IDS: readonly RouteId[] = [
+  'controlState',
+  'controlSetMode',
+  'controlCreateGrant',
+  'controlRevokeGrant',
+  'controlPause',
+  'controlResume',
+  'controlTakeOver',
+  'controlAudit',
+];
+const CONTROL_AGENT_ROUTE_IDS: readonly RouteId[] = [
+  'controlWhoami',
+  'controlSessions',
+  'controlSpawn',
+  'controlPrompt',
+  'controlWait',
+  'controlResult',
+  'controlInterrupt',
+  'controlKill',
+  'controlNote',
+];
+const CONTROL_WRITE_ROUTE_IDS: readonly RouteId[] = [
+  'controlSetMode',
+  'controlCreateGrant',
+  'controlRevokeGrant',
+  'controlPause',
+  'controlResume',
+  'controlTakeOver',
+  'controlSpawn',
+  'controlPrompt',
+  'controlInterrupt',
+  'controlKill',
+  'controlNote',
+];
+
 function queryKeys(id: RouteId): string[] {
   const query = routes[id].query;
   if (!(query instanceof z.ZodObject)) return [];
@@ -376,10 +415,12 @@ describe('route registry (03 6.1, 13)', () => {
     // WP-29 widens RouteId with explainCompletion; compare as plain strings so this file needs no edit then
     const all: readonly string[] = ROUTE_IDS;
     const own = all.filter((id) => id !== 'explainCompletion');
-    expect([...own].sort()).toEqual(TABLE.map(([id]) => id).sort());
-    // 51: the restore list and its forget (ADR 0113) are two more rows
-    expect(own).toHaveLength(51);
-    expect(all).toHaveLength(all.includes('explainCompletion') ? 52 : 51);
+    const control: readonly string[] = [...CONTROL_HUMAN_ROUTE_IDS, ...CONTROL_AGENT_ROUTE_IDS];
+    expect([...own].sort()).toEqual([...TABLE.map(([id]) => id), ...control].sort());
+    // 68: the restore list and its forget (ADR 0113) and the 17 routes of agent control (ADR 0116)
+    expect(control).toHaveLength(17);
+    expect(own).toHaveLength(68);
+    expect(all).toHaveLength(all.includes('explainCompletion') ? 69 : 68);
     expect(Object.keys(routes).sort()).toEqual([...ROUTE_IDS].sort());
   });
 
@@ -473,7 +514,9 @@ describe('route registry (03 6.1, 13)', () => {
   });
 
   it('the codes of the access and terminal routes are listed by the routes that produce them', () => {
-    const listedBy = (code: ErrorCode): string[] => ROUTE_IDS.filter((id) => routes[id].errors.includes(code)).sort();
+    // the control routes (ADR 0116) list some of these codes too; their rows are pinned in `control.test.ts`
+    const listedBy = (code: ErrorCode): string[] =>
+      ROUTE_IDS.filter((id) => !id.startsWith('control') && routes[id].errors.includes(code)).sort();
     expect(listedBy('access_code_invalid')).toEqual(['authExchange']);
     expect(listedBy('access_rate_limited')).toEqual(['authExchange']);
     expect(listedBy('upgrade_required')).toEqual(['terminalSocket']);
@@ -541,20 +584,26 @@ describe('route registry (03 6.1, 13)', () => {
 });
 
 describe('route metadata (02 2.1, A1)', () => {
-  it('is open except the nine content routes (reader), the projects, terminal and logout routes (session) and the exchange (ticket)', () => {
+  it('is open except the nine content routes (reader), the projects, terminal, control and logout routes (session), the control routes of an agent (grant) and the exchange (ticket)', () => {
     for (const id of ROUTE_IDS) {
       const expected: RouteAccess = READER_ROUTE_IDS.includes(id)
         ? 'reader'
-        : PROJECT_ROUTE_IDS.includes(id) || TERMINAL_ROUTE_IDS.includes(id) || id === 'authLogout'
+        : PROJECT_ROUTE_IDS.includes(id) ||
+            TERMINAL_ROUTE_IDS.includes(id) ||
+            CONTROL_HUMAN_ROUTE_IDS.includes(id) ||
+            id === 'authLogout'
           ? 'session'
-          : id === 'authExchange'
-            ? 'ticket'
-            : 'open';
+          : CONTROL_AGENT_ROUTE_IDS.includes(id)
+            ? 'grant'
+            : id === 'authExchange'
+              ? 'ticket'
+              : 'open';
       expect(routes[id].access, id).toBe(expected);
     }
     expect(ROUTE_IDS.filter((id) => routes[id].access === 'reader')).toHaveLength(9);
-    // 15: the restore list and its forget (ADR 0113) need the cookie as well
-    expect(ROUTE_IDS.filter((id) => routes[id].access === 'session')).toHaveLength(15);
+    // 23: the 15 of the projects and the terminal, and the 8 a person uses to control agents (ADR 0116)
+    expect(ROUTE_IDS.filter((id) => routes[id].access === 'session')).toHaveLength(23);
+    expect(ROUTE_IDS.filter((id) => routes[id].access === 'grant')).toHaveLength(9);
     expect(ROUTE_IDS.filter((id) => routes[id].access === 'ticket')).toEqual(['authExchange']);
   });
 
@@ -601,27 +650,36 @@ describe('ACCESS_POLICY and WRITE_ROUTE_IDS (02 2.1: the policy table the meta-t
 
   it('pins the session routes and the one ticket route', () => {
     const session = ROUTE_IDS.filter((id) => ACCESS_POLICY[id] === 'session');
-    expect([...session].sort()).toEqual([...PROJECT_ROUTE_IDS, ...TERMINAL_ROUTE_IDS, 'authLogout'].sort());
+    expect([...session].sort()).toEqual(
+      [...PROJECT_ROUTE_IDS, ...TERMINAL_ROUTE_IDS, ...CONTROL_HUMAN_ROUTE_IDS, 'authLogout'].sort(),
+    );
+    expect(ROUTE_IDS.filter((id) => ACCESS_POLICY[id] === 'grant').sort()).toEqual([...CONTROL_AGENT_ROUTE_IDS].sort());
     expect(ROUTE_IDS.filter((id) => ACCESS_POLICY[id] === 'ticket')).toEqual(['authExchange']);
   });
 
   it('lists the write routes: every POST of the registry and no GET', () => {
-    expect([...WRITE_ROUTE_IDS].sort()).toEqual([...EXPECTED_WRITE_ROUTE_IDS].sort());
+    expect([...WRITE_ROUTE_IDS].sort()).toEqual([...EXPECTED_WRITE_ROUTE_IDS, ...CONTROL_WRITE_ROUTE_IDS].sort());
     expect(new Set(WRITE_ROUTE_IDS).size).toBe(WRITE_ROUTE_IDS.length);
     expect(ROUTE_IDS.filter((id) => routes[id].method === 'POST').sort()).toEqual([...WRITE_ROUTE_IDS].sort());
     for (const id of WRITE_ROUTE_IDS) expect(ROUTE_IDS as readonly string[], id).toContain(id);
   });
 
-  it('every write route is session or ticket, except the nudge of the spool', () => {
+  it('every write route is session, ticket or grant, except the nudge of the spool', () => {
     for (const id of WRITE_ROUTE_IDS) {
       const access = ACCESS_POLICY[id];
       if (id === 'ingestNudge') expect(access, id).toBe('open');
+      else if (CONTROL_AGENT_ROUTE_IDS.includes(id)) expect(access, id).toBe('grant');
       else expect(['session', 'ticket'], id).toContain(access);
     }
   });
 
-  it('every session route is a terminal, folder-write, folder, resume-eligibility or logout route', () => {
-    const allowed = new Set<string>([...PROJECT_ROUTE_IDS, ...TERMINAL_ROUTE_IDS, 'authLogout']);
+  it('every session route is a terminal, control, folder-write, folder, resume-eligibility or logout route', () => {
+    const allowed = new Set<string>([
+      ...PROJECT_ROUTE_IDS,
+      ...TERMINAL_ROUTE_IDS,
+      ...CONTROL_HUMAN_ROUTE_IDS,
+      'authLogout',
+    ]);
     for (const id of ROUTE_IDS) if (ACCESS_POLICY[id] === 'session') expect(allowed.has(id), id).toBe(true);
   });
 
@@ -629,6 +687,8 @@ describe('ACCESS_POLICY and WRITE_ROUTE_IDS (02 2.1: the policy table the meta-t
     for (const id of ROUTE_IDS) {
       if (routes[id].method !== 'GET') continue;
       if (PROJECT_ROUTE_IDS.includes(id) || TERMINAL_ROUTE_IDS.includes(id)) continue;
+      // the control routes are not monitoring reads (ADR 0116)
+      if (CONTROL_HUMAN_ROUTE_IDS.includes(id) || CONTROL_AGENT_ROUTE_IDS.includes(id)) continue;
       expect(['open', 'reader'], id).toContain(ACCESS_POLICY[id]);
     }
   });

@@ -1,5 +1,6 @@
 export * from './access.ts';
 export * from './control.ts';
+export * from './control-grants.ts';
 export * from './env-names.ts';
 
 export * from './hook-envelope.ts';

@@ -83,7 +83,14 @@ describe('the user instance operations (06 1.8)', () => {
   const line = (o: Record<string, unknown>): string => JSON.stringify(o);
 
   it('lists terminals and access among the operations', () => {
-    expect([...CONTROL_OPS]).toEqual(['identify', 'shutdown', 'backup', 'ingest-replay', 'terminals', 'access']);
+    expect([...CONTROL_OPS].slice(0, 6)).toEqual([
+      'identify',
+      'shutdown',
+      'backup',
+      'ingest-replay',
+      'terminals',
+      'access',
+    ]);
     expect(controlTimeoutMs('terminals')).toBe(2000);
     expect(controlTimeoutMs('access')).toBe(2000);
   });
@@ -219,5 +226,75 @@ describe('the user instance operations (06 1.8)', () => {
   it('keeps the shutdown reply exact: force is a request key only', () => {
     expect(parseControlResponse(line({ v: 1, ok: true, op: 'shutdown', phase: 'stopping', force: true }))).toBeNull();
     expect(parseControlResponse(line({ v: 1, ok: true, op: 'shutdown', phase: 'stopping' }))).not.toBeNull();
+  });
+});
+
+describe('TC-CTL-07 the two control operations of agent control (ADR 0116)', () => {
+  const request = (op: string, extra: Record<string, unknown> = {}): string =>
+    JSON.stringify({ v: 1, op, instanceId: ID, token: TOKEN, ...extra });
+  const reply = (body: Record<string, unknown>): string => JSON.stringify({ v: 1, ok: true, ...body });
+
+  it('are on the list of operations and there is no consent operation', () => {
+    expect([...CONTROL_OPS].slice(-2)).toEqual(['control-status', 'control-pause']);
+    for (const op of CONTROL_OPS) expect(op).not.toContain('consent');
+    for (const op of ['control-status', 'control-pause'] as const) expect(controlTimeoutMs(op)).toBe(2000);
+  });
+
+  it('parses a request with the instance id and the token and nothing else', () => {
+    for (const op of ['control-status', 'control-pause'] as const) {
+      expect(parseControlRequest(request(op))).toEqual({ v: 1, op, instanceId: ID, token: TOKEN });
+      expect(parseControlRequest(request(op, { mode: 'on' }))).toBeNull();
+      expect(parseControlRequest(JSON.stringify({ v: 1, op, instanceId: ID }))).toBeNull();
+      expect(parseControlRequest(JSON.stringify({ v: 1, op, token: TOKEN }))).toBeNull();
+    }
+    // no operation turns control on or resumes it
+    for (const op of ['control-on', 'control-resume', 'control-grant']) {
+      expect(parseControlRequest(request(op)), op).toBeNull();
+    }
+  });
+
+  it('takes a line of exactly 4096 bytes and refuses one byte more', () => {
+    for (const op of ['control-status', 'control-pause'] as const) {
+      const base = JSON.stringify({ v: 1, op, instanceId: ID, token: '' });
+      const exact = JSON.stringify({
+        v: 1,
+        op,
+        instanceId: ID,
+        token: 'a'.repeat(CONTROL_REQUEST_MAX_BYTES - base.length),
+      });
+      expect(exact).toHaveLength(4096);
+      expect(parseControlRequest(exact)).not.toBeNull();
+      expect(parseControlRequest(exact.replace('"a', '"aa'))).toBeNull();
+    }
+  });
+
+  it('reads the status reply: a mode and a count of grants, no name, label or bearer', () => {
+    for (const mode of ['off', 'on', 'paused']) {
+      const body = { op: 'control-status', mode, grants: 2 };
+      expect(parseControlResponse(reply(body))).toEqual({ v: 1, ok: true, ...body });
+    }
+    for (const bad of [
+      { op: 'control-status', mode: 'auto', grants: 0 },
+      { op: 'control-status', mode: 'on', grants: -1 },
+      { op: 'control-status', mode: 'on', grants: 1.5 },
+      { op: 'control-status', mode: 'on' },
+      { op: 'control-status', mode: 'on', grants: 0, label: 'x' },
+      { op: 'control-status', mode: 'on', grants: 0, bearer: 'x' },
+    ]) {
+      expect(parseControlResponse(reply(bad)), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
+  it('reads the pause reply, which can only say paused: a pause never raises the power', () => {
+    expect(parseControlResponse(reply({ op: 'control-pause', mode: 'paused' }))).toEqual({
+      v: 1,
+      ok: true,
+      op: 'control-pause',
+      mode: 'paused',
+    });
+    for (const mode of ['on', 'off', undefined]) {
+      expect(parseControlResponse(reply({ op: 'control-pause', mode })), String(mode)).toBeNull();
+    }
+    expect(parseControlResponse(reply({ op: 'control-pause', mode: 'paused', grants: 0 }))).toBeNull();
   });
 });

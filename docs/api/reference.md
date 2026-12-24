@@ -61,17 +61,36 @@ sent. The contract rules (versioning, errors, pagination) are in `docs/decisions
 | [`terminalOpenNative`](#terminalopennative) | POST | `/api/v3/terminal/open-native` | session | Opens a monitored session in a new window of the person's own terminal (claude --resume); the engine plans the folder and the arguments. |
 | [`terminalRestorable`](#terminalrestorable) | GET | `/api/v3/terminal/restorable` | session | The conversations that were open in the workspace and can be offered for resume, with why one cannot; empty where nothing is kept. |
 | [`terminalRestorableForget`](#terminalrestorableforget) | POST | `/api/v3/terminal/restorable/forget` | session | Removes entries from the restore list; an unknown id is not an error and the answer counts what went. No process is touched. |
+| [`controlState`](#controlstate) | GET | `/api/v3/terminal/control/state` | session | The agent control view: the mode, the grants, the controlled sessions and the notes; no secret. |
+| [`controlSetMode`](#controlsetmode) | POST | `/api/v3/terminal/control/mode` | session | Turns agent control on or off; it is off at every start and off revokes every grant. |
+| [`controlCreateGrant`](#controlcreategrant) | POST | `/api/v3/terminal/control/grants` | session | Creates a grant that a script or an agent can use; the answer is the only time its bearer is shown. |
+| [`controlRevokeGrant`](#controlrevokegrant) | POST | `/api/v3/terminal/control/grants/:id/revoke` | session | Revokes one grant; its bearer stops working at once and no session is ended. |
+| [`controlPause`](#controlpause) | POST | `/api/v3/terminal/control/pause` | session | Pauses agent control: every grant is revoked and every wait ends; no session is ended. |
+| [`controlResume`](#controlresume) | POST | `/api/v3/terminal/control/resume` | session | Ends a pause; refused while the audit cannot be written. |
+| [`controlTakeOver`](#controltakeover) | POST | `/api/v3/terminal/control/sessions/:name/take-over` | session | Takes a session back from every grant; from then on no grant can use it. |
+| [`controlAudit`](#controlaudit) | GET | `/api/v3/terminal/control/audit` | session | The newest lines of the control audit: metadata only, no prompt, result, path or secret. |
+| [`controlWhoami`](#controlwhoami) | GET | `/api/v3/control/grant` | grant | What the grant of the caller allows, what it used and when it ends. |
+| [`controlSessions`](#controlsessions) | GET | `/api/v3/control/sessions` | grant | The sessions in the scope of the grant with their readiness; other sessions do not exist for it. |
+| [`controlSpawn`](#controlspawn) | POST | `/api/v3/control/sessions` | grant | Starts a session in a folder of the grant, launched as the app launches any session, with an optional prompt. |
+| [`controlPrompt`](#controlprompt) | POST | `/api/v3/control/sessions/:name/prompt` | grant | Types one prompt into a session that the monitor observed as ready; never into a dialog. |
+| [`controlWait`](#controlwait) | GET | `/api/v3/control/sessions/:name/wait` | grant | Waits until a session is ready, blocked or ended, or until the time runs out. |
+| [`controlResult`](#controlresult) | GET | `/api/v3/control/sessions/:name/result` | grant | The answer of one turn read from the transcript, bounded and labelled untrusted; never terminal output. |
+| [`controlInterrupt`](#controlinterrupt) | POST | `/api/v3/control/sessions/:name/interrupt` | grant | Interrupts a running turn; sends nothing at a dialog or to an idle session. |
+| [`controlKill`](#controlkill) | POST | `/api/v3/control/sessions/:name/kill` | grant | Ends a session that this grant started. |
+| [`controlNote`](#controlnote) | POST | `/api/v3/control/sessions/:name/note` | grant | Puts a short note of the agent on a session row, shown as untrusted text. |
 | [`explainCompletion`](#explaincompletion) | GET | `/api/v3/completion` | open | Whether an unattended run really finished: the outcome (completed, failed or not terminal), the lifecycle state and the evidence. Give exactly one of session (a session id), label (an exact, case-sensitive label, 1..200 characters) and attemptPart (0..512 characters; the empty part is allowed). A terminal outcome rests on observed evidence only. |
 
 ## Access
 
 Each route section names who may call it (`Access:`). The access and terminal routes and the folder routes exist on the user
 instance only; a task instance answers `route_not_found` for them.
+The agent control routes (ADR 0116) are served only by a user instance that has a control plane; without one they answer `route_not_found`.
 
 - `open`: any local client that passes the Host and Origin checks.
 - `reader`: a valid session cookie, or on a GET the control token as `Authorization: Bearer <token>`; served open when the instance has no access service (a task instance).
 - `ticket`: the one route that redeems the one-time access code (`authExchange`) and answers with the session cookie.
 - `session`: a valid session cookie (an HttpOnly cookie that `authExchange` sets).
+- `grant`: the bearer of a control grant that a person created (`Authorization: Bearer`, ADR 0116); no cookie, no control token and no request with an `Origin` header. Exactly the routes below `/api/v3/control/`.
 
 ## Errors every route can answer
 
@@ -682,6 +701,215 @@ Removes entries from the restore list; an unknown id is not an error and the ans
 - Response: [`api/terminalRestorableForget.response.schema.json`](../../schemas/api/terminalRestorableForget.response.schema.json)
 - Specific errors: `terminal_unavailable`
 
+## controlState
+
+`GET /api/v3/terminal/control/state`
+
+The agent control view: the mode, the grants, the controlled sessions and the notes; no secret.
+
+- Success: 200 `application/json`
+- Access: session
+- Response: [`api/controlState.response.schema.json`](../../schemas/api/controlState.response.schema.json)
+- Specific errors: none
+
+## controlSetMode
+
+`POST /api/v3/terminal/control/mode`
+
+Turns agent control on or off; it is off at every start and off revokes every grant.
+
+- Success: 200 `application/json`
+- Access: session
+- Body: `mode` (required) ([`api/controlSetMode.body.schema.json`](../../schemas/api/controlSetMode.body.schema.json))
+- Response: [`api/controlSetMode.response.schema.json`](../../schemas/api/controlSetMode.response.schema.json)
+- Specific errors: `terminal_unavailable`
+
+## controlCreateGrant
+
+`POST /api/v3/terminal/control/grants`
+
+Creates a grant that a script or an agent can use; the answer is the only time its bearer is shown.
+
+- Success: 200 `application/json`
+- Access: session
+- Body: `label` (required), `verbs` (required), `folders` (required), `named` (required), `ttlSeconds` (required), `budgets` (required), `allowUnpromptedChildren` (required) ([`api/controlCreateGrant.body.schema.json`](../../schemas/api/controlCreateGrant.body.schema.json))
+- Response: [`api/controlCreateGrant.response.schema.json`](../../schemas/api/controlCreateGrant.response.schema.json)
+- Specific errors: `control_disabled`, `grant_not_found`, `control_budget`
+
+## controlRevokeGrant
+
+`POST /api/v3/terminal/control/grants/:id/revoke`
+
+Revokes one grant; its bearer stops working at once and no session is ended.
+
+- Success: 200 `application/json`
+- Access: session
+- Path parameters: `id` (required) ([`api/controlRevokeGrant.params.schema.json`](../../schemas/api/controlRevokeGrant.params.schema.json))
+- Body ([`api/controlRevokeGrant.body.schema.json`](../../schemas/api/controlRevokeGrant.body.schema.json))
+- Response: [`api/controlRevokeGrant.response.schema.json`](../../schemas/api/controlRevokeGrant.response.schema.json)
+- Specific errors: `grant_not_found`
+
+## controlPause
+
+`POST /api/v3/terminal/control/pause`
+
+Pauses agent control: every grant is revoked and every wait ends; no session is ended.
+
+- Success: 200 `application/json`
+- Access: session
+- Body ([`api/controlPause.body.schema.json`](../../schemas/api/controlPause.body.schema.json))
+- Response: [`api/controlPause.response.schema.json`](../../schemas/api/controlPause.response.schema.json)
+- Specific errors: none
+
+## controlResume
+
+`POST /api/v3/terminal/control/resume`
+
+Ends a pause; refused while the audit cannot be written.
+
+- Success: 200 `application/json`
+- Access: session
+- Body ([`api/controlResume.body.schema.json`](../../schemas/api/controlResume.body.schema.json))
+- Response: [`api/controlResume.response.schema.json`](../../schemas/api/controlResume.response.schema.json)
+- Specific errors: `control_disabled`
+
+## controlTakeOver
+
+`POST /api/v3/terminal/control/sessions/:name/take-over`
+
+Takes a session back from every grant; from then on no grant can use it.
+
+- Success: 200 `application/json`
+- Access: session
+- Path parameters: `name` (required) ([`api/controlTakeOver.params.schema.json`](../../schemas/api/controlTakeOver.params.schema.json))
+- Body ([`api/controlTakeOver.body.schema.json`](../../schemas/api/controlTakeOver.body.schema.json))
+- Response: [`api/controlTakeOver.response.schema.json`](../../schemas/api/controlTakeOver.response.schema.json)
+- Specific errors: `terminal_not_found`
+
+## controlAudit
+
+`GET /api/v3/terminal/control/audit`
+
+The newest lines of the control audit: metadata only, no prompt, result, path or secret.
+
+- Success: 200 `application/json`
+- Access: session
+- Query parameters: `limit` ([`api/controlAudit.query.schema.json`](../../schemas/api/controlAudit.query.schema.json))
+- Response: [`api/controlAudit.response.schema.json`](../../schemas/api/controlAudit.response.schema.json)
+- Specific errors: none
+
+## controlWhoami
+
+`GET /api/v3/control/grant`
+
+What the grant of the caller allows, what it used and when it ends.
+
+- Success: 200 `application/json`
+- Access: grant
+- Response: [`api/controlWhoami.response.schema.json`](../../schemas/api/controlWhoami.response.schema.json)
+- Specific errors: none
+
+## controlSessions
+
+`GET /api/v3/control/sessions`
+
+The sessions in the scope of the grant with their readiness; other sessions do not exist for it.
+
+- Success: 200 `application/json`
+- Access: grant
+- Response: [`api/controlSessions.response.schema.json`](../../schemas/api/controlSessions.response.schema.json)
+- Specific errors: `grant_scope`
+
+## controlSpawn
+
+`POST /api/v3/control/sessions`
+
+Starts a session in a folder of the grant, launched as the app launches any session, with an optional prompt.
+
+- Success: 200 `application/json`
+- Access: grant
+- Body: `folder`, `prompt` ([`api/controlSpawn.body.schema.json`](../../schemas/api/controlSpawn.body.schema.json))
+- Response: [`api/controlSpawn.response.schema.json`](../../schemas/api/controlSpawn.response.schema.json)
+- Specific errors: `folder_invalid`, `control_budget`, `spawn_launch_unsafe`, `prompt_invalid`, `prompt_unverified`, `prompt_stalled`, `session_busy`, `human_active`, `terminal_limit`, `terminal_unavailable`, `claude_not_found`, `grant_scope`
+
+## controlPrompt
+
+`POST /api/v3/control/sessions/:name/prompt`
+
+Types one prompt into a session that the monitor observed as ready; never into a dialog.
+
+- Success: 200 `application/json`
+- Access: grant
+- Path parameters: `name` (required) ([`api/controlPrompt.params.schema.json`](../../schemas/api/controlPrompt.params.schema.json))
+- Body: `text` (required), `key` ([`api/controlPrompt.body.schema.json`](../../schemas/api/controlPrompt.body.schema.json))
+- Response: [`api/controlPrompt.response.schema.json`](../../schemas/api/controlPrompt.response.schema.json)
+- Specific errors: `terminal_not_found`, `grant_scope`, `taken_over`, `prompt_invalid`, `prompt_unverified`, `session_busy`, `session_blocked`, `not_observable`, `human_active`, `control_budget`, `prompt_stalled`
+
+## controlWait
+
+`GET /api/v3/control/sessions/:name/wait`
+
+Waits until a session is ready, blocked or ended, or until the time runs out.
+
+- Success: 200 `application/json`
+- Access: grant
+- Path parameters: `name` (required) ([`api/controlWait.params.schema.json`](../../schemas/api/controlWait.params.schema.json))
+- Query parameters: `after`, `until`, `timeoutMs` ([`api/controlWait.query.schema.json`](../../schemas/api/controlWait.query.schema.json))
+- Response: [`api/controlWait.response.schema.json`](../../schemas/api/controlWait.response.schema.json)
+- Specific errors: `terminal_not_found`, `grant_scope`, `taken_over`, `control_budget`, `control_disabled`
+
+## controlResult
+
+`GET /api/v3/control/sessions/:name/result`
+
+The answer of one turn read from the transcript, bounded and labelled untrusted; never terminal output.
+
+- Success: 200 `application/json`
+- Access: grant
+- Path parameters: `name` (required) ([`api/controlResult.params.schema.json`](../../schemas/api/controlResult.params.schema.json))
+- Query parameters: `turn` ([`api/controlResult.query.schema.json`](../../schemas/api/controlResult.query.schema.json))
+- Response: [`api/controlResult.response.schema.json`](../../schemas/api/controlResult.response.schema.json)
+- Specific errors: `terminal_not_found`, `grant_scope`, `taken_over`, `not_observable`, `session_replaced`
+
+## controlInterrupt
+
+`POST /api/v3/control/sessions/:name/interrupt`
+
+Interrupts a running turn; sends nothing at a dialog or to an idle session.
+
+- Success: 200 `application/json`
+- Access: grant
+- Path parameters: `name` (required) ([`api/controlInterrupt.params.schema.json`](../../schemas/api/controlInterrupt.params.schema.json))
+- Body ([`api/controlInterrupt.body.schema.json`](../../schemas/api/controlInterrupt.body.schema.json))
+- Response: [`api/controlInterrupt.response.schema.json`](../../schemas/api/controlInterrupt.response.schema.json)
+- Specific errors: `terminal_not_found`, `grant_scope`, `taken_over`, `session_blocked`, `not_observable`, `human_active`, `session_busy`, `interrupt_stalled`
+
+## controlKill
+
+`POST /api/v3/control/sessions/:name/kill`
+
+Ends a session that this grant started.
+
+- Success: 200 `application/json`
+- Access: grant
+- Path parameters: `name` (required) ([`api/controlKill.params.schema.json`](../../schemas/api/controlKill.params.schema.json))
+- Body ([`api/controlKill.body.schema.json`](../../schemas/api/controlKill.body.schema.json))
+- Response: [`api/controlKill.response.schema.json`](../../schemas/api/controlKill.response.schema.json)
+- Specific errors: `terminal_not_found`, `grant_scope`, `taken_over`
+
+## controlNote
+
+`POST /api/v3/control/sessions/:name/note`
+
+Puts a short note of the agent on a session row, shown as untrusted text.
+
+- Success: 200 `application/json`
+- Access: grant
+- Path parameters: `name` (required) ([`api/controlNote.params.schema.json`](../../schemas/api/controlNote.params.schema.json))
+- Body: `text` (required), `ttlSeconds` ([`api/controlNote.body.schema.json`](../../schemas/api/controlNote.body.schema.json))
+- Response: [`api/controlNote.response.schema.json`](../../schemas/api/controlNote.response.schema.json)
+- Specific errors: `terminal_not_found`, `grant_scope`, `taken_over`, `control_budget`
+
 ## explainCompletion
 
 `GET /api/v3/completion`
@@ -719,7 +947,7 @@ Event names: `hello`, `change`, `heartbeat`, `reset`. Schemas: [`api/stream.sche
 
 ## Terminal events
 
-`GET /api/v3/terminal/events` (`terminalEvents`) is a server-sent event stream. Event names: `hello`, `sessions`, `heartbeat`; `sessions` carries the full list of live sessions and a client keeps the newest `version`. Schemas: [`api/terminal-events.schema.json`](../../schemas/api/terminal-events.schema.json).
+`GET /api/v3/terminal/events` (`terminalEvents`) is a server-sent event stream. Event names: `hello`, `sessions`, `heartbeat`, `control`; `sessions` carries the full list of live sessions and `control` the agent control view; a client keeps the newest `version` of each. Schemas: [`api/terminal-events.schema.json`](../../schemas/api/terminal-events.schema.json).
 
 ## Export lines
 

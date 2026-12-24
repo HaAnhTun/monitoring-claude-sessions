@@ -137,6 +137,8 @@ async function start(over: { portSource?: 'number' | 'function' } = {}): Promise
   mount('/reader-write', { access: 'reader', requireOrigin: true });
   mount('/ticket', { access: 'ticket', requireOrigin: true });
   mount('/ticket-open', { access: 'ticket', requireOrigin: false });
+  mount('/grant-read', { access: 'grant', requireOrigin: false });
+  mount('/grant-write', { access: 'grant', requireOrigin: true });
   const server = await new Promise<Server>((resolve) => {
     const listening = app.listen(port, '127.0.0.1', () => {
       resolve(listening);
@@ -458,6 +460,35 @@ describe('accessGuard: the Origin of a write or a socket (TC-SEC-12)', () => {
       403,
       'origin_not_allowed',
     );
+  });
+});
+
+describe('accessGuard: a grant route with no grant verifier (ADR 0116, fail closed)', () => {
+  it('is 401 grant_required for a live cookie, the control token and nothing at all, and runs no handler', async () => {
+    const h = await start();
+    const { cookie } = h.signIn();
+    const states: Record<string, string>[] = [
+      {},
+      { Cookie: cookie },
+      { Authorization: `Bearer ${CONTROL_TOKEN}` },
+      { Authorization: `Bearer cawg_${'A'.repeat(43)}` },
+    ];
+    for (const [method, path] of [
+      ['GET', '/grant-read'],
+      ['POST', '/grant-write'],
+    ] as const) {
+      for (const headers of states) {
+        const reply = await httpRequest(h.port, path, {
+          method,
+          origin: originOf(h),
+          headers: { 'Content-Type': 'application/json', ...headers },
+          ...(method === 'POST' ? { body: '{}' } : {}),
+        });
+        expectRefusal(reply, 401, 'grant_required');
+        expect(reply.headers['www-authenticate']).toBe('CAW-Grant');
+      }
+    }
+    expect(h.calls.count).toBe(0);
   });
 });
 

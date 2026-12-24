@@ -6,44 +6,19 @@
 // eligibility belong to `folders.ts`; the login URL helpers and the shape of an access code to `../protocol/access.ts`.
 import { z } from 'zod';
 
-import { folderPathIssue } from '../folders/index.ts';
 import { ACCESS_CODE_RE } from '../protocol/access.ts';
+import { ControlEventSchema } from './control.ts';
 import { TerminalLinkSchema } from './folders.ts';
 import { CountSchema, EpochSchema, InstanceIdSchema, ProjectIdSchema, SessionIdSchema } from './ids.ts';
+import { FolderPathSchema, TERMINAL_NAME_RE, TerminalNameParamsSchema, TerminalNameSchema } from './terminal-names.ts';
 import { IsoTimeSchema } from './time.ts';
 
 // ---- names, codes and paths --------------------------------------------------------------------------------------------
 
-/** The session name of MTOP: it appears in URLs and in the socket path, so no dot, slash, backslash, NUL or space. */
-export const TERMINAL_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
-export const TerminalNameSchema = z.string().regex(TERMINAL_NAME_RE);
-
-/** Path parameters of the routes that name one terminal session. */
-export const TerminalNameParamsSchema = z.strictObject({ name: TerminalNameSchema });
+export { FolderPathSchema, TERMINAL_NAME_RE, TerminalNameParamsSchema, TerminalNameSchema };
 
 /** An access code: the alphabet and the length of `ACCESS_CODE_RE` (this area mints 43 characters, 32 random bytes). */
 export const AccessCodeSchema = z.string().regex(ACCESS_CODE_RE);
-
-const CONTROL_CHARACTER = /\p{Cc}/u;
-
-/**
- * A folder path as a route takes or sends it: 1 to 1024 characters, no control character (NUL, a line break, DEL, C1) and
- * no UNC or device path (`\\host\share`, `//host`, `\\?\`, `\\.\`, `\??\`): Windows would try to reach another machine and
- * could leak credentials over SMB. The relative, drive and name rules are the engine's (`windowsFolderPath`), which answers
- * `folder_invalid` with a reason; the first two checks here keep the worst inputs out of every layer.
- */
-export const FolderPathSchema = z
-  .string()
-  .min(1)
-  .max(1024)
-  .refine((path) => !CONTROL_CHARACTER.test(path), { error: 'A folder path has no control characters' })
-  .refine(
-    (path) => {
-      const issue = folderPathIssue(path);
-      return issue !== 'unc' && issue !== 'device';
-    },
-    { error: 'A folder on a network share or a device is not allowed' },
-  );
 
 // ---- bodies and responses ------------------------------------------------------------------------------------------------
 
@@ -234,7 +209,7 @@ export type TerminalServerMessage = z.infer<typeof TerminalServerMessageSchema>;
 // ---- the session event feed (design 02 6) ------------------------------------------------------------------------------
 
 /** The named server-sent events of `GET /terminal/events`, in the order a client sees them first. */
-export const TERMINAL_EVENT_NAMES = ['hello', 'sessions', 'heartbeat'] as const;
+export const TERMINAL_EVENT_NAMES = ['hello', 'sessions', 'heartbeat', 'control'] as const;
 
 export const TerminalHelloEventSchema = z.strictObject({
   instanceId: InstanceIdSchema,
@@ -259,4 +234,6 @@ export const TerminalEventSchemas = {
   hello: TerminalHelloEventSchema,
   sessions: TerminalSessionsEventSchema,
   heartbeat: TerminalHeartbeatEventSchema,
+  // the agent control view (ADR 0116), latest wins like `sessions`
+  control: ControlEventSchema,
 } as const;
