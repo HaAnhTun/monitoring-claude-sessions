@@ -1,8 +1,8 @@
 // Docker POSIX harness (ADR 0065 item 4, V4 decision 8). Streams a clean source tree into throw-away labelled containers and runs
 // the CI gates inside as the unprivileged `node` user. No host folder is ever mounted; only containers carrying this run's label
-// are removed. Run it under the `docker` lock of the plan.
+// are removed. `--smoke` runs the clean-clone smoke in place of the gates. Run it under the `docker` lock of the plan.
 // Usage: npm run docker:posix -- [--targets node22,node24,node26,alpine24,floor] [--platform amd64|arm64|all] [--quick]
-//        [--ref <git ref> | --worktree] [--bundle] [--out <dir>] [--keep] [--no-build] [--prune [--images]] [--dry-run]
+//        [--ref <git ref> | --worktree] [--bundle | --smoke] [--out <dir>] [--keep] [--no-build] [--prune [--images]] [--dry-run]
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
@@ -39,6 +39,7 @@ export function parseArgs(argv) {
     ref: undefined,
     worktree: false,
     bundle: false,
+    smoke: false,
     out: undefined,
     keep: false,
     prune: false,
@@ -87,6 +88,9 @@ export function parseArgs(argv) {
       case '--bundle':
         opts.bundle = true;
         break;
+      case '--smoke':
+        opts.smoke = true;
+        break;
       case '--keep':
         opts.keep = true;
         break;
@@ -117,6 +121,9 @@ export function parseArgs(argv) {
   if (opts.worktree && opts.ref !== undefined) throw new UsageError('--worktree and --ref are mutually exclusive');
   if (opts.worktree && opts.bundle) {
     throw new UsageError('--bundle is for --ref runs only: the committed bundle of a working tree is stale by design');
+  }
+  if (opts.smoke && opts.bundle) {
+    throw new UsageError('--smoke and --bundle are mutually exclusive: the smoke runs no npm step');
   }
   if (opts.images && !opts.prune) throw new UsageError('--images only goes with --prune');
   if (!opts.worktree && opts.ref === undefined) opts.ref = 'HEAD';
@@ -201,12 +208,12 @@ function describePlan(opts, runs, source) {
     if (TARGETS[run.target].floor) lines.push(`    gates: launcher --version expects the floor message and exit 1`);
     else
       lines.push(
-        `    gates: ${gatesFor({ quick: run.quick, bundle: opts.bundle })
+        `    gates: ${gatesFor({ quick: run.quick, bundle: opts.bundle, smoke: opts.smoke })
           .map(([, c]) => c)
           .join(' ; ')}`,
       );
     lines.push(`    docker ${buildArgs(run.target, run.platform).join(' ')}   (only when the image is missing)`);
-    const args = runArgs({ runId: '<run id>', ...run, bundle: opts.bundle, keep: opts.keep });
+    const args = runArgs({ runId: '<run id>', ...run, bundle: opts.bundle, keep: opts.keep, smoke: opts.smoke });
     lines.push(`    docker ${args.slice(0, -1).join(' ')} <script>`);
   }
   lines.push('nothing was started (dry run)');
@@ -345,11 +352,8 @@ export async function runHarness(argv, io = {}) {
       let text = '';
       if (failure === undefined && !interrupted) {
         const input = opts.worktree ? createWorktreeTar(repo, files) : gitArchive(repo, sha);
-        const result = await runDocker(ctx, runArgs({ runId, ...run, bundle: opts.bundle, keep: opts.keep }), {
-          input,
-          sink: log,
-          onChild: (child) => (current = child),
-        });
+        const args = runArgs({ runId, ...run, bundle: opts.bundle, keep: opts.keep, smoke: opts.smoke });
+        const result = await runDocker(ctx, args, { input, sink: log, onChild: (child) => (current = child) });
         code = result.code;
         text = result.out;
       }
@@ -383,6 +387,7 @@ export async function runHarness(argv, io = {}) {
     finishedAt: new Date().toISOString(),
     source: opts.worktree ? { kind: 'worktree', files: files.length } : { kind: 'ref', ref: opts.ref, sha },
     bundle: opts.bundle,
+    smoke: opts.smoke,
     kept: opts.keep,
     result: interrupted ? 'interrupted' : passed ? 'pass' : 'fail',
     targets: results,

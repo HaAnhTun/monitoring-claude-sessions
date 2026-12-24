@@ -65,7 +65,8 @@
     "release-check": "node scripts/release-check.mjs",
     "docs:gen": "node scripts/gen-docs.mjs",
     "docs:check": "node scripts/gen-docs.mjs --check && node scripts/doc-commands.mjs",
-    "plugin:test": "node scripts/plugin-flow.mjs"
+    "plugin:test": "node scripts/plugin-flow.mjs",
+    "smoke:clean-clone": "node scripts/clean-clone-smoke.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -21,6 +21,11 @@ interface StepRecord {
   tail: string;
   output: string;
   pid?: number;
+  ms: number;
+}
+interface Running {
+  run: (step: string, args: string[]) => Promise<StepRecord>;
+  check: (step: string, verify: () => void) => Promise<StepRecord>;
 }
 
 const flow = flowModule as unknown as {
@@ -38,6 +43,7 @@ const flow = flowModule as unknown as {
     env: Record<string, string>;
     repo: string;
     port: number;
+    whileRunning?: (running: Running) => Promise<void>;
   }) => Promise<StepRecord[]>;
   portClosed: (port: number) => Promise<boolean>;
 };
@@ -231,6 +237,40 @@ describe('lifecycle', () => {
     expect(verify.tail).not.toContain('noise 1\n');
     expect(records.map((record) => record.step)).toEqual(['version', 'init', 'start', 'verify', 'stop', 'port-closed']);
     expect(fake.calls()).toEqual(['--version', 'init', 'start', 'verify', 'stop']);
+  });
+
+  it('runs the caller checks between status and stop and keeps going after a failed one', async () => {
+    const root = tempRoot('running');
+    const fake = fakeLauncher(root, 'doctor');
+    const env = flow.scrubbedEnv({ tripwireDir: join(root, 'trip') });
+    const records = await flow.lifecycle({
+      launcher: fake.launcher,
+      env,
+      repo: root,
+      port: await allocatePort(),
+      whileRunning: async ({ run, check }) => {
+        await run('doctor', ['doctor']);
+        await check('broken', () => {
+          throw new Error('not served');
+        });
+        await check('fine', () => undefined);
+      },
+    });
+    expect(records.map((record) => [record.step, record.ok])).toEqual([
+      ['version', true],
+      ['init', true],
+      ['start', true],
+      ['verify', true],
+      ['status', true],
+      ['doctor', false],
+      ['broken', false],
+      ['fine', true],
+      ['stop', true],
+      ['port-closed', true],
+    ]);
+    expect(records.find((record) => record.step === 'broken')!.tail).toBe('not served');
+    for (const record of records) expect(Number.isInteger(record.ms), record.step).toBe(true);
+    expect(fake.calls()).toEqual(['--version', 'init', 'start', 'verify', 'status', 'doctor', 'stop']);
   });
 
   it('runs nothing after a failed init', async () => {

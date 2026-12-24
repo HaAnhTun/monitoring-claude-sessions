@@ -212,17 +212,33 @@ function runningStatus(stdout) {
 
 /**
  * `--version`, `init`, `start`, `verify`, `status` and `stop` of the launcher for a task of the workspace `repo` on `port`, then
- * the check that the port is closed. Returns one record `{ step, ok, code, tail, output, pid? }` per step that ran. A failed
+ * the check that the port is closed. Returns one record `{ step, ok, code, tail, output, ms, pid? }` per step that ran. A failed
  * step ends the sequence, but whatever was started is stopped; a server that survives `stop` is killed by its pid.
+ *
+ * `whileRunning({ run, check })` adds steps between `status` and `stop`, while the server is up: `run(step, args)` is one more
+ * launcher command and `check(step, verify)` records whether `verify()` threw. A failed one does not stop the others.
  */
-export async function lifecycle({ launcher, env, repo, port, slug = 'smoke', timeoutMs = 90_000 }) {
+export async function lifecycle({ launcher, env, repo, port, slug = 'smoke', timeoutMs = 90_000, whileRunning }) {
   const records = [];
-  const run = async (step, args, accept = () => true) => {
-    const result = await runCommand(process.execPath, [launcher, ...args], { env, cwd: repo, timeoutMs });
-    const ok = result.code === 0 && accept(result.stdout);
-    const record = { step, ok, code: result.code, tail: tailOf(result.output), output: result.stdout };
+  const add = (step, ok, code, tail, output, since) => {
+    const record = { step, ok, code, tail, output, ms: Date.now() - since };
     records.push(record);
     return record;
+  };
+  const run = async (step, args, accept = () => true) => {
+    const since = Date.now();
+    const result = await runCommand(process.execPath, [launcher, ...args], { env, cwd: repo, timeoutMs });
+    const ok = result.code === 0 && accept(result.stdout);
+    return add(step, ok, result.code, tailOf(result.output), result.stdout, since);
+  };
+  const check = async (step, verify) => {
+    const since = Date.now();
+    try {
+      await verify();
+      return add(step, true, null, '', '', since);
+    } catch (error) {
+      return add(step, false, null, tailOf(error instanceof Error ? error.message : String(error)), '', since);
+    }
   };
   if (!(await run('version', ['--version'])).ok) return records;
   const init = ['init', '--slug', slug, '--name', 'FIXTURE smoke', '--repo', repo, '--port', String(port)];
@@ -233,19 +249,18 @@ export async function lifecycle({ launcher, env, repo, port, slug = 'smoke', tim
     const start = await run('start', ['start', ...task, '--no-open']);
     const found = /\(pid (\d+)\)/.exec(start.output);
     if (found !== null) pid = start.pid = Number(found[1]);
-    if (start.ok && (await run('verify', ['verify', ...task])).ok) {
-      await run('status', ['status', ...task], runningStatus);
+    if (
+      start.ok &&
+      (await run('verify', ['verify', ...task])).ok &&
+      (await run('status', ['status', ...task], runningStatus)).ok
+    ) {
+      await whileRunning?.({ run, check });
     }
   } finally {
     const stop = await run('stop', ['stop', ...task]);
+    const since = Date.now();
     const closed = await portClosedWithin(port, stop.ok ? 10_000 : 1000);
-    records.push({
-      step: 'port-closed',
-      ok: closed,
-      code: null,
-      tail: closed ? '' : `port ${String(port)} still accepts connections`,
-      output: '',
-    });
+    add('port-closed', closed, null, closed ? '' : `port ${String(port)} still accepts connections`, '', since);
     if (pid !== undefined && (!stop.ok || !closed)) {
       try {
         process.kill(pid, 'SIGKILL');

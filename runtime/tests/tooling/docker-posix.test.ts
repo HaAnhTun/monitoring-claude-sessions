@@ -29,6 +29,7 @@ interface RunSpec {
   quick: boolean;
   bundle: boolean;
   keep: boolean;
+  smoke?: boolean;
 }
 interface GateRow {
   name: string;
@@ -302,6 +303,55 @@ describe.runIf(gitInstalled)('harness runs (fake docker)', () => {
       ['rmi', 'ccc333ddd444'],
     ]);
     for (const call of all) expect(call.join(' ')).not.toMatch(/name=|ancestor=|reference=/);
+  });
+
+  it('--smoke runs only the clean-clone smoke: the same docker flags, no install step, every target', async () => {
+    const res = await harness(['--targets', 'node22,node24,alpine24', '--platform', 'all', '--smoke'], {
+      inspect: 0,
+      run: { node22: { code: 1, out: '| gate | result | ms |\n|---|---|---|\n| smoke | FAIL (exit 1) | 7 |\n' } },
+    });
+    expect(res.code).toBe(1);
+    const all = calls();
+    const runs = all.filter((c) => c[0] === 'run');
+    expect(runs).toHaveLength(6);
+    const { runId, targets } = summary();
+    for (const run of runs) {
+      expect(run.filter((_, i) => run[i - 1] === '--label')).toEqual(['mcs-v4-harness=1', `mcs-v4-run=${runId}`]);
+      for (const flag of FORBIDDEN) expect(run.slice(0, -1)).not.toContain(flag);
+      expect(run.some((a) => a.startsWith('--network'))).toBe(false);
+      const script = run.at(-1)!;
+      expect(script).toContain('tar -x -f -');
+      expect(script).toContain('node scripts/clean-clone-smoke.mjs --source ..');
+      expect(script).not.toMatch(/npm (?:ci|run|test)/);
+    }
+    expect(targets.map((t) => t.result)).toContain('PASS');
+    expect(targets[0]!.result).toBe('FAIL (exit 1)');
+    expect(targets).toHaveLength(6);
+  });
+
+  it('--smoke keeps the floor check and refuses --bundle, which needs npm', async () => {
+    const floor = runArgs({
+      runId: 'r1',
+      target: 'floor',
+      platform: 'amd64',
+      quick: false,
+      bundle: false,
+      keep: false,
+      smoke: true,
+    });
+    expect(floor.at(-1)).toContain('| floor | PASS | 0 |');
+    expect(floor.at(-1)).not.toContain('clean-clone-smoke');
+    const res = await harness(['--smoke', '--bundle']);
+    expect(res.code).toBe(2);
+    expect(res.stderr).toContain('--smoke');
+    expect(calls()).toEqual([]);
+  });
+
+  it('--dry-run of --smoke names the smoke as the only gate', async () => {
+    const res = await harness(['--dry-run', '--smoke', '--targets', 'node24']);
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain('gates: node scripts/clean-clone-smoke.mjs --source ..\n');
+    expect(calls()).toEqual([]);
   });
 
   it('--dry-run prints the plan and runs nothing', async () => {

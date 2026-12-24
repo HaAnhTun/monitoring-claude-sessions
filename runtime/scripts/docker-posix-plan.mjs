@@ -29,8 +29,15 @@ export const QUICK_GATES = [
   ['smoke', 'node scripts/smoke.mjs --bundle'],
 ];
 
-/** Gates of a non-floor target, in order. `npm ci` always runs first: the source tar carries no node_modules. */
-export function gatesFor({ quick, bundle }) {
+/**
+ * The one gate of `--smoke` (ADR 0076 decision 4). No `npm ci` before it: the point is a tree with nothing installed; the images
+ * keep their own npm and the script takes it off PATH. It runs from `runtime/`, so the tree is one level up.
+ */
+export const SMOKE_GATES = [['clean-clone-smoke', 'node scripts/clean-clone-smoke.mjs --source ..']];
+
+/** Gates of a non-floor target, in order. Without `smoke`, `npm ci` runs first: the source tar carries no node_modules. */
+export function gatesFor({ quick, bundle, smoke = false }) {
+  if (smoke) return SMOKE_GATES;
   const setup = [['npm ci', 'npm ci --no-audit --no-fund']];
   if (quick) {
     const list = [...setup, ...QUICK_GATES];
@@ -78,7 +85,7 @@ export function shQuote(text) {
  * The `sh -c` script run in the container: unpack the tar from stdin, then run each gate with a timer and print the
  * `| gate | result | ms |` table. A failing gate stops the later ones (they need its output) and the exit code is 1.
  */
-export function containerScript({ target, quick, bundle }) {
+export function containerScript({ target, quick, bundle, smoke }) {
   const lines = [
     'set -u',
     `cd ${WORK_DIR} || exit 90`,
@@ -99,7 +106,7 @@ export function containerScript({ target, quick, bundle }) {
     return lines.join('\n');
   }
   lines.push('cd runtime || exit 92', 'rows=""', 'status=0');
-  for (const [name, command] of gatesFor({ quick, bundle })) {
+  for (const [name, command] of gatesFor({ quick, bundle, smoke })) {
     lines.push(
       `if [ "$status" -eq 0 ]; then`,
       `  echo ${shQuote(`=== ${name}`)}`,
@@ -124,7 +131,7 @@ export function buildArgs(target, platform) {
 export const EMULATED_PERF_FACTOR = 8;
 
 /** Argument list of one target run. No volume, mount, port, host network, pid namespace or privilege flag, ever. */
-export function runArgs({ runId, target, platform, quick, bundle, keep }) {
+export function runArgs({ runId, target, platform, quick, bundle, keep, smoke }) {
   return [
     'run',
     ...(keep ? [] : ['--rm']),
@@ -152,7 +159,7 @@ export function runArgs({ runId, target, platform, quick, bundle, keep }) {
     imageTag(target, platform),
     'sh',
     '-c',
-    containerScript({ target, quick, bundle }),
+    containerScript({ target, quick, bundle, smoke }),
   ];
 }
 
