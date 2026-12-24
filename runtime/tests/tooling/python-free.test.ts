@@ -10,8 +10,20 @@ import { DOCUMENTED_ENV_VARS } from '@mcs/shared';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
 
-/** Folder names skipped anywhere in the walk (`.dev` holds ignored local run logs). */
-const SKIP_NAMES = new Set(['node_modules', 'dist', '.git', '.dev', 'coverage', 'test-results', 'playwright-report']);
+/**
+ * Folder names skipped anywhere in the walk: build output, dependencies and the two git-ignored local folders, `.dev` (working
+ * material and run logs) and `.claude` (a person's own skills and settings, which are not part of the repository).
+ */
+const SKIP_NAMES = new Set([
+  'node_modules',
+  'dist',
+  '.git',
+  '.dev',
+  '.claude',
+  'coverage',
+  'test-results',
+  'playwright-report',
+]);
 
 /** Historic records, kept as written (repository-relative, forward slashes). */
 const SKIP_PATHS = ['docs/design', 'docs/decisions', 'docs/research', 'docs/legacy'];
