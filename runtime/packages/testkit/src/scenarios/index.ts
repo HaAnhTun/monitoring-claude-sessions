@@ -1,7 +1,7 @@
 // The scenario catalogue (06 6.3): `buildScenario` writes one row below a folder and says what a reader of it must find.
-// The files depend only on the id, `nowMs` and the seed (and, for a registry entry, on the pid): the `cwd` of the records
-// and the name of the project folder are fixed text, so two builds in two folders are the same bytes. The real `~/.claude`
-// is never read, and nothing is installed anywhere.
+// The files depend only on the id, `nowMs` and the seed (and, for a registry entry, on the processes it names): the `cwd`
+// of the records and the name of the project folder are fixed text, so two builds in two folders are the same bytes. The
+// real `~/.claude` is never read, and nothing is installed anywhere.
 import { utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -11,7 +11,11 @@ import { writeFixtureMarker } from '../temp.ts';
 import { detUuid, TranscriptBuilder, type TranscriptOptions } from '../transcript.ts';
 import { buildRepo } from '../workspace.ts';
 import { AGENT_PLANS } from './agents.ts';
+import { ATTEMPTS_PLANS } from './attempts.ts';
+import { DISCOVERY_PLANS } from './discovery.ts';
 import { expectationsOf, type BuiltSession } from './expectations.ts';
+import { HOOK_PLANS } from './hooks.ts';
+import { IMPORTER_PLANS } from './importer.ts';
 import { LIFECYCLE_PLANS } from './lifecycle.ts';
 import { TOKEN_PLANS } from './tokens.ts';
 import type { PlanContext, ScenarioId, ScenarioPlan, ScenarioResult, ScenarioSession, SessionPlan } from './types.ts';
@@ -19,6 +23,7 @@ import type { PlanContext, ScenarioId, ScenarioPlan, ScenarioResult, ScenarioSes
 export type {
   ScenarioExpectation,
   ScenarioId,
+  ScenarioInstance,
   ScenarioResult,
   ScenarioSession,
   SessionExpectation,
@@ -31,6 +36,10 @@ const PLANS: ReadonlyMap<ScenarioId, ScenarioPlan> = new Map(
     ...AGENT_PLANS,
     ...TOKEN_PLANS,
     // @wp-begin WP-125
+    ...ATTEMPTS_PLANS,
+    ...IMPORTER_PLANS,
+    ...HOOK_PLANS,
+    ...DISCOVERY_PLANS,
     // @wp-end WP-125
   ]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -60,6 +69,16 @@ function touch(path: string, ms: number): void {
   utimesSync(path, at, at);
 }
 
+/** The record of a line, or null for a line that a row writes as invalid. */
+function parsedLine(line: string): unknown {
+  try {
+    const record: unknown = JSON.parse(line);
+    return record;
+  } catch {
+    return null;
+  }
+}
+
 /** The time of the first record that puts the last record of `script` at `nowMs - ageS`. */
 function startOf(
   options: Omit<TranscriptOptions, 'startMs'>,
@@ -70,7 +89,7 @@ function startOf(
   const probe = new TranscriptBuilder({ ...options, startMs: 0 });
   script(probe);
   const span = probe.lines().reduce((latest, line) => {
-    const record: unknown = JSON.parse(line);
+    const record = parsedLine(line);
     if (typeof record !== 'object' || record === null || !('timestamp' in record)) return latest;
     return typeof record.timestamp === 'string' ? Math.max(latest, Date.parse(record.timestamp)) : latest;
   }, 0);
@@ -89,9 +108,10 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
   const { repo } = buildRepo(join(root, 'repo'));
   const claudeHome = join(root, 'claude-home');
   const projectsDir = join(claudeHome, 'projects');
-  const project = `FIXTURE-${id.toLowerCase()}`;
+  const project = plan.project ?? `FIXTURE-${id.toLowerCase()}`;
   const projectDir = join(projectsDir, project);
-  const cwd = `/FIXTURE/scenarios/${id.toLowerCase()}`;
+  const cwd = plan.cwd ?? `/FIXTURE/scenarios/${id.toLowerCase()}`;
+  const cwdOf = (session: SessionPlan): string => session.cwd ?? cwd;
   const seed = `scenario|${id}|${String(o.seed ?? 1)}`;
 
   // sorted, so that the plan order of the sessions is also their path order (the tie break of the usage owner)
@@ -112,7 +132,7 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
   const specs: SessionSpec[] = plan.sessions.map((session) => {
     const sessionId = context.sessionId(session.key);
     const uuidSeed = session.uuidsOf === undefined ? undefined : context.sessionId(session.uuidsOf);
-    const base = { sessionId, cwd, ...(uuidSeed === undefined ? {} : { uuidSeed }) };
+    const base = { sessionId, cwd: cwdOf(session), ...(uuidSeed === undefined ? {} : { uuidSeed }) };
     const script = (b: TranscriptBuilder): void => {
       session.script(b, context);
     };
@@ -121,7 +141,7 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
     const facts: BuiltSession['facts'] = {
       lifecycle: session.lifecycle,
       pendingTools: session.pendingTools ?? 0,
-      invalidLines: 0,
+      invalidLines: session.invalidLines ?? 0,
       matched: plan.matched !== false,
       ...(plan.matched === false ? {} : { label: `scenario ${id}` }),
     };
@@ -137,7 +157,7 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
     return {
       id: sessionId,
       project,
-      cwd,
+      cwd: cwdOf(session),
       ...(uuidSeed === undefined ? {} : { uuidSeed }),
       startMs: startOf(base, script, o.nowMs, session.ageS),
       mtimeAgeMs: session.ageS * 1000,
@@ -151,7 +171,7 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
           agentId,
           meta: agent.meta,
           mtimeAgeMs: agent.ageS * 1000,
-          startMs: startOf({ sessionId, cwd, agentId }, agent.script, o.nowMs, agent.ageS),
+          startMs: startOf({ sessionId, cwd: cwdOf(session), agentId }, agent.script, o.nowMs, agent.ageS),
           build: (b) => {
             agent.script(b);
             agents.push(b);
@@ -177,7 +197,7 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
           {
             pid: o.pid ?? process.pid,
             sessionId: context.sessionId(session.key),
-            cwd,
+            cwd: cwdOf(session),
             kind: 'interactive',
             entrypoint: 'cli',
             startedAt: o.nowMs - session.ageS * 1000 - 60_000,
@@ -234,11 +254,11 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
 
   const hookPayloads = plan.sessions.flatMap((session) => {
     const sessionId = context.sessionId(session.key);
-    const base = { sessionId, cwd, transcriptPath: home.sessionPath(sessionId) };
+    const base = { sessionId, cwd: cwdOf(session), transcriptPath: home.sessionPath(sessionId) };
     return (session.hooks ?? []).map(({ event, extra }) => ({ event, payload: hookPayload(event, base, extra) }));
   });
 
-  return {
+  const result: ScenarioResult = {
     id,
     claudeHome,
     projectDir,
@@ -258,6 +278,19 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
       panels: { machine: false, git: false, logs: false, ledger: false, chain_log: false, attempts: false },
     },
   };
+  if (plan.finish === undefined) return result;
+  return plan.finish({
+    result,
+    root,
+    nowMs: o.nowMs,
+    pid: o.pid ?? process.pid,
+    builder: (key) => {
+      const found = built.find((session) => session.key === key);
+      if (found === undefined) throw new Error(`buildScenario: ${id} has no session ${key}`);
+      return found.main;
+    },
+    expectations: () => expectationsOf(built),
+  });
 }
 
 /** Writes the scenario under `root` (06 6.3). Rejects with `RangeError` for an unbuilt id or an unusable time. */

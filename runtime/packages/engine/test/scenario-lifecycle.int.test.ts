@@ -1,4 +1,4 @@
-// Every part 1 scenario of the testkit catalogue (06 6.3) through the real runtime: a temp instance over the scenario's repo
+// Every part 1 scenario of the testkit catalogue (06 6.3; part 2 is `scenario-importer.int.test.ts`) through the real runtime: a temp instance over the scenario's repo
 // and Claude home, ingest to idle, then the hook payloads through the built handler. The lifecycle state (02 7.4) and the
 // token totals (02 6.2) equal what the scenario expects. A difference is settled by the rule of 02, never by copying the
 // answer of the engine into the expectation. Real timers; every directory is a temp one.
@@ -7,7 +7,6 @@ import path from 'node:path';
 
 import { RUNTIME_VERSION } from '@mcs/shared';
 import {
-  SCENARIO_IDS,
   buildScenario,
   runHookHandler,
   useTempDirs,
@@ -24,6 +23,26 @@ import { buildInstanceContext, type InstanceContext } from '../src/runtime/conte
 import { createInstanceRuntime, type InstanceRuntime } from '../src/runtime/instance-runtime.ts';
 import { aggregateInstance, aggregateSession, type UsageAggregate } from '../src/tokens/aggregate.ts';
 import { initWorkspace } from '../src/workspace/init.ts';
+
+const PART_ONE: readonly ScenarioId[] = [
+  'S01',
+  'S02',
+  'S03',
+  'S04',
+  'S05',
+  'S06',
+  'S08',
+  'S09',
+  'S10',
+  'S11',
+  'S12',
+  'S13',
+  'S15',
+  'S16',
+  'S17',
+  'S18',
+  'S19',
+];
 
 const makeTemp = useTempDirs();
 const SHIPPED_DEFAULTS = readFileSync(path.join(defaultSkillDir(), 'config', 'defaults.json'), 'utf8');
@@ -132,7 +151,7 @@ function totalsOf(aggregate: UsageAggregate): UsageTotals {
   return { input, output, cacheRead, cacheCreation, turns: aggregate.messages };
 }
 
-describe.each(SCENARIO_IDS)('scenario %s through the real runtime', (id) => {
+describe.each(PART_ONE)('scenario %s through the real runtime', (id) => {
   it('ends in the expected lifecycle state with the expected usage and counts', async () => {
     const instance = await ingest(id);
     const { ctx, scenario } = instance;

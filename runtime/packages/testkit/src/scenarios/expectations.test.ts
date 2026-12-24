@@ -1,8 +1,9 @@
 // The expectations of the catalogue are computed from the builder inputs. This file checks them against a second opinion: a
 // small reader that uses no builder code and no engine code and applies the token rules of 02 6.2 to the written files
 // (message key = message id, the `iterations[0]` fallback, the per-field maximum of streaming snapshots, one count per id
-// across all files with the oldest file as owner).
-import { readFileSync, statSync } from 'node:fs';
+// across all files with the oldest file as owner) and the line rules of 02 5.3 (a BOM is dropped, a last line without a
+// line feed counts only when it is a whole object). A call that only a `PreToolUse` payload knows is an open call.
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -56,12 +57,29 @@ function maxInto(map: Map<string, Values>, id: string, values: Values): void {
   for (const [name] of FIELDS) known[name] = Math.max(known[name], values[name]);
 }
 
+/** The lines a reader takes from a transcript (02 5.3); a file that is not there yet has none. */
+function linesOf(path: string): string[] {
+  if (!existsSync(path)) return [];
+  const pieces = readFileSync(path, 'utf8').replace(String.fromCharCode(0xfeff), '').split('\n');
+  const tail = pieces.pop() ?? '';
+  return isObjectText(tail) ? [...pieces, tail] : pieces;
+}
+
+function isObjectText(text: string): boolean {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
 function readFile(path: string, session: string, isAgent: boolean): ReadFile {
   const usage = new Map<string, Values>();
   const toolUses: string[] = [];
   const results = new Map<string, boolean>();
   let invalidLines = 0;
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
+  for (const line of linesOf(path)) {
     if (line === '') continue;
     let record: Json;
     try {
@@ -80,8 +98,8 @@ function readFile(path: string, session: string, isAgent: boolean): ReadFile {
       if (block['type'] === 'tool_result') results.set(block['tool_use_id'] as string, block['is_error'] === true);
     }
   }
-  const stat = statSync(path);
-  const order = stat.birthtimeMs > 0 ? stat.birthtimeMs : stat.mtimeMs;
+  const stat = statSync(path, { throwIfNoEntry: false });
+  const order = stat === undefined ? 0 : stat.birthtimeMs > 0 ? stat.birthtimeMs : stat.mtimeMs;
   return { path, session, isAgent, order, usage, toolUses, results, invalidLines };
 }
 
@@ -125,7 +143,12 @@ function recompute(result: ScenarioResult): {
     result.sessions.map((s) => {
       const mine = files.filter((f) => f.session === s.key);
       const results = new Map(mine.flatMap((f) => [...f.results]));
-      const uses = mine.flatMap((f) => f.toolUses);
+      const inFiles = mine.flatMap((f) => f.toolUses);
+      const onlyHooked = result.hookPayloads.flatMap(({ event, payload }) => {
+        const id = payload['tool_use_id'];
+        return event === 'PreToolUse' && payload['session_id'] === s.sessionId && typeof id === 'string' ? [id] : [];
+      });
+      const uses = [...new Set([...inFiles, ...onlyHooked])];
       return [
         s.key,
         {

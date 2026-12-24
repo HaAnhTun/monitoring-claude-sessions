@@ -1,6 +1,7 @@
-// The part 1 scenario catalogue (06 6.3): two builds give the same bytes, ids are real session ids, every piece of user text
-// is FIXTURE text, the files are what each row of the catalogue says, and every age sits far from every threshold that could
-// decide a state (05 4.11.3), measured on the written files and not read from a comment.
+// The catalogue list and the part 1 scenarios (06 6.3; part 2 is `scenarios-b.test.ts`): two builds give the same bytes, ids
+// are real session ids, every piece of user text is FIXTURE text, the files are what each row of the catalogue says, and
+// every age sits far from every threshold that could decide a state (05 4.11.3), measured on the written files and not read
+// from a comment.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -32,6 +33,44 @@ const PART_ONE = [
   'S17',
   'S18',
   'S19',
+] as const;
+
+const CATALOGUE = [
+  'S01',
+  'S02',
+  'S03',
+  'S04',
+  'S05',
+  'S06',
+  'S06b',
+  'S07',
+  'S08',
+  'S09',
+  'S10',
+  'S11',
+  'S12',
+  'S13',
+  'S14',
+  'S15',
+  'S16',
+  'S17',
+  'S18',
+  'S19',
+  'S20',
+  'S21',
+  'S22',
+  'S23',
+  'S24',
+  'S25',
+  'S26',
+  'S27',
+  'S28',
+  'S29',
+  'S30',
+  'S31',
+  'S32',
+  'S33',
+  'S34',
 ] as const;
 
 /** The defaults of the runtime that a config.json cannot set (02 7.8), in seconds. */
@@ -95,14 +134,15 @@ function userTexts(record: Json): string[] {
 
 describe('listScenarios', () => {
   it('is the exported id list in order, each with a title', () => {
-    expect(SCENARIO_IDS).toEqual(PART_ONE);
-    expect(listScenarios().map((s) => s.id)).toEqual(PART_ONE);
+    expect(SCENARIO_IDS).toEqual(CATALOGUE);
+    expect(listScenarios().map((s) => s.id)).toEqual(CATALOGUE);
     for (const scenario of listScenarios()) expect(scenario.title).not.toBe('');
   });
 
   it('refuses an id that is not built and a time that is no number', async () => {
     const root = makeTemp('scenario-refused').path;
-    await expect(buildScenario('S30', root, { nowMs: NOW })).rejects.toThrow(RangeError);
+    // @ts-expect-error: an id outside the catalogue, as a caller without types could pass it
+    await expect(buildScenario('S99', root, { nowMs: NOW })).rejects.toThrow(RangeError);
     await expect(buildScenario('S01', root, { nowMs: Number.NaN })).rejects.toThrow(RangeError);
   });
 });

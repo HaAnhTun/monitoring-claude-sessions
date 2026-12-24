@@ -96,8 +96,26 @@ export interface ScenarioResult {
   hookPayloads: { event: HookEventName; payload: Record<string, unknown> }[];
   /** A `config.json` for the instance, `schema_version: 1`, patterns in JavaScript syntax. */
   configJson: Record<string, unknown>;
-  /** Only the scenario of a growing file (part 2). */
+  /**
+   * Only the scenarios whose files change later (S30, S31): writes step `step` (0, 1, ... in order) and resolves true, or
+   * false when there is no such step. After a step `expected` says what a reader of the files must find then.
+   */
   grow?: (step: number) => Promise<boolean>;
+  /** Only the scenario of two instances (S33): the first one is the `repo`, `projectDir` and `configJson` above. */
+  instances?: readonly ScenarioInstance[];
+  /** Only the scenario of disordered hooks (S32): the real spool lines, permuted, one repeated, two malformed ones added. */
+  disorder?: (lines: readonly string[]) => string[];
+}
+
+/** One monitored repo of a scenario that has two, over the same Claude home. */
+export interface ScenarioInstance {
+  repo: string;
+  projectDir: string;
+  configJson: Record<string, unknown>;
+  /** `ScenarioSession.key` of the sessions of this instance. */
+  sessions: readonly string[];
+  /** Every message id of those sessions once. */
+  instanceUsage: UsageTotals;
 }
 
 // ---- plans -------------------------------------------------------------------------------------------------------------
@@ -133,6 +151,10 @@ export interface SessionPlan {
   /** Calls of the records that no record answers (default 0). */
   pendingTools?: number;
   script: (b: TranscriptBuilder, context: PlanContext) => void;
+  /** The `cwd` of the records, when it is not the one of the scenario. */
+  cwd?: string;
+  /** Lines of the written file that no reader can parse (default 0). */
+  invalidLines?: number;
   /** Record uuids and ids are those of the named session (a resumed copy). */
   uuidsOf?: string;
   agents?: readonly AgentPlan[];
@@ -148,6 +170,26 @@ export interface ScenarioPlan {
   /** False when no prompt of the scenario can match the session rule. */
   matched?: boolean;
   sessions: readonly SessionPlan[];
+  /** The `cwd` of the records (default `/FIXTURE/scenarios/<id>`). */
+  cwd?: string;
+  /** The folder below `projects/` (default `FIXTURE-<id>`). */
+  project?: string;
+  /** What a row needs beyond a Claude home, or changes in it, once the home is written. */
+  finish?: (built: BuiltScenario) => ScenarioResult;
+}
+
+/** What `ScenarioPlan.finish` is given. */
+export interface BuiltScenario {
+  readonly result: ScenarioResult;
+  /** The folder the scenario is written into. */
+  readonly root: string;
+  readonly nowMs: number;
+  /** The process a registry entry names as alive (`BuildScenarioOptions.pid`). */
+  readonly pid: number;
+  /** The builder that wrote the main file of a session. */
+  readonly builder: (key: string) => TranscriptBuilder;
+  /** The expectations computed from the builders as they are now. */
+  readonly expectations: () => ScenarioExpectation;
 }
 
 /** The first prompt of a session: it matches the `session_rules` of the scenario configuration. */

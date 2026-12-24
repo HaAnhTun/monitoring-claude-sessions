@@ -375,6 +375,8 @@ export class TranscriptBuilder {
     this.#usageById.set(o.messageId, {
       ...base,
       output_tokens: o.outputPerRecord?.[snapshots - 1] ?? base.output_tokens,
+      // a counter that is a boolean in every record is no number (02 6.2 rule 2)
+      ...(o.booleanUsageField === undefined ? {} : { [o.booleanUsageField]: 0 }),
     });
     for (let i = 0; i < snapshots; i += 1) {
       const last = i === snapshots - 1;
@@ -814,6 +816,12 @@ export function bigTranscript(opts: {
   maxLineBytes?: number;
 }): TranscriptBuilder {
   const b = new TranscriptBuilder({ sessionId: opts.sessionId, cwd: 'FIXTURE/big', startMs: FIXTURE_EPOCH_MS });
+  fillBigTranscript(b, opts);
+  return b;
+}
+
+/** The long session of `bigTranscript` appended to `b`, until the whole file of `b` reaches `targetBytes`. */
+export function fillBigTranscript(b: TranscriptBuilder, opts: { targetBytes: number; maxLineBytes?: number }): void {
   if (opts.maxLineBytes !== undefined) {
     const head = JSON.stringify({ type: 'user', message: { role: 'user', content: 'FIXTURE long line ' } });
     const room = opts.maxLineBytes - Buffer.byteLength(head);
@@ -825,5 +833,4 @@ export function bigTranscript(opts: {
     b.user(`FIXTURE big prompt ${String(i)} ${filler}`);
     b.assistant({ messageId: `msg_fixture_big_${String(i)}`, text: `FIXTURE big answer ${String(i)} ${filler}` });
   }
-  return b;
 }
