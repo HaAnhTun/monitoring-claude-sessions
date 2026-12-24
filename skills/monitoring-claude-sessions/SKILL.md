@@ -20,6 +20,7 @@ Reference (read when needed):
 - `${CLAUDE_SKILL_DIR}/reference/configuration.md`: every configuration key, the regular expression syntax, examples.
 - `${CLAUDE_SKILL_DIR}/reference/troubleshooting.md`: symptoms, causes and fixes.
 - `${CLAUDE_SKILL_DIR}/reference/transcript-format.md`: what Claude Code writes into a transcript.
+- `${CLAUDE_SKILL_DIR}/reference/events-and-wait.md`: waiting for a session and reading its changes from a script.
 
 ## When to use
 
@@ -58,6 +59,19 @@ Health and housekeeping:
 - `$MCS migrate-workspace --task <slug>` converts a workspace made by a version before 4.0 (old regex syntax, no
   `instance.json`). It is a dry run unless `--apply`; with `--apply` it backs up to `data/backups/` first. Show the dry run
   to the user before applying. It refuses while that task's monitor runs: stop it first.
+
+## Waiting for a session: wait, never poll
+
+To act when a session needs a person, ends a turn or is proven done, block on it. Do not call `status` in a loop.
+
+```bash
+$MCS wait --task <slug> --session <id> --until turn_ended --timeout 2h
+```
+
+The exit code says how it ended: 0 met, 4 timeout, 5 the session is over without it, 6 no such session.
+`turn_ended` is not completion: `--until completed` needs observed evidence and otherwise times out.
+`$MCS events --task <slug> --follow --json` prints the changes instead. Read
+`${CLAUDE_SKILL_DIR}/reference/events-and-wait.md` for the conditions, the options and how to find the id.
 
 ## Adapting to the request
 

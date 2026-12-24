@@ -84,6 +84,26 @@ Execution state, monitor health and data freshness are three separate things.
 - **Monitor health**: `/api/v3/health` (runtime, database, ingestion, recent errors).
 - **Data freshness**: measured by the page per data source.
 
+## Attention, events and wait
+
+What a session asks of the person is read from the lifecycle rule that decided its state, not from the state alone: `S-6b` and
+`S-8b` are both `waiting_input`, and only the first blocks an agent (ADR 0107).
+
+- **The classifier** (`shared/src/attention.ts`) is one pure table, `ATTENTION_RULES`, from rule id to posture (`needs_you`,
+  `failed`, `ready`, `working`, `ended`, `unknown`). The web UI and the CLI read the same table. `unknown` and `stale` are never
+  promoted. A drift guard, `engine/src/lifecycle/attention-rules.test.ts`, fails when the rule ids of the lifecycle and of the
+  table differ, so a new rule cannot ship unclassified. The signals of the page: [attention.md](attention.md).
+- **The follower** (`engine/src/reader/change-feed.ts`) is what `events` and `wait` read: the durable stream of a running
+  instance, on loopback, checked against the instance identity, reconnected from the last change it saw. It only reads (ADR
+  0108). The wait itself is a pure machine (`shared/src/wait-machine.ts`); `completed` is decided by the completion check alone.
+  See [watching.md](watching.md).
+- **The hook marker table.** Another agent tool may run the hooks of Claude Code, and its sessions never get the events that
+  would end them. The hook handler drops a payload only when it carries a key of `FOREIGN_CALLER_MARKERS`
+  (`cli/src/hook/main.ts`, today `cursor_version`) **and** names an event that is not one of the installed Claude Code events.
+  Any doubt keeps the event. A dropped payload leaves a `FOREIGN_CALLER` line in the handler log, at most one an hour
+  (ADR 0109). `CAW_TERMINAL`, the session name that a terminal of the app gets, is a hint for tools and never an authorization
+  (ADR 0115).
+
 ## Security posture
 
 Loopback bind; `Host` and `Origin` validation against DNS rebinding and cross-site requests (not authentication); every monitoring route is
@@ -104,7 +124,9 @@ built-in `node:sqlite` behind the single driver seam `engine/src/db/driver.ts` (
 |---|---|
 | New monitor config key | `skills/monitoring-claude-sessions/config/defaults.json`, the schema in `engine/src/config`, `docs/configuration.md` and the skill's `reference/configuration.md` |
 | New runtime section key | `shared/src/config/runtime/<section>.ts` |
-| New state rule | `engine/src/lifecycle` and its tests |
+| New state rule | `engine/src/lifecycle` and its tests, and its row of `ATTENTION_RULES` in `shared/src/attention.ts` |
+| New wait condition or event line | `shared/src/cli/watch.ts`, `shared/src/wait-machine.ts`, `npm run schemas`, the skill's `reference/events-and-wait.md` |
+| New foreign hook caller | `FOREIGN_CALLER_MARKERS` in `cli/src/hook/main.ts` and `cli/src/hook/foreign-callers.test.ts` |
 | New API route | `shared/src/api/routes.ts`, a handler in `server/src/routes`, `npm run schemas` |
 | New command | `cli/src/commands`, the `CLI_COMMANDS` list of `tests/tooling/plugin-layout.test.ts` when `SKILL.md` teaches it |
 | Web UI | `packages/web/src` |

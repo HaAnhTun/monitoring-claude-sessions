@@ -22,11 +22,6 @@ const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', 'coverage', 'test-resul
  * the package that finishes a family adds its rows to the matrix and deletes its entry here, and the list ends up empty.
  */
 const PENDING_FAMILIES: readonly { family: string; from?: number; to?: number }[] = [
-  { family: 'ATT' },
-  { family: 'EVW' },
-  { family: 'STALE' },
-  { family: 'ERGO' },
-  { family: 'SPN' },
   { family: 'AUDSEC' },
   { family: 'AUDUX' },
   { family: 'AUDREQ' },
@@ -204,11 +199,13 @@ describe('TC-GATE-13 the acceptance matrix of docs/testing.md and the test title
   });
 
   it('accepts an unlisted id only in a pending family and range', () => {
-    const pending = ['TC-ATT-01', 'TC-CTL-3', 'TC-SEC-70', 'TC-SEC-99', 'TC-UI-70', 'TC-UI-120', 'TC-PTY-73'];
+    const pending = ['TC-AUDSEC-99', 'TC-CTL-3', 'TC-SEC-70', 'TC-SEC-99', 'TC-UI-70', 'TC-UI-120', 'TC-PTY-73'];
     const required = ['TC-SEC-69', 'TC-SEC-100', 'TC-UI-69', 'TC-PTY-74', 'TC-E2E-71', 'TC-E2E-W2', 'TC-WS-70'];
+    // the families of the first release: a new id of theirs needs its row at once
+    const released = ['TC-ATT-99', 'TC-EVW-99', 'TC-STALE-99', 'TC-ERGO-99', 'TC-SPN-99'];
 
     expect(pending.filter((id) => !isPending(id))).toEqual([]);
-    expect(required.filter(isPending)).toEqual([]);
+    expect([...required, ...released].filter(isPending)).toEqual([]);
   });
 
   it('reads the titles of tests, suites and steps, and not the declarations inside a test', () => {

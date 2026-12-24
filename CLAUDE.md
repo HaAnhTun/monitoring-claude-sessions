@@ -44,6 +44,9 @@ npx vitest run --project tooling tests/tooling/bundle.test.ts -t "bundles no nat
 - **Generated contracts.** `schemas/**` and `docs/api/reference.md` come from the zod contracts in `packages/shared`: run `npm run schemas` after a contract change (`schemas:check` verifies).
 - **A new dependency needs an ADR** (`docs/decisions/0041`): exact pins, one shared version, and every import declared in the importing package (`npm run check:deps`). The terminal added `@lydell/node-pty` (engine, the one native addon, ADR 0080) and `ws` (server, terminal code only, ADR 0081).
 - **Config keys, API routes, commands, state rules:** the "Where to change what" table in `docs/architecture.md` lists the files; a command taught by `SKILL.md` also goes into `CLI_COMMANDS` of `tests/tooling/plugin-layout.test.ts`.
+- **Lifecycle rules and the attention table:** every `ruleId` of `engine/src/lifecycle/derive-session.ts` has a row in
+  `ATTENTION_RULES` of `shared/src/attention.ts`; `engine/src/lifecycle/attention-rules.test.ts` fails when the two differ
+  (ADR 0107). The web UI and the CLI read that one table.
 - Decisions are recorded as ADRs in `docs/decisions/`; design notes are in `docs/design/` (partly historical).
 
 ## Architecture (the parts that need several files to see)
@@ -54,6 +57,8 @@ npx vitest run --project tooling tests/tooling/bundle.test.ts -t "bundles no nat
 - **The database holds metadata only.** Transcript text is read from the file on request and never copied into the database.
 - **State model:** execution state (running, working, waiting_*, turn_ended, completed, failed, stale, unknown) is derived from facts with evidence, basis and confidence; a transcript alone never proves completion (`turn_ended`). Execution state, monitor health and data freshness are three separate things.
 - **Monitoring read-only, terminal active (ADR 0079):** the monitoring routes, the MCP server and the skill never write to a transcript and never start, stop or signal a process. Only the terminal service starts, writes to, resizes and kills `claude` processes that the application itself started, and every write route and the terminal WebSocket need the per-start access code. The MCP server and the skill never touch a terminal. Local: loopback bind, `Host`/`Origin` checks (a safeguard, not authentication), monitoring routes are `GET` except a body-less ingest nudge, strict CSP, transcript text rendered as text, no outbound network code.
+- **The session marker is a hint.** A terminal of the app sets `CAW_ENV` and `CAW_TERMINAL` in the environment of its child
+  (ADR 0115). Any program can set them: nothing may treat them as proof or as an authorization.
 - **Regex dialect:** `session_rules[].match` and `attempts.*` are JavaScript regexes compiled with the `v` flag (escape `-` inside classes; no `(?i)`); a Python-style pattern is refused with a hint to run `migrate-workspace`.
 
 ## Conventions

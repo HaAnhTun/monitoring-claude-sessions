@@ -1,7 +1,7 @@
 // Offline re-check of the plugin, marketplace and skill-folder rules of ADR 0061 and 0062 (the verifier also runs
 // `claude plugin validate --strict` when the CLI is available).
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -54,6 +54,8 @@ const CLI_COMMANDS = [
   'open',
   'autostart',
   'config',
+  'events',
+  'wait',
 ];
 
 const PLUGIN_KEYS = ['name', 'displayName', 'version', 'description', 'author', 'repository', 'license', 'keywords'];
@@ -69,6 +71,13 @@ const RESERVED_MARKETPLACES = [
   'life-sciences',
   'knowledge-work-plugins',
 ];
+// The letters that only Vietnamese writes (with the tone-marked vowels of one Unicode block); assembled from code points, so
+// that this file stays plain English.
+const letter = (code: number): string => String.fromCodePoint(code);
+const VIETNAMESE = new RegExp(
+  `[${[0x102, 0x103, 0x110, 0x111, 0x1a0, 0x1a1, 0x1af, 0x1b0].map(letter).join('')}${letter(0x1ea0)}-${letter(0x1ef9)}]`,
+  'u',
+);
 // Assembled at run time so this file itself holds none of the old-engine markers (the Python-free guard).
 const OLD_ENGINE_MARKERS = [
   ['viewer', 'py'].join('.'),
@@ -185,6 +194,76 @@ describe('SKILL.md', () => {
     const taught = [...text.matchAll(/\$MCS ([a-z][a-z-]*)/g)].map((m) => m[1] ?? '');
     expect(taught.length).toBeGreaterThan(0);
     for (const command of taught) expect(CLI_COMMANDS, command).toContain(command);
+  });
+
+  it('teaches to wait and never to poll, and links the reference of events and wait', () => {
+    expect(text).toContain('${CLAUDE_SKILL_DIR}/reference/events-and-wait.md');
+    expect(text.toLowerCase()).toContain('wait, never poll');
+    expect(text).toContain('$MCS wait ');
+    expect(text).toContain('`turn_ended` is not completion');
+  });
+});
+
+/** The Markdown files below a folder. */
+function markdownBelow(folder: string): string[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) return markdownBelow(path);
+    return entry.name.endsWith('.md') ? [path] : [];
+  });
+}
+
+/** The lines of a document outside its fenced blocks. */
+function prose(file: string): string[] {
+  let fenced = false;
+  return readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => {
+      const fence = /^\s*(```|~~~)/.test(line);
+      if (fence) fenced = !fenced;
+      return !fence && !fenced;
+    });
+}
+
+describe('public documents', () => {
+  const documents = [
+    ...['README.md', 'README.vi.md', 'CHANGELOG.md', 'CLAUDE.md'].map((name) => join(REPO, name)),
+    ...markdownBelow(join(REPO, 'docs')),
+    join(SKILLDIR, 'SKILL.md'),
+    ...markdownBelow(join(SKILLDIR, 'reference')),
+  ];
+
+  it('have the same number of level-2 sections in README.md and README.vi.md', () => {
+    const sections = (name: string): number => prose(join(REPO, name)).filter((line) => line.startsWith('## ')).length;
+    expect(sections('README.md')).toBeGreaterThan(5);
+    expect(sections('README.vi.md')).toBe(sections('README.md'));
+  });
+
+  it('link only files that exist', () => {
+    const broken = documents.flatMap((file) =>
+      prose(file).flatMap((line) =>
+        [...line.replace(/`[^`]*`/g, ' ').matchAll(/\]\(([^()\s]+)\)/g)]
+          .map((match) => match[1] ?? '')
+          .filter((target) => !/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target))
+          .filter((target) => !existsSync(resolve(file, '..', target.split('#')[0] ?? '')))
+          .map((target) => `${relative(REPO, file)}: ${target}`),
+      ),
+    );
+    expect(broken).toEqual([]);
+  });
+
+  it('are written in English, README.vi.md apart', () => {
+    const found = documents
+      .filter((file) => file !== join(REPO, 'README.vi.md'))
+      .flatMap((file) =>
+        readFileSync(file, 'utf8')
+          // the link of the English README to the Vietnamese one carries its own language
+          .replace(/\[[^\]]*\]\(README\.vi\.md\)/g, '')
+          .normalize('NFC')
+          .split(/\r?\n/)
+          .flatMap((line, at) => (VIETNAMESE.test(line) ? [`${relative(REPO, file)}:${String(at + 1)}`] : [])),
+      );
+    expect(found).toEqual([]);
   });
 });
 

@@ -5,8 +5,8 @@
 A local, read-only monitor of Claude Code sessions with a web page. Claude Code writes every session (interactive sessions,
 `claude -p` runs, subagents, workflows) to a transcript file while it runs. The monitor reads those files in place, keeps a small
 metadata database per task and serves a dashboard on `127.0.0.1`: which sessions run, what they are doing, token use, and which
-have finished when external evidence (a finished daemon job, or the attempts table of a chain log) says so. It never starts,
-stops or changes a session.
+have finished when external evidence (a finished daemon job, or the attempts table of a chain log) says so. The monitoring
+never starts, stops or changes a session; only the terminals of the Workspace (below) act, and only on their own sessions.
 
 It ships as a Claude Code skill (`monitoring-claude-sessions`), so an agent can set it up for you, and as a plain command line.
 
@@ -29,9 +29,33 @@ It ships as a Claude Code skill (`monitoring-claude-sessions`), so an agent can 
   installed unless you run `hooks install --yes`.
 - **MCP server (opt-in).** `mcs mcp` offers the same read-only data to Claude Code over stdio.
 - **Command line.** Setup and operation (`init`, `configure`, `start`, `stop`, `restart`, `status`, `verify`, `doctor`,
-  `instances`), data (`sessions list/show`, `usage`, `errors`, `export`, `verify-completion`) and maintenance (`backup`,
+  `instances`), data (`sessions list/show`, `usage`, `errors`, `events`, `wait`, `export`, `verify-completion`) and
+  maintenance (`backup`,
   `upgrade`, `db migrate`, `db rebuild`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Run `$MCS help`.
 - **Isolation.** One process, one database and one identity per task; tasks never read or write each other's data.
+
+## Workspace: sessions in the browser
+
+Besides the task monitors there is one app per user, the Claude Agent Workspace, with real terminals in the page: it starts
+`claude` in a folder you choose. This is the only part that acts, and it writes to and ends only the processes it started
+itself. The terminals work on Windows (x64; arm64 is built but untested).
+
+```bash
+$MCS start            # starts the app and opens the browser with a one-time access code
+$MCS open             # opens it again
+$MCS stop             # refuses while sessions are live; --force ends them
+```
+
+- **Attention.** A "Needs you" strip, a count in the tab title, a dot on the tab icon and, if you turn it on, a system
+  notification with a fixed text tell you which session is blocked, failed or done ([docs/attention.md](docs/attention.md)).
+- **Scripts.** `events` prints the changes of the sessions and `wait` blocks until one needs you, ends its turn or is proven
+  complete. Both only read ([docs/watching.md](docs/watching.md)).
+- **Typing.** Shift+Enter adds a line without sending the prompt
+  ([ADR 0110](docs/decisions/0110-terminal-input-contract.md) says what is still to be confirmed by hand), and copy and paste
+  work on non-Latin keyboard layouts.
+- **Environment.** A session does not inherit the identity of the terminal that started the app. It gets `CAW_ENV` and
+  `CAW_TERMINAL`, a hint for tools and never an authorization. The app refuses to start from an elevated (Administrator)
+  terminal.
 
 ## Requirements
 
@@ -129,7 +153,7 @@ $MCS mcp --task <slug> --print-config   # prints the `claude mcp add` command an
 - Linux is tested in Docker, Windows by hand; macOS is not verified automatically.
 - The Docker panel reports an error when the Docker daemon does not run; the other panels are unaffected.
 - With hooks off the top bar can show the ingestion as down although transcript import works; this is a known display issue.
-- The server has no authentication (see Privacy and security).
+- The monitoring pages have no authentication; only the terminals need an access code (see Privacy and security).
 
 ## Doctor
 
@@ -157,6 +181,8 @@ More: [docs/development.md](docs/development.md) and [docs/architecture.md](docs
 
 - The server binds `127.0.0.1` only and checks the `Host` and `Origin` headers. That is a safeguard against other web pages,
   **not authentication**: anyone who can reach the port can read the page.
+- The terminals are the exception: starting, typing into and ending a session need the one-time access code of this start
+  of the app.
 - Transcripts hold your prompts, file contents and possibly secrets. Never expose, forward or tunnel the port.
 - The monitor is read-only: it never writes to transcripts or Claude Code settings. Its database holds metadata only;
   transcript text is read from the file when the page asks for it.

@@ -26,6 +26,17 @@ Work after the 4.0.0 tag. The version number is still 4.0.0.
   `migrate-workspace --all`.
 - **Benchmarks and isolation tests.** A benchmark harness (`runtime/bench`; results stay on the machine) and an isolation test
   suite for tasks that run side by side.
+- **Workspace with terminals.** One app per user (Windows) that starts `claude` in real terminals in the browser, behind a
+  one-time access code; it writes to and ends only the processes it started (ADR 0079).
+- **Attention center.** A "Needs you" strip, a chip on a closed folder, the key `n`, session titles on live rows, a count in
+  the tab title, a dot on the tab icon and an opt-in system notification with a fixed text (ADR 0107).
+- **`events` and `wait`.** Two read-only commands over the change stream: `events` prints `caw.event/1` lines, `wait` blocks
+  until a session needs a person, ends its turn or is proven complete, with exit codes 4 (timeout), 5 (over) and 6 (no such
+  session) (ADR 0108). The skill teaches "wait, never poll".
+- **Terminal input.** Shift+Enter inserts a new line without sending; copy and paste work on non-Latin keyboard layouts
+  (ADR 0110).
+- **Audits of the first release.** [Security](docs/security-audit.md) and [UX and accessibility](docs/ux-accessibility-audit.md)
+  reports, with a test for every fix.
 
 ### Changed
 
@@ -35,6 +46,19 @@ Work after the 4.0.0 tag. The version number is still 4.0.0.
 - The launcher no longer reads `MCS_LAUNCHER_NO_BOOTSTRAP`; the error codes `BOOTSTRAP_FAILED` and `RUNTIME_IN_USE` are gone.
 - The total JavaScript budget of the web bundle is 340 kB gzip (initial JavaScript stays at 200 kB, CSS at 25 kB).
 - The committed bundle, the JSON schemas and the API reference were regenerated.
+- `waiting_input` has two words: "Needs you" when something is blocked and "Ready for prompt" when a turn is over.
+- A terminal session no longer inherits the identity of the terminal that started the app, and gets the markers `CAW_ENV` and
+  `CAW_TERMINAL`; a marker is a hint and never an authorization (ADR 0115).
+- The app refuses to start from an elevated (Administrator) terminal unless `--allow-elevated` is given (ADR 0114).
+
+### Fixed
+
+- A state no longer outlives its evidence: an answered permission dialog, a session resumed after it ended, and events of
+  another agent tool that runs the Claude Code hooks (ADR 0109).
+- An upgrade request pipelined behind another request no longer leaves its socket open, and the native terminal window can
+  no longer run a planted program instead of the `claude` shim.
+- Keyboard focus in the "Needs you" strip, the skip links and the folder list overlay, and the folder list at 200 percent
+  zoom.
 
 ### Removed
 
@@ -49,6 +73,9 @@ Work after the 4.0.0 tag. The version number is still 4.0.0.
 - With hooks off, the top bar can show the ingestion as down although transcript import works.
 - The Docker panel reports an error when the Docker daemon does not run.
 - macOS is not verified automatically.
+- The terminals are untested on Windows on ARM64.
+- Some behaviour of the real `claude` and of notifications in an app window waits for a measurement by hand
+  ([docs/manual-acceptance.md](docs/manual-acceptance.md)); a screen reader was not run.
 
 ## 4.0.0 (2026-10-19)
 

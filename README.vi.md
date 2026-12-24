@@ -6,7 +6,8 @@ Công cụ theo dõi các phiên Claude Code, chạy cục bộ, chỉ đọc, c
 `claude -p`, subagent, workflow) vào một file transcript ngay trong lúc chạy. Monitor đọc trực tiếp các file đó, giữ một cơ sở dữ
 liệu metadata nhỏ cho từng task và phục vụ một dashboard trên `127.0.0.1`: phiên nào đang chạy, đang làm gì, dùng bao nhiêu token,
 phiên nào đã xong khi có bằng chứng bên ngoài (một daemon job đã kết thúc, hoặc bảng attempts của một chain log) xác nhận.
-Monitor không bao giờ khởi động, dừng hay thay đổi một phiên.
+Phần theo dõi không bao giờ khởi động, dừng hay thay đổi một phiên; chỉ terminal của Workspace (bên dưới) mới tác động, và chỉ
+trên các phiên của chính nó.
 
 Công cụ được đóng gói dưới dạng một skill của Claude Code (`monitoring-claude-sessions`), để agent có thể cài đặt giúp bạn, và
 cũng dùng được như một dòng lệnh bình thường.
@@ -30,9 +31,31 @@ cũng dùng được như một dòng lệnh bình thường.
   cài nếu bạn không chạy `hooks install --yes`.
 - **MCP server (tùy chọn).** `mcs mcp` cung cấp cùng dữ liệu chỉ đọc cho Claude Code qua stdio.
 - **Dòng lệnh.** Cài đặt và vận hành (`init`, `configure`, `start`, `stop`, `restart`, `status`, `verify`, `doctor`, `instances`),
-  dữ liệu (`sessions list/show`, `usage`, `errors`, `export`, `verify-completion`) và bảo trì (`backup`, `upgrade`, `db migrate`,
-  `db rebuild`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Chạy `$MCS help`.
+  dữ liệu (`sessions list/show`, `usage`, `errors`, `events`, `wait`, `export`, `verify-completion`) và bảo trì (`backup`,
+  `upgrade`, `db migrate`, `db rebuild`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Chạy `$MCS help`.
 - **Cô lập.** Mỗi task có một tiến trình, một cơ sở dữ liệu và một danh tính riêng; các task không đọc hay ghi dữ liệu của nhau.
+
+## Workspace: chạy phiên ngay trong trình duyệt
+
+Ngoài các monitor theo task còn có một ứng dụng cho mỗi người dùng, Claude Agent Workspace, với terminal thật ngay trong trang:
+ứng dụng khởi động `claude` trong thư mục bạn chọn. Đây là phần duy nhất có tác động, và nó chỉ ghi vào và kết thúc những tiến
+trình do chính nó khởi động. Terminal chạy trên Windows (x64; bản arm64 đã build nhưng chưa được kiểm thử).
+
+```bash
+$MCS start            # khởi động ứng dụng và mở trình duyệt kèm mã truy cập dùng một lần
+$MCS open             # mở lại
+$MCS stop             # từ chối khi còn phiên đang chạy; --force sẽ kết thúc chúng
+```
+
+- **Chú ý.** Dải "Cần bạn", số đếm trên tiêu đề tab, chấm trên biểu tượng tab và, nếu bạn bật, thông báo của hệ điều hành với
+  nội dung cố định cho biết phiên nào đang bị chặn, lỗi hay đã xong ([docs/attention.md](docs/attention.md), tiếng Anh).
+- **Script.** `events` in ra các thay đổi của phiên, còn `wait` chờ đến khi một phiên cần bạn, hết lượt hoặc được chứng minh
+  là đã hoàn thành. Cả hai chỉ đọc ([docs/watching.md](docs/watching.md), tiếng Anh).
+- **Gõ phím.** Shift+Enter xuống dòng mà không gửi prompt
+  ([ADR 0110](docs/decisions/0110-terminal-input-contract.md) ghi phần còn phải xác nhận bằng tay), và sao chép, dán dùng được
+  trên bố cục bàn phím không phải chữ Latin.
+- **Môi trường.** Phiên không thừa hưởng danh tính của terminal đã khởi động ứng dụng. Phiên nhận `CAW_ENV` và `CAW_TERMINAL`,
+  chỉ là gợi ý cho công cụ, không bao giờ là quyền. Ứng dụng từ chối khởi động từ terminal chạy với quyền Administrator.
 
 ## Yêu cầu
 
@@ -130,7 +153,7 @@ $MCS mcp --task <slug> --print-config   # in lệnh `claude mcp add` và mục .
 - Linux được kiểm thử trong Docker, Windows kiểm thử thủ công; macOS chưa được kiểm chứng tự động.
 - Panel Docker báo lỗi khi Docker daemon không chạy; các panel khác không bị ảnh hưởng.
 - Khi hook tắt, thanh trên có thể hiện ingestion là "down" dù việc nhập transcript vẫn chạy; đây là lỗi hiển thị đã biết.
-- Server không có xác thực (xem phần Quyền riêng tư và bảo mật).
+- Các trang theo dõi không có xác thực; chỉ terminal mới cần mã truy cập (xem phần Quyền riêng tư và bảo mật).
 
 ## Doctor
 
@@ -158,6 +181,7 @@ Chi tiết: [docs/development.md](docs/development.md) và [docs/architecture.md
 
 - Server chỉ lắng nghe trên `127.0.0.1` và kiểm tra header `Host` và `Origin`. Đó là lớp bảo vệ trước các trang web khác,
   **không phải xác thực**: ai truy cập được cổng thì đọc được trang.
+- Terminal là ngoại lệ: khởi động, gõ vào và kết thúc một phiên đều cần mã truy cập dùng một lần của lần chạy ứng dụng này.
 - Transcript chứa prompt của bạn, nội dung file và có thể cả thông tin bí mật. Đừng bao giờ mở, chuyển tiếp hay tunnel cổng này
   ra ngoài.
 - Monitor chỉ đọc: không bao giờ ghi vào transcript hay cấu hình của Claude Code. Cơ sở dữ liệu chỉ chứa metadata; nội dung
