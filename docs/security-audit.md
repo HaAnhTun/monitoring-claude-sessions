@@ -177,4 +177,4 @@ Not tried (one account on the audit machine). To verify with a second account B 
 
 - There are no `CLAUDE_CMD` or `CLAUDE_ARGS` variables: the values are `terminal.command` and `terminal.args`.
 - The open stream route carries session labels and tool summaries (F3), not ids and states only.
-- ADR 0084 refers to `docs/security.md`, which does not exist yet.
+- ADR 0084 refers to a security page under `docs/` that does not exist yet.
