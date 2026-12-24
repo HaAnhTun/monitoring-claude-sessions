@@ -627,10 +627,7 @@ export const KNOWN_DEFECTS: readonly KnownDefect[] = [
     rule: 'clippedText',
     defect:
       'the terminal host has 6 px of top padding that the fit does not subtract: where the height of the host leaves less than 6 px over a whole number of rows, the last row is cut by up to 5 px',
-    pins: [
-      ...pins(['workspace-session', 'workspace-kill-dialog'], OVERLAY_SIZES, 1),
-      ...pins(['terminal-ended'], ['1024x768'], 1, { locale: 'vi' }),
-    ],
+    pins: pins(['workspace-session', 'workspace-kill-dialog'], OVERLAY_SIZES, 1),
   },
   {
     id: 'KD-list-first-row',

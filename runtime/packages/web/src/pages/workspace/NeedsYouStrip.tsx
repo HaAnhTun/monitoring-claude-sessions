@@ -1,11 +1,11 @@
-// The "Needs you" strip of the Workspace (ADR 0107, design attention-trust 4.2): above the filter of the project column, the
+// The "Needs you" strip of the Workspace (ADR 0107, design attention-trust 4.2): below the list of the project column, the
 // sessions a person should look at now. First those that cannot go on (a permission, a question, a terminal that never
 // linked), then those that failed or finished and were not looked at yet; five rows at most, then "and N more". A row says its
 // level in a word with a dot (never colour alone), a name and why. The name is the terminal, or for a session that is no
 // terminal the title the person allows, else its short id: never the label of a terminal, a path or text of the registry.
 //
 // Props only. With nothing to show the component renders nothing at all (no empty box), so a column where no session needs
-// the person keeps its measurements. The list below is never reordered: the strip is a separate, sorted copy.
+// the person keeps its measurements. The list is never reordered: the strip is a separate, sorted copy.
 import type { AttentionLevel } from '@mcs/shared';
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';

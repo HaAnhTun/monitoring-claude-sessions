@@ -27,7 +27,7 @@ you have seen.
 | Tab title | A count in front of the page name: `(2 need you)`, else `(1 failed)`, else `(3 done)`. | on |
 | Tab icon | A dot on the icon while a session needs you or failed. "Done" has no dot. | on |
 | Announcement | One polite sentence for screen readers ("build-1 needs you"). | always |
-| "Needs you" strip | In the Workspace, above the filter of the project column: up to five sessions, the blocked ones first, then "and N more". A row links to the session; a failed or finished row has **Mark as seen**. The strip is not drawn at all while nothing needs you. | always |
+| "Needs you" strip | In the Workspace, at the foot of the project column, below the folder list: up to five sessions, the blocked ones first, then "and N more". A row links to the session; a failed or finished row has **Mark as seen**. The strip is not drawn at all while nothing needs you. | always |
 | Folder chip | A closed folder that hides such a session shows a word with a count ("Needs you 1") instead of its live count. | always |
 | System notification | One notification of the operating system while you are away from the page. | **off** |
 

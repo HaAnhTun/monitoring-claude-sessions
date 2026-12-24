@@ -483,6 +483,12 @@ describe('style architecture (ADR 0071 decision 10)', () => {
         expect(workspace('.workspace-sidebar__list', 'flex')).toBe('1 1 auto');
         expect(workspace('.workspace-sidebar__list', 'min-height')).toBe('0');
       });
+
+      it('keeps the "Needs you" strip in view below the list, and never lets it take the column', () => {
+        expect(workspace('.workspace-strip', 'flex')).toBe('none');
+        expect(workspace('.workspace-strip', 'max-height')).toBe('45%');
+        expect(workspace('.workspace-strip', 'overflow-y')).toBe('auto');
+      });
     });
 
     it('has the .brand mark in shell.css: the product name at 13 px and 600, the brand orange only as a shape', () => {

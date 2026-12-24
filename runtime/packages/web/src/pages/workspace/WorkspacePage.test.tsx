@@ -355,10 +355,12 @@ describe('TC-UI-12 focus', () => {
     });
     renderPage({ attention: [needing(1), needing(2)] });
     const nav = await sidebar();
-    // the strip stands in the project column, above the filter
+    // the strip stands in the project column, between the folder list and the footer: the folders never move down for it
     const strip = await within(nav).findByRole('region', { name: msg('workspace.attention.heading', { count: 2 }) });
-    const filter = within(nav).getByRole('searchbox');
-    expect(strip.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const folder = nav.querySelector('.workspace-folder');
+    const legend = within(nav).getByRole('list', { name: msg('workspace.legend.label') });
+    expect(folder?.compareDocumentPosition(strip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(strip.compareDocumentPosition(legend)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     fireEvent.keyDown(document.body, { key: 'n' });
     await waitFor(() => {

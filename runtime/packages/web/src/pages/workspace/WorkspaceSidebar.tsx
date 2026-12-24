@@ -3,8 +3,8 @@
 // Escape (the focus goes back to that button), on a click outside and after a selection. It reads its own data (folders, terminals
 // and the monitor rows of the linked sessions) and hands every action to the page: New session, Other folder and Resume open
 // dialogs that the page owns. It renders nothing when terminals are unavailable or the browser has no session (the pane then takes
-// the whole width and says why). Above the filter stands the "Needs you" strip (ADR 0107) while the attention center has a row for
-// it; the folders below keep their order.
+// the whole width and says why). Between the list and the footer stands the "Needs you" strip (ADR 0107) while the attention
+// center has a row for it: the list scrolls in its own box, so the strip stays in view and the folders never move for it.
 import type { SessionSummary } from '@mcs/shared';
 import {
   useCallback,
@@ -319,10 +319,6 @@ export function WorkspaceSidebar({
         tabIndex={-1}
       >
         <h2 className="workspace-sidebar__heading">{t('workspace.sidebar.heading')}</h2>
-        {/* nothing while the terminals are still loading: the strip never flashes in front of an unknown list */}
-        {terminal.data === undefined ? null : (
-          <NeedsYouStrip model={strip} titles={titles} onMarkSeen={attention.markSeen} onNavigate={onNavigate} />
-        )}
         <input
           ref={filterRef}
           type="search"
@@ -353,6 +349,10 @@ export function WorkspaceSidebar({
         <div className="workspace-sidebar__list" aria-busy={loading ? 'true' : 'false'}>
           {list}
         </div>
+        {/* nothing while the terminals are still loading: the strip never flashes beside an unknown list */}
+        {terminal.data === undefined ? null : (
+          <NeedsYouStrip model={strip} titles={titles} onMarkSeen={attention.markSeen} onNavigate={onNavigate} />
+        )}
         <div className="workspace-sidebar__foot">
           {empty ? null : (
             <Button variant="quiet" data-nav-item="" data-nav-id="other-folder" onClick={onOtherFolder}>

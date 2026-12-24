@@ -77,14 +77,17 @@
   width: calc(100% - 2 * var(--sp-4));
   margin: 0 var(--sp-4) var(--sp-3);
 }
-/* ---- the "Needs you" strip (ADR 0107): rendered only while a session needs the person, so an idle column keeps its measurements ---- */
+/* ---- the "Needs you" strip (ADR 0107): below the list, above the footer, and rendered only while a session needs the person. It
+   keeps its height up to a share of the column and then scrolls itself; the list takes the rest. ---- */
 .workspace-strip {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--sp-1);
-  margin: 0 var(--sp-2) var(--sp-3);
+  max-height: 45%;
+  margin: var(--sp-2);
   padding: var(--sp-2);
+  overflow-y: auto;
   background: var(--surface-2);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius);
