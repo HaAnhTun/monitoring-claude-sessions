@@ -184,7 +184,7 @@ afterEach(async () => {
 
 // ---- T-LC-01 ---------------------------------------------------------------------------------------------------------------------
 
-describe('T-LC-01: start, status, start again, verify, stop', () => {
+describe('TC-AUDREQ-14 T-LC-01: start, status, start again, verify, stop', () => {
   it('runs the whole cycle on a real server', async () => {
     expect(existsSync(REAL_CLI) && existsSync(REAL_BOOT), 'build the runtime first: the integration gate builds').toBe(
       true,

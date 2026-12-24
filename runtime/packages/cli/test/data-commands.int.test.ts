@@ -189,7 +189,7 @@ function stable(stdout: string): string {
 }
 
 // Each test spawns several CLI processes at about a second apiece, so the 10 s project default is too short.
-describe('the data commands over a real instance', { timeout: 120_000 }, () => {
+describe('TC-AUDREQ-15 the data commands over a real instance', { timeout: 120_000 }, () => {
   let live: Live;
   const idOf = (letter: DemoLetter): string => live.demo.sessions[letter].sessionId;
   beforeAll(async () => {

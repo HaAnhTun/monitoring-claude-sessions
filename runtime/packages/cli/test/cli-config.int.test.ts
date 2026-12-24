@@ -344,7 +344,7 @@ const HelpData = {
   commands: arrayHaving([containing({ name: 'init', summary: anyString })]),
 };
 
-describe('T-CLI-02 --json: one envelope per command, validated against the envelope contract and the data shape', () => {
+describe('TC-AUDREQ-13 T-CLI-02 --json: one envelope per command, validated against the envelope contract and the data shape', () => {
   it('every command prints exactly one mcs.cli/1 document whose command name is the canonical one', async () => {
     const sb = sandbox();
     const init = parseEnvelope(await mcs(sb, ['init-task', '--name', 'Beta task', '--json']));

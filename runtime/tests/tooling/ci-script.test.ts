@@ -131,7 +131,7 @@ const GATES = [
 ];
 
 describe('scripts/ci.mjs', () => {
-  it('runs the gates of 05 section 8.1 in order and exits 0 when all pass', () => {
+  it('TC-AUDREQ-12 runs the gates of 05 section 8.1 in order and exits 0 when all pass', () => {
     const run = runCi([]);
     expect(run.order).toEqual(GATES);
     expect([...run.rows.values()]).toEqual(GATES.map(() => 'PASS'));
