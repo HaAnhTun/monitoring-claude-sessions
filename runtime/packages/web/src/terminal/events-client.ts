@@ -8,6 +8,7 @@
 // - ONE stream per browser. A browser holds six HTTP/1.1 connections per origin across all its tabs and every tab already keeps
 //   one for the monitor stream, so only the tab that holds the Web Lock `caw-terminal-events` opens the source; the other visible
 //   tabs wait (status `waiting`) and poll the terminal state meanwhile. When the holder closes the browser hands the lock on. The
+//   tab that gets it asks the access check before it opens, because the holder may have let go when the session ended. The
 //   lock manager is a seam: without one (a browser without Web Locks, the tests) a client opens its source directly.
 // - A tab that stays hidden for 15 s closes its source, releases the lock and aborts a pending request (status `paused`) and
 //   opens again when it becomes visible, so a background tab never holds one of the streams.
@@ -85,7 +86,10 @@ export interface EventsClientOptions {
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => TimerHandle;
   clearTimer?: (handle: TimerHandle) => void;
-  /** After a failure: is the session of this browser still valid? `false` revokes. A rejection means "unknown": keep trying. */
+  /**
+   * After a failure, and before the source of a granted lock opens: is the session of this browser still valid? `false` revokes.
+   * A rejection means "unknown": keep trying.
+   */
   checkAccess?: () => Promise<boolean>;
   /** The newest list of the epoch (never an older one). */
   onSessions(event: TerminalSessionsEvent): void;
@@ -275,7 +279,7 @@ export function createEventsClient(o: EventsClientOptions): EventsClient {
       holdsLock = true;
       return new Promise<void>((resolve) => {
         releaseLock = resolve;
-        openSource();
+        openWhenAllowed();
       });
     };
     const fallback = (): void => {
@@ -288,6 +292,32 @@ export function createEventsClient(o: EventsClientOptions): EventsClient {
     } catch {
       fallback();
     }
+  }
+
+  /**
+   * Opens the source of a granted lock once the access check agrees. The lock may come from a tab that let go because the session
+   * ended, and a resumed tab may have been hidden while it ended (one cookie per browser): the stream would answer 401, which
+   * the browser writes to the console. The status stays `waiting` until the answer.
+   */
+  function openWhenAllowed(): void {
+    const check = o.checkAccess;
+    if (check === undefined) {
+      openSource();
+      return;
+    }
+    const mine = token;
+    publish();
+    void check().then(
+      (authenticated) => {
+        if (mine !== token) return;
+        if (authenticated) openSource();
+        else revoke();
+      },
+      // unknown: open, and the failure of the stream asks again
+      () => {
+        if (mine === token) openSource();
+      },
+    );
   }
 
   // ---- connection ----------------------------------------------------------------------------------------------------------

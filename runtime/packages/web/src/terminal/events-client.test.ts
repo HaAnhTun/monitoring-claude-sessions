@@ -747,6 +747,133 @@ describe('one stream per browser: the Web Lock', () => {
     expect(h.client.snapshot().holdsLock).toBe(false);
   });
 
+  describe('a tab that takes over asks whether the session is still there', () => {
+    /** Two tabs of one browser: one cookie, so one answer of the access check, and one lock. */
+    function twoTabs() {
+      const locks = new FakeLockManager();
+      const sources = createFakeEventSources();
+      const session = { authenticated: true };
+      const checkAccess = vi.fn(() => Promise.resolve(session.authenticated));
+      const a = setup({ checkAccess }, { locks, sources });
+      const b = setup({ checkAccess }, { locks, sources });
+      return { locks, sources, session, checkAccess, a, b };
+    }
+
+    /** `a` holds the lock and an open stream, `b` waits. */
+    async function startBoth(tabs: ReturnType<typeof twoTabs>): Promise<void> {
+      tabs.a.client.start();
+      tabs.b.client.start();
+      await settle();
+      tabs.sources.last().open();
+      expect(tabs.b.client.snapshot().status).toBe('waiting');
+    }
+
+    it('after a revoke that ended the holder stream, the waiting tab opens none and is revoked too', async () => {
+      const tabs = twoTabs();
+      await startBoth(tabs);
+      tabs.session.authenticated = false;
+      tabs.sources.last().fail();
+      await settle();
+      expect(tabs.sources.instances).toHaveLength(1);
+      expect(tabs.a.client.snapshot().status).toBe('revoked');
+      expect(tabs.b.client.snapshot().status).toBe('revoked');
+      expect([tabs.a.revoked, tabs.b.revoked]).toEqual([1, 1]);
+      expect(tabs.b.client.snapshot().holdsLock).toBe(false);
+      expect(tabs.locks.held).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('after the holder stopped because its page locked, the waiting tab opens none', async () => {
+      const tabs = twoTabs();
+      await startBoth(tabs);
+      tabs.session.authenticated = false;
+      tabs.a.client.stop();
+      await settle();
+      expect(tabs.sources.instances).toHaveLength(1);
+      expect(tabs.b.client.snapshot().status).toBe('revoked');
+      expect(tabs.b.revoked).toBe(1);
+      expect(tabs.locks.held).toBe(false);
+    });
+
+    it('a tab resumed after the session ended elsewhere opens none', async () => {
+      const tabs = twoTabs();
+      tabs.a.client.start();
+      await settle();
+      tabs.a.visibility.setState('hidden');
+      await vi.advanceTimersByTimeAsync(HIDDEN_CLOSE_MS);
+      expect(tabs.a.client.snapshot().status).toBe('paused');
+      tabs.session.authenticated = false;
+      tabs.a.visibility.setState('visible');
+      await settle();
+      expect(tabs.sources.instances).toHaveLength(1);
+      expect(tabs.a.client.snapshot().status).toBe('revoked');
+    });
+
+    it('opens the source only after the answer says the session is there', async () => {
+      const locks = new FakeLockManager();
+      const answers: ((authenticated: boolean) => void)[] = [];
+      const h = setup(
+        {
+          checkAccess: () =>
+            new Promise<boolean>((resolve) => {
+              answers.push(resolve);
+            }),
+        },
+        { locks },
+      );
+      h.client.start();
+      await settle();
+      expect(answers).toHaveLength(1);
+      expect(h.sources.instances).toHaveLength(0);
+      expect(h.client.snapshot().status).toBe('waiting');
+      expect(h.client.snapshot().holdsLock).toBe(true);
+      // asking again while the answer is on its way neither queues a second request nor asks twice
+      h.client.start();
+      h.client.retryNow();
+      expect(locks.requests).toHaveLength(1);
+      answers[0]?.(true);
+      await settle();
+      expect(h.sources.instances).toHaveLength(1);
+      expect(h.client.snapshot().status).toBe('connecting');
+      h.client.stop();
+      await settle();
+    });
+
+    it('opens the source when the check itself fails (the failure of the stream asks again)', async () => {
+      const locks = new FakeLockManager();
+      const h = setup({ checkAccess: () => Promise.reject(new Error('network')) }, { locks });
+      h.client.start();
+      await settle();
+      expect(h.sources.instances).toHaveLength(1);
+      expect(h.revoked).toBe(0);
+      h.client.stop();
+      await settle();
+    });
+
+    it.each([true, false])('ignores the answer %s that arrives after stop()', async (authenticated) => {
+      const locks = new FakeLockManager();
+      let answer: (value: boolean) => void = () => undefined;
+      const h = setup(
+        {
+          checkAccess: () =>
+            new Promise<boolean>((resolve) => {
+              answer = resolve;
+            }),
+        },
+        { locks },
+      );
+      h.client.start();
+      await settle();
+      h.client.stop();
+      answer(authenticated);
+      await settle();
+      expect(h.sources.instances).toHaveLength(0);
+      expect(h.client.snapshot().status).toBe('stopped');
+      expect(h.revoked).toBe(0);
+      expect(locks.held).toBe(false);
+    });
+  });
+
   it('releases the lock when the client stops, so a restart of the same tab can take it again', async () => {
     const locks = new FakeLockManager();
     const h = setup({}, { locks });
@@ -854,7 +981,9 @@ describe('credential revoked', () => {
 
   it('releases the lock when revoked', async () => {
     const locks = new FakeLockManager();
-    const h = setup({ checkAccess: () => Promise.resolve(false) }, { locks });
+    // the session is there when the lock is granted and gone when the stream fails
+    const checkAccess = vi.fn(() => Promise.resolve(false)).mockResolvedValueOnce(true);
+    const h = setup({ checkAccess }, { locks });
     h.client.start();
     await settle();
     h.sources.last().open();

@@ -136,6 +136,31 @@ test('TC-E2E-W2 "Lock terminals" writes no error to the console', async ({ app, 
   expect(watch.problems(), 'errors the lock wrote to the console').toEqual([]);
 });
 
+test('TC-E2E-W2 "Lock terminals" in one of two tabs writes no error in the tab that waited for the stream', async ({
+  app,
+  watch,
+}) => {
+  const { page } = await openTerminal(app, watch, app.world.folders.alpha);
+  const other = await watch.sibling(page);
+  await other.goto(`${app.origin}/`);
+  const ui = workspace(page);
+  await expect(workspace(other).sidebar).toBeVisible();
+  // one tab of the browser holds the events stream, the other waits for its Web Lock
+  await expect
+    .poll(() => other.evaluate(async () => (await navigator.locks.query()).pending.map((lock) => lock.name)))
+    .toEqual(['caw-terminal-events']);
+  await ui.menu.open();
+  await ui.menu.lock.click();
+  await expect(ui.locked.title).toBeVisible();
+  await expect(workspace(other).locked.title).toBeVisible();
+  for (const tab of [page, other]) {
+    await expect
+      .poll(() => watch.streams(tab).eventSources, 'the streams a locked tab still holds')
+      .toEqual(['/api/v3/stream']);
+  }
+  expect(watch.problems(), 'errors the lock wrote to the console').toEqual([]);
+});
+
 test('TC-E2E-W9 /exit and /crash end the view with a banner, the last output and a way to start again', async ({
   app,
   watch,
