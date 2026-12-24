@@ -3,6 +3,7 @@
 export * from './agents.ts';
 export * from './analytics.ts';
 export * from './config.ts';
+export * from './control.ts';
 export * from './events.ts';
 export * from './health.ts';
 export * from './ids.ts';

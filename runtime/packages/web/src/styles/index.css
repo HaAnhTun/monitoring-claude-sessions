@@ -14,6 +14,7 @@
 /* xterm.js (ADR 0097): the one import of a package file. It sits in the components layer so that the pages layer can override it. */
 @import '@xterm/xterm/css/xterm.css' layer(components);
 @import './shell.css' layer(pages);
+@import './control.css' layer(pages);
 @import './sessions.css' layer(pages);
 @import './session-detail.css' layer(pages);
 @import './session-tabs.css' layer(pages);

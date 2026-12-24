@@ -1,8 +1,14 @@
-import type { TerminalHelloEvent, TerminalSessionsEvent } from '@mcs/shared';
+import type { ControlEvent, TerminalHelloEvent, TerminalSessionsEvent } from '@mcs/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakeEventSources, type FakeEventSources } from '../test/fake-event-source.ts';
-import { FIXTURE_EPOCH, FIXTURE_INSTANCE_ID, iso, makeTerminalSession } from '../test/fixtures/index.ts';
+import {
+  FIXTURE_EPOCH,
+  FIXTURE_INSTANCE_ID,
+  iso,
+  makeControlEvent,
+  makeTerminalSession,
+} from '../test/fixtures/index.ts';
 import {
   createEventsClient,
   HIDDEN_CLOSE_MS,
@@ -252,6 +258,31 @@ describe('opening and the frames', () => {
     h.sources.last().emit('sessions', sessionsEvent(4, [1, 2]));
     expect(h.applied.map((e) => e.version)).toEqual([3, 4]);
     expect(h.epochs).toEqual([]);
+    h.client.stop();
+  });
+
+  it('TC-UI-70 hands over every newer control view, with a version of its own, and ignores a broken one', () => {
+    const views: ControlEvent[] = [];
+    const h = setup({ onControl: (event) => views.push(event) });
+    openStream(h);
+    h.sources.last().emit('sessions', sessionsEvent(9, [1]));
+    h.sources.last().emit('control', makeControlEvent(1));
+    h.sources.last().emit('control', makeControlEvent(2, { mode: 'on' }));
+    h.sources.last().emit('control', makeControlEvent(2, { mode: 'paused' }));
+    h.sources.last().emit('control', makeControlEvent(1));
+    h.sources.last().emit('control', { version: 3, mode: 'on' });
+    expect(views.map((event) => [event.version, event.mode])).toEqual([
+      [1, 'off'],
+      [2, 'on'],
+    ]);
+    expect(h.client.snapshot().counters).toMatchObject({ stale: 2, invalid: 1 });
+    // a restarted server starts the versions over, for this kind of frame too
+    h.sources.last().fail();
+    vi.advanceTimersByTime(2000);
+    h.sources.last().open();
+    h.sources.last().emit('hello', hello({ epoch: NEW_EPOCH }));
+    h.sources.last().emit('control', makeControlEvent(1, { mode: 'on' }));
+    expect(views.map((event) => event.version)).toEqual([1, 2, 1]);
     h.client.stop();
   });
 

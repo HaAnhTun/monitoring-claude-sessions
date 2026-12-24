@@ -171,6 +171,20 @@ describe('endpoints: names and routes', () => {
     });
   });
 
+  it('maps the endpoints of agent control that a person calls (ADR 0116), and none of an agent', () => {
+    expect(ENDPOINT_ROUTE).toMatchObject({
+      controlState: 'controlState',
+      controlSetMode: 'controlSetMode',
+      controlCreateGrant: 'controlCreateGrant',
+      controlRevokeGrant: 'controlRevokeGrant',
+      controlPause: 'controlPause',
+      controlResume: 'controlResume',
+      controlTakeOver: 'controlTakeOver',
+      controlAudit: 'controlAudit',
+    });
+    for (const name of ENDPOINT_NAMES) expect(routes[ENDPOINT_ROUTE[name]].access, name).not.toBe('grant');
+  });
+
   it('maps the two endpoints of the restore list (ADR 0113)', () => {
     expect(ENDPOINT_ROUTE).toMatchObject({
       terminalRestorable: 'terminalRestorable',
@@ -185,8 +199,8 @@ describe('endpoints: names and routes', () => {
     }
   });
 
-  // nine since ADR 0113: the forget of rows of the restore list is a write of the UI
-  it('calls exactly the nine write routes of the UI with a POST and keeps the rest GET', () => {
+  // nine since ADR 0113 (the forget of rows of the restore list), fifteen since ADR 0116 (the writes of agent control)
+  it('calls exactly the fifteen write routes of the UI with a POST and keeps the rest GET', () => {
     const posts = ENDPOINT_NAMES.filter((name) => routes[ENDPOINT_ROUTE[name]].method === 'POST');
     expect([...posts].sort()).toEqual(
       [
@@ -199,6 +213,12 @@ describe('endpoints: names and routes', () => {
         'terminalOpenNative',
         'addFolder',
         'terminalRestorableForget',
+        'controlSetMode',
+        'controlCreateGrant',
+        'controlRevokeGrant',
+        'controlPause',
+        'controlResume',
+        'controlTakeOver',
       ].sort(),
     );
   });
@@ -298,6 +318,13 @@ describe('qk: access, terminal, folder and resume keys (ADR 0099)', () => {
     expect(qk.restorable(IID_A).slice(0, 3)).toEqual([...qk.terminalState(IID_A)]);
     expect(hashKey(qk.restorable(IID_A))).not.toBe(hashKey(qk.terminalState(IID_A)));
     expect(hashKey(qk.restorable(IID_A))).not.toBe(hashKey(qk.restorable(IID_B)));
+  });
+
+  it('keeps agent control under the terminal prefix, so that a logout drops it with the terminals (ADR 0116)', () => {
+    expect(qk.controlState(IID_A)).toEqual(['mcs', IID_A, 'terminal', 'control']);
+    expect(qk.controlAudit(IID_A)).toEqual(['mcs', IID_A, 'terminal', 'control', 'audit']);
+    expect(hashKey(qk.controlState(IID_A))).not.toBe(hashKey(qk.controlState(IID_B)));
+    expect(hashKey(qk.controlState(IID_A))).not.toBe(hashKey(qk.restorable(IID_A)));
   });
 
   it('the terminal prefix removes the terminal state and nothing else of the instance', () => {

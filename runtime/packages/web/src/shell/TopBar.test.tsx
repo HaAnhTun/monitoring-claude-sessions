@@ -1,5 +1,6 @@
-import { routes } from '@mcs/shared';
-import { act, screen, within } from '@testing-library/react';
+import { routes, type ControlView } from '@mcs/shared';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,10 +8,21 @@ import { StreamProvider } from '../stream/StreamProvider.tsx';
 import { createPrefs } from '../lib/prefs.ts';
 import { AnnouncerProvider } from '../state/announcer.tsx';
 import { createPrefsStore, PrefsStoreContext } from '../state/prefs-store.ts';
+import { qk } from '../data/query-keys.ts';
 import { ShortcutRegistryProvider } from '../state/shortcuts-registry.tsx';
-import { createFakeApi, errorResponse } from '../test/fake-api.ts';
+import { createFakeApi, errorResponse, type FakeHandlers } from '../test/fake-api.ts';
 import { createFakeEventSources, type FakeEventSources } from '../test/fake-event-source.ts';
-import { FIXTURE_EPOCH, FIXTURE_INSTANCE_ID, iso, makeHealth, makeInstance } from '../test/fixtures/index.ts';
+import {
+  FIXTURE_EPOCH,
+  FIXTURE_INSTANCE_ID,
+  iso,
+  makeAuthSession,
+  makeControlView,
+  makeHealth,
+  makeInstance,
+  makeTerminalCapabilities,
+  makeTerminalState,
+} from '../test/fixtures/index.ts';
 import { msg } from '../test/msg.ts';
 import { renderWithProviders } from '../test/render.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -407,5 +419,121 @@ describe('TopBar: cleanup', () => {
     rendered.queryClient.clear();
     vi.advanceTimersByTime(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('TopBar: agent control (ADR 0116)', () => {
+  const USER = makeInstance({ kind: 'user', title: 'FIXTURE monitor', slug: 'fixture-task' });
+
+  // the drawer is a lazy chunk: it loads in real time
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  function control(handlers: FakeHandlers = {}, instance = USER) {
+    let view: ControlView = makeControlView();
+    const api = createFakeApi({
+      instance: () => instance,
+      health: healthBody,
+      authSession: () => makeAuthSession(true),
+      terminalState: () => makeTerminalState([]),
+      controlState: () => view,
+      controlSetMode: (_query, request) => {
+        view = makeControlView({ mode: (request.body as { mode: 'on' | 'off' }).mode });
+        return view;
+      },
+      controlPause: () => {
+        view = makeControlView({ mode: 'paused', pausedReason: 'human' });
+        return view;
+      },
+      ...handlers,
+    });
+    return renderWithProviders(<TopBar />, { instance, api, wrap: wrapper(false) });
+  }
+
+  const chip = (state: 'off' | 'on' | 'paused') => screen.queryByRole('button', { name: msg(`control.chip.${state}`) });
+
+  it('TC-UI-73 shows the chip to a signed-in user, opens the drawer and follows the switch', async () => {
+    const { api } = control();
+    await waitFor(() => {
+      expect(chip('off')).not.toBeNull();
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(chip('off')!);
+    const dialog = await screen.findByRole('dialog', { name: msg('control.drawer.title') });
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: msg('control.switch') }));
+    await waitFor(() => {
+      expect(chip('on')).not.toBeNull();
+    });
+    // the change of the state is announced politely
+    await waitFor(() => {
+      expect(liveRegion()).toHaveTextContent(msg('control.chip.on'));
+    });
+    await userEvent.click(within(dialog).getByRole('button', { name: msg('control.pause') }));
+    await waitFor(() => {
+      expect(chip('paused')).not.toBeNull();
+    });
+    await userEvent.click(within(dialog).getByRole('button', { name: msg('common.close') }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(document.activeElement).toBe(chip('paused'));
+    expect(api.violations).toEqual([]);
+  });
+
+  it('TC-UI-73 says in the drawer what the server refused, in the words of the catalogue', async () => {
+    control({ controlSetMode: () => errorResponse('control_disabled') });
+    await waitFor(() => {
+      expect(chip('off')).not.toBeNull();
+    });
+    await userEvent.click(chip('off')!);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('checkbox'));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(msg('control.error.control_disabled'));
+  });
+
+  it('TC-UI-73 tells of a sign-in link made while the page watches and the switch is not off', async () => {
+    const first = makeControlView({ mode: 'on', accessCodes: { lastAt: iso(-60), count: 1 } });
+    const { queryClient } = control({ controlState: () => first });
+    await waitFor(() => {
+      expect(chip('on')).not.toBeNull();
+    });
+    // the link that was there when the page started to watch is not news
+    expect(liveRegion()).not.toHaveTextContent(/sign-in link/);
+    const put = (view: ControlView): void => {
+      act(() => {
+        queryClient.setQueryData(qk.controlState(USER.instanceId), view);
+      });
+    };
+    put(makeControlView({ mode: 'on', accessCodes: { lastAt: iso(-5), count: 2 } }));
+    await waitFor(() => {
+      expect(liveRegion()).toHaveTextContent(/A sign-in link was created at /);
+    });
+  });
+
+  it.each([
+    ['a task instance', {}, makeInstance({ title: 'FIXTURE monitor' })],
+    ['a browser without the session', { authSession: () => makeAuthSession(false) }, USER],
+    [
+      'an instance where no terminal can run',
+      {
+        terminalState: () =>
+          makeTerminalState([], {
+            capabilities: makeTerminalCapabilities({ available: false, reason: 'claude_not_found' }),
+          }),
+      },
+      USER,
+    ],
+  ] as const)('TC-UI-73 shows no chip on %s', async (_name, handlers, instance) => {
+    const { api } = control(handlers, instance);
+    await waitFor(() => {
+      expect(api.callsTo('health').length).toBeGreaterThan(0);
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
+    });
+    expect(screen.queryByRole('button', { name: /Agent control/ })).toBeNull();
   });
 });

@@ -4,7 +4,8 @@
 //
 // What it does that the monitor client does not:
 // - Snapshots, not deltas: every `sessions` frame is the whole list with a `version`; the newest version wins within one epoch,
-//   an older or equal one is dropped, and a new epoch (the server restarted) starts the versions over.
+//   an older or equal one is dropped, and a new epoch (the server restarted) starts the versions over. The `control` frame
+//   (the view of agent control, ADR 0116) follows the same rules with a version of its own.
 // - ONE stream per browser. A browser holds six HTTP/1.1 connections per origin across all its tabs and every tab already keeps
 //   one for the monitor stream, so only the tab that holds the Web Lock `caw-terminal-events` opens the source; the other visible
 //   tabs wait (status `waiting`) and poll the terminal state meanwhile. When the holder closes the browser hands the lock on. The
@@ -19,6 +20,7 @@
 import {
   TERMINAL_EVENT_NAMES,
   TerminalEventSchemas,
+  type ControlEvent,
   type TerminalHelloEvent,
   type TerminalSessionsEvent,
 } from '@mcs/shared';
@@ -31,7 +33,7 @@ export type EventsStatus = 'idle' | 'waiting' | 'connecting' | 'open' | 'backoff
 
 export interface EventsCounters {
   messages: number;
-  /** Lists dropped because their version was not newer. */
+  /** Snapshots dropped because their version was not newer. */
   stale: number;
   invalid: number;
   reconnects: number;
@@ -93,6 +95,8 @@ export interface EventsClientOptions {
   checkAccess?: () => Promise<boolean>;
   /** The newest list of the epoch (never an older one). */
   onSessions(event: TerminalSessionsEvent): void;
+  /** The newest view of agent control of the epoch. */
+  onControl?(event: ControlEvent): void;
   onHello?(event: TerminalHelloEvent): void;
   /** The server restarted: `epoch` is the new one. Not called for the first hello. */
   onEpochChanged?(epoch: string, previous: string): void;
@@ -161,6 +165,7 @@ export function createEventsClient(o: EventsClientOptions): EventsClient {
   let instanceId: string | null = null;
   let epoch: string | null = null;
   let version: number | null = null;
+  let controlVersion: number | null = null;
   let openedAt: number | null = null;
   let lastMessageAt: number | null = null;
   let attempt = 0;
@@ -464,6 +469,7 @@ export function createEventsClient(o: EventsClientOptions): EventsClient {
     if (previous !== null && previous !== hello.epoch) {
       // the server restarted: its versions start over, so the old ones must not hold the new list back
       version = null;
+      controlVersion = null;
       o.onEpochChanged?.(hello.epoch, previous);
     }
     o.onHello?.(hello);
@@ -483,6 +489,21 @@ export function createEventsClient(o: EventsClientOptions): EventsClient {
     }
     version = event.version;
     o.onSessions(event);
+  }
+
+  function onControl(value: unknown): void {
+    const parsed = TerminalEventSchemas.control.safeParse(value);
+    if (!parsed.success) {
+      invalid();
+      return;
+    }
+    const event = parsed.data;
+    if (controlVersion !== null && event.version <= controlVersion) {
+      counters.stale += 1;
+      return;
+    }
+    controlVersion = event.version;
+    o.onControl?.(event);
   }
 
   function onHeartbeat(value: unknown): void {
@@ -510,6 +531,9 @@ export function createEventsClient(o: EventsClientOptions): EventsClient {
         break;
       case 'heartbeat':
         onHeartbeat(json.value);
+        break;
+      case 'control':
+        onControl(json.value);
         break;
     }
   }

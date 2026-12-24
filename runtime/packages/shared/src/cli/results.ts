@@ -1,45 +1,18 @@
-// Per-command `data` types of the CLI (01 section 6.2, 6.4). WP-02 writes the configuration inspection, which the
-// server also serves as `GET /api/v3/config` (03 6.1, I-20); the blocks below are filled by the owning work packages.
+// Per-command `data` types of the CLI (01 section 6.2, 6.4). WP-02 writes the configuration inspection, whose schemas
+// live in `api/config-inspection.ts` and are re-exported here; the blocks below are filled by the owning work packages.
 import { z } from 'zod';
 
+import {
+  ConfigFileStatusSchema,
+  ConfigSourceSchema,
+  type ConfigFileStatus,
+  type ConfigInspection,
+  type ConfigInspectionEntry,
+  type ConfigSource,
+} from '../api/config-inspection.ts';
 import { R_TOP_KEYS } from '../config/runtime/index.ts';
 
-export const CONFIG_SOURCES = ['builtin', 'skill', 'config', 'runtime', 'env', 'cli'] as const;
-
-/** Where a configuration value comes from, highest layer last: builtin < skill < config / runtime < env < cli. */
-export type ConfigSource = (typeof CONFIG_SOURCES)[number];
-
-export const ConfigSourceSchema = z.enum(CONFIG_SOURCES);
-
-export const CONFIG_FILE_NAMES = ['defaults.json', 'runtime/defaults.json', 'config.json', 'runtime.json'] as const;
-
-export const ConfigFileStatusSchema = z.strictObject({
-  name: z.enum(CONFIG_FILE_NAMES),
-  path: z.string(),
-  schemaVersion: z.number().int().nullable(),
-  present: z.boolean(),
-  ok: z.boolean(),
-});
-
-export type ConfigFileStatus = z.infer<typeof ConfigFileStatusSchema>;
-
-export const ConfigInspectionEntrySchema = z.strictObject({
-  key: z.string(),
-  value: z.unknown(),
-  source: ConfigSourceSchema,
-});
-
-export type ConfigInspectionEntry = z.infer<typeof ConfigInspectionEntrySchema>;
-
-export const ConfigInspectionSchema = z.strictObject({
-  entries: z.array(ConfigInspectionEntrySchema),
-  files: z.array(ConfigFileStatusSchema),
-  effectivePort: z.number().int().min(1).max(65535),
-  /** `null` for a workspace without `instance.json` (a pre-4.0 workspace). */
-  engine: z.literal('node').nullable(),
-});
-
-export type ConfigInspection = z.infer<typeof ConfigInspectionSchema>;
+export * from '../api/config-inspection.ts';
 
 /**
  * The part of the engine `ResolvedConfig` (01 2.3) that the projection reads. `ResolvedConfig` satisfies it, so
