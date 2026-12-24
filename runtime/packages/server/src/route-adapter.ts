@@ -6,11 +6,12 @@
 //
 // It also builds the per-route guard chain from the definition (CAW design 02 3, ADR 0084), in this order:
 //   1. the route id marker;  2. `csrfGuard` on every POST unless the route registers with `csrf: false` (the hook nudge);
-//   3. the access guard of `route.access` (`session`, `reader`, `ticket`; none for `open`);  4. the `before` guards of the route;
+//   3. the access guard of `route.access` (`session`, `reader`, `ticket`, `grant`; none for `open`);  4. the `before` guards;
 //   5. params and query, then the body of a POST route: at most `route.maxBodyBytes` (413), strict UTF-8 JSON (400), the strict
 //      schema of the route (400 with paths and issue codes only);  6. the handler.
-// Fail closed: a `session` or `ticket` route cannot be mounted on an app that has no access service (it throws, naming the
-// route), while a `reader` route on such an app (a task instance) is served open, as it always was.
+// Fail closed: a `session` or `ticket` route cannot be mounted on an app that has no access service, nor a `grant` route on
+// one whose verifier judges no grants (it throws, naming the route), while a `reader` route on an app without an access
+// service (a task instance) is served open, as it always was.
 import type { InstanceContext, InstanceRuntime, Logger } from '@mcs/engine';
 import { classifyQueryIssues, type ErrorCode, type RouteDefinition } from '@mcs/shared';
 import type { Express, Request, RequestHandler, Response } from 'express';
@@ -320,9 +321,9 @@ async function handle(
 
 /**
  * The access guard of one route, resolved on every request from the services bound to the app: a `reader` route is open while no
- * access service is bound (a task instance); a `session` or `ticket` route then refuses everything (it cannot be mounted without
- * one, so this covers an app whose access service was taken away afterwards). `requireOrigin` holds for every write and for the
- * socket route.
+ * access service is bound (a task instance); a `session`, `ticket` or `grant` route then refuses everything (it cannot be
+ * mounted without one, so this covers an app whose access service was taken away afterwards). `requireOrigin` holds for every
+ * write and for the socket route; the guard of a `grant` route refuses any Origin instead.
  */
 function accessChain(
   table: AppTable,
@@ -338,7 +339,8 @@ function accessChain(
         next();
         return;
       }
-      sendError(res, 'access_required', route.method === 'GET' ? {} : { closeConnection: true });
+      const code = access === 'grant' ? 'grant_required' : 'access_required';
+      sendError(res, code, route.method === 'GET' ? {} : { closeConnection: true });
       return;
     }
     if (built?.binding !== binding) {
@@ -350,8 +352,8 @@ function accessChain(
 
 /**
  * Registers `handler` for `route` on `app` (GET or POST of the route definition). Throws when the route id or the method
- * and path pair is already registered, and when a `session` or `ticket` route has no access service to answer to (fail
- * closed). The services come from `bindRouteServices`.
+ * and path pair is already registered, when a `session` or `ticket` route has no access service to answer to, and when a
+ * `grant` route has no grant verifier (fail closed). The services come from `bindRouteServices`.
  */
 export function registerRoute<R extends RouteDefinition>(
   app: Express,
@@ -377,6 +379,9 @@ export function registerRoute(
     (table.services.access === null || table.services.access === undefined)
   ) {
     throw new Error(`route ${route.id} has access '${route.access}' and this app has no access service bound`);
+  }
+  if (route.access === 'grant' && table.services.access?.verifier.grants === undefined) {
+    throw new Error(`route ${route.id} has access 'grant' and this app has no grant verifier bound`);
   }
   table.routes.push(route);
   const routeId: RequestHandler = (_req, res, next) => {

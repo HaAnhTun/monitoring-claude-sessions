@@ -1382,3 +1382,58 @@ describe('registerRoute: a handler that answers later (handled)', () => {
     expect(forgetful.services.ringEntries).toHaveLength(1);
   });
 });
+
+describe('TC-CTL-75 registerRoute: a route of an agent fails closed (ADR 0116)', () => {
+  const grantRoute = defineRoute({
+    id: 'testGrant',
+    method: 'GET',
+    path: '/api/v3/control/test',
+    params: null,
+    query: null,
+    body: null,
+    response: z.strictObject({ ok: z.literal(true) }),
+    successStatus: 200,
+    errors: [],
+    summary: 'A test route of an agent.',
+    contentType: 'application/json',
+    access: 'grant',
+  });
+  const grants = {
+    mode: () => 'on' as const,
+    verify: () => ({
+      ok: true as const,
+      principal: { grantId: 'g_0123456789ab', kind: 'script' as const, label: 'script', subject: null },
+    }),
+  };
+
+  it('cannot be mounted on a task instance, nor on a user instance without a grant verifier', () => {
+    for (const s of [setup({ access: false }), setup()]) {
+      expect(() => {
+        registerRoute(s.app, grantRoute, () => ({ ok: true }));
+      }).toThrow("route testGrant has access 'grant' and this app has no grant verifier bound");
+      expect(mountedRoutes(s.app)).toEqual([]);
+    }
+  });
+
+  it('refuses everything once the verifier is taken away from the app', async () => {
+    const s = setup();
+    s.services.access = {
+      verifier: createAccessVerifier(s.access, INSTANCE, grants),
+      port: () => s.bound.port,
+    };
+    let ran = 0;
+    registerRoute(s.app, grantRoute, () => {
+      ran += 1;
+      return { ok: true };
+    });
+    const port = await serve(s.app, s.bound);
+    expect((await send(port, grantRoute.path)).status).toBe(200);
+    for (const access of [null, { verifier: createAccessVerifier(s.access, INSTANCE), port: () => port }]) {
+      s.services.access = access;
+      const reply = await send(port, grantRoute.path, { headers: { Cookie: s.signIn() } });
+      expect(reply.status).toBe(401);
+      expect(envelopeOf(reply.body).error.code).toBe('grant_required');
+    }
+    expect(ran).toBe(1);
+  });
+});

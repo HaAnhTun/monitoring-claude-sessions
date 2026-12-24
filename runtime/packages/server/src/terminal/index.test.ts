@@ -1,13 +1,18 @@
 // `createTerminalServer` (CAW-32, design 02 section 9): which routes its modules mount, what the upgrade registry is, and that
 // `close()` ends the sockets and the streams once. The chain of the whole app, the real access service and the boot are covered by
 // `test/terminal/terminal-security.int.test.ts` and `test/boot.int.test.ts`.
+import { request, type Server } from 'node:http';
+
 import type { FolderService, Logger } from '@mcs/engine';
-import { ACCESS_POLICY, routes, type RouteId } from '@mcs/shared';
+import { ACCESS_POLICY, TerminalEventSchemas, routes, type RouteId } from '@mcs/shared';
+import { allocatePort } from '@mcs/testkit';
 import express from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
+import { sampleView } from '../../test/terminal/helpers/fake-control.ts';
 import { FakeTerminalPorts } from '../../test/terminal/helpers/fake-terminal.ts';
 import { createAccessVerifier } from '../http/access-guard.ts';
+import { cookieName } from '../http/cookie.ts';
 import { bindRouteServices, mountedRoutes, type RouteDeps } from '../route-adapter.ts';
 import { createTerminalServer, type TerminalAccess, type TerminalServerOptions } from './index.ts';
 
@@ -152,6 +157,74 @@ describe('createTerminalServer: the upgrade registry and close()', () => {
       expect(done).toBe(true);
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+/** The text of an event stream up to and including its `control` frame. */
+function openingText(port: number, cookie: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      { host: '127.0.0.1', port, path: routes.terminalEvents.path, headers: { Cookie: cookie }, agent: false },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          text += chunk;
+          if (/^event: control\ndata: .*\n\n/m.test(text)) {
+            req.destroy();
+            resolve(text);
+          }
+        });
+        res.on('end', () => {
+          reject(new Error(`the stream ended: ${String(res.statusCode)}`));
+        });
+      },
+    );
+    req.setTimeout(5000, () => req.destroy(new Error('no control frame')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+describe('TC-CTL-82 createTerminalServer with a control feed', () => {
+  it('hands it to the event feed: the opening frames of a stream carry the control view', async () => {
+    const view = sampleView({ mode: 'off', grants: [] });
+    const access: TerminalAccess = {
+      ...fakeAccess(),
+      verify: () => ({ credentialId: 'cred-1', expiresAtMs: NOW + 60_000 }),
+    };
+    const server = createTerminalServer(
+      options({ access, control: { view: () => view, subscribe: () => () => undefined } }),
+    );
+    const port = await allocatePort();
+    const app = express();
+    bindRouteServices(app, {
+      errors: { push: silent },
+      logger,
+      validateResponses: true,
+      access: { verifier: createAccessVerifier(access, INSTANCE), port: () => port },
+    });
+    const deps = { ctx: { instanceId: INSTANCE, logger }, nudge: silent, task: null } as unknown as RouteDeps;
+    for (const mount of server.modules) mount(app, deps);
+    const listening = await new Promise<Server>((resolve) => {
+      const http = app.listen(port, '127.0.0.1', () => {
+        resolve(http);
+      });
+    });
+    try {
+      const text = await openingText(port, `${cookieName(INSTANCE)}=${'A'.repeat(43)}`);
+      expect([...text.matchAll(/^event: (\w+)$/gm)].map((match) => match[1])).toEqual(['hello', 'sessions', 'control']);
+      const data = /^event: control\ndata: (.*)$/m.exec(text)?.[1] ?? '';
+      expect(TerminalEventSchemas.control.parse(JSON.parse(data))).toMatchObject({ version: 1, mode: 'off' });
+    } finally {
+      await server.close();
+      await new Promise<void>((resolve) => {
+        listening.closeAllConnections();
+        listening.close(() => {
+          resolve();
+        });
+      });
     }
   });
 });

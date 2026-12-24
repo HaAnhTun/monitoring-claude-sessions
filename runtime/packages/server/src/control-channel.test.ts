@@ -1055,3 +1055,72 @@ describe('validateBackupDest (01 4.3, T-SEC-03)', () => {
     expect(existsSync(path.join(outside, 'monitor.db'))).toBe(false);
   });
 });
+
+describe('TC-CTL-76 control-status and control-pause with a plane behind the channel (ADR 0116)', () => {
+  it('answers the mode and the count of grants, and pauses, with a valid token while ready', async () => {
+    let pauses = 0;
+    const h = await start({
+      onControlStatus: () => ({ mode: 'on', grants: 2 }),
+      onControlPause: () => {
+        pauses += 1;
+        return true;
+      },
+    });
+    expect(await request(h, { op: 'control-status' })).toEqual({
+      v: 1,
+      ok: true,
+      op: 'control-status',
+      mode: 'on',
+      grants: 2,
+    });
+    expect(await request(h, { op: 'control-pause' })).toEqual({ v: 1, ok: true, op: 'control-pause', mode: 'paused' });
+    expect(pauses).toBe(1);
+  });
+
+  it('asks for the token and the instance id first, and answers NOT_READY outside the phase ready', async () => {
+    let asked = 0;
+    const h = await start({
+      onControlStatus: () => {
+        asked += 1;
+        return { mode: 'off', grants: 0 };
+      },
+      onControlPause: () => {
+        asked += 1;
+        return true;
+      },
+    });
+    for (const op of ['control-status', 'control-pause']) {
+      expect(await request(h, { op, token: 'cd'.repeat(32) })).toEqual({ v: 1, ok: false, error: 'FORBIDDEN' });
+      for (const phase of ['starting', 'stopping'] as const) {
+        h.state.phase = phase;
+        expect(await request(h, { op }), `${op} ${phase}`).toEqual({ v: 1, ok: false, error: 'NOT_READY' });
+      }
+      h.state.phase = 'ready';
+    }
+    expect(asked).toBe(0);
+  });
+
+  it('answers UNSUPPORTED when there is no plane behind the callbacks', async () => {
+    const h = await start({ onControlStatus: () => null, onControlPause: () => false });
+    for (const op of ['control-status', 'control-pause']) {
+      expect(await request(h, { op })).toEqual({ v: 1, ok: false, error: 'UNSUPPORTED' });
+    }
+  });
+});
+
+describe('TC-CTL-77 the channel logs a route and a status of an agent control operation, nothing else', () => {
+  it('logs no mode, no count and no token', async () => {
+    const h = await start({
+      onControlStatus: () => ({ mode: 'paused', grants: 7 }),
+      onControlPause: () => true,
+    });
+    await request(h, { op: 'control-status' });
+    await request(h, { op: 'control-pause' });
+    await request(h, { op: 'control-pause', token: 'cd'.repeat(32) });
+    expect(h.logs.map((line) => [line.level, line.event, line.fields])).toEqual([
+      ['info', 'control_request', { route: 'control:control-status', status: 'ok' }],
+      ['info', 'control_request', { route: 'control:control-pause', status: 'ok' }],
+      ['warn', 'control_refused', { route: 'control:control-pause', status: 'FORBIDDEN' }],
+    ]);
+  });
+});

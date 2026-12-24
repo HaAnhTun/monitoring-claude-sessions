@@ -8,10 +8,11 @@
 // The user instance adds two operations and one refusal (06 1.8, ADR 0093, ADR 0094). `terminals` answers the census of the
 // terminal sessions (the count, the limit and at most 50 names with their start times) in every phase, but asks the census only
 // while the phase is `ready`. `access` mints the one-use code of the login link, only when ready, and only where a minter is
-// wired (a task instance answers `UNSUPPORTED`). `control-status` and `control-pause` (agent control, ADR 0116) answer
-// `UNSUPPORTED` until a control plane is wired behind them. `shutdown` carries an optional `force` and may be refused with
-// `TERMINALS_LIVE`: the server decides, this module only passes the question on. No code and no session name is ever logged:
-// the events carry a route and a status, nothing else.
+// wired (a task instance answers `UNSUPPORTED`). `control-status` and `control-pause` (agent control, ADR 0116) read the
+// switch with the count of grants, and pause, only when ready and only where a control plane is wired (`UNSUPPORTED`
+// elsewhere): nothing here turns control on. `shutdown` carries an optional `force` and may be refused with `TERMINALS_LIVE`:
+// the server decides, this module only passes the question on. No code and no session name is ever logged: the events carry
+// a route and a status, nothing else.
 //
 // This module is the server half of the protocol of `@mcs/shared/protocol`. The client half at the end (`sendControlLine`,
 // `requestControl`) is used by the integration tests of this package; the CLI has its own in the engine (WP-19).
@@ -36,6 +37,7 @@ import {
   parseControlRequest,
   parseControlResponse,
   type ControlErrorCode,
+  type ControlMode,
   type ControlPhase,
   type ControlRequest,
   type ControlResponse,
@@ -104,6 +106,12 @@ export interface TerminalsOutcome {
   readonly sessions: readonly ControlTerminalSession[];
 }
 
+/** What the control op `control-status` reports: the switch and how many grants live. No name and no label. */
+export interface ControlStatusOutcome {
+  readonly mode: ControlMode;
+  readonly grants: number;
+}
+
 export interface ControlChannelOptions {
   readonly address: string;
   readonly instanceId: string;
@@ -124,6 +132,16 @@ export interface ControlChannelOptions {
    * instance answers. Called only while the phase is `ready`. It must not log, and nothing here logs its result.
    */
   readonly onAccess?: () => AccessMint | null;
+  /**
+   * Agent control as it is now; `null` when there is no plane. Absent: `UNSUPPORTED`, which is what a task instance answers.
+   * Called only while the phase is `ready`.
+   */
+  readonly onControlStatus?: () => ControlStatusOutcome | null;
+  /**
+   * Pauses agent control, which revokes every grant; false when there is no plane. Absent: `UNSUPPORTED`. Called only while
+   * the phase is `ready`.
+   */
+  readonly onControlPause?: () => boolean;
   /** Called with a destination the caller has not validated (see `validateBackupDest`). */
   readonly onBackup: (dest: string) => Promise<BackupOutcome>;
   /** Called with `null` (all segments) or a name that matches `SPOOL_SEGMENT_RE`. */
@@ -415,8 +433,8 @@ class ChannelServer {
           .map(({ name, startedAt }) => ({ name, startedAt })),
       };
     }
-    // no control plane is wired behind the channel yet; these two must not reach any branch below
-    if (request.op === 'control-status' || request.op === 'control-pause') return refusal('UNSUPPORTED');
+    // answered here in every case: these two must not reach any branch below
+    if (request.op === 'control-status' || request.op === 'control-pause') return this.agentControl(request.op);
     if (request.op === 'access' && o.onAccess === undefined) return refusal('UNSUPPORTED');
     if (o.phase() !== 'ready') return refusal('NOT_READY');
     if (request.op === 'access') {
@@ -448,6 +466,20 @@ class ChannelServer {
     if (request.fromSegment !== null && !SPOOL_SEGMENT_RE.test(request.fromSegment)) return refusal('BAD_REQUEST');
     const outcome = await o.onIngestReplay(request.fromSegment);
     return outcome.ok ? { v: 1, ok: true, op: 'ingest-replay', segments: outcome.segments } : refusal(outcome.error);
+  }
+
+  /** The two operations of agent control, past the token check: one reads the switch, the other can only lower power. */
+  private agentControl(op: 'control-status' | 'control-pause'): ControlResponse {
+    const o = this.o;
+    const wired = op === 'control-status' ? o.onControlStatus : o.onControlPause;
+    if (wired === undefined) return refusal('UNSUPPORTED');
+    if (o.phase() !== 'ready') return refusal('NOT_READY');
+    if (op === 'control-status') {
+      const status = o.onControlStatus?.() ?? null;
+      if (status === null) return refusal('UNSUPPORTED');
+      return { v: 1, ok: true, op, mode: status.mode, grants: status.grants };
+    }
+    return o.onControlPause?.() === true ? { v: 1, ok: true, op, mode: 'paused' } : refusal('UNSUPPORTED');
   }
 }
 

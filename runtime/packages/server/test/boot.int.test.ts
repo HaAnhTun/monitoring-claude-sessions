@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { connect, createServer, type Server } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
@@ -872,5 +873,129 @@ describe('the user instance wires the terminal side (CAW-32, design 02 section 9
     expect((await postExchange(port, code)).status).toBe(401);
     expect((await postWith(port, routes.authLogout.path, cookie)).status).toBe(200);
     expect((await getWith(port, routes.terminalState.path, { Cookie: cookie })).status).toBe(401);
+  });
+});
+
+/** The first `control` frame of the event feed of the app. */
+function controlFrameOf(port: number, cookie: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      { host: '127.0.0.1', port, path: routes.terminalEvents.path, headers: { Cookie: cookie }, agent: false },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          text += chunk;
+          const data = /^event: control\ndata: (.*)\n\n/m.exec(text)?.[1];
+          if (data === undefined) return;
+          req.destroy();
+          resolve(JSON.parse(data));
+        });
+      },
+    );
+    req.setTimeout(10_000, () => req.destroy(new Error('no control frame')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+/** A booted user instance with one terminal of the person, control on and a grant that may watch it. */
+async function grantedInstance() {
+  const f = await userFixture();
+  const port = await allocatePort();
+  const server = await booted(f, port, { factories: { createUserServices: realUserServices(f.root) } });
+  const cookie = await signIn(f, port);
+  const created = await postWith(port, routes.terminalCreateSession.path, cookie, { path: f.work });
+  const { name } = routes.terminalCreateSession.response.parse(JSON.parse(created.body)).session;
+  const state = async () =>
+    routes.controlState.response.parse(
+      JSON.parse((await getWith(port, routes.controlState.path, { Cookie: cookie })).body),
+    );
+  const grant = async (): Promise<string> => {
+    expect((await postWith(port, routes.controlSetMode.path, cookie, { mode: 'on' })).status).toBe(200);
+    const made = await postWith(port, routes.controlCreateGrant.path, cookie, {
+      label: 'script',
+      verbs: ['observe'],
+      folders: [],
+      named: [name],
+      ttlSeconds: 3600,
+      budgets: { maxChildren: 0, maxLive: 0, maxPrompts: 0, promptsPerMinute: 1 },
+      allowUnpromptedChildren: false,
+    });
+    expect(made.status, made.body).toBe(200);
+    return routes.controlCreateGrant.response.parse(JSON.parse(made.body)).bearer;
+  };
+  const asAgent = (bearer: string, urlPath: string) =>
+    httpRequest(port, urlPath, { headers: { Authorization: `Bearer ${bearer}` }, timeoutMs: 30_000 });
+  return { f, port, server, cookie, name, state, grant, asAgent };
+}
+
+const channelOp = (f: Fixture, op: 'control-status' | 'control-pause') =>
+  requestControl(controlAddress(f.id), { v: 1, op, instanceId: f.id, token: tokenOf(f) }, { timeoutMs: 10_000 });
+
+describe('TC-CTL-89 the user instance wires agent control (CAW-100, design 6.4)', () => {
+  it('serves the control routes, the control frame and the two channel ops, off until a person turns it on', async () => {
+    const s = await grantedInstance();
+    expect((await s.state()).mode).toBe('off');
+    expect(await controlFrameOf(s.port, s.cookie)).toMatchObject({ mode: 'off', grants: [] });
+    expect((await s.asAgent(`cawg_${'A'.repeat(43)}`, routes.controlWhoami.path)).status).toBe(403);
+    expect(await channelOp(s.f, 'control-status')).toMatchObject({ ok: true, mode: 'off', grants: 0 });
+
+    const bearer = await s.grant();
+    const me = await s.asAgent(bearer, routes.controlWhoami.path);
+    expect(me.status, me.body).toBe(200);
+    const listed = await s.asAgent(bearer, routes.controlSessions.path);
+    expect(routes.controlSessions.response.parse(JSON.parse(listed.body)).sessions).toMatchObject([
+      { name: s.name, role: 'named' },
+    ]);
+    expect(await channelOp(s.f, 'control-status')).toMatchObject({ ok: true, mode: 'on', grants: 1 });
+    // the access code that signed this page in is a line of the audit, also though control was off then
+    const audit = await getWith(s.port, routes.controlAudit.path, { Cookie: s.cookie });
+    expect(routes.controlAudit.response.parse(JSON.parse(audit.body)).lines.map((line) => line.verb)).toContain(
+      'access_code',
+    );
+
+    expect(await channelOp(s.f, 'control-pause')).toEqual({ v: 1, ok: true, op: 'control-pause', mode: 'paused' });
+    expect(await s.state()).toMatchObject({ mode: 'paused', grants: [] });
+    expect((await s.asAgent(bearer, routes.controlWhoami.path)).status).toBe(403);
+  });
+
+  it('answers a wait that is under way before the server closes, at a shutdown', async () => {
+    const s = await grantedInstance();
+    const bearer = await s.grant();
+    const waiting = s.asAgent(
+      bearer,
+      `${routes.controlWait.path.replace(':name', s.name)}?until=ended&timeoutMs=60000`,
+    );
+    await waitFor(async () => ((await s.state()).grants[0]?.used.uses ?? 0) >= 1, {
+      what: 'the wait to be admitted',
+    });
+    s.server.requestShutdown('stop');
+    const reply = await waiting;
+    expect(reply.status, reply.body).toBe(403);
+    expect(JSON.parse(reply.body)).toMatchObject({ error: { code: 'control_disabled' } });
+    expect((await s.server.closed).deadlineExceededAtStep).toBeNull();
+    await assertPortClosed(s.port);
+  });
+
+  it('mounts nothing of agent control on a task instance: every control path is 404 (TC-SEC-98)', async () => {
+    const task = await fixture();
+    const port = await allocatePort();
+    await booted(task, port);
+    const control = Object.values(routes).filter((route) => /^\/api\/v3\/(terminal\/)?control\//.test(route.path));
+    expect(control).toHaveLength(17);
+    for (const route of control) {
+      const url = route.path.replace(':id', 'g_0123456789ab').replace(':name', 'demo-1');
+      const reply = await httpRequest(port, url, {
+        method: route.method,
+        headers: { ...writeHeaders(), Authorization: `Bearer cawg_${'A'.repeat(43)}` },
+        ...(route.method === 'POST' ? { body: '{}' } : {}),
+      });
+      expect(reply.status, `${route.method} ${url}`).toBe(404);
+      expect(JSON.parse(reply.body), url).toMatchObject({ error: { code: 'route_not_found' } });
+    }
+    for (const op of ['control-status', 'control-pause'] as const) {
+      expect(await channelOp(task, op)).toEqual({ v: 1, ok: false, error: 'UNSUPPORTED' });
+    }
   });
 });

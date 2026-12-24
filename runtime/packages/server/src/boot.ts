@@ -13,8 +13,10 @@
 //   logger, database; the stamp is read before it, because it needs the stamp  8 web build and HTTP app  9 bind (13)
 //   10 token, then state.json  11 `runtime.start()`, phase ready. Any failure after step 3 cleans up what exists and exits.
 // Step 8 of a user instance also builds the terminal side (`createTerminalServer`: auth, terminal, event, socket and folder routes,
-// the upgrade listener, the one `close()` that the shutdown awaits before the HTTP server closes); a task instance mounts none of
-// it and gives the app no access verifier (CAW-32, design 02 section 9).
+// the upgrade listener, the one `close()` that the shutdown awaits before the HTTP server closes) and agent control beside it
+// (`createControlServer`: the control routes, the grant verifier, the `control` frame and the ops `control-status` and
+// `control-pause`, CAW-100, ADR 0116; its `close()` ends every wait first). A task instance mounts none of it and gives the app
+// no access verifier (CAW-32, design 02 section 9).
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { writeSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -80,6 +82,7 @@ import { CONTROL_TERMINAL_SESSIONS_MAX, type ControlPhase, type EnvLike } from '
 import { z } from 'zod';
 
 import { createApp, createHttpServer, loadStaticSite, type StaticSite } from './app.ts';
+import { createControlServer, type ControlServer } from './control/index.ts';
 import {
   controlAddress,
   openControlChannel,
@@ -589,6 +592,8 @@ interface Resources {
   http?: Server;
   /** The terminal side of a user instance (routes, sockets, event streams); absent on a task instance. */
   terminal?: TerminalServer;
+  /** Agent control of a user instance (routes, waits); absent on a task instance. */
+  control?: ControlServer;
   /** The bytes of `state.json` this process wrote or would have written (the watchdog compares against them). */
   state?: BuiltStateFile;
   /** True when this process wrote `state.json`. */
@@ -709,12 +714,19 @@ export async function bootServer(input: BootInput): Promise<BootResult> {
       },
       onIngestReplay: (fromSegment): Promise<ReplayOutcome> =>
         ingestReplayOutcome(res.runtime, fromSegment, lateLog('warn')),
-      // a task instance has no census and no access code: without these two the channel answers an empty census and UNSUPPORTED
+      // a task instance has no census, no access code and no agent control: without these the channel answers an empty census and
+      // UNSUPPORTED
       ...(kind === 'user'
         ? {
             onTerminals: () =>
               terminalsOutcome(censusOf(res.runtime, input.env), res.ctx?.config.runtime.terminal.maxSessions ?? 0),
             onAccess: () => mintOutcome(res.runtime),
+            onControlStatus: () => res.control?.channel.status() ?? null,
+            onControlPause: () => {
+              if (res.control === undefined) return false;
+              res.control.channel.pause();
+              return true;
+            },
           }
         : {}),
       logger: { debug: lateLog('debug'), info: lateLog('info'), warn: lateLog('warn') },
@@ -734,7 +746,9 @@ export async function bootServer(input: BootInput): Promise<BootResult> {
   // ---- what undoes the boot (a failure) and what ends a run (the shutdown) share these closers --------------------------------
 
   const closeHttp = async (): Promise<void> => {
-    // the sockets of the terminal first: `closeAllConnections` does not know an upgraded socket (design 02 5.5)
+    // the waits of agent control first: they hold a request open for minutes
+    await quietly(() => res.control?.close());
+    // then the sockets of the terminal: `closeAllConnections` does not know an upgraded socket (design 02 5.5)
     await quietly(() => res.terminal?.close());
     const http = res.http;
     if (http === undefined) return;
@@ -934,12 +948,15 @@ export async function bootServer(input: BootInput): Promise<BootResult> {
       if (user === null || accessService === null) {
         return await abort(fail(SERVER_EXIT_CODES.INTERNAL, 'the user instance has no access service'));
       }
-      verifier = createAccessVerifier(withControlToken(accessService, token), ctx.instanceId);
+      const control = createControlServer({ plane: user.control ?? null, now: () => ctx.clock.now() });
+      res.control = control;
+      verifier = createAccessVerifier(withControlToken(accessService, token), ctx.instanceId, control.verifier);
       terminal = createTerminalServer({
         ctx,
         ports: user.terminal ?? null,
         access: accessService,
         folders: user.folders ?? null,
+        control: control.feed,
         logger: ctx.logger,
       });
       res.terminal = terminal;
@@ -953,7 +970,9 @@ export async function bootServer(input: BootInput): Promise<BootResult> {
       task,
       runtime,
       site,
-      ...(terminal === null || verifier === null ? {} : { access: verifier, extraModules: terminal.modules }),
+      ...(terminal === null || verifier === null
+        ? {}
+        : { access: verifier, extraModules: [...terminal.modules, ...(res.control?.modules ?? [])] }),
     });
     const http = createHttpServer(app, ctx.config.runtime.server.requestTimeoutMs);
     res.http = http;

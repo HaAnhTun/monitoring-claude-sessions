@@ -2,10 +2,11 @@
 // proved here: the opening frames, one coalesced snapshot per 50 ms with a version, latest wins on a blocked sink, the heartbeat,
 // the stall drop, the subscription that exists only while a client is connected, the close on revocation, the cap, and that no
 // session name or folder reaches the log. The real response, the cookie and the route are `terminal-events.int.test.ts`.
-import type { TerminalSessionInfo } from '@mcs/shared';
+import type { ControlView, TerminalSessionInfo } from '@mcs/shared';
 import { TerminalEventSchemas } from '@mcs/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { sampleView } from '../../test/terminal/helpers/fake-control.ts';
 import { sessionInfo } from '../../test/terminal/helpers/fake-terminal.ts';
 import type { TERMINAL_EVENT_LIMITS } from './events.ts';
 import { createTerminalEvents, type TerminalEventSink, type TerminalEvents } from './events.ts';
@@ -479,5 +480,113 @@ describe('what the log may say (rule 7)', () => {
     expect(logs.length).toBeGreaterThan(0);
     const text = JSON.stringify(logs);
     expect(text).not.toContain('secret');
+  });
+});
+
+// ---- the `control` frame (CAW-100) ---------------------------------------------------------------------------------------------
+
+class FakeControlFeed {
+  now = sampleView({ mode: 'off', grants: [] });
+  readonly listeners = new Set<() => void>();
+  reads = 0;
+  view = (): ControlView => {
+    this.reads += 1;
+    return this.now;
+  };
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  change(view: ControlView): void {
+    this.now = view;
+    for (const listener of [...this.listeners]) listener();
+  }
+}
+
+function controlHarness() {
+  const list = new FakeList();
+  const feed = new FakeControlFeed();
+  const events = createTerminalEvents({
+    sessions: list,
+    control: feed,
+    access: new FakeAccess(),
+    instanceId: INSTANCE,
+    epoch: EPOCH,
+    now: () => Date.now(),
+    logger: { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined },
+  });
+  const controls = (sink: FakeSink) =>
+    sink.of('control').map((frame) => TerminalEventSchemas.control.parse(frame.data));
+  return { events, list, feed, controls };
+}
+
+describe('TC-CTL-81 the control frame of the feed', () => {
+  it('is part of the opening frames, after the sessions, and fits its schema', () => {
+    const { events, controls } = controlHarness();
+    const sink = new FakeSink();
+    events.accept(sink, 'cred-1');
+    expect(sink.frames.map((frame) => frame.event)).toEqual(['hello', 'sessions', 'control']);
+    expect(controls(sink)).toMatchObject([{ version: 1, mode: 'off', grants: [] }]);
+  });
+
+  it('turns a burst of changes inside 50 ms into one frame with the newest view and the next version', () => {
+    const { events, feed, controls } = controlHarness();
+    const sink = new FakeSink();
+    events.accept(sink, 'cred-1');
+    feed.change(sampleView({ mode: 'on', grants: [] }));
+    vi.advanceTimersByTime(20);
+    feed.change(sampleView({ mode: 'on' }));
+    expect(controls(sink)).toHaveLength(1);
+    vi.advanceTimersByTime(30);
+    expect(controls(sink).map((frame) => [frame.version, frame.mode, frame.grants.length])).toEqual([
+      [1, 'off', 0],
+      [2, 'on', 1],
+    ]);
+    // the sessions did not change: no frame of them
+    expect(sink.of('sessions')).toHaveLength(1);
+  });
+
+  it('keeps one pending frame of each kind for a blocked client, and writes both when the sink drains', () => {
+    const { events, list, feed, controls } = controlHarness();
+    const sink = new FakeSink();
+    events.accept(sink, 'cred-1');
+    sink.blocked = true;
+    list.change([sessionInfo({ name: 'a-1' })]); // the write that finds the sink full
+    vi.advanceTimersByTime(50);
+    for (const mode of ['on', 'paused', 'off'] as const) {
+      feed.change(sampleView({ mode }));
+      list.change([sessionInfo({ name: `${mode}-1` })]);
+      vi.advanceTimersByTime(50);
+    }
+    expect(controls(sink)).toHaveLength(1);
+    sink.release();
+    expect(controls(sink).map((frame) => [frame.version, frame.mode])).toEqual([
+      [1, 'off'],
+      [4, 'off'],
+    ]);
+    const sessions = sink.of('sessions').map((frame) => TerminalEventSchemas.sessions.parse(frame.data));
+    expect(sessions.map((frame) => frame.sessions[0]?.name)).toEqual([undefined, 'a-1', 'off-1']);
+  });
+
+  it('listens to the plane only while a client is connected, and reads no view for nobody', () => {
+    const { events, feed } = controlHarness();
+    expect(feed.listeners.size).toBe(0);
+    const handle = events.accept(new FakeSink(), 'cred-1');
+    expect(feed.listeners.size).toBe(1);
+    feed.change(sampleView());
+    handle?.close();
+    expect(feed.listeners.size).toBe(0);
+    const reads = feed.reads;
+    vi.advanceTimersByTime(60_000);
+    expect(feed.reads).toBe(reads);
+  });
+
+  it('is absent from a feed without a control port', () => {
+    const { events } = harness();
+    const sink = new FakeSink();
+    events.accept(sink, 'cred-1');
+    expect(sink.of('control')).toEqual([]);
   });
 });
