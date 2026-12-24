@@ -641,6 +641,11 @@ describe('SessionsRepo scope (DA-T-DB-7)', () => {
     expectEveryMethodScoped(repo, {
       ensure: () =>
         withWriteTx(db, CTX, (tx) => repo.ensure(FOREIGN, tx, { sessionUid: UID_B, projectId: null, startedAt: T0 })),
+      announce: () => {
+        withWriteTx(db, CTX, (tx) => {
+          repo.announce(FOREIGN, tx, id);
+        });
+      },
       idByUid: () => repo.idByUid(FOREIGN, UID_A),
       byUid: () => repo.byUid(FOREIGN, UID_A),
       update: () => withWriteTx(db, CTX, (tx) => repo.update(FOREIGN, tx, id, { label: 'a' }, null)),

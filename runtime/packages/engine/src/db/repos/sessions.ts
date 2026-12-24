@@ -293,6 +293,23 @@ export class SessionsRepo {
     return { id: row.id, agentId: agent.id, created };
   }
 
+  /**
+   * Announces a session whose summary changed through another table (`workItemIds`): reserves its `session/upsert` and
+   * stamps `updated_seq`, without which a client drops the frame as not newer. No such session: nothing.
+   */
+  announce(ctx: RepoContext, tx: WriteTx, id: number): void {
+    this.db.assertScope(ctx);
+    const { driver } = this.db;
+    const uid = driver
+      .prepare<{ uid: string }>('SELECT session_uid AS uid FROM sessions WHERE id = :id')
+      .get({ id })?.uid;
+    if (uid === undefined) return;
+    const seq = tx.changes.reserve('session', 'upsert', { entityId: id, sessionUid: uid });
+    driver
+      .prepare('UPDATE sessions SET updated_seq = :seq, updated_at = :now WHERE id = :id')
+      .run({ id, seq, now: tx.now });
+  }
+
   idByUid(ctx: RepoContext, sessionUid: string): number | undefined {
     this.db.assertScope(ctx);
     return this.db.driver

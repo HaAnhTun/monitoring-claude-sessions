@@ -92,6 +92,28 @@ function announced(db: InstanceDb, since = 0): number[] {
     .map((row) => row.id);
 }
 
+/** The session row ids of the `session/upsert` changes after `since`, ascending. */
+function announcedSessions(db: InstanceDb, since = 0): number[] {
+  return db.driver
+    .prepare<{ id: number }>(
+      "SELECT entity_id AS id FROM changes WHERE kind = 'session' AND op = 'upsert' AND seq > :since ORDER BY entity_id",
+    )
+    .all({ since })
+    .map((row) => row.id);
+}
+
+/** True when `updated_seq` of the session is the seq of its last `session/upsert` (a client drops an older frame). */
+function stampedWithItsChange(db: InstanceDb, id: number): boolean {
+  return (
+    db.driver
+      .prepare(
+        `SELECT 1 FROM sessions s WHERE s.id = :id AND s.updated_seq =
+           (SELECT max(seq) FROM changes WHERE kind = 'session' AND op = 'upsert' AND entity_id = :id)`,
+      )
+      .get({ id }) !== undefined
+  );
+}
+
 const items = (db: InstanceDb): WorkItemRow[] => new WorkItemsRepo(db).list(CTX);
 
 function itemOf(db: InstanceDb, key: string): WorkItemRow {
@@ -125,6 +147,37 @@ describe('refreshWorkItemBoard (02 7.11)', () => {
     for (const row of items(db)) expect(row.updatedSeq).toBeGreaterThan(0);
   });
 
+  it('announces a newly linked session and stamps it, so that a client takes its new workItemIds', () => {
+    const db = database();
+    const a = addSession(db, 1, { label: 'alpha' });
+    addSession(db, 2, { label: 'gamma', matched: 0 });
+    const head = db.headSeq();
+
+    refreshWorkItemBoard(db, CTX, settings());
+
+    expect(announcedSessions(db, head)).toEqual([a]);
+    expect(stampedWithItsChange(db, a)).toBe(true);
+  });
+
+  it('announces only the sessions whose link was moved or removed', () => {
+    const db = database();
+    const moved = addSession(db, 1, { label: 'alpha' });
+    addSession(db, 2, { label: 'alpha' });
+    addSession(db, 3, { label: 'beta' });
+    const unlabelled = addSession(db, 4, { label: 'solo' });
+    const unmatched = addSession(db, 5, { label: 'beta' });
+    refreshWorkItemBoard(db, CTX, settings());
+    const head = db.headSeq();
+
+    setSession(db, moved, 'label', 'beta');
+    setSession(db, unlabelled, 'label', '');
+    db.driver.prepare('UPDATE sessions SET matched = 0 WHERE id = :id').run({ id: unmatched });
+    expect(refreshWorkItemBoard(db, CTX, settings()).removed).toBe(1);
+
+    expect(announcedSessions(db, head)).toEqual([moved, unlabelled, unmatched]);
+    for (const id of [moved, unlabelled, unmatched]) expect(stampedWithItsChange(db, id), String(id)).toBe(true);
+  });
+
   it('writes nothing when the stored board is already right', () => {
     const db = database();
     addSession(db, 1);
@@ -145,20 +198,27 @@ describe('refreshWorkItemBoard (02 7.11)', () => {
     expect(refreshWorkItemBoard(db, CTX, settings())).toEqual({ written: 1, removed: 0 });
     expect(itemOf(db, 'label:alpha')).toMatchObject({ state: 'waiting', boardReason: '3' });
     expect(announced(db, head)).toEqual([itemOf(db, 'label:alpha').id]);
+    // no link changed: the board has nothing to say about a session
+    expect(announcedSessions(db, head)).toEqual([]);
   });
 
   it('removes an item that no session makes any more and moves the session to its new item', () => {
     const db = database();
     const a = addSession(db, 1, { label: 'alpha' });
+    // a later item that stays: without it the id of the removed row would be given to the new one, whose own change
+    // would then stand in for the announcement of the removal
+    addSession(db, 2, { label: 'gamma' });
     refreshWorkItemBoard(db, CTX, settings());
     const old = itemOf(db, 'label:alpha').id;
     const head = db.headSeq();
 
     setSession(db, a, 'label', 'beta');
     expect(refreshWorkItemBoard(db, CTX, settings())).toEqual({ written: 1, removed: 1 });
-    expect(items(db).map((row) => row.itemKey)).toEqual(['label:beta']);
+    expect(items(db).map((row) => row.itemKey)).not.toContain('label:alpha');
+    expect(itemOf(db, 'label:beta').id).not.toBe(old);
     expect(new WorkItemsRepo(db).itemOfSession(CTX, a)).toBe(itemOf(db, 'label:beta').id);
     expect(announced(db, head)).toContain(old);
+    expect(announcedSessions(db, head)).toEqual([a]);
   });
 
   it('moves a session between two items that both stay', () => {

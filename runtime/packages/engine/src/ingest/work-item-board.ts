@@ -1,16 +1,19 @@
 // The stored task board (02 7.11; 03 3.5, 9.2): the inputs of the derivation are read, `deriveWorkItems` decides, and the
 // difference to `work_items` / `work_item_sessions` is written in one transaction with a `work_item/upsert` change for every
-// item that was made, changed or removed (a removed one is hydrated as null and the client reads the board again).
+// item that was made, changed or removed (a removed one is hydrated as null and the client reads the board again). A session
+// whose link was added, removed or moved gets a `session/upsert` in the same transaction: `workItemIds` of its summary is
+// read from the links, and its own frames went out before the board was derived.
 //
 // The refresher runs it inside ingestion: every committed change of a session or of the attempts (the ingest writer, the
 // sweeper, the importer, the attempts tick, retention) marks the board stale, and one job on the writer derives it again
-// between two transactions, at most once per `BOARD_REFRESH_INTERVAL_MS`. `board.items` of the configuration is read at
-// start, so the first refresh of a start applies a changed declaration.
+// between two transactions, at most once per `BOARD_REFRESH_INTERVAL_MS`; the board's own commit does not mark it stale.
+// `board.items` of the configuration is read at start, so the first refresh of a start applies a changed declaration.
 import { createHash } from 'node:crypto';
 
 import type { BoardItem, Clock } from '@mcs/shared';
 
 import type { InstanceDb, RepoContext } from '../db/open.ts';
+import { SessionsRepo } from '../db/repos/sessions.ts';
 import { WorkItemsRepo, type NewWorkItem, type WorkItemEvidence, type WorkItemRow } from '../db/repos/work-items.ts';
 import { onCommitted, withWriteTx } from '../db/write.ts';
 import { deriveWorkItems, type DerivedWorkItem, type WorkItemSession } from '../lifecycle/work-items.ts';
@@ -90,6 +93,13 @@ function sameItem(stored: WorkItemRow, wanted: NewWorkItem): boolean {
     stored.lastActivityAt === wanted.lastActivityAt &&
     JSON.stringify(stored.evidence) === JSON.stringify(wanted.evidence)
   );
+}
+
+/** The item of every linked session (a session has at most one). */
+function itemBySession(links: ReadonlyMap<number, ReadonlySet<number>>): Map<number, number> {
+  const items = new Map<number, number>();
+  for (const [itemId, members] of links) for (const sessionId of members) items.set(sessionId, itemId);
+  return items;
 }
 
 interface Planned {
@@ -184,6 +194,12 @@ export function refreshWorkItemBoard(
       repo.upsert(scope, tx, item, seq);
       repo.setSessions(scope, tx, id, members, tx.now);
     }
+    const before = itemBySession(links);
+    const after = itemBySession(repo.links(scope));
+    const sessionRows = new SessionsRepo(db);
+    for (const sessionId of new Set([...before.keys(), ...after.keys()])) {
+      if (before.get(sessionId) !== after.get(sessionId)) sessionRows.announce(scope, tx, sessionId);
+    }
   });
   return { written: changed.length, removed: obsolete.length };
 }
@@ -224,6 +240,7 @@ export function createWorkItemBoardRefresher(deps: WorkItemBoardRefresherDeps): 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running: Promise<void> | null = null;
   let stale = false;
+  let deriving = false;
   let seenSeq = 0;
   let lastRunAt = Number.NEGATIVE_INFINITY;
 
@@ -244,7 +261,8 @@ export function createWorkItemBoardRefresher(deps: WorkItemBoardRefresherDeps): 
 
   /** A listener of `onCommitted`: it only looks and arms the timer, the derivation writes and must not run inside it. */
   function noteCommit(headSeq: number): void {
-    if (!stale) {
+    // the board's own transaction announces sessions too, which is no news to the board
+    if (!stale && !deriving) {
       stale =
         db.driver
           .prepare("SELECT 1 FROM changes WHERE seq > :since AND kind IN ('session', 'attempt') LIMIT 1")
@@ -257,7 +275,12 @@ export function createWorkItemBoardRefresher(deps: WorkItemBoardRefresherDeps): 
   function derive(): void {
     stale = false;
     lastRunAt = clock.now();
-    refreshWorkItemBoard(db, scope, settings);
+    deriving = true;
+    try {
+      refreshWorkItemBoard(db, scope, settings);
+    } finally {
+      deriving = false;
+    }
   }
 
   function flush(): Promise<void> {
