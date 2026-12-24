@@ -547,6 +547,43 @@ describe('TC-CTL-63 a person has the right of way', () => {
     await expect(r.run(agent.prompt(name, { text: 'second' }))).resolves.toMatchObject({ duplicate: false });
   });
 
+  it('a report that the terminal of a viewer sends by itself is not a key of a person', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    // a window that opens the session while the first prompt is typed
+    const pty = r.terminals.pty(name);
+    const write = pty.write.bind(pty);
+    vi.spyOn(pty, 'write').mockImplementationOnce((data) => {
+      write(data);
+      r.terminals.get(name)?.write(`${ESC}[O`);
+    });
+    await r.run(agent.prompt(name, { text: 'first' }));
+    r.finishTurn(name);
+    await r.advance(2000);
+    r.terminals.get(name)?.write(`${ESC}[I`);
+    await expect(r.run(agent.prompt(name, { text: 'second' }))).resolves.toMatchObject({ duplicate: false });
+  });
+
+  it('a submitted prompt empties the box, also when the end of the transcript no longer holds it', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    await r.advance(1000);
+    // the person types and sends it
+    r.terminals.get(name)?.write('y');
+    await r.advance(1000);
+    r.recorded(name, { k: 'prompt', text: 'y' });
+    await r.advance(10_000);
+    await r.run(agent.prompt(name, { text: 'first' }));
+    // a long turn: what is read of the transcript starts after the prompt
+    r.recorded(name, { k: 'say', text: 'done' });
+    r.monitor.setTranscript(sessionId(name), [{ t: r.iso(), k: 'say', text: 'done' }], { from: 500 });
+    r.world(name).turnsDone = 1;
+    await r.advance(10_000);
+    await expect(r.run(agent.prompt(name, { text: 'second' }))).resolves.toMatchObject({ duplicate: false });
+  });
+
   it('keys typed while a turn runs stay unsent, whatever the turn and others record after them', async () => {
     const r = rig();
     const { agent } = await r.granted();

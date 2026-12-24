@@ -1171,6 +1171,48 @@ describe('TC-CTL-15 Session: human stamp and paste-mode tap', () => {
     expect(t.pty.writtenText).toBe('xabc');
   });
 
+  it('forwards a report of the terminal of a viewer and does not take it for a person', () => {
+    const t = rig();
+    const reports = [
+      `${ESC}[I`,
+      `${ESC}[O`,
+      `${ESC}[?1;2c`,
+      `${ESC}[>0;276;0c`,
+      `${ESC}[12;40R`,
+      `${ESC}[?12;40R`,
+      `${ESC}[0n`,
+      `${ESC}[?2004;1$y`,
+      `${ESC}[4;2$y`,
+      `${ESC}]10;rgb:d0d0/d0d0/d0d0${ESC}\\`,
+      `${ESC}]11;rgb:1010/1010/1010\u0007`,
+      `${ESC}]4;1;rgb:cdcd/0000/0000${ESC}\\`,
+    ];
+    for (const report of reports) t.session.write(Buffer.from(report, 'utf8'));
+    t.session.write(`${ESC}[I`);
+    expect(t.session.lastHumanInputAt()).toBeNull();
+    expect(t.pty.writtenText).toBe(`${reports.join('')}${ESC}[I`);
+  });
+
+  it('takes keys and pastes for a person, also when a report is only a part of the chunk', () => {
+    const keys = [
+      ESC,
+      'I',
+      '[I',
+      `${ESC}[A`,
+      `${ESC}[Z`,
+      `${ESC}OR`,
+      `${ESC}[Ix`,
+      `x${ESC}[I`,
+      `${ESC}[200~${ESC}[I${ESC}[201~`,
+      `${ESC}]10;some text\u0007`,
+    ];
+    for (const key of keys) {
+      const t = rig();
+      t.session.write(Buffer.from(key, 'utf8'));
+      expect(t.session.lastHumanInputAt(), JSON.stringify(key)).toBe(FIXTURE_EPOCH_MS + 12_000);
+    }
+  });
+
   it('keeps the stamp of a write that waits for a lease: the person typed then, not at the flush', () => {
     const t = rig();
     const lease = t.session.beginControlWrite();

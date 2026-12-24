@@ -86,6 +86,32 @@ export interface SessionOptions {
   readonly timers?: SessionTimers;
 }
 
+const ESC = '\u001b';
+const BEL = '\u0007';
+/** Longer than any report below; a paste is not looked at. */
+const REPORT_MAX_BYTES = 64;
+/**
+ * The CSI reports, without their ESC: focus in and out, device attributes, cursor position, device status and mode. A cursor
+ * position in row 1 reads like F3 with a modifier, which puts no text into an input box.
+ */
+const CSI_REPORT_RE = /^\[(?:[IO]|[?>][\d;]*c|\??\d+;\d+R|0n|\??\d+;\d+\$y)$/u;
+/** The answer to an OSC colour query, without its ESC and its terminator. */
+const OSC_COLOUR_RE = /^\](?:4;\d+|1[0-2]);rgb:[\da-f]{1,4}\/[\da-f]{1,4}\/[\da-f]{1,4}$/iu;
+
+/**
+ * Whether the whole chunk is something the terminal of a viewer sends by itself, as xterm.js does for focus when the program
+ * asks for it, also on every replay. The process gets it like a key, and no person typed it.
+ */
+function isTerminalReport(data: Uint8Array | string): boolean {
+  if (data.length > REPORT_MAX_BYTES) return false;
+  const text = typeof data === 'string' ? data : Buffer.from(data).toString('latin1');
+  if (!text.startsWith(ESC)) return false;
+  const body = text.slice(ESC.length);
+  if (CSI_REPORT_RE.test(body)) return true;
+  const terminator = [BEL, `${ESC}\\`].find((end) => body.endsWith(end));
+  return terminator !== undefined && OSC_COLOUR_RE.test(body.slice(0, -terminator.length));
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.trunc(value)));
 }
@@ -203,7 +229,7 @@ export class Session implements TerminalSession {
     if (this.#exit !== null) return;
     const size = this.#checkedSize(data);
     if (size === 0) return;
-    if (owner === 'human') this.#lastHumanInputAt = this.#clock.now();
+    if (owner === 'human' && !isTerminalReport(data)) this.#lastHumanInputAt = this.#clock.now();
     const lease = this.#lease;
     if (lease === null || owner === 'control') {
       this.#toPty(data);

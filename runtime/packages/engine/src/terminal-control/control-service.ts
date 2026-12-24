@@ -233,6 +233,8 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
    * that arrived while the sequence ran.
    */
   const unsentSince = new Map<string, number>();
+  /** When the last prompt of the plane that started a turn was submitted, per terminal. */
+  const sentAt = new Map<string, number>();
   const escAt = new Map<string, number>();
   /** The waits under way, with the grant they belong to. */
   const waits = new Map<AbortController, string>();
@@ -284,6 +286,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
     grants.sessionEnded(name);
     lineage.forget(name);
     unsentSince.delete(name);
+    sentAt.delete(name);
     escAt.delete(name);
     notify();
   });
@@ -382,15 +385,16 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
   // ---- typing -------------------------------------------------------------------------------------------------------------
 
   /**
-   * Since when the input box of a terminal can hold what nobody sent: the newest prompt that was sent from it, or the link
-   * when that is later or no such prompt is in the window. Only a sent prompt shows that the box was emptied. What a running
-   * turn records, and a turn that something else started, leave typed text where it is.
+   * Since when the input box of a terminal can hold what nobody sent: the newest prompt that was sent from it, by the plane
+   * or as far as the window of the transcript shows, or the link when that is later. Only a sent prompt shows that the box was
+   * emptied. What a running turn records, and a turn that something else started, leave typed text where it is.
    */
   async function emptiedAt(name: string): Promise<number> {
     const link = linker.link(name);
-    const linked = epoch(link?.since);
+    // The plane knows its own prompts: a long turn can push their record out of the window.
+    const known = Math.max(epoch(link?.since), sentAt.get(name) ?? Number.NEGATIVE_INFINITY);
     const sessionId = link?.sessionId ?? null;
-    if (sessionId === null) return linked;
+    if (sessionId === null) return known;
     try {
       const window = await monitor.window(
         {
@@ -405,10 +409,10 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
         new AbortController().signal,
       );
       const sent = window?.events.findLast((entry) => isPrompt(entry) && !CLIENT_OUTPUT_RE.test(entry.text ?? ''));
-      return Math.max(linked, epoch(sent?.t));
+      return Math.max(known, epoch(sent?.t));
     } catch {
-      // No transcript to go by: only the link says since when the box can hold anything.
-      return linked;
+      // No transcript to go by.
+      return known;
     }
   }
 
@@ -507,6 +511,8 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
         throw error;
       }
       reservation.commit();
+      // Its CR emptied the box; keys that arrived meanwhile are marked later than this.
+      sentAt.set(name, turn.submittedAt);
       if (!keptKeys()) unsentSince.delete(name);
       watcher.noteSubmitted(name, turn);
       notify();
