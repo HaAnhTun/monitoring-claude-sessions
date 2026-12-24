@@ -1,7 +1,7 @@
 import type { InstanceInfo } from '@mcs/shared';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
 import { Link, MemoryRouter, Outlet, useLocation, useParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +12,7 @@ import { msg } from '../test/msg.ts';
 import {
   AppRoutes,
   ROUTES,
+  lazyPage,
   navItems,
   useRouteLayout,
   useRouteSpec,
@@ -386,5 +387,87 @@ describe('route error boundary (04-ui.md section 3.4)', () => {
     renderAt('/tasks', { shell: lazyOf(Shell), tasks: lazyOf(Boom) });
     expect(await screen.findByText(msg('common.viewFailed'))).toBeInTheDocument();
     expect(screen.getByTestId('shell')).toBeInTheDocument();
+  });
+});
+
+/** A chunk a test finishes by hand, and the count of the loads that asked for it. */
+function heldChunk(component: ComponentType) {
+  let finish: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const load = vi.fn(async () => {
+    await gate;
+    return { default: component };
+  });
+  return { load, page: lazyPage(load), finish };
+}
+
+function FrameProbe() {
+  return (
+    <div data-testid="shell">
+      <Outlet />
+    </div>
+  );
+}
+
+// O-2 (CAW-201): React holds back a reveal for 300 ms after a Suspense fallback, so the chunks the first screen needs are
+// loaded before the routes are rendered, and a loaded chunk renders without a fallback.
+describe('the chunks of the first screen', () => {
+  it('renders a loaded chunk at once, without a fallback, and loads it once', async () => {
+    const load = vi.fn(() => Promise.resolve({ default: () => <h1>Loaded page</h1> }));
+    const Page = lazyPage(load);
+    await Page.preload();
+
+    const fallback = vi.fn(() => null);
+    const Fallback = fallback;
+    render(
+      <Suspense fallback={<Fallback />}>
+        <Page />
+      </Suspense>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Loaded page' })).toBeInTheDocument();
+    expect(fallback).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps one skeleton until the frame, the redirect and the page of the location have loaded', async () => {
+    const frame = heldChunk(FrameProbe);
+    const redirect = heldChunk(() => null);
+    const page = heldChunk(() => <h1>Sessions chunk</h1>);
+    const other = heldChunk(() => null);
+    renderAt('/sessions', {
+      shell: frame.page,
+      legacyHashRedirect: redirect.page,
+      sessions: page.page,
+      settings: other.page,
+    });
+    // All three load side by side: none waits for another one.
+    expect(frame.load).toHaveBeenCalledTimes(1);
+    expect(redirect.load).toHaveBeenCalledTimes(1);
+    expect(page.load).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      frame.finish();
+      redirect.finish();
+      await Promise.all([frame.page.preload(), redirect.page.preload()]);
+    });
+    expect(screen.queryByTestId('shell')).toBeNull();
+    expect(screen.getByText(msg('common.loadingPage'))).toBeInTheDocument();
+
+    await act(async () => {
+      page.finish();
+      await page.page.preload();
+    });
+    expect(screen.getByTestId('shell')).toContainElement(screen.getByRole('heading', { name: 'Sessions chunk' }));
+    expect(other.load).not.toHaveBeenCalled();
+  });
+
+  it('leaves a chunk that fails to the boundary of its route, which asks for it again', async () => {
+    const load = vi.fn(() => Promise.reject(new Error('chunk fetch failed')));
+    renderAt('/sessions', { sessions: lazyPage(load) });
+    expect(await screen.findByText(msg('common.viewFailed'))).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

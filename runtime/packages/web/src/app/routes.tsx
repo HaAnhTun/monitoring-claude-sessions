@@ -4,6 +4,8 @@ import {
   lazy,
   Suspense,
   useContext,
+  useEffect,
+  useState,
   type ComponentType,
   type LazyExoticComponent,
   type ReactNode,
@@ -110,9 +112,43 @@ export function useRouteLayout(): RouteLayout {
 export type RegistryKey = PageKey | 'shell' | 'legacyHashRedirect';
 export type PageRegistry = Partial<Record<RegistryKey, LazyExoticComponent<ComponentType>>>;
 
+/** A registry entry of `lazyPage`: its chunk can also be loaded before the first render. */
+export type LazyPage = LazyExoticComponent<ComponentType> & {
+  /** Resolves when the chunk is loaded, and also when it failed: the render then asks again and meets the error. */
+  preload: () => Promise<void>;
+};
+
+interface PageModule {
+  default: ComponentType;
+}
+
 /** Registry entry helper: `sessions: lazyPage(() => import('../pages/X.tsx').then((m) => ({ default: m.X })))`. */
-export function lazyPage(load: () => Promise<{ default: ComponentType }>): LazyExoticComponent<ComponentType> {
-  return lazy(load);
+export function lazyPage(load: () => Promise<PageModule>): LazyPage {
+  let loaded: PageModule | undefined;
+  let pending: Promise<PageModule> | undefined;
+  const fetchModule = (): Promise<PageModule> => {
+    pending ??= load().then(
+      (module) => {
+        loaded = module;
+        return module;
+      },
+      (error: unknown) => {
+        pending = undefined;
+        throw error;
+      },
+    );
+    return pending;
+  };
+  // A promise whose `then` answers at once: `lazy` renders a loaded chunk in the same pass, without the fallback of its boundary.
+  const settled = (module: PageModule): Promise<PageModule> =>
+    Object.assign(Promise.resolve(module), {
+      then: (resolve: (value: PageModule) => void) => {
+        resolve(module);
+      },
+    });
+  const page = lazy(() => (loaded === undefined ? fetchModule() : settled(loaded)));
+  const ignore = (): void => undefined;
+  return Object.assign(page, { preload: () => fetchModule().then(ignore, ignore) });
 }
 
 export const pageRegistry: PageRegistry = {
@@ -222,7 +258,33 @@ function PageRoute({ spec, registry }: { spec: RouteSpec; registry: PageRegistry
   );
 }
 
+function isLazyPage(entry: LazyExoticComponent<ComponentType> | undefined): entry is LazyPage {
+  return entry !== undefined && 'preload' in entry;
+}
+
+/**
+ * Loads the chunks of the first screen (the frame, the old-link redirect and the page of the location) side by side, and says
+ * when they are there. React holds back the reveal of a boundary for 300 ms after a fallback, so a page that is first asked for
+ * inside the frame starts its requests 300 ms late (O-2, CAW-201). A later navigation is left to the boundary of its page.
+ */
+function useFirstChunks(registry: PageRegistry): boolean {
+  const spec = useRouteSpec();
+  const [chunks] = useState(() =>
+    [registry.shell, registry.legacyHashRedirect, spec === null ? undefined : registry[spec.key]].filter(isLazyPage),
+  );
+  const [ready, setReady] = useState(chunks.length === 0);
+  useEffect(() => {
+    void Promise.all(chunks.map((chunk) => chunk.preload())).then(() => {
+      setReady(true);
+    });
+  }, [chunks]);
+  return ready;
+}
+
 export function AppRoutes({ registry = pageRegistry }: { registry?: PageRegistry }) {
+  // The same skeleton as the fallback of the frame, so the first paint does not wait for the chunks.
+  const ready = useFirstChunks(registry);
+  if (!ready) return <PageSkeleton />;
   const LegacyHashRedirect = registry.legacyHashRedirect;
   return (
     <PageRegistryContext value={registry}>
