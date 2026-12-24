@@ -63,6 +63,10 @@ lifecycle facts ──> session / agent / workflow state with evidence, basis an
 query layer ──> HTTP API (docs/api.md) ──> web UI (polling plus server-sent events)
 ```
 
+The task board (`work_items`) is derived from the sessions, the attempts of the chain log and `board.items`: after every
+committed change of a session or of the attempts, one job on the ingest writer derives it again, at most once a second
+(`engine/src/ingest/work-item-board.ts`).
+
 The claude home is `CLAUDE_CONFIG_DIR` when set, else `~/.claude`. `transcripts_dir: "auto"` finds the project folder of the
 repository from its path. The database holds metadata only (ids, times, states, counts, file references): transcript text is read
 from the transcript file on request and is never copied into the database (ADR 0016, 0022).

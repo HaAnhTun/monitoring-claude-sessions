@@ -211,6 +211,9 @@ describe('WorkItemsRepo session links', () => {
       setSessions: () => withWriteTx(db, CTX, (tx) => repo.setSessions(FOREIGN, tx, created.id, [sessionId], T0)),
       sessionsOf: () => repo.sessionsOf(FOREIGN, created.id),
       itemOfSession: () => repo.itemOfSession(FOREIGN, sessionId),
+      links: () => repo.links(FOREIGN),
+      boardSessions: () => repo.boardSessions(FOREIGN, [UID_A]),
+      boardAttempts: () => repo.boardAttempts(FOREIGN),
       delete: () => withWriteTx(db, CTX, (tx) => repo.delete(FOREIGN, tx, created.id)),
     });
     expect(repo.list(CTX)).toHaveLength(1);

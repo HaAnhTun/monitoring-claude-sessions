@@ -3,7 +3,7 @@
 //
 // Spelling (registry C52): the stored `kind` is `declared | attempt | label`; only the API says `attempts` (the query
 // layer maps it, 03 5.5). The column CHECK refuses `attempts`.
-import type { BOARD_STATES, WORK_ITEM_RULES } from '@mcs/shared';
+import type { BOARD_STATES, LifecycleState, WORK_ITEM_RULES } from '@mcs/shared';
 import { z } from 'zod';
 
 import type { InstanceDb, RepoContext } from '../open.ts';
@@ -37,6 +37,29 @@ export interface WorkItemRow extends Omit<NewWorkItem, 'evidence'> {
   createdAt: number;
   updatedSeq: number;
   updatedAt: number;
+}
+
+/** One session as the derivation of the board reads it (02 7.11 inputs). */
+export interface BoardSessionRow {
+  rowId: number;
+  sessionId: string;
+  label: string;
+  /** A `session_rules` entry matched, or the session is pinned. */
+  matched: boolean;
+  ruleIndex: number | null;
+  state: LifecycleState;
+  ruleId: string;
+  startedAt: number;
+  lastActivityAt: number;
+}
+
+/** One row of `attempt_runs` as the derivation reads it; `sessionId` is the uid of the matched session, if any. */
+export interface BoardAttemptRow {
+  part: string;
+  startedAt: number;
+  endReason: 'open' | 'ended' | 'superseded';
+  state: 'COMPLETED' | 'FAILED' | 'RUNNING' | 'UNKNOWN';
+  sessionId: string | null;
 }
 
 interface WorkItemDbRow extends Omit<WorkItemRow, 'evidence'> {
@@ -200,6 +223,50 @@ export class WorkItemsRepo {
         'SELECT work_item_id AS itemId FROM work_item_sessions WHERE session_id = :sessionId',
       )
       .get({ sessionId })?.itemId;
+  }
+
+  /** The linked session row ids of every item that has one (one statement for the whole board). */
+  links(ctx: RepoContext): Map<number, Set<number>> {
+    this.db.assertScope(ctx);
+    const links = new Map<number, Set<number>>();
+    for (const row of this.db.driver
+      .prepare<{ itemId: number; sessionId: number }>(
+        'SELECT work_item_id AS itemId, session_id AS sessionId FROM work_item_sessions',
+      )
+      .all()) {
+      const members = links.get(row.itemId);
+      if (members === undefined) links.set(row.itemId, new Set([row.sessionId]));
+      else members.add(row.sessionId);
+    }
+    return links;
+  }
+
+  /** The sessions the board is derived from: the matched and pinned ones and those named in `sessionUids`. */
+  boardSessions(ctx: RepoContext, sessionUids: readonly string[]): BoardSessionRow[] {
+    this.db.assertScope(ctx);
+    return this.db.driver
+      .prepare<Omit<BoardSessionRow, 'matched'> & { matched: number }>(
+        `SELECT id AS rowId, session_uid AS sessionId, label, (matched = 1 OR pinned = 1) AS matched,
+                rule_index AS ruleIndex, state, state_rule AS ruleId, started_at AS startedAt,
+                last_activity_at AS lastActivityAt
+           FROM sessions
+          WHERE matched = 1 OR pinned = 1 OR session_uid IN (SELECT value FROM json_each(:uidsJson))`,
+      )
+      .all({ uidsJson: JSON.stringify(sessionUids) })
+      .map((row) => ({ ...row, matched: row.matched === 1 }));
+  }
+
+  /** Every attempt of the chain log, in start order. */
+  boardAttempts(ctx: RepoContext): BoardAttemptRow[] {
+    this.db.assertScope(ctx);
+    return this.db.driver
+      .prepare<BoardAttemptRow>(
+        `SELECT r.part AS part, r.started_at AS startedAt, r.end_reason AS endReason, r.state AS state,
+                s.session_uid AS sessionId
+           FROM attempt_runs r LEFT JOIN sessions s ON s.id = r.session_id
+          ORDER BY r.started_at, r.id`,
+      )
+      .all();
   }
 
   /** Deletes the item; its links go with it (cascade). True when it existed. */

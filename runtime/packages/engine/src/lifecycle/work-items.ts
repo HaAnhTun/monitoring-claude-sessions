@@ -12,7 +12,7 @@ export interface WorkItemSession {
   readonly ruleIndex: number | null;
   readonly state: LifecycleState;
   readonly ruleId: string;
-  /** `first_seen_at`, epoch ms. */
+  /** `started_at`, epoch ms: the oldest evidence (`first_seen_at` is only when the monitor read the session). */
   readonly startedAt: number | null;
   readonly lastActivityAt: number | null;
 }

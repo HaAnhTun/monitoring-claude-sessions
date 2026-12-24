@@ -6,9 +6,9 @@
 // `start()` (in order): repair the activity times an older database stored (CAW-152), give its sessions their project (the
 // backfill of CAW design 03 2.5), resolve the
 // transcripts folder, write the route file, drain every unsealed spool segment once (this is where `runtime_unavailable` is
-// recorded), then start the import scheduler and the pollers. `stop(deadlineMs)` stops them, gives
-// the writer until the deadline to commit what is queued (what is not committed stays in the spool or is read again from the
-// transcript, nothing is lost) and marks the route file stopped.
+// recorded), derive the task board (02 7.11, `work-item-board.ts`), then start the import scheduler and the pollers.
+// `stop(deadlineMs)` stops them, gives the writer until the deadline to commit what is queued (what is not committed stays in
+// the spool or is read again from the transcript, nothing is lost) and marks the route file stopped.
 //
 // Everything here runs on the main thread: no worker thread, one write transaction per writer tick. Timers are `setTimeout` chains
 // that `stop` clears; the time they act on is `ctx.clock`.
@@ -53,6 +53,7 @@ import {
   type IngestWriterHandle,
   type IngestWriterOptions,
 } from './writer.ts';
+import { createWorkItemBoardRefresher } from './work-item-board.ts';
 
 export interface IngestStats {
   queued: number;
@@ -317,6 +318,20 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
     logger,
   });
 
+  // ---- the task board (02 7.11): derived again when a session or the attempts changed
+  const board = createWorkItemBoardRefresher({
+    db,
+    scope,
+    clock,
+    writer,
+    settings: {
+      declared: ctx.config.runtime.board.items,
+      labelPrefix: ctx.config.monitor.attempts?.label_prefix ?? '',
+    },
+    logger,
+    errors: ctx.errors,
+  });
+
   // ---- the transcripts folder and the route file (02 2.6.2, 5.1.1)
   let transcriptsDir: string | null = null;
 
@@ -573,6 +588,8 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
       await writeRoute({ stoppedAt: null });
       routeWritten = true;
       await drainer.start();
+      board.start();
+      await board.flush();
       scheduler.start();
       registryPoller.start();
       jobsPoller.start();
@@ -613,6 +630,7 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
       Promise.all([scheduler.stop(), drainer.stop(), registryPoller.stop(deadlineMs), jobsPoller.stop(deadlineMs)]),
     );
     importer.close();
+    board.stop();
     // what the writer can commit before the deadline is committed; the rest stays in the spool or is read again
     await within(deadlineMs, writer.flushNow());
     await within(deadlineMs + WRITER_CLOSE_GRACE_MS, writer.close());
@@ -668,7 +686,11 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
       await importer.statTick();
       if (idleNow()) {
         // a batch in the middle of its retries counts in no queue: the flush tells whether it was stored or refused
-        if ((await writer.flushUnlessRefused()) && idleNow()) return;
+        if ((await writer.flushUnlessRefused()) && idleNow()) {
+          // the board follows what was just committed; its job runs on the writer, so look once more
+          await board.flush();
+          if (idleNow()) return;
+        }
       }
       const remaining = deadline - clock.now();
       if (remaining <= 0) throw new IngestIdleTimeoutError(stats());
