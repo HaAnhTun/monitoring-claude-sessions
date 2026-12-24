@@ -5,6 +5,8 @@
 //        [--known-ids-from <dir>] [--allow-identity <regex>...] [--strict] [--json] [--show]
 // Default: --tree --history of the repository that holds this script.
 //   --blocklist       private terms, one literal (any case) or `/regex/i` per line, `#` comments. Never printed or logged.
+//                     A line that looks like `/text/` plus JavaScript flag letters is an expression: flags i, m, s, u, v;
+//                     g changes nothing; d and y are refused. Any other line is a literal term.
 //   --known-ids-from  a Claude `projects` folder: the session ids in its file and folder NAMES count as findings. No file
 //                     in it is opened.
 //   --show            prints the matched text. For the person who runs the scan only: never paste that output anywhere.
@@ -12,7 +14,9 @@
 // or not a repository.
 //
 // A finding is one value in one place. `commits` is the number of commits that add it (a moved or unchanged line is not
-// added again; a line written while resolving a merge counts for the merge). Objects that no ref reaches are not scanned.
+// added again; a line written while resolving a merge counts for the merge). A rename adds no line: the value stays in the
+// finding of the name it was added under, and `treePath` names the file of the tree that has it now. Objects that no ref
+// reaches are not scanned.
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -103,10 +107,19 @@ function readBlocklist(file) {
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) continue;
     const entry = `blocklist#${index + 1}`;
-    const written = /^\/(.+)\/([imsuv]*)$/.exec(line);
+    // Every JavaScript flag letter, so a flagged expression is never searched as literal text and reported clean.
+    const written = /^\/(.+)\/([dgimsuvy]*)$/.exec(line);
+    const flags = written?.[2].replaceAll('g', '') ?? '';
+    // `y` would search at the start of a text only; `d` has no meaning here.
+    if (/[dy]/.test(flags)) {
+      throw new UsageError(
+        `the blocklist expression on line ${index + 1} has a flag that is not supported (use i, m, s, u or v; ` +
+          'write a literal path without its first slash)',
+      );
+    }
     let expression;
     try {
-      expression = written ? new RegExp(written[1], `g${written[2]}`) : new RegExp(escapeRegExp(line), 'giu');
+      expression = written ? new RegExp(written[1], `g${flags}`) : new RegExp(escapeRegExp(line), 'giu');
     } catch {
       throw new UsageError(`the blocklist has an invalid regular expression on line ${index + 1}`);
     }
@@ -156,6 +169,7 @@ function createCollector({ terms, knownIds, allowed }) {
   const identities = new Map();
   const words = new Set(); // names that must not show up in a path or a ref name either
   const commitsWithFindings = new Set();
+  const renames = new Map(); // path -> the paths that a commit renamed to it
 
   const isAllowed = (address) => allowed.some((expression) => expression.test(address));
 
@@ -249,6 +263,47 @@ function createCollector({ terms, knownIds, allowed }) {
     }
   }
 
+  function renamed(from, to) {
+    if (!renames.has(to)) renames.set(to, new Set());
+    renames.get(to).add(from);
+  }
+
+  /** The history finding that first added this value under an earlier name of `path`, or undefined. */
+  function originOf(valueKey, path) {
+    const names = new Set([path]);
+    let origin;
+    // A set visits what is added while it is iterated: the whole chain, each name once.
+    for (const name of names) {
+      for (const from of renames.get(name) ?? []) {
+        if (names.has(from)) continue;
+        names.add(from);
+        const found = findings.get(`${valueKey}\0content\0${from}`);
+        if (found?.inHistory && (origin === undefined || found.firstIndex < origin.firstIndex)) origin = found;
+      }
+    }
+    return origin;
+  }
+
+  /**
+   * After the history: a value the tree has under a name that no commit added it to joins the finding of its earlier name.
+   * When the tree has it under that name too, both rows stay and share the first commit.
+   */
+  function mergeRenamed() {
+    for (const [key, finding] of findings) {
+      if (finding.source !== 'content' || finding.inHistory) continue;
+      const origin = originOf(finding.valueKey, finding.path);
+      if (origin === undefined) continue;
+      if (origin.inTree) {
+        finding.first = origin.first;
+      } else {
+        origin.inTree = true;
+        origin.treeLine = finding.treeLine;
+        origin.treePath = finding.path;
+        findings.delete(key);
+      }
+    }
+  }
+
   function scanText(text, where, skip) {
     for (const hit of hitsOf(text)) {
       if (hit.rule === skip) continue;
@@ -301,7 +356,7 @@ function createCollector({ terms, knownIds, allowed }) {
     return redact(text, spans);
   }
 
-  return { findings, treeValues, identities, commitsWithFindings, scanText, identity, sanitize };
+  return { findings, treeValues, identities, commitsWithFindings, scanText, identity, sanitize, renamed, mergeRenamed };
 }
 
 // ---- the tree -------------------------------------------------------------------------------------------------------
@@ -376,6 +431,7 @@ async function scanHistory(git, wanted, collector, stats, binary) {
     },
     message: (text, line) => collector.scanText(text, { ...current, source: 'commit-message', line }),
     path: (path) => collector.scanText(path, { ...current, source: 'path', path }),
+    renamed: (from, to) => collector.renamed(from, to),
     added: (path, text, line) => collector.scanText(text, { ...current, source: 'content', path, line }),
     binary(oid, path) {
       if (!/^0+$/.test(oid)) use(oid, { ...current, path });
@@ -390,7 +446,7 @@ async function scanHistory(git, wanted, collector, stats, binary) {
       if (ref.taggerEmail !== '' || ref.tagger !== '') {
         collector.identity(ref.tagger, ref.taggerEmail, { ...at, source: 'tagger' });
       }
-      for (const [index, text] of ref.message.split('\n').entries()) {
+      for (const [index, text] of ref.message.split(/\r?\n/).entries()) {
         collector.scanText(text, { ...at, source: 'tag-message', line: index + 1 });
       }
     }
@@ -410,6 +466,7 @@ async function scanHistory(git, wanted, collector, stats, binary) {
       },
     };
   });
+  collector.mergeRenamed();
   return refs.map((ref) => ref.name).sort();
 }
 
@@ -434,6 +491,7 @@ function buildReport(options, collector, refs, stats) {
       commits: finding.commits,
       firstCommit: finding.first,
       inTree: collector.treeValues.has(finding.valueKey),
+      ...(finding.treePath === undefined ? {} : { treePath: clean(finding.treePath) }),
       ...(finding.rule === 'git-identity' ? { identity: identityId(finding.match) } : {}),
       ...(options.show ? { match: finding.match.replace(/\p{Cc}/gu, '?') } : {}),
     }))
@@ -471,7 +529,10 @@ const cell = (value) => String(value ?? '-').replaceAll('|', '\\|');
 const row = (...values) => `| ${values.map(cell).join(' | ')} |`;
 
 function place(finding) {
-  if (finding.source === 'content') return finding.path ?? finding.ref;
+  if (finding.source === 'content') {
+    const now = finding.treePath === undefined ? '' : ` (now ${finding.treePath})`;
+    return `${finding.path ?? finding.ref}${now}`;
+  }
   if (finding.source === 'path') return `file name: ${finding.path}`;
   if (finding.source === 'identity') return finding.identity ? `identity ${finding.identity}` : 'identity';
   return finding.ref === null ? finding.source : `${finding.source}: ${finding.ref}`;

@@ -270,8 +270,9 @@ function headerPath(line) {
 
 /**
  * Parses the output of the log command below. Handlers: `commit({ sha, authorName, authorEmail, committerName,
- * committerEmail })`, `message(line, number)`, `path(path)` for a path that a commit adds, `added(path, line, number)`,
- * `binary(oid, path)` for a change that git shows without content.
+ * committerEmail })`, `message(line, number)`, `path(path)` for a path that a commit adds, `renamed(from, to)`,
+ * `added(path, line, number)`, `binary(oid, path)` for a change that git shows without content. Lines come without the CR
+ * of a CRLF ending, as `createContentScanner` gives them, so an expression anchored at the end matches both.
  */
 function createLogParser(marker, handlers) {
   let state = 'none';
@@ -291,12 +292,18 @@ function createLogParser(marker, handlers) {
     const target = unquote(names.at(-1) ?? '');
     paths.set(words.at(-2), target);
     if (/[ARC]/.test(status)) handlers.path(target);
+    // One status letter and one old name per parent, then the new name; a merge starts with one `:` per parent.
+    for (let parent = 0; parent < meta.lastIndexOf(':') + 1; parent += 1) {
+      if (status[parent] === 'R') handlers.renamed(unquote(names[parent]), target);
+    }
   };
+
+  const withoutCr = (text) => text.replace(/\r$/, '');
 
   return (line, continued) => {
     if (continued) {
-      if (state === 'hunk' && lastAdded) handlers.added(path, line, number - 1);
-      else if (state === 'message') handlers.message(line, messageLine);
+      if (state === 'hunk' && lastAdded) handlers.added(path, withoutCr(line), number - 1);
+      else if (state === 'message') handlers.message(withoutCr(line), messageLine);
       return;
     }
     if (line.startsWith(marker)) {
@@ -323,7 +330,7 @@ function createLogParser(marker, handlers) {
     }
     if (state === 'message') {
       messageLine += 1;
-      handlers.message(line, messageLine);
+      handlers.message(withoutCr(line), messageLine);
       return;
     }
     if (line.startsWith('diff ')) {
@@ -358,7 +365,7 @@ function createLogParser(marker, handlers) {
       }
       // In a merge, a line is new only when no parent had it; a line that came from one side is counted there.
       lastAdded = columns === '+'.repeat(parents);
-      if (lastAdded && path !== null) handlers.added(path, line.slice(parents), number);
+      if (lastAdded && path !== null) handlers.added(path, withoutCr(line.slice(parents)), number);
       number += 1;
     }
   };
@@ -388,6 +395,7 @@ export async function streamLog(git, revs, handlers) {
     '-U0',
     '-M',
     '--diff-merges=combined',
+    '--combined-all-paths', // the old names of a file renamed while resolving a merge
     '--submodule=short',
     '--src-prefix=a/',
     '--dst-prefix=b/',

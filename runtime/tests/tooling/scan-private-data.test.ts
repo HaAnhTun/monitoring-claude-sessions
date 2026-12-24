@@ -129,6 +129,7 @@ interface Finding {
   readonly commits: number;
   readonly firstCommit: string | null;
   readonly inTree: boolean;
+  readonly treePath?: string;
   readonly match?: string;
 }
 
@@ -287,6 +288,88 @@ describe.runIf(gitInstalled)('history and tree', () => {
     expect(only(run.doc, 'home-path')).toMatchObject({ path: 'old.txt', commits: 1, firstCommit: first, inTree: true });
     expect(only(run.doc, 'secret')).toMatchObject({ commits: 1, firstCommit: sideCommit });
     expect(only(run.doc, 'email')).toMatchObject({ path: 'shared.txt', line: 1, commits: 1, firstCommit: merge });
+  });
+
+  it('keeps one finding, with its first commit, for a value in a renamed file', () => {
+    init();
+    write('old.txt', `one\ntwo\n${TOKEN}\n`);
+    const first = commit();
+    git(['mv', 'old.txt', 'new.txt']);
+    commit('rename');
+
+    const run = scanJson();
+    expect(run.doc.findings).toHaveLength(1);
+    expect(only(run.doc, 'secret')).toMatchObject({
+      path: 'old.txt',
+      treePath: 'new.txt',
+      treeLine: 3,
+      commits: 1,
+      firstCommit: first,
+      inTree: true,
+    });
+    expect(run.doc.counts['secret']).toBe(1);
+    expect(scan().stdout).toContain('old.txt (now new.txt)');
+  });
+
+  it('follows a chain of renames, also one made while resolving a merge', () => {
+    init();
+    write('a.txt', `one\ntwo\nthree\nfour\n${TOKEN}\n`);
+    write('shared.txt', 'base\n');
+    const first = commit();
+    git(['mv', 'a.txt', 'b.txt']);
+    write('b.txt', `ONE\ntwo\nthree\nfour\n${TOKEN}\n`);
+    commit('rename and edit');
+
+    git(['checkout', '--quiet', '-b', 'side']);
+    write('shared.txt', 'side\n');
+    commit('side');
+    git(['checkout', '--quiet', 'main']);
+    write('shared.txt', 'main\n');
+    commit('main');
+    spawnSync('git', ['-C', repo, 'merge', '--no-ff', '--no-commit', 'side'], { env: gitEnv() });
+    write('shared.txt', 'main and side\n');
+    git(['mv', 'b.txt', 'c.txt']);
+    commit('merge');
+
+    const run = scanJson();
+    expect(run.doc.findings).toHaveLength(1);
+    expect(only(run.doc, 'secret')).toMatchObject({ path: 'a.txt', treePath: 'c.txt', firstCommit: first });
+  });
+
+  it('keeps a second row for a renamed copy when the first name has the value again', () => {
+    init();
+    write('old.txt', `one\n${TOKEN}\n`);
+    const first = commit();
+    git(['mv', 'old.txt', 'new.txt']);
+    commit('rename');
+    write('old.txt', `${TOKEN}\n`);
+    commit('again');
+
+    const run = scanJson();
+    expect(run.doc.findings).toMatchObject([
+      { path: 'new.txt', treeLine: 2, firstCommit: first, inTree: true },
+      { path: 'old.txt', treeLine: 1, firstCommit: first, inTree: true },
+    ]);
+  });
+
+  it('matches an expression anchored at the end against CRLF lines that are only in the history', () => {
+    init();
+    const list = join(base, 'anchored.txt');
+    writeFileSync(list, `/${TERM}$/i\n`);
+    write('a.txt', 'clean\r\n');
+    commit();
+    write('a.txt', `clean\r\nabout ${TERM}\r\n`);
+    const adding = commit();
+    write('a.txt', 'clean\r\n');
+    commit();
+    git(['commit', '--quiet', '--allow-empty', '--cleanup=verbatim', '-m', `about ${TERM}\r\nmore\r\n`]);
+
+    const run = scanJson(['--history', '--blocklist', list]);
+    expect(run.status).toBe(1);
+    expect(run.doc.findings).toMatchObject([
+      { source: 'content', path: 'a.txt', line: 2, firstCommit: adding, inTree: false },
+      { source: 'commit-message', line: 1 },
+    ]);
   });
 
   it('limits the history to the refs given with --ref, and refuses an unknown one', () => {
@@ -533,6 +616,24 @@ describe('--blocklist', () => {
 
     writeFileSync(bad, `/(?:)/\n`);
     expect(scan(['--tree', '--blocklist', bad]).status).toBe(2);
+  });
+
+  it('ignores the g flag and exits 2, naming the line, for a flag it does not support', () => {
+    const file = join(base, 'flags.txt');
+    writeFileSync(file, `/${TERM}/gi\n`);
+    write('a.txt', `${TERM.toUpperCase()}\n`);
+    const run = scanJson(['--tree', '--blocklist', file]);
+    expect(run.status).toBe(1);
+    expect(only(run.doc, 'blocklist')).toMatchObject({ entry: 'blocklist#1' });
+    expectAbsent(run, TERM);
+
+    for (const flags of ['y', 'gid']) {
+      writeFileSync(file, `# terms\n/${TERM}/${flags}\n`);
+      const refused = scan(['--tree', '--blocklist', file]);
+      expect(refused.status).toBe(2);
+      expect(refused.stderr).toContain('line 2');
+      expectAbsent(refused, TERM);
+    }
   });
 
   it.runIf(gitInstalled)('keeps the term out of the output when a later step fails', () => {
