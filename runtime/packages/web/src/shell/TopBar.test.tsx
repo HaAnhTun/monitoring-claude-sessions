@@ -512,8 +512,8 @@ describe('TopBar: agent control (ADR 0116)', () => {
   });
 
   it.each([
-    ['a task instance', {}, makeInstance({ title: 'FIXTURE monitor' })],
-    ['a browser without the session', { authSession: () => makeAuthSession(false) }, USER],
+    ['a task instance', {}, makeInstance({ title: 'FIXTURE monitor' }), 0],
+    ['a browser without the session', { authSession: () => makeAuthSession(false) }, USER, 0],
     [
       'an instance where no terminal can run',
       {
@@ -523,17 +523,17 @@ describe('TopBar: agent control (ADR 0116)', () => {
           }),
       },
       USER,
+      1,
     ],
-  ] as const)('TC-UI-73 shows no chip on %s', async (_name, handlers, instance) => {
-    const { api } = control(handlers, instance);
-    await waitFor(() => {
-      expect(api.callsTo('health').length).toBeGreaterThan(0);
-    });
-    await act(async () => {
-      await new Promise<void>((resolve) => {
-        setImmediate(resolve);
-      });
-    });
+  ] as const)('TC-UI-73 shows no chip on %s', async (_name, handlers, instance, stateReads) => {
+    // no drawer chunk to load here: the fake clock runs every answer and the renders that follow it before the check
+    vi.useFakeTimers();
+    const { api, queryClient } = control(handlers, instance);
+    await flush(50);
+    // the states that could bring the chip have been answered, so its absence is the gate's doing
+    expect(api.callsTo('terminalState')).toHaveLength(stateReads);
+    expect(api.callsTo('controlState')).toHaveLength(stateReads);
+    expect(queryClient.isFetching()).toBe(0);
     expect(screen.queryByRole('button', { name: /Agent control/ })).toBeNull();
   });
 });
