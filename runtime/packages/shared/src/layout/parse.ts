@@ -4,6 +4,7 @@ import type { z } from 'zod';
 
 import { LayoutDocumentSchema, type LayoutDocument } from './document.ts';
 import { jsonPointer, makeFinding, safePointer, sortFindings, type Finding, type JsonPatchOp } from './findings.ts';
+import { certifyFixes } from './fixes.ts';
 import { jsonShapeFindings } from './json-shape.ts';
 import { JsonValueSchema, isPlainObject, utf8ByteLength, type JsonValue } from './json.ts';
 import { FINDINGS_MAX, LAYOUT_MAX_BYTES, PATH_SEGMENT_MAX } from './limits.ts';
@@ -108,18 +109,24 @@ export function nearNames(given: string, known: readonly string[]): string[] {
   });
 }
 
-function unknownKey(raw: unknown, objectPath: Path, key: string): Finding {
+function unknownKey(
+  raw: unknown,
+  objectPath: Path,
+  key: string,
+  near: string[],
+  claimed: ReadonlyMap<string, number>,
+): Finding {
   const keyPath = [...objectPath, key];
   const path = safePointer(keyPath);
   // a cut path names the object or one of its ancestors: a `remove` of it would delete far more than the key
   const whole = path === jsonPointer(keyPath);
   const message = `unknown key "${sanitizeCellText(key, PATH_SEGMENT_MAX)}"`;
-  const near = nearNames(key, knownKeys(raw, objectPath));
   if (near.length === 0) return makeFinding('field_unknown', path, { message });
   const [only, more] = near;
   const holder = valueAt(raw, objectPath);
   let fix: JsonPatchOp[] | undefined;
-  if (whole && only !== undefined && more === undefined && isPlainObject(holder) && !Object.hasOwn(holder, only)) {
+  const certain = whole && only !== undefined && more === undefined && claimed.get(only) === 1;
+  if (certain && isPlainObject(holder) && !Object.hasOwn(holder, only)) {
     const value = JsonValueSchema.safeParse(holder[key]);
     if (value.success) {
       fix = [
@@ -129,6 +136,18 @@ function unknownKey(raw: unknown, objectPath: Path, key: string): Finding {
     }
   }
   return makeFinding('field_unknown', path, { message, hint: { didYouMean: near }, fix });
+}
+
+/** The unknown keys of one object. Two keys that stand for one name get no fix: the second would overwrite the first. */
+function unknownKeys(raw: unknown, objectPath: Path, keys: readonly string[]): Finding[] {
+  const known = knownKeys(raw, objectPath);
+  const read = keys.map((key) => ({ key, near: nearNames(key, known) }));
+  const claimed = new Map<string, number>();
+  for (const { near } of read) {
+    const [only, more] = near;
+    if (only !== undefined && more === undefined) claimed.set(only, (claimed.get(only) ?? 0) + 1);
+  }
+  return read.map(({ key, near }) => unknownKey(raw, objectPath, key, near, claimed));
 }
 
 /** A missing root, or a root that is a split or a tab group of nothing. */
@@ -152,7 +171,7 @@ function findingsOf(raw: unknown, issue: Issue, base: Path): Finding[] {
     const size = path.findIndex((part, i) => i > 0 && (part === 'size' || part === 'min'));
     return [makeFinding('size_invalid', safePointer(path.slice(0, size + 1)))];
   }
-  if (issue.code === 'unrecognized_keys') return issue.keys.map((key) => unknownKey(raw, path, key));
+  if (issue.code === 'unrecognized_keys') return unknownKeys(raw, path, issue.keys);
   if (issue.code === 'invalid_key') {
     const inPanels = path.length === 2 && path[0] === 'panels';
     return [makeFinding(inPanels ? 'id_invalid' : 'layout_schema', at, { message })];
@@ -180,14 +199,32 @@ function unique(findings: readonly Finding[]): Finding[] {
   return [...new Map(findings.map((finding) => [`${finding.code} ${finding.path}`, finding])).values()];
 }
 
-function checkValue(raw: unknown): ParseLayoutResult {
+/** Each proof reads the whole document again, so a document with more findings than this is offered no fix. */
+const PROVABLE_FINDINGS_MAX = 4 * FINDINGS_MAX;
+
+/** Every finding of a value, uncut, with the fixes still to be proved. */
+function examine(raw: unknown): ParseLayoutResult {
   const shape = jsonShapeFindings(raw);
-  if (shape.length > 0) return fail(...shape);
+  if (shape.length > 0) return { ok: false, findings: shape };
   const migrated = migrateLayout(raw);
-  if (!migrated.ok) return fail(migrated.finding);
+  if (!migrated.ok) return { ok: false, findings: [migrated.finding] };
   const parsed = LayoutDocumentSchema.safeParse(migrated.value);
   if (parsed.success) return { ok: true, doc: parsed.data };
-  return fail(...unique(parsed.error.issues.flatMap((issue) => findingsOf(migrated.value, issue, []))));
+  const found = parsed.error.issues.flatMap((issue) => findingsOf(migrated.value, issue, []));
+  return { ok: false, findings: unique(found) };
+}
+
+function checkValue(raw: unknown): ParseLayoutResult {
+  const result = examine(raw);
+  if (result.ok) return result;
+  const shown = sortFindings(result.findings).slice(0, FINDINGS_MAX);
+  const provable = result.findings.length <= PROVABLE_FINDINGS_MAX;
+  const findings = certifyFixes(raw, shown, result.findings, (fixed) => {
+    if (!provable) return undefined;
+    const after = examine(fixed);
+    return after.ok ? [] : after.findings;
+  });
+  return { ok: false, findings };
 }
 
 /** `json_too_deep` for a stack overflow; anything else says no more than that the document could not be read. */

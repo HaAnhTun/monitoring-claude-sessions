@@ -5,6 +5,8 @@ import { DEFAULT_LAYOUT } from './builtin.ts';
 import type { JsonPatchOp } from './findings.ts';
 import { applyFix } from './fixes.ts';
 import { cloneJson } from './json.ts';
+import { FINDINGS_MAX } from './limits.ts';
+import { parseLayoutValue } from './parse.ts';
 
 const value = { a: { b: [1, 2, 3] }, 'c/d': { '~e': true } };
 
@@ -14,7 +16,74 @@ function applied(fix: JsonPatchOp[], input: unknown = value): unknown {
   return result.value;
 }
 
+/** A document of two panels; the arguments add keys to it, to panel `a` and to the child that holds `a`. */
+function typed(panel: object, child: object = {}, top: object = {}): unknown {
+  const leaf = (id: string) => ({ size: { weight: 1 }, node: { type: 'panel', id } });
+  return {
+    schema: 'caw.layout/1',
+    id: 'sample',
+    title: 'Sample',
+    root: { type: 'split', dir: 'row', children: [{ ...leaf('a'), ...child }, leaf('b')] },
+    panels: { a: { use: 'caw.health', ...panel }, b: { use: 'caw.health' } },
+    ...top,
+  };
+}
+
+function parseFindings(raw: unknown) {
+  const parsed = parseLayoutValue(raw);
+  return parsed.ok ? [] : parsed.findings;
+}
+
 describe('layout fixes', () => {
+  it('LAY-L1c offers no parse fix whose value is not valid under the right name', () => {
+    const cases: [unknown, string][] = [
+      [typed({ titel: 5 }), '/panels/a/titel'],
+      [typed({ titel: '' }), '/panels/a/titel'],
+      [typed({}, {}, { narow: 'x' }), '/narow'],
+      [typed({}, { mni: { px: 10 } }), '/root/children/0/mni'],
+    ];
+    for (const [raw, path] of cases) {
+      const found = parseFindings(raw);
+      expect(found, path).toMatchObject([{ code: 'field_unknown', path }]);
+      expect(found[0]?.fix, path).toBeUndefined();
+      expect(found[0]?.hint, path).toHaveProperty('didYouMean');
+    }
+  });
+
+  it('LAY-L1c keeps every parse fix that is proved, each of them alone', () => {
+    const raw = typed({ titel: 'Health' }, { mni: { px: 200 } });
+    const found = parseFindings(raw);
+    expect(found.map((finding) => finding.path)).toEqual(['/panels/a/titel', '/root/children/0/mni']);
+    for (const finding of found) {
+      const after = parseFindings(applied(finding.fix ?? [], raw));
+      expect(after).toEqual(found.filter((other) => other.path !== finding.path));
+    }
+  });
+
+  it('LAY-L1c offers no fix when two unknown keys of one object stand for the same name', () => {
+    const found = parseFindings(typed({ titel: 'One', tilte: 'Two', confg: {} }));
+    expect(found.map((finding) => [finding.path, finding.fix !== undefined])).toEqual([
+      ['/panels/a/confg', true],
+      ['/panels/a/tilte', false],
+      ['/panels/a/titel', false],
+    ]);
+  });
+
+  it('LAY-L1c offers no parse fix for a document with too many findings to prove one', () => {
+    const extra = Array.from({ length: 4 * FINDINGS_MAX }, (_, i) => [`zzzzzzzz${String(100 + i)}`, i]);
+    const found = parseFindings(typed({ titel: 'Health' }, {}, Object.fromEntries(extra) as object));
+    expect(found[0]?.path).toBe('/panels/a/titel');
+    expect(found.filter((finding) => finding.fix !== undefined)).toEqual([]);
+  });
+
+  it('LAY-L1c judges a parse fix on the whole list of findings, not on the cut one', () => {
+    const extra = Array.from({ length: FINDINGS_MAX + 6 }, (_, i) => [`zzzzzzzz${String(100 + i)}`, i]);
+    const found = parseFindings(typed({ titel: 'Health' }, {}, Object.fromEntries(extra) as object));
+    expect(found).toHaveLength(FINDINGS_MAX);
+    expect(found[0]?.path).toBe('/panels/a/titel');
+    expect(found[0]?.fix).toBeDefined();
+  });
+
   it('LAY-L1c applies add, replace and remove to objects and arrays', () => {
     expect(applied([{ op: 'add', path: '/a/x', value: 1 }])).toMatchObject({ a: { b: [1, 2, 3], x: 1 } });
     expect(applied([{ op: 'add', path: '/a/b/1', value: 9 }])).toMatchObject({ a: { b: [1, 9, 2, 3] } });

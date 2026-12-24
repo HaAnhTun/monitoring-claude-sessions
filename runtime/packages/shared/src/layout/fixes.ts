@@ -1,9 +1,7 @@
 // The one certain fix a finding may carry (ADR 0120): an RFC 6902 subset applied to plain JSON, and the proof that a fix
 // does what it says before anyone is offered it. Nothing throws.
-import type { LayoutDocument } from './document.ts';
 import type { Finding, JsonPatchOp } from './findings.ts';
 import { cloneJson } from './json.ts';
-import { parseLayoutValue } from './parse.ts';
 
 export type ApplyFixResult = { ok: true; value: unknown } | { ok: false; failedAt: number };
 
@@ -95,22 +93,22 @@ const keyOf = (finding: Finding): string => `${finding.code} ${finding.path}`;
 const errorsOf = (findings: readonly Finding[]): string[] => findings.filter((f) => f.severity === 'error').map(keyOf);
 
 /**
- * The findings with only the fixes that are proved: the fixed document parses, `check` no longer reports the finding, and it
- * reports no error that the document did not have. `before` is the whole, uncut answer of `check` for `doc`.
+ * The findings with only the fixes that are proved: `check` accepts the fixed value, no longer reports the finding and
+ * reports no error that it did not report before. `before` is the whole, uncut answer of `check` for `value`; `check`
+ * answers `undefined` for a fixed value it cannot judge.
  */
 export function certifyFixes(
-  doc: LayoutDocument,
+  value: unknown,
   findings: readonly Finding[],
   before: readonly Finding[],
-  check: (doc: LayoutDocument) => Finding[],
+  check: (fixed: unknown) => readonly Finding[] | undefined,
 ): Finding[] {
   const known = new Set(errorsOf(before));
   const proved = (finding: Finding, fix: readonly JsonPatchOp[]): boolean => {
-    const applied = applyFix(doc, fix);
+    const applied = applyFix(value, fix);
     if (!applied.ok) return false;
-    const parsed = parseLayoutValue(applied.value);
-    if (!parsed.ok) return false;
-    const after = check(parsed.doc);
+    const after = check(applied.value);
+    if (after === undefined) return false;
     return !after.some((f) => keyOf(f) === keyOf(finding)) && errorsOf(after).every((error) => known.has(error));
   };
   return findings.map((finding) => {

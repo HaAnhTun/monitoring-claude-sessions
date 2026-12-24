@@ -5,7 +5,7 @@ import type { LayoutDocument, LayoutNode, LocalizedText, PanelInstance } from '.
 import { jsonPointer, makeFinding, sortFindings, type Finding, type JsonPatchOp } from './findings.ts';
 import { certifyFixes } from './fixes.ts';
 import { FINDINGS_MAX, MAX_VISIBLE_TERMINALS } from './limits.ts';
-import { nearNames } from './parse.ts';
+import { nearNames, parseLayoutValue } from './parse.ts';
 import { checkStructure } from './structure.ts';
 import { placedIds, walkNodes } from './tree.ts';
 import { REFERENCE_WIDTH_PX, minWidths } from './width.ts';
@@ -226,9 +226,11 @@ export function validateLayout(
   options: ValidateOptions = {},
 ): Finding[] {
   try {
-    const check = (value: LayoutDocument): Finding[] => findingsOf(value, catalogue, options.base);
-    const found = check(doc);
-    return certifyFixes(doc, sortFindings(found).slice(0, FINDINGS_MAX), found, check);
+    const found = findingsOf(doc, catalogue, options.base);
+    return certifyFixes(doc, sortFindings(found).slice(0, FINDINGS_MAX), found, (fixed) => {
+      const parsed = parseLayoutValue(fixed);
+      return parsed.ok ? findingsOf(parsed.doc, catalogue, options.base) : undefined;
+    });
   } catch (error) {
     return [makeFinding(error instanceof RangeError ? 'json_too_deep' : 'layout_schema', '')];
   }
