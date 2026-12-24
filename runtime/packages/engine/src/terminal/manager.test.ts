@@ -1139,6 +1139,181 @@ describe('liveness watchdog (design 01 section 4.3)', () => {
   });
 });
 
+// ---- the child of a failed start (CAW-190) -----------------------------------------------------------------------------------
+
+describe('create: the child of a failed start is ended or recorded', () => {
+  /**
+   * A console that has a process but never prints: node-pty holds `kill()` back until the first output, so the kill does
+   * nothing. `reportPid()` is the moment the system tells the pid, long before any output.
+   */
+  function silent(config: Partial<TerminalSection> = {}) {
+    const r = rig({
+      backendOptions: { pty: { autoStart: false, autoExitOnKill: false } },
+      config: { startTimeoutMs: 1000, killTimeoutMs: 1000, maxSessions: 1, ...config },
+    });
+    const attempt = failure(r.service.create({ folder: FOLDER }));
+    const pty = r.backend.last;
+    if (pty === undefined) throw new Error('nothing was spawned');
+    return { r, attempt, pty };
+  }
+
+  it('after START_TIMEOUT it is recorded at once and tree-killed when it reports no exit within the kill timeout', async () => {
+    const { r, attempt, pty } = silent();
+    pty.reportPid();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await attempt).code).toBe('START_TIMEOUT');
+    expect(pty.killCalls).toBe(1);
+    expect(r.registry?.added).toEqual([{ pid: 1000, at: FIXTURE_EPOCH_MS }]);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(r.trees).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(r.trees).toEqual([1000]);
+    pty.emitExit(1);
+    await settle();
+    expect(r.registry?.removed).toEqual([1000]);
+    expect(r.service.liveCount()).toBe(0);
+    expect(r.changes).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('one that ends on pty.kill() is not tree-killed and loses its record', async () => {
+    const { r, attempt, pty } = silent();
+    pty.reportPid();
+    await vi.advanceTimersByTimeAsync(1000);
+    await attempt;
+    pty.emitExit(1);
+    await settle();
+    expect(r.registry?.removed).toEqual([1000]);
+    await vi.advanceTimersByTimeAsync(1000 + KILL_TREE_WAIT_MS);
+    expect(r.trees).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('one that had already exited is neither recorded nor tree-killed: its pid may be reused', async () => {
+    const { r, attempt, pty } = silent();
+    pty.reportPid();
+    pty.emitExit(267);
+    pty.failStart();
+    expect((await attempt).code).toBe('SPAWN_FAILED');
+    await vi.advanceTimersByTimeAsync(1000 + KILL_TREE_WAIT_MS);
+    expect(r.registry?.added).toEqual([]);
+    expect(r.trees).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a pid that the system reports only after the failure is still recorded and tree-killed', async () => {
+    const { r, attempt, pty } = silent();
+    await vi.advanceTimersByTimeAsync(1000);
+    await attempt;
+    expect(r.registry?.added).toEqual([]);
+    pty.reportPid();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(r.registry?.added).toEqual([{ pid: 1000, at: FIXTURE_EPOCH_MS }]);
+    expect(r.trees).toEqual([1000]);
+    r.dead.add(1000);
+    await vi.advanceTimersByTimeAsync(KILL_TREE_WAIT_MS);
+    expect(r.registry?.removed).toEqual([1000]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('one that never has a pid gets no tree kill and leaves no record and no timer', async () => {
+    const { r, attempt } = silent();
+    await vi.advanceTimersByTimeAsync(1000);
+    await attempt;
+    await vi.advanceTimersByTimeAsync(1000 + KILL_TREE_WAIT_MS);
+    expect(r.registry?.added).toEqual([]);
+    expect(r.trees).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('one that survives the tree kill stays counted and recorded until it is gone, without taking a slot', async () => {
+    const { r, attempt, pty } = silent();
+    pty.reportPid();
+    await vi.advanceTimersByTimeAsync(1000);
+    await attempt;
+    await vi.advanceTimersByTimeAsync(1000 + KILL_TREE_WAIT_MS);
+    expect(r.service.liveCount()).toBe(1);
+    expect(r.registry?.removed).toEqual([]);
+    r.service.emergencyKillSync();
+    expect(r.syncKills).toEqual([1000]);
+    r.dead.add(1000);
+    await vi.advanceTimersByTimeAsync(LIVENESS_PROBE_MS);
+    expect(r.registry?.removed).toEqual([1000]);
+    expect(r.service.liveCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('one that started as the service began to drain is ended the same way', async () => {
+    const { r, attempt, pty } = silent();
+    r.service.beginDrain();
+    pty.start();
+    expect((await attempt).code).toBe('SHUTTING_DOWN');
+    expect(r.registry?.added).toEqual([{ pid: 1000, at: FIXTURE_EPOCH_MS }]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(r.trees).toEqual([1000]);
+  });
+
+  it('a shutdown that aborts a start waits for the tree kill before it closes the registry', async () => {
+    const { r, attempt, pty } = silent({ startTimeoutMs: 60_000 });
+    pty.reportPid();
+    const done = r.service.shutdown();
+    expect((await attempt).code).toBe('SHUTTING_DOWN');
+    await vi.advanceTimersByTimeAsync(999);
+    expect(r.registry?.closes).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(r.trees).toEqual([1000]);
+    pty.emitExit(1);
+    await done;
+    expect(r.registry?.removed).toEqual([1000]);
+    expect(r.registry?.closes).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('one that outlives the shutdown after a long start stays in the file, and the next start sweeps it', async () => {
+    const mcsHome = tempDir('terminal-failed-start').path;
+    const r = rig({ backendOptions: { pty: { autoStart: false, autoExitOnKill: false } } });
+    const owner = { pid: 5000, startedAtMs: FIXTURE_EPOCH_MS - 60_000 };
+    const swept: number[] = [];
+    // The scripted process table: every process was created when it was spawned.
+    const deps = {
+      pidAlive: (pid: number) => !r.dead.has(pid),
+      processStartTimes: (pids: readonly number[]) =>
+        Promise.resolve(new Map(pids.map((pid) => [pid, FIXTURE_EPOCH_MS]))),
+      killTree: (pid: number) => {
+        swept.push(pid);
+        r.dead.add(pid);
+        return Promise.resolve();
+      },
+    };
+    const service = createTerminalService({
+      ...r.deps,
+      config: terminalConfig({ startTimeoutMs: 20_000, killTimeoutMs: 1000 }),
+      registry: createChildRegistry({ mcsHome, owner, deps }),
+    });
+    const attempt = failure(service.create({ folder: FOLDER }));
+    const pty = r.backend.last;
+    pty?.reportPid();
+    r.clock.advance(20_000);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await attempt).code).toBe('START_TIMEOUT');
+
+    const done = service.shutdown();
+    await vi.advanceTimersByTimeAsync(1000 + KILL_TREE_WAIT_MS);
+    await done;
+    const file = join(mcsHome, REGISTRY_DIR, registryFileName(owner));
+    const record: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    // Not the time of the failure, 20 s after the spawn: the sweep would take the child for another process.
+    expect(record).toMatchObject({ children: [{ pid: 1000, spawnedAtMs: FIXTURE_EPOCH_MS + 10_000 }] });
+
+    // The server process is gone; the next one starts.
+    r.dead.add(owner.pid);
+    const next = createChildRegistry({ mcsHome, owner: { pid: 6000, startedAtMs: FIXTURE_EPOCH_MS }, deps });
+    await expect(next.sweep()).resolves.toEqual({ files: 1, killed: 1, skipped: 0 });
+    expect(swept).toEqual([1000]);
+    expect(existsSync(file)).toBe(false);
+  });
+});
+
 // ---- emergencyKillSync -------------------------------------------------------------------------------------------------------
 
 describe('emergencyKillSync', () => {
@@ -1191,6 +1366,29 @@ describe('emergencyKillSync', () => {
     r.backend.last?.start();
     expect((await attempt).code).toBe('SHUTTING_DOWN');
     expect((await failure(r.service.create({ folder: FOLDER }))).code).toBe('SHUTTING_DOWN');
+  });
+
+  it('kills the child of a start that has printed nothing yet', async () => {
+    const r = rig({ backendOptions: { pty: { autoStart: false } } });
+    const attempt = failure(r.service.create({ folder: FOLDER }));
+    r.backend.last?.reportPid();
+    r.service.emergencyKillSync();
+    expect(r.syncKills).toEqual([1000]);
+    r.backend.last?.start();
+    await attempt;
+  });
+
+  it('kills the child of a failed start that has not ended yet', async () => {
+    const r = rig({
+      backendOptions: { pty: { autoStart: false, autoExitOnKill: false } },
+      config: { startTimeoutMs: 1000 },
+    });
+    const attempt = failure(r.service.create({ folder: FOLDER }));
+    r.backend.last?.reportPid();
+    await vi.advanceTimersByTimeAsync(1000);
+    await attempt;
+    r.service.emergencyKillSync();
+    expect(r.syncKills).toEqual([1000]);
   });
 
   it('does nothing when no session exists', () => {

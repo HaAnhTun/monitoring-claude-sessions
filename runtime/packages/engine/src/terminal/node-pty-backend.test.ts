@@ -342,6 +342,19 @@ describe('Pty.started and pid', () => {
     expect(pty.pid).toBe(5150);
   });
 
+  it('gives spawnedPid as soon as node-pty has it, before any output and after the start failed', async () => {
+    const r = rig({ startTimeoutMs: 1000 });
+    const { pty, term } = start(r);
+    const started = track(pty.started);
+    expect(pty.spawnedPid).toBe(0);
+    term.pid = 5150;
+    expect(pty.spawnedPid).toBe(5150);
+    expect(pty.pid).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expectTerminalError(started.error, 'START_TIMEOUT');
+    expect(pty.spawnedPid).toBe(5150);
+  });
+
   it('does not count an empty data event as the start', async () => {
     const r = rig();
     const { pty, term } = start(r);

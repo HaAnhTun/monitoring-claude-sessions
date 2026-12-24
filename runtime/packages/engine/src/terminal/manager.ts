@@ -3,7 +3,8 @@
 // every rule runs on every host with a scripted backend.
 //
 // `create` takes the slot and the name in its synchronous part (steps 1 to 8), before the first await: two creates that race
-// can neither overshoot `terminal.maxSessions` nor share a name. A failed start releases the slot and kills what it started.
+// can neither overshoot `terminal.maxSessions` nor share a name. A failed start releases the slot, kills what it started and
+// follows that child until it is gone.
 //
 // Nothing here logs a session name, a folder, an argument, an environment value, terminal output or the text of a native error:
 // only the closed field list of the logger (`pid`, `code`, `count`, `phase`, `durationMs`) and plain event names.
@@ -19,7 +20,8 @@ import { TerminalError, type TerminalErrorCode } from './errors.ts';
 import { normalizeFolder, type FolderFs } from './folder.ts';
 import { DEFAULT_COLS, DEFAULT_ROWS, LIVENESS_PROBE_MS } from './limits.ts';
 import { NameAllocator, sessionBase } from './names.ts';
-import { Session, clampSessionSize } from './session.ts';
+import { SPAWN_WINDOW_BEFORE_MS } from './registry.ts';
+import { KILL_TREE_WAIT_MS, Session, clampSessionSize } from './session.ts';
 import type {
   ChildRegistry,
   CreateSessionRequest,
@@ -174,9 +176,35 @@ function compareSessions(a: SessionInfo, b: SessionInfo): number {
   return a.name < b.name ? -1 : 1;
 }
 
+/** A spawned child that has no session: starting, or left over from a failed start. */
+interface Child {
+  readonly pty: Pty;
+  /** Epoch ms of the service clock just before the spawn. */
+  readonly spawnedAtMs: number;
+  /** True once the exit was reported: the pid means nothing from then on. */
+  readonly exited: () => boolean;
+  /** Resolves with that report. */
+  readonly exit: Promise<void>;
+  readonly unwatch: Unsubscribe;
+}
+
+/** Listens for the exit from the spawn on: a failed start must know whether its child has already ended. */
+function watchChild(pty: Pty, spawnedAtMs: number): Child {
+  let exited = false;
+  let resolve: () => void = () => undefined;
+  const exit = new Promise<void>((done) => {
+    resolve = done;
+  });
+  const unwatch = pty.onExit(() => {
+    exited = true;
+    resolve();
+  });
+  return { pty, spawnedAtMs, exited: () => exited, exit, unwatch };
+}
+
 /** A create between the reservation of its slot and the registration of its session. */
 interface Starting {
-  pty: Pty | null;
+  child: Child | null;
   /** Rejects the wait for the first output; set while the create waits. */
   abort: (() => void) | null;
 }
@@ -206,7 +234,9 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
   const names = new NameAllocator();
   const live = new Map<string, Session>();
   const starting = new Map<string, Starting>();
-  /** Sessions that ended as `lost` while their process was still alive: they stay counted until it is gone. */
+  /** The children of failed starts that are not known to be gone, each with the work that ends it. */
+  const abandoned = new Map<Child, Promise<void>>();
+  /** Processes that could not be ended (of a session that ended as `lost`, or of a failed start): counted until they are gone. */
   const lost = new Map<string, number>();
   /** Consecutive failed probes per live session. */
   const misses = new Map<string, number>();
@@ -373,6 +403,55 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
     }
   }
 
+  /**
+   * Ends the child of a failed start and records it while it may run. `pty.kill()` alone is not enough: on Windows node-pty
+   * holds it back until the child has printed something. So a child that reports no exit within `killTimeoutMs` gets the tree
+   * kill, and one that survives that as well is counted and recorded like a lost session.
+   */
+  async function reap(name: string, child: Child): Promise<void> {
+    let recorded = 0;
+    const record = (): void => {
+      const pid = child.pty.spawnedPid;
+      if (recorded !== 0 || pid <= 0) return;
+      recorded = pid;
+      // The sweep takes a child that was created up to this long before the recorded time; a failure may come later than that.
+      deps.registry?.add(pid, Math.min(clock.now(), child.spawnedAtMs + SPAWN_WINDOW_BEFORE_MS));
+    };
+    record();
+    await settleWithin(child.exit, config.killTimeoutMs);
+    if (!child.exited()) {
+      // The system may have told the pid only now.
+      record();
+      if (recorded !== 0 && deps.pidAlive(recorded)) {
+        logger.warn('terminal.kill', { pid: recorded, phase: 'escalate' });
+        try {
+          deps.killTree(recorded).catch(() => undefined);
+        } catch {
+          // The tree kill could not even start; the wait below still decides what is left.
+        }
+        await settleWithin(child.exit, KILL_TREE_WAIT_MS);
+      }
+    }
+    if (recorded === 0) return;
+    if (!child.exited() && deps.pidAlive(recorded)) {
+      lost.set(name, recorded);
+      logger.error('terminal.kill', { pid: recorded, phase: 'lost' });
+      // A shutdown has stopped the watchdog for good.
+      if (shutdownPromise === null) ensureWatchdog();
+    } else {
+      deps.registry?.remove(recorded);
+    }
+  }
+
+  function abandon(name: string, child: Child): void {
+    killQuietly(child.pty);
+    if (child.exited()) return;
+    const done = (): void => {
+      abandoned.delete(child);
+    };
+    abandoned.set(child, reap(name, child).then(done, done));
+  }
+
   function logSpawnFailure(error: TerminalError): void {
     // A cancelled create is not a failure of the child.
     if (error.code !== 'SHUTTING_DOWN') logger.warn('terminal.spawn_failed', { code: error.code });
@@ -403,10 +482,11 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
     ) ?? { cols: DEFAULT_COLS, rows: DEFAULT_ROWS };
     const name = names.next(sessionBase(folder));
     const childEnv = buildTerminalEnv(env, { keep: config.envKeep, platform, terminalName: name });
-    const entry: Starting = { pty: null, abort: null };
+    const entry: Starting = { child: null, abort: null };
     starting.set(name, entry);
 
     // Step 9: the spawn. Its error is dropped: a native message holds file paths.
+    const spawnedAtMs = clock.now();
     let pty: Pty;
     try {
       pty = deps.backend.spawn(launch.file, launch.args, folder, size.cols, size.rows, childEnv);
@@ -416,22 +496,24 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
       logSpawnFailure(failure);
       throw failure;
     }
-    entry.pty = pty;
+    const child = watchChild(pty, spawnedAtMs);
+    entry.child = child;
 
-    // Step 10: the first output proves the child exists. A failure kills the child and frees the slot.
+    // Step 10: the first output proves the child exists. A failure frees the slot and ends the child.
     try {
       await awaitStart(entry, pty);
       // The service started to go down while the child was starting: it must not outlive the decision.
       if (isDraining()) throw new TerminalError('SHUTTING_DOWN');
     } catch (error) {
-      killQuietly(pty);
       starting.delete(name);
+      abandon(name, child);
       const failure = startFailure(error);
       logSpawnFailure(failure);
       throw failure;
     }
 
-    // Steps 11 and 12.
+    // Steps 11 and 12. The session listens for the exit itself.
+    child.unwatch();
     return register(name, folder, pty, size);
   }
 
@@ -534,7 +616,11 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
     for (const entry of starting.values()) entry.abort?.();
     // An aborted create settles in microtasks; the bound only guards against a create that never does.
     await settleWithin(Promise.allSettled([...inflight]), config.startTimeoutMs);
-    await settleWithin(killEverything('shutdown'), config.killTimeoutMs + SHUTDOWN_GRACE_MS);
+    // The sessions and the children of failed starts end side by side, under one bound.
+    await settleWithin(
+      Promise.all([killEverything('shutdown'), ...abandoned.values()]),
+      config.killTimeoutMs + SHUTDOWN_GRACE_MS,
+    );
     // A lost process that has died meanwhile needs no record; one that is still alive keeps the file.
     pruneLost();
     try {
@@ -556,7 +642,10 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
     // A session the watchdog found gone is only waiting for its end to be recorded: its pid may belong to another program now.
     for (const [name, session] of live) if (!deadByWatchdog.has(name)) roots.push(session.info().pid);
     for (const pid of lost.values()) if (deps.pidAlive(pid)) roots.push(pid);
-    for (const entry of starting.values()) if (entry.pty !== null) roots.push(entry.pty.pid);
+    // A child without a session, unless it has already ended: it may have a pid before it has printed anything.
+    const children = [...abandoned.keys()];
+    for (const entry of starting.values()) if (entry.child !== null) children.push(entry.child);
+    for (const child of children) if (!child.exited()) roots.push(child.pty.spawnedPid);
     for (const pid of roots) {
       // 0 is a child that has not reported its pid yet: nothing to address.
       if (pid <= 0) continue;

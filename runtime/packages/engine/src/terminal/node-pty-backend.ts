@@ -96,6 +96,12 @@ class NodePtyProcess implements Pty {
     return this.#pid;
   }
 
+  /** node-pty knows the pid once the console is connected, which is before the first output (and may be without one). */
+  get spawnedPid(): number {
+    const pid = this.#term.pid;
+    return Number.isInteger(pid) && pid > 0 ? pid : this.#pid;
+  }
+
   onData(listener: (chunk: Buffer) => void): Unsubscribe {
     this.#dataListeners.add(listener);
     if (this.#held.length > 0) {

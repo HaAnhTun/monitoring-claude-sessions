@@ -11,6 +11,11 @@ export interface PtyExit {
 export interface Pty {
   /** 0 until `started` resolved. */
   readonly pid: number;
+  /**
+   * The pid as soon as the system has told it, also before the first output and after a failed start; 0 while none is known.
+   * For ending and recording a child that has no session. It stays after the exit, so ask `onExit` whether it still means one.
+   */
+  readonly spawnedPid: number;
   /** Resolves when the child exists and its first output arrived; rejects with TerminalError SPAWN_FAILED or START_TIMEOUT. */
   readonly started: Promise<{ readonly pid: number }>;
   onData(listener: (chunk: Buffer) => void): Unsubscribe;
@@ -118,7 +123,7 @@ export type TerminalChange =
   | { readonly type: 'created' | 'updated'; readonly session: SessionInfo; readonly version: number }
   | { readonly type: 'ended'; readonly session: SessionInfo; readonly exit: SessionExit; readonly version: number };
 
-/** Implemented by the child registry (design 01 section 5); declared here so the service does not depend on that file. */
+/** Implemented by the child registry (design 01 section 5); declared here so the service depends on this shape, not on that code. */
 export interface ChildRegistry {
   add(pid: number, spawnedAtMs: number): void;
   remove(pid: number): void;

@@ -72,6 +72,11 @@ reconnects, what happens to it when the host dies, and what the application says
    - `kill` asks the process to end, waits `killTimeoutMs`, sends the tree kill (`taskkill /T /F`), waits 2 s more, and then declares the session `lost`.
      A lost process stays counted by `liveCount()` until its pid is gone, and keeps its registry entry, so that `stop` still refuses and a later start can
      sweep it. A lost session does not take a slot of `terminal.maxSessions`.
+   - A failed start (`SPAWN_FAILED`, `START_TIMEOUT`, `SHUTTING_DOWN`) follows its child as well. `pty.kill()` alone is not enough: on Windows node-pty
+     holds it back until the child has printed something. `Pty.spawnedPid` is the pid the system has told, also without any output. A child that has one and
+     reported no exit is recorded in the registry at once (with a time at most 10 s after the spawn, so that the sweep recognises it), gets the tree kill
+     after `killTimeoutMs`, and one that survives that too is counted and recorded like a lost session. `shutdown()` waits for this under the same bound as
+     for the sessions, and `emergencyKillSync()` signals these pids as well. A child that never had a pid cannot be addressed.
    - `liveCount()` counts starting, live and lost sessions. `beginDrain()` makes `create` reject with `SHUTTING_DOWN`, and a create that is still starting
      is refused as soon as its child has started (the child is killed); the server calls it in the same tick as the decision to stop, never on a
      refusal. `shutdown()` does the same, aborts the wait of a create that is still starting, ends every session as

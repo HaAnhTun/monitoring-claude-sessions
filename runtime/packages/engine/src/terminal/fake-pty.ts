@@ -42,6 +42,7 @@ export class FakePty implements Pty {
   #heldBytes = 0;
   #state: StartState = 'pending';
   #pid = 0;
+  #pidReported = false;
   #exit: PtyExit | null = null;
   #resolveStarted: (value: { readonly pid: number }) => void = () => undefined;
   #rejectStarted: (error: unknown) => void = () => undefined;
@@ -64,6 +65,10 @@ export class FakePty implements Pty {
     return this.#pid;
   }
 
+  get spawnedPid(): number {
+    return this.#pidReported ? this.#pidToHandOut : 0;
+  }
+
   /** True once the process has exited. */
   get exited(): boolean {
     return this.#exit !== null;
@@ -84,10 +89,16 @@ export class FakePty implements Pty {
     return this.#dataListeners.size;
   }
 
+  /** The system has created the child and told its pid; it has printed nothing yet, so `started` stays pending. */
+  reportPid(): void {
+    this.#pidReported = true;
+  }
+
   /** The child exists: `started` resolves with the pid. Harmless when it already did or the start failed. */
   start(): void {
     if (this.#state !== 'pending') return;
     this.#state = 'started';
+    this.#pidReported = true;
     this.#pid = this.#pidToHandOut;
     this.#resolveStarted({ pid: this.#pid });
   }
