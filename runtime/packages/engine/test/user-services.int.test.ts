@@ -190,7 +190,7 @@ describe('the user services of a running user instance', () => {
     expect(user.terminal).not.toBeNull();
     expect(user.folders).not.toBeNull();
     expect(terminalOf(h).capabilities()).toMatchObject({ available: true, reason: null, resume: true, maxSessions: 8 });
-    expect(user.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal']);
+    expect(user.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal', 'control']);
   });
 
   it('counts the sessions that run and lists them oldest first', async () => {
