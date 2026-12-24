@@ -4,7 +4,11 @@
 // builds the `OpContext`, runs the command and renders its result: legacy text, legacy JSON or the `mcs.cli/1` envelope.
 // Commands (`commands/<name>.ts`) hold an option table and call one engine operation; they print nothing themselves. Every
 // byte of output goes through `io/terminal.ts`. Exit codes: 0 success, 1 failure or problems found, 2 usage error, 3 refused because
-// terminals are live (06 3), 4, 5 and 6 the outcomes of `wait` (ADR 0108), 130 Ctrl+C.
+// terminals are live (06 3), 4, 5 and 6 the outcomes of `wait` (ADR 0108), 20 to 29 agent control (`term`, ADR 0116; also 4 and
+// 5 for its waits), 130 Ctrl+C.
+//
+// Inside a terminal of the app a few commands that a person runs are refused (`REFUSED_IN_TERMINAL`, ADR 0119): a guard against
+// accidents, not a security boundary.
 //
 // A stream command (`stream: 'ndjson'`, `events`) writes its output line by line while it runs, through `ctx.emit`; the kernel
 // prints no envelope after it and aborts `ctx.signal` when the reader of stdout goes away.
@@ -50,9 +54,10 @@ import {
   systemClock,
   toCliError,
   type CliError,
+  type ControlExitCode,
 } from '@mcs/shared';
 
-import { printErrorLine, printLine, watchStdoutClosed } from './io/terminal.ts';
+import { printErrorLine, printLine, stdoutIsTerminal, watchStdoutClosed } from './io/terminal.ts';
 import { buildInfoOf, buildState, mainPathsOf } from './paths.ts';
 import { describeCommand, errorEnvelope, renderEnvelope, resultEnvelope } from './render/json.ts';
 import { renderLegacy } from './render/legacy.ts';
@@ -161,9 +166,10 @@ export interface CommandResult {
   readonly legacy?: unknown;
   /**
    * 1 when the command found problems (exit 1 without an error object); 4, 5 and 6 are the outcomes of `wait` that are not
-   * `met` (timeout, ended another way, no such session; ADR 0108). Default 0.
+   * `met` (timeout, ended another way, no such session; ADR 0108); 20 to 29 and again 4 and 5 are how agent control ended
+   * (`term`, ADR 0116). Default 0.
    */
-  readonly exitCode?: 0 | 1 | 4 | 5 | 6;
+  readonly exitCode?: 0 | 1 | 4 | 5 | 6 | ControlExitCode;
   /** `warning: ...` lines on stderr, and `warnings` of the envelope. */
   readonly warnings?: readonly string[];
 }
@@ -200,6 +206,11 @@ export interface CommandDefinition {
    * prints no envelope for its result; a failure still ends the output with one error envelope, on one line.
    */
   readonly stream?: 'ndjson';
+  /**
+   * The command is read by programs: when stdout is not a terminal its result and its failure are the `--json` envelope,
+   * whether `--json` was given or not (`term`, ADR 0119).
+   */
+  readonly machineOutput?: boolean;
   run(ctx: CommandContext): Promise<CommandResult>;
 }
 
@@ -436,6 +447,27 @@ const REGISTRY: readonly RegistryEntry[] = [
   { names: ['events'], load: () => import('./commands/events.ts') },
   { names: ['wait'], load: () => import('./commands/wait.ts') },
   // @wp-end CAW-81
+
+  // @wp-begin CAW-101
+  // agent control from a shell (ADR 0116, 0119): the typed operations of a grant, the audit and the stop
+  {
+    names: ['term status'],
+    load: async () => ({ command: (await import('./commands/term.ts')).statusCommand }),
+  },
+  { names: ['term ls'], load: async () => ({ command: (await import('./commands/term.ts')).lsCommand }) },
+  { names: ['term new'], load: async () => ({ command: (await import('./commands/term-work.ts')).newCommand }) },
+  { names: ['term prompt'], load: async () => ({ command: (await import('./commands/term-work.ts')).promptCommand }) },
+  { names: ['term wait'], load: async () => ({ command: (await import('./commands/term-work.ts')).waitCommand }) },
+  { names: ['term result'], load: async () => ({ command: (await import('./commands/term-work.ts')).resultCommand }) },
+  {
+    names: ['term interrupt'],
+    load: async () => ({ command: (await import('./commands/term-work.ts')).interruptCommand }),
+  },
+  { names: ['term kill'], load: async () => ({ command: (await import('./commands/term-work.ts')).killCommand }) },
+  { names: ['term note'], load: async () => ({ command: (await import('./commands/term-work.ts')).noteCommand }) },
+  { names: ['term audit'], load: async () => ({ command: (await import('./commands/term.ts')).auditCommand }) },
+  { names: ['term pause'], load: async () => ({ command: (await import('./commands/term.ts')).pauseCommand }) },
+  // @wp-end CAW-101
 ];
 
 /** The options of every command (01 6.2). `--config FILE` is not here: it is the legacy flat-config flag, or `init`'s seed. */
@@ -819,6 +851,42 @@ function streamOutput(): { readonly emit: (line: string) => boolean; readonly si
   };
 }
 
+// ---- the guard inside a terminal of the app (ADR 0119)
+
+interface Refused {
+  readonly name: string;
+  /** Only such a call is refused; without it every call of the command. */
+  readonly when?: (args: ParsedArgs, scope: Scope) => boolean;
+}
+
+const ofTheApp = (_args: ParsedArgs, scope: Scope): boolean => scope === 'user';
+const showsLogin = (args: ParsedArgs): boolean => args.flag('print');
+
+/**
+ * What an agent that works in a terminal of the app does not run by accident: the commands that show a sign-in link, stop or
+ * reconfigure the app, or stop agent control. Cosmetic: `env -u CAW_TERMINAL` removes the guard, and a test says so.
+ */
+const REFUSED_IN_TERMINAL: readonly Refused[] = [
+  { name: 'open', when: showsLogin },
+  { name: 'start', when: (args, scope) => scope === 'user' && showsLogin(args) },
+  { name: 'stop', when: ofTheApp },
+  { name: 'restart', when: ofTheApp },
+  { name: 'config set' },
+  { name: 'autostart enable' },
+  { name: 'autostart disable' },
+  { name: 'term pause' },
+];
+
+function assertOwnShell(def: CommandDefinition, args: ParsedArgs, scope: Scope): void {
+  const marker = process.env['CAW_TERMINAL'];
+  if (marker === undefined || marker === '') return;
+  const refused = REFUSED_IN_TERMINAL.find((entry) => entry.name === def.name);
+  if (refused === undefined || refused.when?.(args, scope) === false) return;
+  throw new McsError('CTL_DENIED', `${def.name} is refused inside a terminal of the app`, {
+    hint: 'run this from your own shell',
+  });
+}
+
 // ---- dispatch
 
 function unknownCommand(words: readonly string[], argv: readonly string[]): McsError {
@@ -849,7 +917,7 @@ function withScopeNote(
 ): CommandResult {
   const program = paths.program ?? 'mcs';
   if (program !== 'mcs' || resolution.scope !== 'user' || !resolution.defaulted) return result;
-  if (NEW_WITH_THE_APP.has(def.name)) return result;
+  if (NEW_WITH_THE_APP.has(def.name) || def.name.startsWith('term ')) return result;
   return { ...result, warnings: [...(result.warnings ?? []), LEGACY_NAME_NOTE] };
 }
 
@@ -874,17 +942,21 @@ async function dispatch(argv: readonly string[], paths: MainPaths, run: RunState
   const def = await loadCommand(found.entry);
   run.command = def.name;
   run.stream = def.stream !== undefined;
+  const piped = def.machineOutput === true && !stdoutIsTerminal();
+  run.json ||= piped;
   if (def.interruptible === 'command') run.releaseInterrupt();
   const parsed = parseCommandArgs(def, argv.slice(found.consumed));
   const { args } = parsed;
-  run.json = args.flag('json');
+  run.json = args.flag('json') || piped;
   if (parsed.helpRequested) {
-    if (run.json) renderEnvelope(resultEnvelope(def.name, { data: describeCommand(def, GLOBAL_OPTIONS) }));
+    // a help page is for a reader: JSON only when it is asked for
+    if (args.flag('json')) renderEnvelope(resultEnvelope(def.name, { data: describeCommand(def, GLOBAL_OPTIONS) }));
     else renderLines(commandHelpLines(def, GLOBAL_OPTIONS));
     return 0;
   }
   const { resolution } = parsed;
   run.scope = resolution.scope;
+  assertOwnShell(def, args, resolution.scope);
   const op = opContextOf(args, paths, resolution.scope);
   run.log = op.log;
   const output = def.stream === undefined ? null : streamOutput();

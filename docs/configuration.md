@@ -336,15 +336,16 @@ in the repository's `.claude/` folder, which is normally git-ignored (`doctor --
 | `MCS_DEBUG` | `1` adds stacks to launcher and CLI errors |
 | `CAW_NODE_PATH` | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders |
 | `CAW_NO_PROMPT` | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live) |
+| `CAW_GRANT` | the bearer of a script grant of agent control, read by the `term` commands only. A person creates the grant in the app window, which shows the bearer once. It is a secret: keep it out of files, logs and command lines ([ADR 0119](decisions/0119-caw-term-cli.md)) |
 
-### Set in every terminal session (not read by the app)
+### Set in every terminal session (not read by the server)
 
 | Name | Value |
 |---|---|
 | `CAW_ENV` | `1`: the process runs inside a terminal of the app |
 | `CAW_TERMINAL` | the name of the terminal session |
 
-Both replace a value inherited from the server. They are a hint for scripts and skills, never an authorization signal: any process of the user can set them ([ADR 0115](decisions/0115-child-environment-and-the-session-marker.md)).
+Both replace a value inherited from the server. They are a hint for scripts and skills, never an authorization signal: any process of the user can set them ([ADR 0115](decisions/0115-child-environment-and-the-session-marker.md)). Where `CAW_TERMINAL` is set the command line refuses `open --print`, `start --print`, `stop`, `restart`, `config set`, `autostart enable`, `autostart disable` and `term pause` (exit 26). That guards against accidents only: `env -u CAW_TERMINAL` removes it ([ADR 0119](decisions/0119-caw-term-cli.md)).
 
 A session does not get these variables of the server, unless `terminal.envKeep` names them: `CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, `MCS_HOOK_DISABLE`, `NO_COLOR`, `FORCE_COLOR`, and what the terminal that started the server says about itself (`WT_SESSION`, `WT_PROFILE_ID`, `ITERM_SESSION_ID`, `TERM_SESSION_ID`, `KITTY_WINDOW_ID`, `WEZTERM_PANE`, `TMUX`, `TMUX_PANE`, `TERM_PROGRAM_VERSION`). On Windows the names match in any case. `TERM`, `COLORTERM`, `TERM_PROGRAM` and `NoDefaultCurrentDirectoryInExePath` are set by the app.
 

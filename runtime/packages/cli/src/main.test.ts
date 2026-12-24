@@ -1,6 +1,8 @@
 // The kernel of the CLI (01 6.2): Ctrl+C ends a command with exit code 130 unless the command owns the signal itself
 // (`interruptible: 'command'`, the way `serve` forwards it to the server). And the scope rule (06 2.2, ADR 0092): `--user`,
-// the default scope of a command, the injected task, the note for people who still type `mcs`, the options of one scope only.
+// the default scope of a command, the injected task, the note for people who still type `mcs`, the options of one scope only. And
+// (ADR 0119) the registry of the `term` commands, their envelope when stdout is no terminal and the cosmetic guard inside a
+// terminal of the app.
 import os from 'node:os';
 import path from 'node:path';
 
@@ -209,6 +211,7 @@ afterEach(() => {
   probe.contexts.length = 0;
   probe.answer = null;
   probe.afterClose = null;
+  markerSet = false;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -258,6 +261,14 @@ describe('main: who owns Ctrl+C', () => {
 const HOME = path.join(os.tmpdir(), 'caw-main-test-home');
 const REPO = path.join(os.tmpdir(), 'caw-main-test-repo');
 
+/** Set by `insideTerminal`, cleared after each test. */
+let markerSet = false;
+
+function insideTerminal(): void {
+  markerSet = true;
+  vi.stubEnv('CAW_TERMINAL', 'app-1');
+}
+
 interface Ran {
   readonly code: number;
   readonly out: string;
@@ -268,6 +279,9 @@ interface Ran {
 async function run(argv: readonly string[], paths: MainPaths = PATHS): Promise<Ran> {
   vi.stubEnv('MCS_HOME', HOME);
   vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(HOME, 'claude'));
+  // the tests also run inside a terminal of the app: only the tests of the guard set the marker
+  if (!markerSet) vi.stubEnv('CAW_TERMINAL', '');
+  vi.stubEnv('CAW_GRANT', '');
   const out: string[] = [];
   const err: string[] = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
@@ -769,5 +783,123 @@ describe('main: the exit codes of a wait', () => {
       expect(json.code).toBe(exitCode);
       expect(JSON.parse(json.out)).toMatchObject({ ok: false, exitCode, error: null, data: { outcome: 'x' } });
     }
+  });
+});
+
+// ---- agent control (ADR 0119) ---------------------------------------------------------------------------------------------------
+
+const TERM_NAMES = [
+  'term status',
+  'term ls',
+  'term new',
+  'term prompt',
+  'term wait',
+  'term result',
+  'term interrupt',
+  'term kill',
+  'term note',
+  'term audit',
+  'term pause',
+];
+
+/** Runs `body` as with a person's terminal on stdout. */
+async function onTerminal<T>(body: () => Promise<T>): Promise<T> {
+  const before = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
+  Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+  try {
+    return await body();
+  } finally {
+    if (before === undefined) Reflect.deleteProperty(process.stdout, 'isTTY');
+    else Object.defineProperty(process.stdout, 'isTTY', before);
+  }
+}
+
+describe('main: the term commands', () => {
+  it('lists the eleven of them in the help, and each is found by its two words', async () => {
+    const all = await run(['help', '--json']);
+    const names = JSON.stringify(dataOf(all));
+    for (const name of TERM_NAMES) {
+      expect(names, name).toContain(JSON.stringify(name));
+      const help = await onTerminal(() => run([...name.split(' '), '--help']));
+      expect(help.code, name).toBe(0);
+      expect(help.out, name).toContain(`usage: ${CLI_NAME} ${name}`);
+    }
+  });
+
+  it('refuses a task selector: they act on the app only', async () => {
+    for (const argv of [
+      ['term', 'ls', '--repo', REPO],
+      ['term', 'audit', '--task', 'demo'],
+    ]) {
+      expect((await run(argv)).code).toBe(2);
+    }
+  });
+
+  it('prints the envelope when stdout is no terminal, and text for a person; a missing grant is a usage error', async () => {
+    const piped = await run(['term', 'ls']);
+    expect(piped.code).toBe(2);
+    expect(JSON.parse(piped.out)).toMatchObject({ command: 'term ls', ok: false, error: { code: 'USAGE' } });
+    const person = await onTerminal(() => run(['term', 'ls']));
+    expect(person.code).toBe(2);
+    expect(person.out).toBe('');
+    expect(person.lines[0]).toMatch(/^ERROR: .*CAW_GRANT/);
+    const asked = await onTerminal(() => run(['term', 'ls', '--json']));
+    expect(JSON.parse(asked.out)).toMatchObject({ ok: false });
+  });
+
+  it('gets no note about the old default scope from people who type mcs', async () => {
+    const ran = await run(['term', 'audit'], { ...PATHS, program: 'mcs' });
+    expect(ran.code).toBe(0);
+    expect(warningsOf(ran)).toEqual([]);
+    expect(dataOf(ran)).toEqual({ lines: [], total: 0 });
+  });
+});
+
+describe('main: inside a terminal of the app (cosmetic, ADR 0119)', () => {
+  const refused: readonly (readonly string[])[] = [
+    ['open', '--print'],
+    ['start', '--print'],
+    ['stop'],
+    ['stop', '--user', '--force'],
+    ['restart'],
+    ['config', 'set', 'terminal.maxSessions', '4'],
+    ['autostart', 'enable'],
+    ['autostart', 'disable'],
+    ['term', 'pause'],
+  ];
+
+  it.each(refused.map((argv) => [argv.join(' '), argv] as const))('refuses `%s` with exit 26', async (_name, argv) => {
+    insideTerminal();
+    const ran = await onTerminal(() => run(argv));
+    expect(ran.code).toBe(26);
+    expect(ran.lines).toContain('hint: run this from your own shell');
+    expect(ran.out).toBe('');
+    expect(probe.contexts).toEqual([]);
+  });
+
+  it('names the CLI code in the envelope', async () => {
+    insideTerminal();
+    const ran = await run(['term', 'pause']);
+    expect(ran.code).toBe(26);
+    expect(JSON.parse(ran.out)).toMatchObject({ exitCode: 26, error: { code: 'CTL_DENIED' } });
+  });
+
+  it('lets the other calls through: open without a link, a stop of a task, and every help page', async () => {
+    insideTerminal();
+    expect((await run(['open'])).code).toBe(0);
+    // a task is not the app: the call reaches the command, which finds no such task
+    expect((await run(['stop', '--task', 'demo', '--repo', REPO])).code).toBe(1);
+    expect((await run(['status'])).code).toBe(0);
+    expect((await run(['stop', '--help'])).code).toBe(0);
+    expect((await run(['term', 'pause', '--help'])).code).toBe(0);
+  });
+
+  it('is no security boundary: without the variable (env -u CAW_TERMINAL) the same calls run', async () => {
+    const ran = await run(['open', '--print']);
+    expect(ran.code).toBe(0);
+    // no app in this home: the pause is attempted and finds nothing to pause
+    const pause = await run(['term', 'pause']);
+    expect(pause.code).toBe(1);
+    expect(JSON.parse(pause.out)).toMatchObject({ error: { code: 'INSTANCE_NOT_RUNNING' } });
   });
 });
