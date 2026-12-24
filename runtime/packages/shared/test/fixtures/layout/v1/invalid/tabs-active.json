@@ -1,0 +1,43 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": {
+    "en": "sample"
+  },
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": [
+      {
+        "size": {
+          "px": 300
+        },
+        "node": {
+          "type": "panel",
+          "id": "projects"
+        }
+      },
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "tabs",
+          "active": "tasks",
+          "items": ["health", "extra"]
+        }
+      }
+    ]
+  },
+  "panels": {
+    "projects": {
+      "use": "caw.projects"
+    },
+    "health": {
+      "use": "caw.health"
+    },
+    "extra": {
+      "use": "caw.tasks"
+    }
+  }
+}

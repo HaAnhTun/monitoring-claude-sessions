@@ -1,0 +1,36 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": {
+    "en": "sample"
+  },
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": [
+      {
+        "size": {
+          "px": 300
+        },
+        "node": {
+          "type": "panel",
+          "id": "projects"
+        }
+      },
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "panel",
+          "id": "constructor"
+        }
+      }
+    ]
+  },
+  "panels": {
+    "projects": {
+      "use": "caw.projects"
+    }
+  }
+}

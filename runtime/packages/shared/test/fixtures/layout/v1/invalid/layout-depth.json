@@ -1,0 +1,154 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": {
+    "en": "sample"
+  },
+  "root": {
+    "type": "split",
+    "dir": "column",
+    "children": [
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "split",
+          "dir": "row",
+          "children": [
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "split",
+                "dir": "column",
+                "children": [
+                  {
+                    "size": {
+                      "weight": 1
+                    },
+                    "node": {
+                      "type": "split",
+                      "dir": "row",
+                      "children": [
+                        {
+                          "size": {
+                            "weight": 1
+                          },
+                          "node": {
+                            "type": "split",
+                            "dir": "column",
+                            "children": [
+                              {
+                                "size": {
+                                  "weight": 1
+                                },
+                                "node": {
+                                  "type": "split",
+                                  "dir": "row",
+                                  "children": [
+                                    {
+                                      "size": {
+                                        "weight": 1
+                                      },
+                                      "node": {
+                                        "type": "panel",
+                                        "id": "p0"
+                                      }
+                                    },
+                                    {
+                                      "size": {
+                                        "weight": 1
+                                      },
+                                      "node": {
+                                        "type": "panel",
+                                        "id": "p1"
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "size": {
+                                  "weight": 1
+                                },
+                                "node": {
+                                  "type": "panel",
+                                  "id": "p2"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "size": {
+                            "weight": 1
+                          },
+                          "node": {
+                            "type": "panel",
+                            "id": "p3"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "size": {
+                      "weight": 1
+                    },
+                    "node": {
+                      "type": "panel",
+                      "id": "p4"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p5"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "panel",
+          "id": "p6"
+        }
+      }
+    ]
+  },
+  "panels": {
+    "p0": {
+      "use": "caw.health"
+    },
+    "p1": {
+      "use": "caw.health"
+    },
+    "p2": {
+      "use": "caw.health"
+    },
+    "p3": {
+      "use": "caw.health"
+    },
+    "p4": {
+      "use": "caw.health"
+    },
+    "p5": {
+      "use": "caw.health"
+    },
+    "p6": {
+      "use": "caw.health"
+    }
+  }
+}

@@ -1,0 +1,348 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": {
+    "en": "sample"
+  },
+  "root": {
+    "type": "split",
+    "dir": "column",
+    "children": [
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "split",
+          "dir": "row",
+          "children": [
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p0"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p1"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p2"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p3"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p4"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p5"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p6"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p7"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p8"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "split",
+          "dir": "row",
+          "children": [
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p9"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p10"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p11"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p12"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p13"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p14"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p15"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p16"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "split",
+          "dir": "row",
+          "children": [
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p17"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p18"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p19"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p20"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p21"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p22"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p23"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "p24"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "panels": {
+    "p0": {
+      "use": "caw.health"
+    },
+    "p1": {
+      "use": "caw.health"
+    },
+    "p2": {
+      "use": "caw.health"
+    },
+    "p3": {
+      "use": "caw.health"
+    },
+    "p4": {
+      "use": "caw.health"
+    },
+    "p5": {
+      "use": "caw.health"
+    },
+    "p6": {
+      "use": "caw.health"
+    },
+    "p7": {
+      "use": "caw.health"
+    },
+    "p8": {
+      "use": "caw.health"
+    },
+    "p9": {
+      "use": "caw.health"
+    },
+    "p10": {
+      "use": "caw.health"
+    },
+    "p11": {
+      "use": "caw.health"
+    },
+    "p12": {
+      "use": "caw.health"
+    },
+    "p13": {
+      "use": "caw.health"
+    },
+    "p14": {
+      "use": "caw.health"
+    },
+    "p15": {
+      "use": "caw.health"
+    },
+    "p16": {
+      "use": "caw.health"
+    },
+    "p17": {
+      "use": "caw.health"
+    },
+    "p18": {
+      "use": "caw.health"
+    },
+    "p19": {
+      "use": "caw.health"
+    },
+    "p20": {
+      "use": "caw.health"
+    },
+    "p21": {
+      "use": "caw.health"
+    },
+    "p22": {
+      "use": "caw.health"
+    },
+    "p23": {
+      "use": "caw.health"
+    },
+    "p24": {
+      "use": "caw.health"
+    }
+  }
+}

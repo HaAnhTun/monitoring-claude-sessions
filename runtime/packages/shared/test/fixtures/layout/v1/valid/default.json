@@ -1,0 +1,46 @@
+{
+  "schema": "caw.layout/1",
+  "id": "default",
+  "title": {
+    "en": "Projects and terminal"
+  },
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": [
+      {
+        "size": {
+          "px": 320
+        },
+        "min": {
+          "px": 240
+        },
+        "node": {
+          "type": "panel",
+          "id": "projects"
+        }
+      },
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "panel",
+          "id": "terminal"
+        }
+      }
+    ]
+  },
+  "panels": {
+    "projects": {
+      "use": "caw.projects",
+      "config": {}
+    },
+    "terminal": {
+      "use": "caw.terminal",
+      "config": {
+        "bind": "selected"
+      }
+    }
+  }
+}

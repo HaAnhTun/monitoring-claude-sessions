@@ -1,0 +1,53 @@
+{
+  "schema": "caw.layout/1",
+  "id": "notes",
+  "title": {
+    "en": "Notes",
+    "vi": "Ghi chu"
+  },
+  "description": "A document with x- notes and a parked panel",
+  "x-agent": {
+    "reason": "kept as data",
+    "revision": 2
+  },
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": [
+      {
+        "size": {
+          "weight": 1.23456
+        },
+        "node": {
+          "type": "panel",
+          "id": "activity"
+        }
+      },
+      {
+        "size": {
+          "weight": 2
+        },
+        "node": {
+          "type": "panel",
+          "id": "errors"
+        }
+      }
+    ]
+  },
+  "panels": {
+    "activity": {
+      "use": "caw.activity",
+      "x-why": ["first", "second"]
+    },
+    "errors": {
+      "use": "caw.errors",
+      "config": {}
+    },
+    "tasks": {
+      "use": "caw.tasks",
+      "config": {
+        "limit": 5
+      }
+    }
+  }
+}

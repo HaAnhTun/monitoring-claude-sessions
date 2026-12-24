@@ -1,0 +1,17 @@
+{
+  "duplicate-placement.json": ["panel_id_duplicate"],
+  "layout-depth.json": ["layout_depth"],
+  "panel-limit.json": ["panel_limit"],
+  "panel-ref-missing.json": ["panel_ref_missing"],
+  "panel-unplaced.json": ["panel_unplaced"],
+  "reserved-id.json": ["id_invalid"],
+  "root-empty.json": ["root_empty"],
+  "schema-newer.json": ["schema_newer"],
+  "schema-unknown.json": ["schema_unknown"],
+  "size-below-min.json": ["size_below_min"],
+  "size-invalid.json": ["size_invalid"],
+  "syntax.frozen.json": ["layout_syntax"],
+  "tabs-active.json": ["tabs_active_invalid"],
+  "unknown-key.json": ["field_unknown"],
+  "wrong-type.json": ["layout_schema"]
+}

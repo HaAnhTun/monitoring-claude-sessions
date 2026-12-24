@@ -23,6 +23,11 @@
       "types": "./dist/schema-runtime.d.ts",
       "default": "./dist/schema-runtime.js"
     },
+    "./layout": {
+      "@mcs/source": "./src/layout/index.ts",
+      "types": "./dist/layout/index.d.ts",
+      "default": "./dist/layout/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

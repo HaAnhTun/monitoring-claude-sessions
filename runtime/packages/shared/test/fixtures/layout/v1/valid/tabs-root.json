@@ -1,0 +1,20 @@
+{
+  "schema": "caw.layout/1",
+  "id": "tabs-root",
+  "title": {
+    "en": "tabs-root"
+  },
+  "root": {
+    "type": "tabs",
+    "active": "health",
+    "items": ["activity", "health"]
+  },
+  "panels": {
+    "activity": {
+      "use": "caw.activity"
+    },
+    "health": {
+      "use": "caw.health"
+    }
+  }
+}
