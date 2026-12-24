@@ -10,6 +10,7 @@
 //     streams. It is idempotent and safe before any request. The server never starts a process; nothing here logs a name or a path.
 import type { AccessService, Logger } from '@mcs/engine';
 
+import type { ControlFeedPort } from '../control/ports.ts';
 import type { AppContext, RouteModule } from '../route-adapter.ts';
 import { createAuthRoutes } from '../routes/auth.ts';
 import { createFolderRoutes, type FolderRoutesOptions } from '../routes/folders.ts';
@@ -32,6 +33,8 @@ export interface TerminalServerOptions {
   readonly access: TerminalAccess;
   /** The folder service of the sidebar; `null` or absent mounts no folder route. */
   readonly folders?: FolderRoutesOptions['folders'] | null;
+  /** The view of agent control for the event feed (`createControlServer`); absent: the feed has no `control` frame. */
+  readonly control?: ControlFeedPort;
   readonly logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
   /** Shorter limits and intervals (tests). */
   readonly limits?: { readonly socket?: Partial<TerminalSocketLimits>; readonly events?: Partial<TerminalEventLimits> };
@@ -47,7 +50,7 @@ export interface TerminalServer {
 }
 
 export function createTerminalServer(options: TerminalServerOptions): TerminalServer {
-  const { ctx, ports, access, folders = null, logger, limits } = options;
+  const { ctx, ports, access, folders = null, control, logger, limits } = options;
   const upgrades = createUpgradeRegistry();
   const gateway = createTerminalGateway({
     access,
@@ -62,6 +65,7 @@ export function createTerminalServer(options: TerminalServerOptions): TerminalSe
     createTerminalRestoreRoutes({ ports, now: () => ctx.clock.now() }),
     createTerminalEventsRoutes({
       ports,
+      ...(control === undefined ? {} : { control }),
       access,
       epoch: ctx.db.epoch,
       now: () => ctx.clock.now(),

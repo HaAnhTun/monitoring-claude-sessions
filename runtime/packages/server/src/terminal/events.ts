@@ -2,12 +2,15 @@
 // `retry: 3000`, `hello`, the full list of live sessions as a `sessions` frame, then a new full list after every change and a
 // `heartbeat` every 15 s. Snapshots, not deltas: the list is tiny and terminal membership is process memory that dies with the
 // instance, so there is no sequence to replay and no gap to handle.
-//   - Changes of the list are coalesced: the first change opens a 50 ms window and one snapshot (the next `version`) goes out when
-//     it closes, however many changes came in.
-//   - Latest wins: a client has at most one pending frame. A write that the sink refuses stops the client until `drain`; frames
-//     that come meanwhile replace the pending one, so nothing queues. A client undrained for 30 s is destroyed and reconnects.
-//   - The feed subscribes to the session list and to the revocations only while at least one client is connected, so an instance
-//     that nobody watches holds no listener and no timer. A revoked credential ends its streams: the answer is finished with
+// With a control feed (agent control, CAW-100, design 6.4) the view of agent control follows the list as a `control` frame, in
+// the opening and after every change of it; it is a snapshot with a `version` of its own and the rules below, per kind of frame.
+//   - Changes of a snapshot are coalesced: the first change opens a 50 ms window and one snapshot (the next `version`) goes out
+//     when it closes, however many changes came in.
+//   - Latest wins: a client has at most one pending frame of each kind. A write that the sink refuses stops the client until
+//     `drain`; frames that come meanwhile replace the pending one of their kind, so nothing queues. A client undrained for 30 s is
+//     destroyed and reconnects.
+//   - The feed subscribes to the session list, to the control view and to the revocations only while at least one client is
+//     connected, so an instance that nobody watches holds no listener and no timer. A revoked credential ends its streams: the answer is finished with
 //     its last chunk, because the page that locks still holds the stream and a browser logs a cut answer as an error. Only a
 //     client that has not drained is destroyed, so that one which reads nothing cannot keep the answer open.
 //   - At most 8 streams: the 9th is `503 stream_limit`, answered before any byte of the stream is written.
@@ -29,6 +32,7 @@ import {
 } from '@mcs/shared';
 import type { Response } from 'express';
 
+import type { ControlFeedPort } from '../control/ports.ts';
 import { ApiError } from '../errors.ts';
 import { accessOf } from '../http/access-guard.ts';
 import { registerRoute, type RouteModule } from '../route-adapter.ts';
@@ -84,6 +88,8 @@ export type TerminalEventSessions = Pick<TerminalSessionsPort, 'list' | 'subscri
 export interface TerminalEventsOptions {
   /** The live sessions of the host; a host without usable terminals passes an empty list. */
   readonly sessions: TerminalEventSessions;
+  /** The view of agent control; absent: the feed carries no `control` frame. */
+  readonly control?: ControlFeedPort;
   /** Where a revocation is announced. */
   readonly access: Pick<AccessService, 'onRevoked'>;
   readonly instanceId: string;
@@ -96,18 +102,43 @@ export interface TerminalEventsOptions {
   readonly limits?: Partial<TerminalEventLimits>;
 }
 
+/** The kinds of frames that are snapshots. */
+type Topic = 'sessions' | 'control';
+
+interface Snapshot {
+  readonly topic: Topic;
+  readonly version: number;
+  readonly text: string;
+}
+
+/** One kind of snapshot: where it is read from and what was last built of it. */
+interface Feed {
+  readonly topic: Topic;
+  readonly read: () => object;
+  readonly subscribe: (listener: () => void) => () => void;
+  version: number;
+  /** The snapshot of the current state, built once per change; `undefined` after a change until someone needs it. */
+  snapshot: Snapshot | undefined;
+  window: NodeJS.Timeout | undefined;
+  unsubscribe: (() => void) | undefined;
+}
+
 interface Client {
   readonly sink: TerminalEventSink;
   readonly credentialId: string;
   closed: boolean;
-  /** The version of the last snapshot written to or pending for this client. */
-  version: number;
+  /** Per kind, the version of the last snapshot written to this client. */
+  readonly versions: Map<Topic, number>;
   /** True while a write was refused and the sink has not drained. */
   waiting: boolean;
-  /** The one frame that waits for the drain (the newest snapshot), with its version. */
-  pending: { readonly version: number; readonly text: string } | undefined;
+  /** Per kind, the one frame that waits for the drain (the newest snapshot). */
+  readonly pending: Map<Topic, Snapshot>;
   heartbeat: NodeJS.Timeout | undefined;
   stall: NodeJS.Timeout | undefined;
+}
+
+function feedOf(topic: Topic, read: Feed['read'], subscribe: Feed['subscribe']): Feed {
+  return { topic, read, subscribe, version: 0, snapshot: undefined, window: undefined, unsubscribe: undefined };
 }
 
 function field(name: string, value: string): string {
@@ -120,24 +151,38 @@ function frameText(event: string, data: unknown): string {
 }
 
 export function createTerminalEvents(options: TerminalEventsOptions): TerminalEvents {
-  const { sessions, logger } = options;
+  const { sessions, control, logger } = options;
   const limits: TerminalEventLimits = { ...TERMINAL_EVENT_LIMITS, ...options.limits };
   const clients = new Set<Client>();
-  let unsubscribeSessions: (() => void) | undefined;
   let unsubscribeRevoked: (() => void) | undefined;
-  let window: NodeJS.Timeout | undefined;
-  let version = 0;
-  /** The snapshot of the current list, built once per change; `undefined` after a change until someone needs it. */
-  let snapshot: { readonly version: number; readonly text: string } | undefined;
+  /** In the order of the opening frames. */
+  const feeds: Feed[] = [
+    feedOf(
+      'sessions',
+      (): Omit<TerminalSessionsEvent, 'version'> => ({
+        sessions: [...sessions.list()] satisfies TerminalSessionInfo[],
+      }),
+      (listener) => sessions.subscribe(listener),
+    ),
+    ...(control === undefined
+      ? []
+      : [
+          feedOf(
+            'control',
+            () => control.view(),
+            (listener) => control.subscribe(listener),
+          ),
+        ]),
+  ];
 
   // ---- frames ------------------------------------------------------------------------------------------------------------
 
-  function snapshotFrame(): { readonly version: number; readonly text: string } {
-    if (snapshot !== undefined) return snapshot;
-    version += 1;
-    const data: TerminalSessionsEvent = { version, sessions: [...sessions.list()] satisfies TerminalSessionInfo[] };
-    snapshot = { version, text: frameText('sessions', data) };
-    return snapshot;
+  function snapshotFrame(feed: Feed): Snapshot {
+    if (feed.snapshot !== undefined) return feed.snapshot;
+    feed.version += 1;
+    const { topic, version } = feed;
+    feed.snapshot = { topic, version, text: frameText(topic, { version, ...feed.read() }) };
+    return feed.snapshot;
   }
 
   function helloFrame(): string {
@@ -154,14 +199,16 @@ export function createTerminalEvents(options: TerminalEventsOptions): TerminalEv
 
   function release(): void {
     if (clients.size > 0) return;
-    unsubscribeSessions?.();
-    unsubscribeSessions = undefined;
     unsubscribeRevoked?.();
     unsubscribeRevoked = undefined;
-    clearTimeout(window);
-    window = undefined;
-    // nobody listens for changes any more, so the snapshot may be stale by the next client
-    snapshot = undefined;
+    for (const feed of feeds) {
+      feed.unsubscribe?.();
+      feed.unsubscribe = undefined;
+      clearTimeout(feed.window);
+      feed.window = undefined;
+      // nobody listens for changes any more, so the snapshot may be stale by the next client
+      feed.snapshot = undefined;
+    }
   }
 
   function remove(client: Client): boolean {
@@ -171,7 +218,7 @@ export function createTerminalEvents(options: TerminalEventsOptions): TerminalEv
     clearTimeout(client.stall);
     client.heartbeat = undefined;
     client.stall = undefined;
-    client.pending = undefined;
+    client.pending.clear();
     clients.delete(client);
     release();
     return true;
@@ -208,23 +255,21 @@ export function createTerminalEvents(options: TerminalEventsOptions): TerminalEv
       client.waiting = false;
       clearTimeout(client.stall);
       client.stall = undefined;
-      const pending = client.pending;
-      client.pending = undefined;
-      if (pending !== undefined && pending.version > client.version) {
-        client.version = pending.version;
-        send(client, pending.text);
-      }
+      const pending = [...client.pending.values()];
+      client.pending.clear();
+      // a write that fills the sink again leaves the rest pending
+      for (const frame of pending) deliver(client, frame);
     });
   }
 
-  /** Latest wins: a client that is waiting keeps only the newest snapshot; any other gets it now. */
-  function deliver(client: Client, frame: { readonly version: number; readonly text: string }): void {
-    if (client.closed || client.version >= frame.version) return;
+  /** Latest wins: a client that is waiting keeps only the newest snapshot of each kind; any other gets it now. */
+  function deliver(client: Client, frame: Snapshot): void {
+    if (client.closed || (client.versions.get(frame.topic) ?? 0) >= frame.version) return;
     if (client.waiting) {
-      client.pending = frame;
+      client.pending.set(frame.topic, frame);
       return;
     }
-    client.version = frame.version;
+    client.versions.set(frame.topic, frame.version);
     send(client, frame.text);
   }
 
@@ -237,13 +282,13 @@ export function createTerminalEvents(options: TerminalEventsOptions): TerminalEv
 
   // ---- changes -----------------------------------------------------------------------------------------------------------
 
-  function changed(): void {
-    snapshot = undefined;
-    if (window !== undefined || clients.size === 0) return;
-    window = setTimeout(() => {
-      window = undefined;
+  function changed(feed: Feed): void {
+    feed.snapshot = undefined;
+    if (feed.window !== undefined || clients.size === 0) return;
+    feed.window = setTimeout(() => {
+      feed.window = undefined;
       if (clients.size === 0) return;
-      const frame = snapshotFrame();
+      const frame = snapshotFrame(feed);
       for (const client of [...clients]) deliver(client, frame);
     }, limits.coalesceMs);
   }
@@ -284,21 +329,25 @@ export function createTerminalEvents(options: TerminalEventsOptions): TerminalEv
         sink,
         credentialId,
         closed: false,
-        version: 0,
+        versions: new Map(),
         waiting: false,
-        pending: undefined,
+        pending: new Map(),
         heartbeat: undefined,
         stall: undefined,
       };
       clients.add(client);
-      unsubscribeSessions ??= sessions.subscribe(changed);
+      for (const feed of feeds) {
+        feed.unsubscribe ??= feed.subscribe(() => {
+          changed(feed);
+        });
+      }
       unsubscribeRevoked ??= options.access.onRevoked(revoked);
       client.heartbeat = setInterval(() => {
         heartbeat(client);
       }, limits.heartbeatMs);
       send(client, `retry: ${String(STREAM_RETRY_MS)}\n\n`);
       send(client, helloFrame());
-      deliver(client, snapshotFrame());
+      for (const feed of feeds) deliver(client, snapshotFrame(feed));
       return {
         close: () => {
           remove(client);
@@ -340,6 +389,8 @@ function sinkOf(res: Response): TerminalEventSink {
 export interface TerminalEventsRouteOptions {
   /** The terminal host, or `null` when there is none: the feed then carries an empty list and no change ever comes. */
   readonly ports: TerminalPorts | null;
+  /** The view of agent control; absent: no `control` frame. */
+  readonly control?: ControlFeedPort;
   readonly access: Pick<AccessService, 'onRevoked'>;
   /** The stream epoch of this process. */
   readonly epoch: string;
@@ -372,6 +423,7 @@ export function createTerminalEventsRoutes(options: TerminalEventsRouteOptions):
   return (app, { ctx }) => {
     const events = createTerminalEvents({
       sessions: sessionsOf(options.ports),
+      ...(options.control === undefined ? {} : { control: options.control }),
       access: options.access,
       instanceId: ctx.instanceId,
       epoch: options.epoch,

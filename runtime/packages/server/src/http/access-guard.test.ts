@@ -594,3 +594,57 @@ describe('accessOf', () => {
     expect(accessOf({ locals: { access: 'cookie' } } as never)).toBeUndefined();
   });
 });
+
+describe('TC-CTL-74 createAccessVerifier with a grant verifier', () => {
+  const grants = {
+    mode: () => 'on' as const,
+    verify: () => ({
+      ok: true as const,
+      principal: { grantId: 'g_0123456789ab', kind: 'script' as const, label: 'script', subject: null },
+    }),
+  };
+
+  it('carries the grant verifier only when it was given one', () => {
+    const service = createAccessService({ clock: new FakeClock(START), controlToken: CONTROL_TOKEN });
+    expect(createAccessVerifier(service, INSTANCE).grants).toBeUndefined();
+    expect(createAccessVerifier(service, INSTANCE, grants).grants).toBe(grants);
+  });
+
+  it('lets accessGuard admit a grant through it, and accessOf reads the principal back', async () => {
+    const port = await allocatePort();
+    const service = createAccessService({ clock: new FakeClock(START), controlToken: CONTROL_TOKEN });
+    const app: Express = express();
+    const seen: unknown[] = [];
+    app.all(
+      '/grant',
+      accessGuard(createAccessVerifier(service, INSTANCE, grants), {
+        access: 'grant',
+        requireOrigin: true,
+        port,
+      }),
+      (_req, res) => {
+        seen.push(accessOf(res));
+        res.json({});
+      },
+    );
+    const server = await new Promise<Server>((resolve) => {
+      const listening = app.listen(port, '127.0.0.1', () => {
+        resolve(listening);
+      });
+    });
+    servers.push({ server, port });
+    expect((await httpRequest(port, '/grant', { headers: { Authorization: 'Bearer x' } })).status).toBe(200);
+    expect(seen).toEqual([{ via: 'grant', grantId: 'g_0123456789ab', kind: 'script', label: 'script', subject: null }]);
+  });
+
+  it('does not read a half-written grant context', () => {
+    for (const access of [
+      { via: 'grant' },
+      { via: 'grant', grantId: 1, kind: 'script', label: 'script', subject: null },
+      { via: 'grant', grantId: 'g_0123456789ab', kind: 'session', label: 'script', subject: null },
+      { via: 'grant', grantId: 'g_0123456789ab', kind: 'script', label: 'script', subject: 'app-1' },
+    ]) {
+      expect(accessOf({ locals: { access } })).toBeUndefined();
+    }
+  });
+});
