@@ -58,6 +58,9 @@ const CLI_COMMANDS = [
   'wait',
 ];
 
+/** The commands that also work on a task and act on the app when no `--task`, `--repo` or `--root` is given (ADR 0092). */
+const APP_BY_DEFAULT = ['start', 'stop', 'restart', 'status', 'serve', 'verify', 'doctor', 'check', 'events', 'wait'];
+
 const PLUGIN_KEYS = ['name', 'displayName', 'version', 'description', 'author', 'repository', 'license', 'keywords'];
 const RESERVED_PREFIXES = ['claude-', 'anthropic-'];
 const RESERVED_WORDS = ['claude', 'anthropic'];
@@ -194,6 +197,28 @@ describe('SKILL.md', () => {
     const taught = [...text.matchAll(/\$MCS ([a-z][a-z-]*)/g)].map((m) => m[1] ?? '');
     expect(taught.length).toBeGreaterThan(0);
     for (const command of taught) expect(CLI_COMMANDS, command).toContain(command);
+  });
+
+  it('names its world in every call that would otherwise act on the app (ADR 0092)', () => {
+    for (const command of APP_BY_DEFAULT) {
+      const source = readFileSync(join(RUNTIME, 'packages', 'cli', 'src', 'commands', `${command}.ts`), 'utf8');
+      expect(source, command).toContain("defaultScope: 'user'");
+    }
+    // a call is `$MCS <command> ...`, or a code span that gives a command options (`start --port N`); a bare name is a mention
+    const commands = `(?:${APP_BY_DEFAULT.join('|')})`;
+    const calls = [...text.matchAll(new RegExp(`(?:\\$MCS ${commands}(?![\\w-])|\`${commands} -)[^\`\\n]*`, 'g'))];
+    expect(calls.length).toBeGreaterThan(0);
+    // an optional selector, `[--task <slug>]`, does not count: the call without it reaches the app
+    const bare = calls.map((m) => m[0]).filter((call) => !/ --(?:task|user|repo|root)(?![\w-])/.test(call));
+    expect(bare).toEqual([]);
+  });
+
+  it('says that a call without a selector acts on the app, not on the task "default"', () => {
+    const flat = body.replace(/\s+/g, ' ');
+    const rule =
+      /Without `--task`, `--repo` or `--root`,([^.]*)act on the Claude Agent Workspace app/.exec(flat)?.[1] ?? '';
+    for (const command of APP_BY_DEFAULT) expect(rule, command).toContain(`\`${command}\``);
+    expect(flat).not.toMatch(/without `--task` creates/);
   });
 
   it('TC-AUDREQ-11 teaches to wait and never to poll, and links the reference of events and wait', () => {

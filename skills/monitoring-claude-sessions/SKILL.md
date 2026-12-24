@@ -15,6 +15,10 @@ Entry point (call it `$MCS` below): `node "${CLAUDE_SKILL_DIR}/scripts/mcs.mjs" 
 (no npm, no build). `$MCS help` lists the commands and `$MCS help <command>` shows the options of one. Every command accepts
 `--repo PATH` (default: the current directory), `--root PATH` (tasks root) and `--json` (one machine-readable document).
 
+**Always pass `--task <slug>`.** Without `--task`, `--repo` or `--root`, the commands `start`, `stop`, `restart`, `status`,
+`serve`, `verify`, `doctor`, `check`, `events` and `wait` act on the Claude Agent Workspace app (the user's own instance,
+which holds their terminal sessions), not on a task. Start, stop or restart the app only when the user asks for the app.
+
 Reference (read when needed):
 
 - `${CLAUDE_SKILL_DIR}/reference/configuration.md`: every configuration key, the regular expression syntax, examples.
@@ -26,7 +30,7 @@ Reference (read when needed):
 
 - "What are my background sessions doing", "tokens per session", "which finished or failed", "progress of the chain".
 - A **major task** the user explicitly wants monitored gets its own task workspace (below). A quick look can use `$MCS discover`
-  or the task "default" (`$MCS start` without `--task` creates it on demand).
+  or the task "default" (`$MCS start --task default` creates it on demand).
 - Not for: one finished session (read its transcript), money cost (only token counts exist), other machines.
 
 ## Procedure (report a step as done only after checking its output)
@@ -47,13 +51,14 @@ Reference (read when needed):
    (URL, pid, uptime, sessions by state, recent errors). Nothing or the wrong sessions listed: fix the rule regex, `scope`
    or `window_hours`.
 8. `$MCS stop --task <slug>` when asked or done (it stops only a process whose identity it verified). After the skill itself
-   changed, `$MCS status` shows `outdated: true`: run `$MCS restart --task <slug>`. A configuration change also needs a
-   restart. `$MCS version` prints the runtime version.
+   changed, `$MCS status --task <slug>` shows `outdated: true`: run `$MCS restart --task <slug>`. A configuration change
+   also needs a restart. `$MCS version` prints the runtime version.
 
 Health and housekeeping:
 
-- `$MCS doctor [--task <slug>]` checks Node, the runtime, the Claude home and, with a task, the workspace, configuration,
-  database and port. Each failed check prints a `fix:` line. Run it first when anything looks wrong.
+- `$MCS doctor --task <slug>` checks Node, the runtime, the Claude home and the task's workspace, configuration, database
+  and port (before a task exists, pass `--repo PATH` instead). Each failed check prints a `fix:` line. Run it first when
+  anything looks wrong.
 - `$MCS instances list` lists the tasks of the repository with state, URL, pid, version and whether they are outdated.
   `$MCS instances repair --task <slug>` gives a copied or renamed workspace a new identity (a dry run without `--yes`).
 - `$MCS migrate-workspace --task <slug>` converts a workspace made by a version before 4.0 (old regex syntax, no
@@ -81,7 +86,7 @@ The exit code says how it ended: 0 met, 4 timeout, 5 the session is over without
 | older sessions | `window_hours` (older ones are hidden) or `session_ids` |
 | another repository | `--repo PATH`, or `repo`; `transcripts_dir` if the transcripts folder is not found |
 | PASS or FAIL per run | `chain_log` and `attempts` (named groups `time part n model effort exit status`, see `reference/configuration.md`); a finished attempt is external evidence, like a finished daemon job |
-| another port | `port` (or `start --port N`) |
+| another port | `port` (or `start --task <slug> --port N`) |
 
 ## Rules
 
@@ -109,6 +114,7 @@ The exit code says how it ended: 0 met, 4 timeout, 5 the session is over without
 | Calling a quiet session finished | Only external evidence gives COMPLETED or FAILED: a finished daemon job, or a finished attempt of the configured `chain_log`. |
 | `(?P<name>...)` or `(?i)` in a rule | JavaScript syntax: `(?<name>...)`, letter classes; old workspaces: `migrate-workspace`. |
 | `[a-z-]` in a pattern | Invalid under the `v` flag: write `[a-z\-]` (in JSON `[a-z\\-]`) or keep `-` outside the class. |
-| Starting a second monitor on a new port | `start` reports the running one; use `status` or `instances list`. |
-| Killing a monitor by guessing its pid | Use `stop`; it checks the process. |
-| Editing `config.json` by hand | Use `configure` (validated, audited), then `restart`. |
+| `start`, `stop` or `status` without `--task` | That is the app, not the task: add `--task <slug>`. |
+| Starting a second monitor on a new port | `start --task <slug>` reports the running one; use `status --task <slug>` or `instances list`. |
+| Killing a monitor by guessing its pid | Use `stop --task <slug>`; it checks the process. |
+| Editing `config.json` by hand | Use `configure` (validated, audited), then `restart --task <slug>`. |
