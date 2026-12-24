@@ -169,6 +169,47 @@ export function isCmdSafeArg(arg: string): boolean {
   return CMD_SAFE_ARG.test(arg);
 }
 
+/**
+ * The permission modes in which `claude` asks before it acts, or refuses. Every other word (`bypassPermissions`, `acceptEdits`,
+ * `auto`, a mode of a later version) is taken as running without a question (spike B, docs/design/spike-results.md).
+ */
+export const ASKING_PERMISSION_MODES: readonly string[] = ['default', 'manual', 'plan', 'dontAsk'];
+
+/** Flags that skip questions whatever value they carry: the skip itself, settings from elsewhere, and allow rules. */
+const UNPROMPTED_FLAGS: ReadonlySet<string> = new Set([
+  '--dangerously-skip-permissions',
+  '--allow-dangerously-skip-permissions',
+  '--settings',
+  '--allowedTools',
+  '--allowed-tools',
+  '--permission-prompt-tool',
+]);
+const PERMISSION_MODE_FLAG = '--permission-mode';
+
+export interface LaunchSafety {
+  readonly bypassesPermissions: boolean;
+  /** The names of the flags that say so, each once, never a value. */
+  readonly flags: readonly string[];
+}
+
+/**
+ * Reads the configured arguments (`terminal.args`) and tells whether a session started with them can act without asking. Pure;
+ * it reads the arguments before any quoting of the launch. Every position is read, also after `--`: a false alarm only asks a
+ * person to tick a box.
+ */
+export function launchSafety(args: readonly string[]): LaunchSafety {
+  const flags = new Set<string>();
+  args.forEach((arg, at) => {
+    const equals = arg.indexOf('=');
+    const flag = equals < 0 ? arg : arg.slice(0, equals);
+    if (UNPROMPTED_FLAGS.has(flag)) flags.add(flag);
+    if (flag !== PERMISSION_MODE_FLAG) return;
+    const mode = equals < 0 ? args[at + 1] : arg.slice(equals + 1);
+    if (mode === undefined || !ASKING_PERMISSION_MODES.includes(mode)) flags.add(flag);
+  });
+  return { bypassesPermissions: flags.size > 0, flags: [...flags] };
+}
+
 function cmdExeOf(env: EnvSource, fs: CommandFs): string {
   const root = [envValue(env, 'SystemRoot', 'win32'), envValue(env, 'windir', 'win32')].find(
     (value) => value !== undefined && value !== '',

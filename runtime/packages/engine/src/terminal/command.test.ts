@@ -5,6 +5,7 @@ import type { HostPlatform } from '../platform/host.ts';
 import {
   buildLaunch,
   isCmdSafeArg,
+  launchSafety,
   quoteWindowsArg,
   resolveClaudeCommand,
   type ClaudeLaunch,
@@ -819,5 +820,82 @@ describe('TC-UNIT-04 TerminalError: a fixed English sentence per code', () => {
     expect(isTerminalError(new Error('x'))).toBe(false);
     expect(isTerminalError({ code: 'SESSION_ENDED' })).toBe(false);
     expect(isTerminalError(null)).toBe(false);
+  });
+});
+
+// ---- launch safety (CAW-96) ---------------------------------------------------------------------------------------------
+
+describe('TC-CTL-17 launchSafety: launches that would run without a permission question', () => {
+  const unsafe: readonly (readonly [string, readonly string[], readonly string[]])[] = [
+    ['the skip flag', ['--dangerously-skip-permissions'], ['--dangerously-skip-permissions']],
+    ['the skip flag with a value', ['--dangerously-skip-permissions=true'], ['--dangerously-skip-permissions']],
+    ['the allow flag', ['--allow-dangerously-skip-permissions'], ['--allow-dangerously-skip-permissions']],
+    ['bypass mode, two arguments', ['--permission-mode', 'bypassPermissions'], ['--permission-mode']],
+    ['bypass mode, one argument', ['--permission-mode=bypassPermissions'], ['--permission-mode']],
+    ['accept-edits mode', ['--permission-mode', 'acceptEdits'], ['--permission-mode']],
+    ['auto mode', ['--permission-mode=auto'], ['--permission-mode']],
+    ['a mode this build does not know', ['--permission-mode', 'yolo'], ['--permission-mode']],
+    ['a mode in another case', ['--permission-mode', 'Manual'], ['--permission-mode']],
+    ['a mode with no value', ['--permission-mode'], ['--permission-mode']],
+    [
+      'a safe mode followed by a permissive one',
+      ['--permission-mode', 'plan', '--permission-mode=auto'],
+      ['--permission-mode'],
+    ],
+    ['a settings file or text', ['--settings', 'own.json'], ['--settings']],
+    ['settings in one argument', ['--settings=own.json'], ['--settings']],
+    ['allow rules', ['--allowedTools', 'Bash'], ['--allowedTools']],
+    ['allow rules, the other spelling', ['--allowed-tools=Bash(git:*)'], ['--allowed-tools']],
+    ['a permission prompt tool', ['--permission-prompt-tool', 'x'], ['--permission-prompt-tool']],
+    [
+      'two of them among other arguments',
+      ['--model', 'm', '--dangerously-skip-permissions', '--verbose', '--permission-mode', 'auto'],
+      ['--dangerously-skip-permissions', '--permission-mode'],
+    ],
+    ['a flag after --', ['--', '--dangerously-skip-permissions'], ['--dangerously-skip-permissions']],
+  ];
+
+  it.each(unsafe)('names %s', (_title, args, flags) => {
+    expect(launchSafety(args)).toEqual({ bypassesPermissions: true, flags });
+  });
+
+  it('leaves a launch that asks alone', () => {
+    for (const args of [
+      [],
+      ['--model', 'some-model', '--verbose'],
+      ['--permission-mode', 'manual'],
+      ['--permission-mode=plan'],
+      ['--permission-mode', 'dontAsk'],
+      ['--permission-mode', 'default'],
+      ['--disallowedTools', 'Bash'],
+      ['--dangerously-skip-permissions-not'],
+      ['bypassPermissions', 'dangerously-skip-permissions'],
+    ]) {
+      expect(launchSafety(args), args.join(' ')).toEqual({ bypassesPermissions: false, flags: [] });
+    }
+  });
+
+  it('does not report a value, only the names of the flags', () => {
+    const report = launchSafety(['--settings={"secret":"value"}', '--permission-mode', 'secret-mode']);
+    expect(JSON.stringify(report)).not.toContain('secret');
+  });
+
+  it('sees what the .cmd route passes on: quoting changes nothing of a flag form', () => {
+    const fs = winFs(['C:\\tools\\claude.cmd', 'C:\\Windows\\System32\\cmd.exe']);
+    const env = { SystemRoot: 'C:\\Windows' };
+    for (const args of [
+      ['--dangerously-skip-permissions'],
+      ['--permission-mode', 'bypassPermissions'],
+      ['--permission-mode=bypassPermissions'],
+    ]) {
+      const launch = buildLaunch({ path: 'C:\\tools\\claude.cmd', ext: '.cmd' }, args, {
+        env,
+        platform: 'win32',
+        fs,
+      });
+      expect(launch.kind).toBe('shim');
+      expect(launch.args).toContain(` ${args.join(' ')}"`);
+      expect(launchSafety(args).bypassesPermissions).toBe(true);
+    }
   });
 });

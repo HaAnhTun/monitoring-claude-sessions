@@ -6,8 +6,12 @@ import type { Clock } from '@mcs/shared';
 import type { Logger } from '../log/logger.ts';
 import { TerminalError } from './errors.ts';
 import { MAX_COLS, MAX_ROWS, MIN_COLS, MIN_ROWS, RESIZE_DEBOUNCE_MS, VIEWER_BACKLOG_LIMIT_BYTES } from './limits.ts';
+import { createPasteModeTracker } from './paste-mode.ts';
 import { ReplayBuffer, prepareReplay, replayFrames } from './replay.ts';
 import type {
+  ControlWriter,
+  InputOwner,
+  PasteMode,
   Pty,
   PtyExit,
   SessionExit,
@@ -20,6 +24,34 @@ import type {
 
 /** After the tree kill the session waits this long for the exit event before it is declared `lost`. */
 export const KILL_TREE_WAIT_MS = 2000;
+/** An input lease ends by itself after this time, so that a stuck writer never holds back the keys of a person. */
+export const LEASE_MAX_MS = 2000;
+/** The most a person's input can wait behind a lease. */
+export const LEASE_QUEUE_MAX_BYTES = 65_536;
+
+/** The timers of the lease; a test gives its own. */
+export interface SessionTimers {
+  setTimeout(callback: () => void, ms: number): TimerHandle;
+  clearTimeout(handle: TimerHandle): void;
+}
+
+/** A Node timer, or the number a test hands out. */
+export type TimerHandle = NodeJS.Timeout | number;
+
+const NODE_TIMERS: SessionTimers = {
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => {
+    clearTimeout(handle);
+  },
+};
+
+interface Lease {
+  timer: TimerHandle | null;
+  readonly queue: Buffer[];
+  queued: number;
+  /** Bytes of the person that did not fit; after the first drop nothing more is queued, so no gap can appear. */
+  dropped: number;
+}
 
 /** The logger of the session: only the closed field list of the logger is used (`pid`, `phase`, `code`, `durationMs`). */
 export type SessionLogger = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
@@ -50,6 +82,8 @@ export interface SessionOptions {
   /** The session is over, with how; called once, before `kill()` resolves. */
   readonly onEnded: (exit: SessionExit) => void;
   readonly logger?: SessionLogger;
+  /** Default: the timers of Node. */
+  readonly timers?: SessionTimers;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -92,6 +126,11 @@ export class Session implements TerminalSession {
   #killTimer: NodeJS.Timeout | null = null;
   #killReason: 'killed' | 'shutdown' | null = null;
   #exit: SessionExit | null = null;
+  readonly #timers: SessionTimers;
+  /** Exists before the first `onData`, so that it sees the very first bytes a pty holds for its first listener. */
+  readonly #pasteTracker = createPasteModeTracker();
+  #lease: Lease | null = null;
+  #lastHumanInputAt: number | null = null;
 
   constructor(options: SessionOptions) {
     this.#name = options.name;
@@ -105,6 +144,7 @@ export class Session implements TerminalSession {
     this.#onUpdated = options.onUpdated;
     this.#onEnded = options.onEnded;
     this.#logger = options.logger;
+    this.#timers = options.timers ?? NODE_TIMERS;
     this.#replay = new ReplayBuffer(options.replayBytes);
     this.#size = clampSessionSize(options.cols, options.rows) ?? { cols: MIN_COLS, rows: MIN_ROWS };
     this.#ended = new Promise((resolve) => {
@@ -159,16 +199,52 @@ export class Session implements TerminalSession {
     if (this.#viewers.delete(viewer)) this.#updated();
   }
 
-  write(data: Uint8Array | string): void {
+  write(data: Uint8Array | string, owner: InputOwner = 'human'): void {
     if (this.#exit !== null) return;
-    const size = typeof data === 'string' ? Buffer.byteLength(data, 'utf8') : data.length;
-    if (size > this.#maxInputBytes) throw new TerminalError('MESSAGE_TOO_LARGE');
+    const size = this.#checkedSize(data);
     if (size === 0) return;
-    try {
-      this.#pty.write(data);
-    } catch {
-      // A write that fails means the process is already ending; its exit event follows. The caller has no use for the cause.
+    if (owner === 'human') this.#lastHumanInputAt = this.#clock.now();
+    const lease = this.#lease;
+    if (lease === null || owner === 'control') {
+      this.#toPty(data);
+    } else if (lease.dropped === 0 && lease.queued + size <= LEASE_QUEUE_MAX_BYTES) {
+      // A copy: the caller may reuse its buffer before the flush.
+      lease.queue.push(typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data));
+      lease.queued += size;
+    } else {
+      lease.dropped += size;
     }
+  }
+
+  lastHumanInputAt(): number | null {
+    return this.#lastHumanInputAt;
+  }
+
+  pasteMode(): PasteMode {
+    return this.#pasteTracker.value();
+  }
+
+  beginControlWrite(): ControlWriter | null {
+    if (this.#exit !== null) throw new TerminalError('SESSION_ENDED');
+    if (this.#lease !== null) return null;
+    const lease: Lease = { timer: null, queue: [], queued: 0, dropped: 0 };
+    this.#lease = lease;
+    lease.timer = this.#timers.setTimeout(() => {
+      if (this.#lease !== lease) return;
+      this.#logger?.warn('terminal.lease_expired', { pid: this.#pty.pid, count: lease.queued });
+      this.#releaseLease(lease);
+    }, LEASE_MAX_MS);
+    return {
+      write: (data) => {
+        if (this.#exit !== null) throw new TerminalError('SESSION_ENDED');
+        if (this.#lease !== lease) return false;
+        if (this.#checkedSize(data) > 0) this.#toPty(data);
+        return true;
+      },
+      end: () => {
+        this.#releaseLease(lease);
+      },
+    };
   }
 
   resize(cols: number, rows: number): void {
@@ -214,10 +290,40 @@ export class Session implements TerminalSession {
     return this.#ended;
   }
 
+  // ---- input -----------------------------------------------------------------------------------------------------------
+
+  #checkedSize(data: Uint8Array | string): number {
+    const size = typeof data === 'string' ? Buffer.byteLength(data, 'utf8') : data.length;
+    if (size > this.#maxInputBytes) throw new TerminalError('MESSAGE_TOO_LARGE');
+    return size;
+  }
+
+  #toPty(data: Uint8Array | string): void {
+    try {
+      this.#pty.write(data);
+    } catch {
+      // A write that fails means the process is already ending; its exit event follows. The caller has no use for the cause.
+    }
+  }
+
+  #clearLeaseTimer(lease: Lease): void {
+    if (lease.timer !== null) this.#timers.clearTimeout(lease.timer);
+  }
+
+  /** Ends `lease` if it is the current one, and writes what waited. */
+  #releaseLease(lease: Lease): void {
+    if (this.#lease !== lease) return;
+    this.#lease = null;
+    this.#clearLeaseTimer(lease);
+    for (const chunk of lease.queue) this.#toPty(chunk);
+    if (lease.dropped > 0) this.#logger?.warn('terminal.input_dropped', { pid: this.#pty.pid, count: lease.dropped });
+  }
+
   // ---- output ----------------------------------------------------------------------------------------------------------
 
   #pump(chunk: Buffer): void {
     if (this.#exit !== null || this.#replay === null) return;
+    this.#pasteTracker.feed(chunk);
     this.#replay.append(chunk);
     const evicted: { viewer: Viewer; reason: 'slow' | 'error' }[] = [];
     // A snapshot: a viewer that attaches from inside `send` got this chunk through its replay and must not get it again, and
@@ -319,6 +425,9 @@ export class Session implements TerminalSession {
     }
     for (const stop of this.#unsubscribe) stop();
     this.#unsubscribe.length = 0;
+    // Nothing can be written any more: what waited behind a lease is dropped with the process.
+    if (this.#lease !== null) this.#clearLeaseTimer(this.#lease);
+    this.#lease = null;
     // Nothing can attach any more: release the replay.
     this.#replay = null;
     const viewers = [...this.#viewers.keys()];

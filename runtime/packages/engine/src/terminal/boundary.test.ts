@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
@@ -198,7 +198,9 @@ describe('the readers of this test', () => {
 
 const engineFiles = sourceFiles(ENGINE_SRC);
 const engineProduction = engineFiles.filter((file) => !isTestFile(file));
-const terminalProduction = engineProduction.filter((file) => file.startsWith(TERMINAL_DIR));
+/** Inside `terminal/` itself: a sibling such as `terminal-control/` shares the prefix of its name and is another folder. */
+const inTerminalDir = (file: string): boolean => file.startsWith(`${TERMINAL_DIR}${sep}`);
+const terminalProduction = engineProduction.filter(inTerminalDir);
 
 /** The files of `files` that load a module whose specifier matches; a file that never names `needle` is not parsed. */
 function loaders(files: readonly string[], needle: string, matches: (specifier: string) => boolean): string[] {
@@ -275,7 +277,7 @@ describe('nothing outside terminal/ reaches the addon files (ADR 0082)', () => {
     const outside = roots
       .filter((root) => statSync(root, { throwIfNoEntry: false })?.isDirectory() === true)
       .flatMap(sourceFiles)
-      .filter((file) => !file.startsWith(TERMINAL_DIR));
+      .filter((file) => !inTerminalDir(file));
     const found = outside
       // strict: the tests and scripts of other packages hand package names to helpers as data (`tarballFileName(name, version)`)
       .filter((file) => textOf(file).includes('node-pty') && loadsModule(file, textOf(file), reachesAddon, true))
@@ -321,6 +323,7 @@ describe('the barrel terminal/index.ts', () => {
       .map((name) => `./${name}`)
       .sort();
     expect(modules.length).toBeGreaterThan(10);
+    expect(modules).toContain('./paste-mode.ts');
     expect(exportsOf(barrel)).toEqual(modules);
   });
 

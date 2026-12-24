@@ -5,9 +5,17 @@ import { LOG_FIELD_NAMES } from '../log/logger.ts';
 import { TerminalError } from './errors.ts';
 import { FakePty, FakePtyBackend, type FakePtyOptions } from './fake-pty.ts';
 import { RESIZE_DEBOUNCE_MS, REPLAY_FRAME_BYTES, VIEWER_BACKLOG_LIMIT_BYTES } from './limits.ts';
-import { KILL_TREE_WAIT_MS, Session, clampSessionSize, type SessionLogger } from './session.ts';
+import {
+  KILL_TREE_WAIT_MS,
+  LEASE_MAX_MS,
+  LEASE_QUEUE_MAX_BYTES,
+  Session,
+  clampSessionSize,
+  type SessionLogger,
+  type SessionTimers,
+} from './session.ts';
 import * as testing from './testing.ts';
-import type { SessionExit, Viewer, ViewerEnd } from './types.ts';
+import type { ControlWriter, SessionExit, Viewer, ViewerEnd } from './types.ts';
 
 const ESC = '\u001b';
 const MIB = 1024 * 1024;
@@ -91,13 +99,16 @@ interface RigOptions {
   killTree?: (pid: number) => Promise<void>;
   logger?: SessionLogger;
   throwingCallbacks?: boolean;
+  timers?: SessionTimers;
+  /** A pty that already exists (and may hold output); `pty` is ignored then. */
+  ptyInstance?: FakePty;
 }
 
 const NAME = 'proj-1';
 const CWD = 'D:\\work\\proj';
 
 function rig(o: RigOptions = {}) {
-  const pty = new FakePty({ pid: 4321, ...o.pty });
+  const pty = o.ptyInstance ?? new FakePty({ pid: 4321, ...o.pty });
   const clock = new FakeClock(FIXTURE_EPOCH_MS + 12_000);
   const ended: SessionExit[] = [];
   const killedTrees: number[] = [];
@@ -128,6 +139,7 @@ function rig(o: RigOptions = {}) {
       if (o.throwingCallbacks === true) throw new Error('listener failed');
     },
     ...(o.logger === undefined ? {} : { logger: o.logger }),
+    ...(o.timers === undefined ? {} : { timers: o.timers }),
   });
   return { session, pty, clock, ended, killedTrees, state };
 }
@@ -1134,5 +1146,180 @@ describe('TC-UNIT-08 Session: log lines', () => {
     expect(calls.map((call) => [call.event, call.fields])).toEqual([
       ['terminal.exited', { pid: 4321, code: 3, durationMs: 10_000 }],
     ]);
+  });
+});
+
+// ---- hooks for agent control (CAW-96) --------------------------------------------------------------------------------
+
+const PASTE_ON = `${ESC}[?2004h`;
+
+describe('TC-CTL-15 Session: human stamp and paste-mode tap', () => {
+  it('stamps the service clock on every non-empty write of a person, and on no other write', () => {
+    const t = rig();
+    expect(t.session.lastHumanInputAt()).toBeNull();
+    t.session.write('');
+    t.session.write('x', 'control');
+    expect(t.session.lastHumanInputAt()).toBeNull();
+    t.session.write('a');
+    expect(t.session.lastHumanInputAt()).toBe(FIXTURE_EPOCH_MS + 12_000);
+    t.clock.advance(5000);
+    t.session.write('b', 'human');
+    expect(t.session.lastHumanInputAt()).toBe(FIXTURE_EPOCH_MS + 17_000);
+    t.clock.advance(1000);
+    t.session.write('c', 'control');
+    expect(t.session.lastHumanInputAt()).toBe(FIXTURE_EPOCH_MS + 17_000);
+    expect(t.pty.writtenText).toBe('xabc');
+  });
+
+  it('keeps the stamp of a write that waits for a lease: the person typed then, not at the flush', () => {
+    const t = rig();
+    const lease = t.session.beginControlWrite();
+    t.session.write('typed');
+    const at = t.session.lastHumanInputAt();
+    t.clock.advance(900);
+    lease?.end();
+    expect(at).toBe(FIXTURE_EPOCH_MS + 12_000);
+    expect(t.session.lastHumanInputAt()).toBe(at);
+  });
+
+  it('reads the paste mode from the first byte of output, across chunks', () => {
+    const early = new FakePty({ pid: 1 });
+    early.emitData(PASTE_ON);
+    const t = rig({ ptyInstance: early });
+    expect(t.session.pasteMode()).toBe('on');
+
+    const later = rig();
+    expect(later.session.pasteMode()).toBe('unknown');
+    later.pty.emitData(PASTE_ON.slice(0, 4));
+    later.pty.emitData(PASTE_ON.slice(4));
+    expect(later.session.pasteMode()).toBe('on');
+    later.pty.emitData(`${ESC}[?2004l`);
+    expect(later.session.pasteMode()).toBe('off');
+  });
+});
+
+describe('TC-CTL-16 Session: the input lease', () => {
+  const lease = (t: ReturnType<typeof rig>): ControlWriter => {
+    const writer = t.session.beginControlWrite();
+    if (writer === null) throw new Error('no lease');
+    return writer;
+  };
+
+  it('writes straight to the process and holds what a person types until the end, in order', () => {
+    const t = rig();
+    const writer = lease(t);
+    expect(writer.write('paste')).toBe(true);
+    t.session.write('one ');
+    t.session.write(Buffer.from('two'));
+    expect(writer.write('\r')).toBe(true);
+    expect(t.pty.writtenText).toBe('paste\r');
+    writer.end();
+    expect(t.pty.writtenText).toBe('paste\rone two');
+    expect(t.pty.written).toHaveLength(4);
+    t.session.write('!');
+    expect(t.pty.writtenText).toBe('paste\rone two!');
+  });
+
+  it('keeps its own copy of the queued bytes', () => {
+    const t = rig();
+    const writer = lease(t);
+    const buffer = Buffer.from('abc');
+    t.session.write(buffer);
+    buffer.fill(0);
+    writer.end();
+    expect(t.pty.writtenText).toBe('abc');
+  });
+
+  it('is held by one writer at a time, and a finished writer cannot write or release the next one', () => {
+    const t = rig();
+    const first = lease(t);
+    expect(t.session.beginControlWrite()).toBeNull();
+    first.end();
+    first.end();
+    const second = lease(t);
+    t.session.write('held');
+    first.end();
+    expect(first.write('\r')).toBe(false);
+    expect(t.pty.writtenText).toBe('');
+    expect(t.session.beginControlWrite()).toBeNull();
+    second.end();
+    expect(t.pty.writtenText).toBe('held');
+  });
+
+  it('ends by itself after 2000 ms, flushes, logs a count and refuses the late writer', () => {
+    const { logger, calls } = capturingLogger();
+    const t = rig({ logger });
+    const writer = lease(t);
+    t.session.write('abc');
+    vi.advanceTimersByTime(LEASE_MAX_MS - 1);
+    expect(t.pty.writtenText).toBe('');
+    vi.advanceTimersByTime(1);
+    expect(t.pty.writtenText).toBe('abc');
+    expect(writer.write('\r')).toBe(false);
+    expect(t.pty.writtenText).toBe('abc');
+    expect(calls.filter((call) => call.event === 'terminal.lease_expired')).toEqual([
+      { level: 'warn', event: 'terminal.lease_expired', fields: { pid: 4321, count: 3 } },
+    ]);
+    expect(t.session.beginControlWrite()).not.toBeNull();
+  });
+
+  it('uses the injected timers', () => {
+    const started: { callback: () => void; ms: number }[] = [];
+    const cleared: unknown[] = [];
+    const t = rig({
+      timers: {
+        setTimeout: (callback, ms) => started.push({ callback, ms }),
+        clearTimeout: (handle) => cleared.push(handle),
+      },
+    });
+    lease(t).end();
+    expect(started.map((timer) => timer.ms)).toEqual([2000]);
+    expect(cleared).toEqual([1]);
+    const writer = lease(t);
+    started[1]?.callback();
+    expect(writer.write('x')).toBe(false);
+  });
+
+  it('queues at most 65536 bytes, drops the whole rest of that lease and counts it', () => {
+    const { logger, calls } = capturingLogger();
+    const t = rig({ logger, maxInputBytes: 65_536 });
+    const writer = lease(t);
+    t.session.write('a'.repeat(LEASE_QUEUE_MAX_BYTES - 1));
+    t.session.write('bb');
+    t.session.write('\r');
+    writer.end();
+    expect(t.pty.writtenText).toBe('a'.repeat(LEASE_QUEUE_MAX_BYTES - 1));
+    expect(calls.filter((call) => call.event === 'terminal.input_dropped')).toEqual([
+      { level: 'warn', event: 'terminal.input_dropped', fields: { pid: 4321, count: 3 } },
+    ]);
+    const next = lease(t);
+    t.session.write('c');
+    next.end();
+    expect(t.pty.writtenText.endsWith('ac')).toBe(true);
+  });
+
+  it('applies the size limit of write() to both writers', () => {
+    const t = rig({ maxInputBytes: 8 });
+    const writer = lease(t);
+    expect(() => writer.write('123456789')).toThrow(expect.objectContaining({ code: 'MESSAGE_TOO_LARGE' }));
+    expect(() => {
+      t.session.write('123456789');
+    }).toThrow(expect.objectContaining({ code: 'MESSAGE_TOO_LARGE' }));
+    writer.end();
+    expect(t.pty.written).toEqual([]);
+  });
+
+  it('dies with the session: the queue is dropped and nothing can be written', () => {
+    const t = rig();
+    const writer = lease(t);
+    t.session.write('lost');
+    t.pty.emitExit(0);
+    expect(() => writer.write('\r')).toThrow(expect.objectContaining({ code: 'SESSION_ENDED' }));
+    expect(() => {
+      writer.end();
+    }).not.toThrow();
+    vi.advanceTimersByTime(LEASE_MAX_MS);
+    expect(t.pty.written).toEqual([]);
+    expect(() => t.session.beginControlWrite()).toThrow(expect.objectContaining({ code: 'SESSION_ENDED' }));
   });
 });
