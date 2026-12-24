@@ -14,13 +14,19 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 
-import { CLI_NAME, McsError, type AutostartStatus, type UpgradeResult } from '@mcs/shared';
+import { CLI_NAME, McsError, type AutostartStatus, type RestoreLastRunInfo, type UpgradeResult } from '@mcs/shared';
 import { CONTROL_CLIENT_TIMEOUT_MS, appBrowserUrl, buildLoginUrl, type ControlRequest } from '@mcs/shared/protocol';
 
 import { resolveConfig } from '../config/resolve.ts';
 import type { LogLevel } from '../log/logger.ts';
 import { openLoginUrl, type OpenOutcome } from '../platform/browser.ts';
 import { elevationProbeOf, type Elevation } from '../platform/elevation.ts';
+import {
+  readRestoreSummary,
+  restoreFileOf,
+  type RestoreFileState,
+  type RestoreSummary,
+} from '../terminal/restore-store.ts';
 import { ensureUserInstance, type EnsureUserInstanceResult } from '../user-instance/ensure.ts';
 import {
   USER_DEFAULT_PORT,
@@ -136,6 +142,17 @@ export interface UserRestartResult {
   readonly warnings: readonly string[];
 }
 
+/** What `status` says of the restore list (ADR 0113): counts and how a run ended, never an id of a session or a path. */
+export interface UserRestoreReport {
+  /** `terminal.restore`. */
+  readonly policy: 'ask' | 'off';
+  readonly state: RestoreFileState;
+  /** Entries of the list that are still valid. */
+  readonly entries: number;
+  /** While the app is down and the file still says running, the run that ended uncleanly. */
+  readonly lastRun: RestoreLastRunInfo | null;
+}
+
 /** The legacy report of `status` plus what only the app has (06 2.3). */
 export interface UserStatusReport extends StatusReport {
   readonly scope: 'user';
@@ -148,6 +165,8 @@ export interface UserStatusReport extends StatusReport {
   /** The folder of the instance. */
   readonly home: string;
   readonly logs_dir: string;
+  /** `null` while the instance has no workspace. */
+  readonly restore: UserRestoreReport | null;
 }
 
 export interface UserStatusResult {
@@ -200,6 +219,8 @@ export interface UserLifecycle {
 export interface UserSettings {
   readonly effectivePort: number;
   readonly openAppWindow: boolean;
+  /** `terminal.restore`; absent means `ask`. */
+  readonly restorePolicy?: 'ask' | 'off';
 }
 
 export interface UserDeps extends LifecycleDeps {
@@ -217,6 +238,8 @@ export interface UserDeps extends LifecycleDeps {
   readonly autostartStatus?: (ctx: OpContext, o: { readonly launcherPath: string }) => Promise<AutostartStatus>;
   /** The configuration of the instance; `cli.port` is the `--port` of the call. */
   readonly settings?: (ctx: OpContext, ws: WorkspaceRef, cli: { readonly port?: number }) => Promise<UserSettings>;
+  /** What the restore file holds (`readRestoreSummary`, which never writes). */
+  readonly restore?: (file: string) => Promise<RestoreSummary>;
   /** The build stamp of the runtime folder; `null` when it cannot be read. */
   readonly stamp?: (runtimeDir: string) => Promise<string | null>;
   /** The `node.exe` that runs this process (the target of the autostart shortcut). Default: `process.execPath`. */
@@ -236,6 +259,7 @@ interface Effects {
   readonly autostartStatus: NonNullable<UserDeps['autostartStatus']>;
   readonly settings: NonNullable<UserDeps['settings']>;
   readonly stamp: (runtimeDir: string) => Promise<string | null>;
+  readonly restore: NonNullable<UserDeps['restore']>;
   readonly nodePath: string;
   readonly elevation: (ctx: OpContext) => Promise<Elevation>;
 }
@@ -247,7 +271,11 @@ async function realSettings(ctx: OpContext, ws: WorkspaceRef, cli: { readonly po
     cli: cli.port === undefined ? {} : { port: cli.port },
     skillDir: ctx.skillDir,
   });
-  return { effectivePort: config.effectivePort, openAppWindow: config.runtime.app.openAppWindow };
+  return {
+    effectivePort: config.effectivePort,
+    openAppWindow: config.runtime.app.openAppWindow,
+    restorePolicy: config.runtime.terminal.restore,
+  };
 }
 
 function effects(deps: UserDeps): Effects {
@@ -266,6 +294,7 @@ function effects(deps: UserDeps): Effects {
     autostartStatus: deps.autostartStatus ?? ((ctx, o) => autostartStatus(ctx, o)),
     settings: deps.settings ?? realSettings,
     stamp: deps.stamp ?? readCodeStamp,
+    restore: deps.restore ?? ((file) => readRestoreSummary(file)),
     nodePath: deps.nodePath ?? process.execPath,
     elevation: (ctx) => (deps.elevation ?? elevationProbeOf(ctx.env))(),
   };
@@ -740,6 +769,71 @@ function autostartValue(state: AutostartStatus): UserStatusReport['autostart'] {
   return state.enabled ? 'on' : 'off';
 }
 
+/** The age in its largest unit: `9 h`, `1 d`. An age below zero is none. */
+function ageText(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds >= 86_400) return `${String(Math.floor(seconds / 86_400))} d`;
+  if (seconds >= 3600) return `${String(Math.floor(seconds / 3600))} h`;
+  if (seconds >= 60) return `${String(Math.floor(seconds / 60))} min`;
+  return `${String(seconds)} s`;
+}
+
+/** The text of the `restore:` line of `caw status`; `running` is whether the app runs now. */
+export function restoreStatusText(restore: UserRestoreReport, running: boolean, nowMs: number): string {
+  if (restore.policy === 'off') return 'off (terminal.restore)';
+  if (restore.state === 'newer_version') return 'the list cannot be used (the file is of a newer version)';
+  if (restore.state === 'corrupt') return 'the list cannot be used (the file is damaged)';
+  const { entries, lastRun } = restore;
+  if (entries === 0) return 'nothing to restore';
+  const sessions = `${String(entries)} ${plural(entries, 'session', 'sessions')}`;
+  const head = running ? `the list holds ${sessions}` : `${sessions} can be restored after the next start`;
+  if (lastRun === null) return head;
+  const terminals = `${String(lastRun.terminals)} ${plural(lastRun.terminals, 'terminal', 'terminals')}`;
+  if (lastRun.reason === 'unclean') {
+    const were = plural(lastRun.terminals, 'was', 'were');
+    return `${head} (last run did not end cleanly, ${terminals} ${were} open)`;
+  }
+  const how = `${lastRun.reason}${lastRun.forced ? ' (forced)' : ''}`;
+  return `${head} (last run ended ${ageText(nowMs - Date.parse(lastRun.endedAt))} ago by ${how}, ${terminals})`;
+}
+
+/**
+ * The restore list as `status` reports it. A file that says a run is open while no process of the app is there means that run
+ * did not end cleanly: that is the run to report, not the one before it.
+ */
+function restoreReport(
+  summary: RestoreSummary,
+  policy: 'ask' | 'off',
+  appIsDown: boolean,
+  nowMs: number,
+): UserRestoreReport {
+  const unclean = policy === 'ask' && appIsDown && summary.running;
+  const lastRun = unclean
+    ? {
+        id: summary.runId ?? '0'.repeat(12),
+        endedAtMs: summary.updatedAtMs ?? nowMs,
+        reason: 'unclean' as const,
+        forced: false,
+        terminals: summary.entries,
+      }
+    : summary.lastRun;
+  return {
+    policy,
+    state: summary.state,
+    entries: summary.entries,
+    lastRun:
+      lastRun === null
+        ? null
+        : {
+            id: lastRun.id,
+            endedAt: new Date(lastRun.endedAtMs).toISOString(),
+            reason: lastRun.reason,
+            forced: lastRun.forced,
+            terminals: lastRun.terminals,
+          },
+  };
+}
+
 /**
  * `caw status` of the user instance: the legacy report of `lifecycle.status` and the scope, the configured port and the note of a
  * busy one, the live terminals, the autostart state, the folder and the logs. An app that was never started is not running, with a
@@ -768,6 +862,7 @@ export async function statusUser(ctx: OpContext, deps: UserDeps = {}): Promise<U
         autostart: autostartValue(autostart),
         home: dir,
         logs_dir: path.join(dir, 'logs'),
+        restore: null,
       },
       exitCode: 1,
       warnings,
@@ -784,6 +879,12 @@ export async function statusUser(ctx: OpContext, deps: UserDeps = {}): Promise<U
   }
   const terminals =
     report.running && report.instance_id !== null ? await liveTerminals(e, ws, report.instance_id) : null;
+  const restore = restoreReport(
+    await e.restore(restoreFileOf(ws.dir)),
+    settings.restorePolicy ?? 'ask',
+    !report.running && !isLiveState(report.probe),
+    uctx.clock.now(),
+  );
   return {
     report: {
       ...report,
@@ -794,6 +895,7 @@ export async function statusUser(ctx: OpContext, deps: UserDeps = {}): Promise<U
       autostart: autostartValue(autostart),
       home: ws.dir,
       logs_dir: path.join(ws.dir, 'logs'),
+      restore,
     },
     exitCode,
     warnings,

@@ -27,6 +27,7 @@ import {
   restartUser,
   serveUser,
   startUser,
+  restoreStatusText,
   statusUser,
   stopUser,
   openUser,
@@ -46,6 +47,7 @@ import type {
 } from './lifecycle.ts';
 import type { ControlAttempt, IdentifyResponse, ProbeResult, ProbeState } from './probe.ts';
 import type { OpContext } from './workspace.ts';
+import type { RestoreSummary } from '../terminal/restore-store.ts';
 
 const makeTemp = useTempDirs();
 
@@ -64,6 +66,15 @@ const PORT = 18123;
 const SERVER_PID = 4242;
 const EXPIRES = '2026-11-14T10:02:00.000Z';
 const NODE_PATH = 'C:\\node\\node.exe';
+
+const NO_RESTORE_FILE: RestoreSummary = {
+  state: 'absent',
+  running: false,
+  entries: 0,
+  lastRun: null,
+  runId: null,
+  updatedAtMs: null,
+};
 
 // ---- the world -------------------------------------------------------------------------------------------------------------------
 
@@ -101,7 +112,11 @@ interface World {
   browserAnswer: OpenOutcome;
   autostartAnswer: 'absent' | 'current' | 'refreshed' | 'foreign-target' | Error;
   autostartState: AutostartStatus;
-  settings: { effectivePort: number; openAppWindow: boolean };
+  settings: { effectivePort: number; openAppWindow: boolean; restorePolicy?: 'ask' | 'off' };
+  /** What the restore file holds. */
+  restore: RestoreSummary;
+  /** The files `statusUser` asked the restore summary of. */
+  restoreReads: string[];
   stamp: string | null;
   elevation: Elevation;
   elevationAsked: number;
@@ -255,6 +270,8 @@ function world(): World {
     autostartAnswer: 'absent',
     autostartState: AUTOSTART_OFF,
     settings: { effectivePort: PORT, openAppWindow: false },
+    restore: NO_RESTORE_FILE,
+    restoreReads: [],
     stamp: 'stamp-a',
     elevation: 'standard',
     elevationAsked: 0,
@@ -375,6 +392,10 @@ function world(): World {
     elevation: () => {
       w.elevationAsked += 1;
       return Promise.resolve(w.elevation);
+    },
+    restore: (file) => {
+      w.restoreReads.push(file);
+      return Promise.resolve(w.restore);
     },
     nodePath: NODE_PATH,
   };
@@ -1015,7 +1036,9 @@ describe('statusUser (06 2.3)', () => {
       autostart: 'off',
       home: userInstanceDirOf(w.ctx.env),
       logs_dir: path.join(userInstanceDirOf(w.ctx.env), 'logs'),
+      restore: null,
     });
+    expect(w.restoreReads).toEqual([]);
   });
 
   it('a running app: the legacy report plus the scope, the ports, the terminals, the autostart, the folder and the logs', async () => {
@@ -1117,6 +1140,124 @@ describe('statusUser (06 2.3)', () => {
     ]);
     w.autostartState = { ...AUTOSTART_OFF, supported: false };
     expect((await statusUser(w.ctx, w.deps)).report.autostart).toBe('unsupported');
+  });
+});
+
+// ---- statusUser: the restore list --------------------------------------------------------------------------------------------
+
+describe('statusUser: the restore list (ADR 0113)', () => {
+  const NOW = Date.UTC(2026, 10, 14, 10);
+  const HOUR = 3_600_000;
+  const stopped = {
+    id: '5be0c3a9d812',
+    endedAtMs: NOW - 9 * HOUR,
+    reason: 'restart',
+    forced: true,
+    terminals: 3,
+  } as const;
+
+  /** A world with a workspace; the app runs or not, and the restore file holds `restore`. */
+  async function scene(running: boolean, restore: Partial<RestoreSummary>, policy?: 'ask' | 'off') {
+    const w = await runningWorld();
+    w.statusReport = running
+      ? { running: true, state_file: '', engine: 'node', probe: 'running', instance_id: idOf(w) }
+      : { running: false, state_file: '', engine: 'node', probe: 'stale', instance_id: idOf(w) };
+    w.statusExit = running ? 0 : 1;
+    w.restore = { ...NO_RESTORE_FILE, ...restore };
+    if (policy !== undefined) w.settings = { ...w.settings, restorePolicy: policy };
+    const { report } = await statusUser(w.ctx, w.deps);
+    if (report.restore === null) throw new Error('a workspace has a restore report');
+    return { w, restore: report.restore, line: restoreStatusText(report.restore, report.running, NOW) };
+  }
+
+  it('reads the file of the instance folder', async () => {
+    const { w } = await scene(false, {});
+    expect(w.restoreReads).toEqual([path.join(w.ws().dir, 'data', 'terminal-restore.json')]);
+  });
+
+  it('the policy off', async () => {
+    const off = await scene(false, { state: 'ok', entries: 2, running: true }, 'off');
+    expect(off.restore).toEqual({ policy: 'off', state: 'ok', entries: 2, lastRun: null });
+    expect(off.line).toBe('off (terminal.restore)');
+  });
+
+  it('nothing to restore: no file, or an empty list', async () => {
+    const none = await scene(false, {});
+    expect(none.restore).toEqual({ policy: 'ask', state: 'absent', entries: 0, lastRun: null });
+    expect(none.line).toBe('nothing to restore');
+    expect((await scene(true, { state: 'ok', running: true })).line).toBe('nothing to restore');
+  });
+
+  it('the app is down after a clean end: what can be restored, and how the last run ended', async () => {
+    const down = await scene(false, { state: 'ok', entries: 3, lastRun: stopped });
+    expect(down.restore.lastRun).toEqual({
+      id: '5be0c3a9d812',
+      endedAt: new Date(NOW - 9 * HOUR).toISOString(),
+      reason: 'restart',
+      forced: true,
+      terminals: 3,
+    });
+    expect(down.line).toBe(
+      '3 sessions can be restored after the next start (last run ended 9 h ago by restart (forced), 3 terminals)',
+    );
+  });
+
+  it('the app is down and the file still says running: the end was not clean, whatever the file says of the run before', async () => {
+    const down = await scene(false, {
+      state: 'ok',
+      running: true,
+      entries: 5,
+      lastRun: stopped,
+      runId: '9f2c41d07a3b',
+      updatedAtMs: NOW - HOUR,
+    });
+    expect(down.restore.lastRun).toEqual({
+      id: '9f2c41d07a3b',
+      endedAt: new Date(NOW - HOUR).toISOString(),
+      reason: 'unclean',
+      forced: false,
+      terminals: 5,
+    });
+    expect(down.line).toBe(
+      '5 sessions can be restored after the next start (last run did not end cleanly, 5 terminals were open)',
+    );
+  });
+
+  it('the app runs: the list it holds, and the run before this one', async () => {
+    const lastRun = { ...stopped, endedAtMs: NOW - 25 * HOUR, reason: 'stop', forced: false, terminals: 2 } as const;
+    const up = await scene(true, { state: 'ok', running: true, entries: 2, lastRun });
+    expect(up.restore.lastRun?.reason).toBe('stop');
+    expect(up.line).toBe('the list holds 2 sessions (last run ended 1 d ago by stop, 2 terminals)');
+    const first = await scene(true, { state: 'ok', running: true, entries: 1 });
+    expect(first.line).toBe('the list holds 1 session');
+  });
+
+  it('a file that cannot be used', async () => {
+    expect((await scene(false, { state: 'newer_version' })).line).toBe(
+      'the list cannot be used (the file is of a newer version)',
+    );
+    expect((await scene(true, { state: 'corrupt' })).line).toBe('the list cannot be used (the file is damaged)');
+  });
+
+  it('counts one in the singular and ages in the largest unit, never below zero', async () => {
+    const one = await scene(false, { state: 'ok', running: true, entries: 1 });
+    expect(one.line).toBe(
+      '1 session can be restored after the next start (last run did not end cleanly, 1 terminal was open)',
+    );
+    const ages: [number, string][] = [
+      [-HOUR, '0 s'],
+      [59_000, '59 s'],
+      [59 * 60_000, '59 min'],
+      [2 * HOUR, '2 h'],
+      [48 * HOUR, '2 d'],
+    ];
+    for (const [age, text] of ages) {
+      const lastRun = { ...stopped, endedAtMs: NOW - age, forced: false, terminals: 1 };
+      const down = await scene(false, { state: 'ok', entries: 1, lastRun });
+      expect(down.line).toBe(
+        `1 session can be restored after the next start (last run ended ${text} ago by restart, 1 terminal)`,
+      );
+    }
   });
 });
 

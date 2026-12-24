@@ -22,6 +22,8 @@ export * from './node-pty-backend.ts';
 export * from './node-pty-loader.ts';
 export * from './registry.ts';
 export * from './replay.ts';
+export * from './restore-recorder.ts';
+export * from './restore-store.ts';
 export * from './session.ts';
 export * from './types.ts';
 export * from './unsupported-backend.ts';

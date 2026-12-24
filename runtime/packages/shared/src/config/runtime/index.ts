@@ -314,6 +314,8 @@ export const R_KEY_CATALOGUE: readonly RKeyCatalogueEntry[] = [
   entry('terminal.startTimeoutMs', TerminalSectionKeys.startTimeoutMs, 20_000, '01', '01 1.6'),
   entry('terminal.killTimeoutMs', TerminalSectionKeys.killTimeoutMs, 5000, '01', '01 1.6'),
   entry('terminal.conptyDll', TerminalSectionKeys.conptyDll, true, '01', '01 1.6'),
+  entry('terminal.restore', TerminalSectionKeys.restore, 'off', '01', '01 1.6'),
+  entry('terminal.restoreSpacingMs', TerminalSectionKeys.restoreSpacingMs, 100, '01', '01 1.6'),
   // app (CAW design 06 1.6)
   entry('app.name', AppSectionKeys.name, 'Team Workspace', '01', '01 1.6'),
   entry('app.openAppWindow', AppSectionKeys.openAppWindow, true, '01', '01 1.6'),

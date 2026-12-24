@@ -8,7 +8,7 @@ const accepts = (key: string, value: unknown) =>
   RuntimeOverridesSchema.safeParse({ schema_version: 1, terminal: { [key]: value } }).success;
 
 describe('terminal section (TC-CFG-01, design 01 3.3 with the bounds of 06 1.6)', () => {
-  it('has exactly the nine keys and their defaults', () => {
+  it('has exactly the eleven keys and their defaults (nine of the terminal, two of the restore list)', () => {
     expect(Object.keys(TerminalSectionKeys).sort()).toEqual(
       [
         'args',
@@ -19,6 +19,8 @@ describe('terminal section (TC-CFG-01, design 01 3.3 with the bounds of 06 1.6)'
         'maxInputBytes',
         'maxSessions',
         'replayBytes',
+        'restore',
+        'restoreSpacingMs',
         'startTimeoutMs',
       ].sort(),
     );
@@ -32,6 +34,8 @@ describe('terminal section (TC-CFG-01, design 01 3.3 with the bounds of 06 1.6)'
       startTimeoutMs: 10_000,
       killTimeoutMs: 3000,
       conptyDll: false,
+      restore: 'ask',
+      restoreSpacingMs: 400,
     });
   });
 
@@ -143,6 +147,21 @@ describe('terminal section (TC-CFG-01, design 01 3.3 with the bounds of 06 1.6)'
     expect(accepts('conptyDll', true)).toBe(true);
     expect(accepts('conptyDll', 'yes')).toBe(false);
     expect(accepts('conptyDll', 1)).toBe(false);
+  });
+
+  it('restore is ask or off; auto is refused, so it can be added later without a silent change', () => {
+    expect(accepts('restore', 'ask')).toBe(true);
+    expect(accepts('restore', 'off')).toBe(true);
+    expect(accepts('restore', 'auto')).toBe(false);
+    expect(accepts('restore', true)).toBe(false);
+  });
+
+  it('restoreSpacingMs: integer 0..5000', () => {
+    expect(accepts('restoreSpacingMs', 0)).toBe(true);
+    expect(accepts('restoreSpacingMs', 5000)).toBe(true);
+    expect(accepts('restoreSpacingMs', -1)).toBe(false);
+    expect(accepts('restoreSpacingMs', 5001)).toBe(false);
+    expect(accepts('restoreSpacingMs', 2.5)).toBe(false);
   });
 
   it('does not share the default arrays between parses or with the key table', () => {

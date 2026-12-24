@@ -46,11 +46,11 @@ function terminalsText(terminals: UserStatusReport['terminals']): string {
 
 /**
  * The lines of `status` for the app (06 2.3): the name, the version and the state; then the address, the pid and the uptime, the
- * live terminals, whether the code is outdated, the autostart, the folder and the logs. An app that does not run says why (the hint
- * of the operation) instead of the figures of a process. The hint is printed as the operation worded it: the kernel words the
+ * live terminals, whether the code is outdated, the restore list, the autostart, the folder and the logs. An app that does not
+ * run says why (the hint of the operation) instead of the figures of a process. The hint is printed as the operation worded it: the kernel words the
  * commands it suggests for the app (`--task user` is dropped, `scope.ts`).
  */
-export function userStatusLines(report: UserStatusReport): string[] {
+export function userStatusLines(report: UserStatusReport, nowMs: number = Date.now()): string[] {
   const running = report.running;
   const version = report.runtime_version === undefined ? '' : ` ${report.runtime_version}`;
   const state = running ? 'running' : report.probe === 'stopped' ? 'not running' : `not running (${report.probe})`;
@@ -66,6 +66,9 @@ export function userStatusLines(report: UserStatusReport): string[] {
     lines.push(field('outdated', report.outdated ? 'yes (run `caw restart`)' : 'no'));
   }
   if (!running && report.hint !== undefined) lines.push(field('hint', report.hint));
+  if (report.restore !== null) {
+    lines.push(field('restore', opsApp.restoreStatusText(report.restore, running, nowMs)));
+  }
   lines.push(field('autostart', report.autostart), field('folder', report.home), field('logs', report.logs_dir));
   return lines;
 }
@@ -92,7 +95,7 @@ export function makeCommand(
         const result = await app.statusUser(ctx.op);
         return {
           data: result.report,
-          text: userStatusLines(result.report),
+          text: userStatusLines(result.report, ctx.op.clock.now()),
           warnings: result.warnings,
           exitCode: result.exitCode,
         };

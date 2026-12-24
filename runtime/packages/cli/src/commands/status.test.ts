@@ -2,12 +2,15 @@
 // 06 2.3 (or the envelope with `UserStatusReport`), exit 0 iff it runs.
 import type { OpContext, StatusReport, StatusResult, UserStatusReport, UserStatusResult } from '@mcs/engine';
 import { PRODUCT_NAME } from '@mcs/shared';
+import { FakeClock } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
 import type { CommandContext } from '../main.ts';
 import { command, makeCommand, uptimeText, userStatusLines } from './status.ts';
 
 type Typed = Record<string, string | boolean>;
+
+const NOW = Date.UTC(2026, 10, 15, 8);
 
 /** The context a command gets from the kernel: the values are the text typed on the command line. */
 function contextOf(values: Typed, scope?: 'user' | 'task'): CommandContext {
@@ -16,7 +19,7 @@ function contextOf(values: Typed, scope?: 'user' | 'task'): CommandContext {
     return typeof v === 'string' ? v : undefined;
   };
   return {
-    op: { repo: 'R' } as unknown as OpContext,
+    op: { repo: 'R', clock: new FakeClock(NOW) } as unknown as OpContext,
     args: {
       positionals: [],
       string: text,
@@ -128,6 +131,7 @@ const APP_RUNNING: UserStatusReport = {
   autostart: 'off',
   home: 'F',
   logs_dir: 'F/logs',
+  restore: null,
 };
 
 const APP_NEVER_STARTED: UserStatusReport = {
@@ -144,6 +148,7 @@ const APP_NEVER_STARTED: UserStatusReport = {
   autostart: 'off',
   home: 'F',
   logs_dir: 'F/logs',
+  restore: null,
 };
 
 function userOps(report: UserStatusReport, exitCode: 0 | 1, warnings: readonly string[] = []) {
@@ -230,6 +235,7 @@ describe('userStatusLines: the text of 06 2.3', () => {
       autostart: 'off',
       home: 'F',
       logs_dir: 'F/logs',
+      restore: null,
     };
     const lines = userStatusLines(bare);
     expect(lines[0]).toBe(`${PRODUCT_NAME}: running`);
@@ -269,6 +275,41 @@ describe('userStatusLines: the text of 06 2.3', () => {
 
   it('prints an address it cannot read as it is', () => {
     expect(userStatusLines({ ...APP_RUNNING, url: 'not an address' })).toContain('  url:        not an address');
+  });
+});
+
+describe('the restore line (ADR 0113)', () => {
+  const restore: NonNullable<UserStatusReport['restore']> = {
+    policy: 'ask',
+    state: 'ok',
+    entries: 3,
+    lastRun: {
+      id: '5be0c3a9d812',
+      endedAt: new Date(NOW - 9 * 3_600_000).toISOString(),
+      reason: 'stop',
+      forced: false,
+      terminals: 3,
+    },
+  };
+
+  it('is one line before the autostart, worded by the operation from the report', () => {
+    const lines = userStatusLines({ ...APP_NEVER_STARTED, restore }, NOW);
+    expect(lines).toContain(
+      '  restore:    3 sessions can be restored after the next start (last run ended 9 h ago by stop, 3 terminals)',
+    );
+    expect(lines.findIndex((line) => line.includes('restore:'))).toBe(
+      lines.findIndex((line) => line.includes('autostart:')) - 1,
+    );
+    expect(userStatusLines({ ...APP_RUNNING, restore }, NOW)).toContain(
+      '  restore:    the list holds 3 sessions (last run ended 9 h ago by stop, 3 terminals)',
+    );
+  });
+
+  it('the command prints it with the age by its own clock, and --json carries report.restore', async () => {
+    const report: UserStatusReport = { ...APP_RUNNING, restore };
+    const out = await makeCommand({ status: neverTask }, userOps(report, 0)).run(contextOf({}, 'user'));
+    expect(out.text).toContain('  restore:    the list holds 3 sessions (last run ended 9 h ago by stop, 3 terminals)');
+    expect(out.data).toMatchObject({ restore });
   });
 });
 

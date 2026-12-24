@@ -651,6 +651,8 @@ derived R key falls outside the owner's bounds. Flat configs are not loaded by N
 | `terminal.startTimeoutMs` | int | `10000` | 1000..60000 | 01 1.6 | wait for the pseudo console to report the child started |
 | `terminal.killTimeoutMs` | int | `3000` | 500..30000 | 01 1.6 | wait for an exit after a kill before the process tree is killed |
 | `terminal.conptyDll` | boolean | `false` | - | 01 1.6 | use the shipped `conpty.dll` and `OpenConsole.exe` |
+| `terminal.restore` | enum | `ask` | ask, off | 01 1.6 | offer the conversations of the last run for resume after a restart (ADR 0113); `auto` is reserved and refused |
+| `terminal.restoreSpacingMs` | int | `400` | 0..5000 | 01 1.6 | pause between two restores of one run |
 | `app.name` | string | `Claude Agent Workspace` | 1..80 characters, no control character | 01 1.6 | page title and header; the section is `app`, never `ui` |
 | `app.openAppWindow` | boolean | `false` | - | 01 1.6 | an Edge or Chrome app window instead of a tab of the default browser |
 | `projects.scope` | enum | `auto` | auto, repo, all | 02 2.1 | `auto` is `all` on the user instance and `repo` on a task instance (CAW design 03 2.1; `PROJECT_SCOPES`) |

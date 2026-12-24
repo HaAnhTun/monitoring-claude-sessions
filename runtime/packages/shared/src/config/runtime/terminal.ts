@@ -1,5 +1,5 @@
 // `terminal` section: the Claude sessions that the workspace runs in a pseudo console (CAW design 01 3.3, with the bounds
-// of design 06 1.6). Nine keys. There is no `terminal.enabled`: the terminal is always on. The fixed values (default size,
+// of design 06 1.6). Eleven keys. There is no `terminal.enabled`: the terminal is always on. The fixed values (default size,
 // resize clamps, replay frame, viewer backlog) are constants of the engine, not configuration.
 import { z } from 'zod';
 
@@ -48,6 +48,15 @@ const envKeep: KeySpec<z.ZodArray<z.ZodString>> = {
   default: [],
 };
 
+/** What happens to the list of open conversations after a restart (ADR 0113). `auto` is reserved and refused. */
+export const TERMINAL_RESTORE_POLICIES = ['ask', 'off'] as const;
+
+const restore: KeySpec<z.ZodEnum<{ ask: 'ask'; off: 'off' }>> = {
+  /** `ask` keeps the list of open conversations and offers it after a restart; `off` records and offers nothing. */
+  schema: z.enum(TERMINAL_RESTORE_POLICIES),
+  default: 'ask',
+};
+
 export const TerminalSectionKeys = {
   command,
   args,
@@ -64,6 +73,9 @@ export const TerminalSectionKeys = {
   killTimeoutMs: intKey(500, 30_000, 3000),
   /** Use the `conpty.dll` and `OpenConsole.exe` that ship with the terminal package instead of the inbox conhost. */
   conptyDll: boolKey(false),
+  restore,
+  /** The pause between two restores of one run, in milliseconds. */
+  restoreSpacingMs: intKey(0, 5000, 400),
 };
 
 export const TerminalSectionSchema = sectionSchema(TerminalSectionKeys);

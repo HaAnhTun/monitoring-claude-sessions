@@ -145,9 +145,9 @@ describe('runtime.json sections: composition', () => {
     expect(count('analytics')).toBe(1);
   });
 
-  it('counts the keys of the sections of the user instance (terminal 9, app 2, projects 11)', () => {
+  it('counts the keys of the sections of the user instance (terminal 11: the two keys of the restore list, app 2, projects 11)', () => {
     const count = (section: string) => R_KEY_CATALOGUE.filter((e) => e.key.startsWith(`${section}.`)).length;
-    expect(count('terminal')).toBe(9);
+    expect(count('terminal')).toBe(11);
     expect(count('app')).toBe(2);
     expect(count('projects')).toBe(11);
   });

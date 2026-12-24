@@ -84,6 +84,8 @@ evidence that completes a session, next to a finished daemon job.
 | `terminal.startTimeoutMs` | 10000 | how long to wait for a terminal child to start (1000 to 60000) |
 | `terminal.killTimeoutMs` | 3000 | how long to wait for an exit after a kill before the whole process tree is killed (500 to 30000) |
 | `terminal.conptyDll` | `false` | use the `conpty.dll` and `OpenConsole.exe` that ship with the terminal package |
+| `terminal.restore` | `ask` | `ask` keeps a list of the open conversations (folder and Claude session id, never output or prompts) to offer them for resume after a restart; `off` records and offers nothing. Nothing is ever started by itself |
+| `terminal.restoreSpacingMs` | 400 | the pause between two restores of one run, in milliseconds (0 to 5000) |
 | `app.name` | `Claude Agent Workspace` | name in the page header and title (1 to 80 characters) |
 | `app.openAppWindow` | `false` | open an Edge or Chrome app window instead of a tab of the default browser |
 | `projects.scope` | `auto` | `repo` reads one repository, `all` every project folder of the Claude home, `auto` is `all` on the user instance and `repo` on a task instance |

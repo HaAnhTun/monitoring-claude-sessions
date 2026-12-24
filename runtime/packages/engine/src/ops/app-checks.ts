@@ -11,7 +11,7 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 
-import { CLI_NAME, type AutostartStatus, type DoctorCheck, type TerminalSection } from '@mcs/shared';
+import { CLI_NAME, PRODUCT_NAME, type AutostartStatus, type DoctorCheck, type TerminalSection } from '@mcs/shared';
 
 import { resolveConfig } from '../config/resolve.ts';
 import { claudeHomeOf } from '../ingest/transcripts/discovery.ts';
@@ -24,6 +24,7 @@ import { realTerminalFs } from '../terminal/default.ts';
 import { diagnoseTerminal, type TerminalDiagnosis } from '../terminal/diagnose.ts';
 import type { EnvSource } from '../terminal/env.ts';
 import { MIN_WINDOWS_BUILD } from '../terminal/native-targets.ts';
+import { readRestoreSummary, restoreFileOf, type RestoreSummary } from '../terminal/restore-store.ts';
 import { USER_DEFAULT_PORT, isUserRoot } from '../user-instance/paths.ts';
 import type { WorkspaceRef } from '../workspace/paths.ts';
 import { autostartStatus } from './autostart.ts';
@@ -44,6 +45,7 @@ export const APP_CHECK_IDS = [
   'app.autostart',
   'app.instance',
   'app.elevated',
+  'app.restore',
 ] as const;
 
 /**
@@ -69,6 +71,8 @@ const MTOP_TIMEOUT_MS = 2000;
 export interface AppSettings {
   readonly terminal: Pick<TerminalSection, 'command' | 'conptyDll'>;
   readonly openAppWindow: boolean;
+  /** `terminal.restore`. */
+  readonly restorePolicy: 'ask' | 'off';
   /** The port the app is configured for: `--port`-less, `runtime.json` over `config.json` (seeded 7690). */
   readonly effectivePort: number;
   /** How many ports above it a start tries. */
@@ -99,6 +103,8 @@ export interface AppCheckDeps {
   readonly icacls?: (folder: string) => Promise<ChildResult | null>;
   /** Whether the shell that runs the check is elevated (`unknown` by default in test mode). */
   readonly elevation?: () => Promise<Elevation>;
+  /** What the restore file holds (`readRestoreSummary`, which never writes). */
+  readonly restore?: (file: string) => Promise<RestoreSummary>;
 }
 
 // ---- results -------------------------------------------------------------------------------------------------------------------
@@ -216,6 +222,7 @@ async function realSettings(ctx: OpContext, ws: WorkspaceRef | null): Promise<Ap
   return {
     terminal: { command: config.runtime.terminal.command, conptyDll: config.runtime.terminal.conptyDll },
     openAppWindow: config.runtime.app.openAppWindow,
+    restorePolicy: config.runtime.terminal.restore,
     // the seeded port of a user instance is 7690; without a readable workspace of its own that is the answer
     effectivePort: own ? config.effectivePort : USER_DEFAULT_PORT,
     portScan: config.runtime.server.portScan,
@@ -296,6 +303,7 @@ export function appCheckProviders(deps: AppCheckDeps = {}): Readonly<Record<stri
   const autostart = deps.autostart ?? ((ctx: OpContext, o: { launcherPath: string }) => autostartStatus(ctx, o));
   const stampOf = deps.codeStamp ?? readCodeStamp;
   const icacls = deps.icacls ?? realIcacls;
+  const restoreOf = deps.restore ?? ((file: string) => readRestoreSummary(file));
 
   const diagnosisOf = async (ctx: OpContext, ws: WorkspaceRef | null) => {
     const settings = await settingsOf(ctx, ws);
@@ -516,6 +524,42 @@ export function appCheckProviders(deps: AppCheckDeps = {}): Readonly<Record<stri
     }
   });
 
+  // counts only: an id of a session or a path of the list never enters a check
+  const restore = provider(async (ctx, ws) => {
+    const id = 'app.restore';
+    if (ws === null) return pass(id, 'warn', 'the app instance has not been created yet (caw start creates it)');
+    const settings = await settingsOf(ctx, ws);
+    if (settings.restorePolicy === 'off') return pass(id, 'warn', 'restore is off (terminal.restore)');
+    const summary = await restoreOf(restoreFileOf(ws.dir));
+    if (summary.state === 'newer_version') {
+      return fail(
+        id,
+        'warn',
+        'the restore list cannot be used: the file is of a newer version',
+        `update ${PRODUCT_NAME}, or delete data/terminal-restore.json of the app instance`,
+      );
+    }
+    if (summary.state === 'corrupt') {
+      return fail(
+        id,
+        'warn',
+        'the restore list cannot be used: the file is damaged or cannot be read',
+        'check that data/terminal-restore.json of the app instance can be read; a damaged file is kept as .bad and replaced at the next start',
+      );
+    }
+    const count = summary.entries;
+    const sessions = `${String(count)} ${count === 1 ? 'session' : 'sessions'}`;
+    if (summary.running && !isLiveState((await probe(ws, ctx.runtimeDir)).state)) {
+      return fail(
+        id,
+        'warn',
+        `the last run did not end cleanly; ${sessions} ${count === 1 ? 'was' : 'were'} open`,
+        count === 0 ? `${CLI_NAME} start` : 'start the app and press Restore all in the Workspace',
+      );
+    }
+    return pass(id, 'warn', count === 0 ? 'nothing to restore' : `${sessions} on the restore list`);
+  });
+
   return {
     'app.claude': claude,
     'app.pty': pty,
@@ -526,5 +570,6 @@ export function appCheckProviders(deps: AppCheckDeps = {}): Readonly<Record<stri
     'app.autostart': autostartCheck,
     'app.instance': instance,
     'app.elevated': elevated,
+    'app.restore': restore,
   };
 }

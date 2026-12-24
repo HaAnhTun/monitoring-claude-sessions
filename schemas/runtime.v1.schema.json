@@ -738,6 +738,18 @@
         },
         "conptyDll": {
           "type": "boolean"
+        },
+        "restore": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "off"
+          ]
+        },
+        "restoreSpacingMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000
         }
       },
       "additionalProperties": false

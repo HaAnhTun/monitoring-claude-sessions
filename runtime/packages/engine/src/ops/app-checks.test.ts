@@ -11,6 +11,7 @@ import { defaultSkillDir } from '../config/defaults.ts';
 import type { Logger } from '../log/logger.ts';
 import type { ChildResult } from '../platform/exec.ts';
 import type { CommandFs } from '../terminal/command.ts';
+import type { RestoreSummary } from '../terminal/restore-store.ts';
 import type { TerminalDiagnosis } from '../terminal/diagnose.ts';
 import { userOpContext, userRootOf } from '../user-instance/paths.ts';
 import { resolveWorkspace, type WorkspaceRef } from '../workspace/paths.ts';
@@ -73,6 +74,7 @@ const SETTINGS: AppSettings = {
   openAppWindow: false,
   effectivePort: 7690,
   portScan: 19,
+  restorePolicy: 'ask',
 };
 
 const diagnosis = (over: Partial<TerminalDiagnosis> = {}): TerminalDiagnosis => ({
@@ -104,6 +106,7 @@ function deps(over: AppCheckDeps = {}): AppCheckDeps {
     codeStamp: unscripted('codeStamp'),
     icacls: unscripted('icacls'),
     elevation: unscripted('elevation'),
+    restore: unscripted('restore'),
     ...over,
   };
 }
@@ -163,7 +166,7 @@ const runningProbe = (over: Partial<IdentifyResponse> = {}, port = 7690): ProbeR
 // ---- the registry ------------------------------------------------------------------------------------------------------------
 
 describe('the registry of app checks', () => {
-  it('has the nine ids of design 06 2.6 and a time budget for each, longer than the default of the doctor', () => {
+  it('has the nine ids of design 06 2.6 and app.restore, and a time budget for each, longer than the default of the doctor', () => {
     const providers = appCheckProviders(deps());
     expect(Object.keys(providers).sort()).toEqual([...APP_CHECK_IDS].sort());
     expect([...APP_CHECK_IDS]).toEqual([
@@ -176,6 +179,7 @@ describe('the registry of app checks', () => {
       'app.autostart',
       'app.instance',
       'app.elevated',
+      'app.restore',
     ]);
     for (const id of APP_CHECK_IDS) {
       expect(providers[id]?.timeoutMs, id).toBeGreaterThan(PROVIDER_TIMEOUT_MS);
@@ -1169,6 +1173,15 @@ describe('together', () => {
       codeStamp: () => Promise.resolve(null),
       icacls: () => Promise.resolve(null),
       elevation: () => Promise.resolve('standard'),
+      restore: () =>
+        Promise.resolve({
+          state: 'absent',
+          running: false,
+          entries: 0,
+          lastRun: null,
+          runId: null,
+          updatedAtMs: null,
+        }),
     });
     const providers = appCheckProviders(d);
     for (const id of APP_CHECK_IDS) {
@@ -1178,5 +1191,97 @@ describe('together', () => {
       expect(typeof result?.detail).toBe('string');
       if (result?.ok === false) expect(typeof result.fix).toBe('string');
     }
+  });
+});
+
+describe('app.restore', () => {
+  const NONE: RestoreSummary = {
+    state: 'absent',
+    running: false,
+    entries: 0,
+    lastRun: null,
+    runId: null,
+    updatedAtMs: null,
+  };
+
+  /** The check over a restore file that holds `summary`, with the app in `state`. */
+  async function restoreCheck(
+    summary: Partial<RestoreSummary>,
+    state: ProbeState = 'stopped',
+    policy: 'ask' | 'off' = 'ask',
+  ): Promise<{ result: DoctorCheck; files: string[]; ws: WorkspaceRef }> {
+    const s = scene();
+    const files: string[] = [];
+    const d = deps({
+      settings: () => Promise.resolve({ ...SETTINGS, restorePolicy: policy }),
+      restore: (file) => {
+        files.push(file);
+        return Promise.resolve({ ...NONE, ...summary });
+      },
+      probe: () => Promise.resolve(probeOf(state)),
+    });
+    return { result: await must('app.restore', d, s, s.ws), files, ws: s.ws };
+  }
+
+  it('passes before the instance exists and when the policy is off, without reading the file', async () => {
+    const s = scene();
+    expect(await must('app.restore', deps(), s, null)).toMatchObject({ ok: true, level: 'warn' });
+    const off = await restoreCheck({ state: 'newer_version' }, 'stopped', 'off');
+    expect(off.result).toEqual({
+      id: 'app.restore',
+      ok: true,
+      level: 'warn',
+      detail: 'restore is off (terminal.restore)',
+    });
+    expect(off.files).toEqual([]);
+  });
+
+  it('passes for a healthy list, read from the data folder of the instance', async () => {
+    const none = await restoreCheck({});
+    expect(none.result).toMatchObject({ ok: true, detail: 'nothing to restore' });
+    expect(none.files).toEqual([path.join(none.ws.dir, 'data', 'terminal-restore.json')]);
+    expect((await restoreCheck({ state: 'ok', entries: 2 })).result).toMatchObject({
+      ok: true,
+      detail: '2 sessions on the restore list',
+    });
+    expect((await restoreCheck({ state: 'ok', entries: 1 })).result.detail).toBe('1 session on the restore list');
+  });
+
+  it('a file that says running while the app runs is no finding', async () => {
+    for (const state of ['running', 'starting', 'stopping', 'unhealthy'] as const) {
+      expect((await restoreCheck({ state: 'ok', running: true, entries: 2 }, state)).result.ok, state).toBe(true);
+    }
+  });
+
+  it('warns after an unclean end while the app is down, with the count only', async () => {
+    for (const state of ['stopped', 'stale', 'foreign-pid'] as const) {
+      const { result } = await restoreCheck({ state: 'ok', running: true, entries: 3 }, state);
+      expect(result, state).toEqual({
+        id: 'app.restore',
+        ok: false,
+        level: 'warn',
+        detail: 'the last run did not end cleanly; 3 sessions were open',
+        fix: 'start the app and press Restore all in the Workspace',
+      });
+    }
+    expect((await restoreCheck({ state: 'ok', running: true, entries: 1 })).result.detail).toBe(
+      'the last run did not end cleanly; 1 session was open',
+    );
+  });
+
+  it('warns on a damaged file and on a file of a newer version, and shows no path of the machine', async () => {
+    const damaged = await restoreCheck({ state: 'corrupt' });
+    expect(damaged.result).toMatchObject({
+      ok: false,
+      level: 'warn',
+      detail: 'the restore list cannot be used: the file is damaged or cannot be read',
+    });
+    const newer = await restoreCheck({ state: 'newer_version' });
+    expect(newer.result).toMatchObject({
+      ok: false,
+      level: 'warn',
+      detail: 'the restore list cannot be used: the file is of a newer version',
+    });
+    for (const { result, ws } of [damaged, newer]) expect(JSON.stringify(result)).not.toContain(ws.dir);
   });
 });
