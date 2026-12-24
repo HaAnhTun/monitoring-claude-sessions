@@ -1203,7 +1203,7 @@ transcripts `ok backfilling lagging errors not_found`; persisted `ok backlog fai
 | Name | Kind | Signature / notes | Module | Owner |
 |---|---|---|---|---|
 | `TempDir`, `makeTempDir`, `useTempDirs` | type, fn | `makeTempDir(purpose)` writes `FIXTURE.md` | `tk/temp.ts` | 05 |
-| `PortRange`, `VITEST_PORTS`, `allocatePort`, `assertPortClosed` | type, const, fn | `allocatePort(range?: PortRange)`: default `VITEST_PORTS` (block of 50 per `VITEST_POOL_ID`), another range is scanned from its start (`allocatePort([18500, 18599])` for Playwright); the only free-port helper, `findFreePort` does not exist (C32 resolved) | `tk/ports.ts` | 05 |
+| `PortRange`, `VITEST_PORTS`, `allocatePort`, `assertPortClosed` | type, const, fn | `allocatePort(range?: PortRange)`: default range `VITEST_PORTS`; every scan starts at the checkout offset (a hash of the repository root) and wraps, and the default range also adds the block of 50 per `VITEST_POOL_ID`; Playwright passes `allocatePort([18500, 18599])`; the only free-port helper, `findFreePort` does not exist (C32 resolved) | `tk/ports.ts` | 05 |
 | `waitFor`, `eventLoopLagProbe` | fn | default 5000 ms / 25 ms | `tk/wait.ts` | 05 |
 | `FakeClock`, `FIXTURE_EPOCH_MS` | class, const | `implements Clock` (imports `type Clock` from `@mcs/shared`, `sh/time.ts`; C27 resolved); `Date.UTC(2026, 0, 1)` | `tk/clock.ts` | 05 |
 | `TrackedProcess`, `spawnTracked`, `killAllTracked`, `runCli` | type, fn | `runCli(args, {mcsHome, cwd?, env?})` runs `packages/cli/dist/main.js` with `MCS_HOOK_DISABLE=1` | `tk/processes.ts` | 05 |
