@@ -25,7 +25,7 @@ catalogue, `driver.test.ts` boundary scan finding `better-sqlite3` in `tests/too
 Windows (`ingest-service.int.test.ts`, T-HE-03 b) and timing budgets of a loaded container (`hook.int.test.ts` T-HK-10,
 `stream-limits.int.test.ts`, 10 s timeouts in `ingest-service.int.test.ts` that pass on node22 and on Windows).
 
-Gates of a quick run: `npm ci`, `npm run build`, `npm test` (unit, web, integration, isolation and resilience projects),
+Gates of a quick run: `npm ci`, `npm run build`, `npm test` (unit, web, integration, isolation, resilience and security projects),
 `node scripts/smoke.mjs --bundle`. The full gate (`npm run ci -- --offline`) was also started on amd64 for node22, node24,
 node26 and alpine24; it stopped at `format:check` on files that other work in progress had left unformatted, so it proves
 nothing about POSIX and the quick gates above are the evidence.

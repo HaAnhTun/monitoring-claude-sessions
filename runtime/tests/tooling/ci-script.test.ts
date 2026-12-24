@@ -150,7 +150,7 @@ describe('scripts/ci.mjs', () => {
       'check-docs ',
       'npm run build',
       'npm run docs:check',
-      'vitest run --project unit --project web --project integration --project isolation --project resilience',
+      'vitest run --project unit --project web --project integration --project isolation --project resilience --project security',
       'test-pty ',
       'smoke ',
       'npm audit --audit-level=low',

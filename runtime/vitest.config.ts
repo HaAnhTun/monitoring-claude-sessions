@@ -71,6 +71,12 @@ export default defineConfig({
       },
       './packages/web/vitest.config.ts',
       // @wp-begin WP-72
+      {
+        extends: true,
+        // The network and filesystem half of the security checklist (05 section 5.6) against the built server, CLI, hook
+        // handler and the committed bundle. It spawns processes, so it needs a build; it is part of `npm test`.
+        test: { name: 'security', environment: 'node', pool: 'forks', include: ['tests/security/**/*.test.ts'] },
+      },
       // @wp-end WP-72
     ],
     coverage: {

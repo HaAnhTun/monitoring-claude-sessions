@@ -145,7 +145,7 @@ committed bundle in `skills/monitoring-claude-sessions/bundle/`; developers buil
 cd runtime
 npm ci
 npm run build          # TypeScript and the web UI
-npm test               # unit, web, integration, isolation and resilience tests
+npm test               # unit, web, integration, isolation, resilience and security tests
 npm run bundle         # rebuild the committed bundle
 npm run bundle:check   # prove the committed bundle equals a fresh build
 npm run docker:posix   # run the gates in throw-away Linux containers (needs Docker)

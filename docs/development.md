@@ -15,18 +15,18 @@ npm run build          # tsc -b for every package, the Vite build of the web UI,
 
 ## Tests and checks
 
-| Command (in `runtime/`) | What it runs |
-|---|---|
-| `npm test` | the unit, web, integration, isolation and resilience projects (integration needs `npm run build` first) |
-| `npm run test:unit` | unit and web tests only, from the TypeScript sources (no build needed) |
-| `npm run test:tooling` | repository rules: plugin layout, launcher, install script, bundle, the local CI script, environment variables |
-| `npm run test:slow` | the slow suites |
-| `npm run test:e2e` | Playwright end-to-end tests of the web UI |
-| `npm run lint`, `npm run typecheck`, `npm run format:check` | ESLint, TypeScript, Prettier |
-| `npm run check:deps` | the dependency policy (ADR 0041) |
-| `npm run schemas:check` | the generated JSON Schemas and `docs/api/reference.md` are current (`npm run schemas` regenerates) |
-| `npm run ci` | every gate in a fixed order with a result table (`npm run ci:full` adds the slow suites and e2e) |
-| `npm run docker:posix` | the gates in throw-away Linux containers (Node 22, 24, 26, Alpine, arm64 emulation); needs Docker |
+| Command (in `runtime/`)                                     | What it runs                                                                                                      |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `npm test`                                                  | the unit, web, integration, isolation, resilience and security projects (integration needs `npm run build` first) |
+| `npm run test:unit`                                         | unit and web tests only, from the TypeScript sources (no build needed)                                            |
+| `npm run test:tooling`                                      | repository rules: plugin layout, launcher, install script, bundle, the local CI script, environment variables     |
+| `npm run test:slow`                                         | the slow suites                                                                                                   |
+| `npm run test:e2e`                                          | Playwright end-to-end tests of the web UI                                                                         |
+| `npm run lint`, `npm run typecheck`, `npm run format:check` | ESLint, TypeScript, Prettier                                                                                      |
+| `npm run check:deps`                                        | the dependency policy (ADR 0041)                                                                                  |
+| `npm run schemas:check`                                     | the generated JSON Schemas and `docs/api/reference.md` are current (`npm run schemas` regenerates)                |
+| `npm run ci`                                                | every gate in a fixed order with a result table (`npm run ci:full` adds the slow suites and e2e)                  |
+| `npm run docker:posix`                                      | the gates in throw-away Linux containers (Node 22, 24, 26, Alpine, arm64 emulation); needs Docker                 |
 
 Tests use temporary folders and synthetic Claude homes from `packages/testkit`, never the real `~/.claude`. Ports in tests stay in
 18000-18999.
@@ -56,7 +56,7 @@ binary), which is the only place to change a pin, in a reviewed commit with an u
 1. the installed package in `node_modules` (`npm ci` installs only the one of the host platform);
 2. the cache `node_modules/.cache/mcs-native/` of an earlier run (`npm ci` clears it);
 3. the tarballs in the folder named by `MCS_NATIVE_TARBALLS`: a folder with the output of `npm pack
-   @lydell/node-pty-<target>@<version>`, named like `lydell-node-pty-win32-arm64-1.2.0-beta.18.tgz`. Use it for a build without network
+@lydell/node-pty-<target>@<version>`, named like `lydell-node-pty-win32-arm64-1.2.0-beta.18.tgz`. Use it for a build without network
    access (the Docker harness mounts such a folder). A folder that lacks the tarball is an error; the network is not used instead;
 4. `npm pack` (network), when none of the above has it.
 

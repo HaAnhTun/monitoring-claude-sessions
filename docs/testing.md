@@ -15,6 +15,7 @@ How the tests are layered, how to run them, and which test proves which requirem
 | integration    | `npm run test:int`                                                | `packages/*/test/**/*.int.test.ts`  | every OS               | yes           |
 | isolation      | `npm run test:isolation`                                          | `tests/isolation/**`                | every OS               | yes           |
 | resilience     | `npm run test:resilience`                                         | `tests/resilience/**`               | every OS               | yes           |
+| security       | `npm run test:security`                                           | `tests/security/**`                 | every OS               | yes           |
 | tooling        | `npm run test:tooling`                                            | `tests/tooling/**`                  | every OS               | no            |
 | slow           | `npm run test:slow`                                               | `packages/*/test/**/*.slow.test.ts` | every OS               | yes           |
 | real terminals | `npm run test:pty`                                                | `packages/*/test/**/*.pty.test.ts`  | Windows x64 and arm64  | yes           |
@@ -26,7 +27,7 @@ How the tests are layered, how to run them, and which test proves which requirem
 | benchmarks     | `npm run bench:terminal` (`-- --report-only`, `-- --mode dev`)    | `bench/bench-terminal.mjs`          | any; budgets on one    | yes           |
 
 - The visual QA run needs `MCS_SHOTS_DIR` set to a folder outside the repository for its pictures.
-- `npm test` runs unit, web, integration, isolation and resilience. The `pty` project has its own gate and is not part of it.
+- `npm test` runs unit, web, integration, isolation, resilience and security. The `pty` project has its own gate and is not part of it.
   `npm run ci` runs both (ADR 0078: there is no hosted CI).
 - Set `VITEST_MAX_WORKERS=3` on a busy machine for `npm run ci` and for every project that spawns processes.
 - `npm run build` deletes every `dist`. In one working tree, do not run a command that builds or reads build output (build,

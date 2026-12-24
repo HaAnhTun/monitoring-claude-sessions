@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import config from '../../vitest.config.ts';
 
-const REQUIRED_PROJECTS = ['unit', 'integration', 'isolation', 'resilience', 'slow', 'tooling', 'pty'];
+const REQUIRED_PROJECTS = ['unit', 'integration', 'isolation', 'resilience', 'security', 'slow', 'tooling', 'pty'];
 
 describe('root vitest config', () => {
   it('declares the inline projects of 05 section 2.8', () => {
@@ -24,6 +24,26 @@ describe('root vitest config', () => {
     expect(inline.map((test) => test.name)).not.toContain('parity');
     const slow = inline.find((test) => test.name === 'slow');
     expect(slow?.include).toEqual(['packages/*/test/**/*.slow.test.ts']);
+  });
+
+  // SEC-01..SEC-15, SEC-25: the executable half of the security checklist (05 section 5.6) has its own project; it is part of
+  // `npm test` and of the `test` gate, and needs a build like the other suites that spawn dist/.
+  it('has the security project: node environment, forks, tests/security, part of npm test and of the test gate', () => {
+    const projects = config.test?.projects ?? [];
+    const inline = projects.flatMap((project) =>
+      typeof project === 'object' && 'test' in project ? [project.test] : [],
+    );
+    const security = inline.find((test) => test.name === 'security');
+    expect(security).toBeDefined();
+    expect(security?.environment).toBe('node');
+    expect(security?.pool).toBe('forks');
+    expect(security?.include).toEqual(['tests/security/**/*.test.ts']);
+    const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    expect(manifest.scripts['test']).toContain('--project security');
+    expect(manifest.scripts['test:security']).toBe('vitest run --project security');
+    expect(manifest.scripts['pretest:security']).toBe('node scripts/lib.mjs require-build');
   });
 
   // TC-GATE-01: the real-terminal project (design 08 section 4.1). One file at a time is the load-bearing option: each file starts

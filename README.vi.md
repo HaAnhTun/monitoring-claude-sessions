@@ -146,7 +146,7 @@ chạy bundle đã commit sẵn trong `skills/monitoring-claude-sessions/bundle/
 cd runtime
 npm ci
 npm run build          # TypeScript và giao diện web
-npm test               # các bộ test unit, web, integration, isolation và resilience
+npm test               # các bộ test unit, web, integration, isolation, resilience và security
 npm run bundle         # build lại bundle được commit
 npm run bundle:check   # chứng minh bundle đã commit trùng với một bản build mới
 npm run docker:posix   # chạy các cổng kiểm tra trong container Linux dùng một lần (cần Docker)

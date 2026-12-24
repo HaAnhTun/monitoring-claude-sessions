@@ -58,6 +58,8 @@ const steps = [
       '--project',
       'resilience',
       // @wp-begin WP-72
+      '--project',
+      'security',
       // @wp-end WP-72
     ],
   ],
