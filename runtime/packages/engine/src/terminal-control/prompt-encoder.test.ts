@@ -96,6 +96,19 @@ describe('TC-CTL-11 encodePrompt: refusals', () => {
     expect(issueOf(paste(`text${bad}`))).toBe('control_character');
   });
 
+  it('refuses a backslash as the last character: the CR after it would only add a line (spike C)', () => {
+    for (const text of ['\\', 'a \\', 'D:\\work\\', 'two of them \\\\', '\n\\']) {
+      expect(issueOf(paste(text)), text).toBe('trailing_backslash');
+    }
+    expect(issueOf(typed('D:\\work\\'))).toBe('trailing_backslash');
+  });
+
+  it('allows a backslash that is not the last character', () => {
+    for (const text of ['D:\\work\\proj', 'a\\n', '\\.', 'D:\\work\\ ', 'a\\\r\n']) {
+      expect(paste(text).ok, JSON.stringify(text)).toBe(true);
+    }
+  });
+
   it('refuses the first characters that change what the input box does (spike B)', () => {
     for (const text of ['!rm -rf x', '/clear', '# remember', '& background', '!', '/']) {
       expect(issueOf(paste(text)), text).toBe('leading_mode');
@@ -140,5 +153,6 @@ describe('TC-CTL-11 encodePrompt: refusals', () => {
     expect(issueOf(paste(`${ESC}${'a'.repeat(20_000)}`))).toBe('too_large');
     expect(issueOf(paste(`!${ESC}`))).toBe('control_character');
     expect(issueOf(typed('!a\nb'))).toBe('leading_mode');
+    expect(issueOf(typed('a\nb\\'))).toBe('multiline_unsupported');
   });
 });

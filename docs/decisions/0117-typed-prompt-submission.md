@@ -15,12 +15,15 @@ startup dialog that offers a new default mode the registry says `waiting` and th
 
 1. **One encoder** (`engine/src/terminal-control/prompt-encoder.ts`, pure). It refuses, in this order: text that is not well formed Unicode; empty text; more than 16384
    UTF-8 bytes after CRLF and CR become LF; any C0 character but LF and TAB, DEL, C1, U+2028, U+2029 and every bidi control; a first visible character `/`, `!`, `#` or `&`,
-   looked for behind blanks and invisible format characters; several lines when the text cannot be pasted. ESC is refused, so a text cannot end its own paste.
+   looked for behind blanks and invisible format characters; several lines when the text cannot be pasted; a backslash as the last character, in both delivery
+   modes, because the CR after it adds a line and submits nothing (spike C measured the typed backslash; a pasted one was not measured and is treated alike). ESC is
+   refused, so a text cannot end its own paste. The text is never altered.
 2. **The profile is a reviewed constant** (`prompt-profile.ts`): the date and version of the spike row, bracketed paste, 300 ms before the CR, 1000 ms of settling, the
    refused characters. It is not configuration. With no verification date nothing is typed. A test compares it with the recorded row.
 3. **One sequence** (`submit.ts`): take the input lease, read the registry, paste, wait, read the registry again, CR, release, then wait up to 8 s for the turn to start.
    Nothing is typed unless the registry says `idle`; no CR follows when it stops saying so; nothing is typed when a person typed in the last 8 s; a second prompt for the
-   same terminal is refused until the first is settled. `prompt_stalled` is the one refusal after which text may stand in the input box.
+   same terminal is refused until the first is settled. `prompt_stalled` is the one refusal after which text may stand in the input box: a lease that ran out before
+   the paste (a slow first read of the registry) is `session_busy`, with nothing typed.
 4. **Three hooks in `Session`.** The time of the last human write; an input lease of at most 2000 ms behind which a person's input waits (65536 bytes, the rest of that
    lease is dropped and counted) and is then written in order; the paste mode read from the output from the first byte (`terminal/paste-mode.ts`). A writer whose lease ended
    writes nothing, so a late CR cannot submit what the person typed.

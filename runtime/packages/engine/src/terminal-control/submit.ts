@@ -52,8 +52,14 @@ function notIdle(status: string | null): ControlRefusalCode {
 const stalled = (issue: 'not_idle_before_submit' | 'lease_lost' | 'no_turn'): ControlError =>
   new ControlError('prompt_stalled', [{ path: 'text', issue }]);
 
-function send(lease: ControlWriter, data: Buffer | string): void {
-  if (!lease.write(data)) throw stalled('lease_lost');
+/** The paste is the first write: when the lease ran out before it, nothing was typed and the answer must not say otherwise. */
+function paste(lease: ControlWriter, bytes: Buffer): void {
+  if (!lease.write(bytes)) throw new ControlError('session_busy');
+}
+
+/** A write after the paste: the text already stands in the input box. */
+function send(lease: ControlWriter, key: string): void {
+  if (!lease.write(key)) throw stalled('lease_lost');
 }
 
 /**
@@ -84,7 +90,7 @@ export async function submitPrompt(request: SubmitRequest): Promise<SubmittedPro
     try {
       const before = await registryStatus();
       if (before !== 'idle') throw new ControlError(notIdle(before));
-      send(lease, encoded.bytes);
+      paste(lease, encoded.bytes);
       await pause(profile.submitDelayMs);
       if ((await registryStatus()) !== 'idle') throw stalled('not_idle_before_submit');
       if (profile.extraBoundaryKey !== null) send(lease, profile.extraBoundaryKey);
