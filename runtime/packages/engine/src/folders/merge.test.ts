@@ -316,7 +316,7 @@ describe('groups and order', () => {
   });
 });
 
-describe('the fallback row', () => {
+describe('TC-UNIT-07 the fallback row', () => {
   it('an empty list gets one row for the home directory, so the column is never empty', () => {
     const rows = merge();
     expect(rows).toHaveLength(1);

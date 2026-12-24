@@ -89,7 +89,7 @@ async function liveNames(app: UserInstance): Promise<string[]> {
 
 describePtyTests('stop and restart of an app with live terminals', () => {
   it(
-    'TC-E2E-12: stop with live sessions exits with the refusal code and the count and stops nothing; --force ends the sessions and their children',
+    'TC-E2E-12 TC-SEC-35: stop with live sessions exits with the refusal code and the count and stops nothing; --force ends the sessions and their children',
     async () => {
       const app = await startUserInstance({ purpose: 'stop-guard' });
       const one = await open(app, app.project('guard-a'));

@@ -96,7 +96,7 @@ test('TC-E2E-01..13 the terminal from the login link to the forced stop, in one 
       .commands()
       .filter((name) => name === 'paste').length;
 
-  await test.step('TC-E2E-01 the login link signs the browser in, leaves no code behind and works once', async () => {
+  await test.step('TC-E2E-01 TC-SEC-09 the login link signs the browser in, leaves no code behind and works once', async () => {
     const loginUrl = await instance.accessUrl();
     const code = loginUrl.slice(loginUrl.indexOf('#code=') + '#code='.length);
     await signIn(page, loginUrl);

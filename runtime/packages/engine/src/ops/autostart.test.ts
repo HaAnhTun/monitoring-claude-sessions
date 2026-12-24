@@ -183,7 +183,7 @@ describe('the two scripts are constants (TC-LIF-autostart-script)', () => {
   });
 });
 
-describe('enableAutostart (TC-LIF-autostart-enable)', () => {
+describe('TC-UNIT-18 enableAutostart (TC-LIF-autostart-enable)', () => {
   it('creates the Startup shortcut: the constant script, the values in the environment of the child and nowhere else', async () => {
     const sb = sandbox({ env: { APPDATA: undefined } });
     const home = path.join(sb.dir, 'Łukasz Żółć', 'x');

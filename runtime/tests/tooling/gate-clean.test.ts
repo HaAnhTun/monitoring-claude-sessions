@@ -812,7 +812,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe('runGateClean with a fake tool runner', () => {
+describe('TC-GATE-12 runGateClean with a fake tool runner', () => {
   it('runs G0 to G13 in the worktree and writes a PASS report (exit 0)', async () => {
     expect(await gate([], fakeIo())).toBe(0);
     const r = report();

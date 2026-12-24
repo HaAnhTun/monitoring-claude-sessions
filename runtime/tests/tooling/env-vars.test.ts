@@ -449,7 +449,7 @@ describe('scanEnvironment on throw-away trees', () => {
 
 // ---- the real tree -------------------------------------------------------------------------------------------------------
 
-describe('environment variables of the repository (01 section 2.10)', () => {
+describe('TC-GATE-06 environment variables of the repository (01 section 2.10)', () => {
   const report = scanEnvironment(SKILL, DOCUMENTED_ENV_VARS, KNOWN_UNDOCUMENTED);
 
   it('reads no MCS_* name that is not documented in DOCUMENTED_ENV_VARS', () => {

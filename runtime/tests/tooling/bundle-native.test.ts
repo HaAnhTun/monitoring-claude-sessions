@@ -173,7 +173,7 @@ async function build(options: Partial<BuildOptions> & { native: NativeOption | b
   return outDir;
 }
 
-describe('native/<target>/ of a bundle (fixture package)', () => {
+describe('TC-GATE-04 native/<target>/ of a bundle (fixture package)', () => {
   const pins = pinsOf();
   let first = '';
   let second = '';

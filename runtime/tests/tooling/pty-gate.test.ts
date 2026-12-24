@@ -207,7 +207,7 @@ describe('the report reader and the ratchet', () => {
   });
 });
 
-describe('runPtyGate', () => {
+describe('TC-GATE-03 runPtyGate', () => {
   it('off Windows prints the skip message, starts nothing and exits 77', async () => {
     const code = await gate.runPtyGate([], ioFor({ platform: 'linux', arch: 'x64' }));
     expect(code).toBe(77);

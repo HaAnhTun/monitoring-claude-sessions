@@ -68,7 +68,7 @@ export function strippedVietnamese(text: string): string[] {
 
 const isNfc = (text: string): boolean => text === text.normalize('NFC');
 
-describe('the two catalogues agree', () => {
+describe('TC-UI-09 the two catalogues agree', () => {
   const enKeys = Object.keys(en).sort();
   const viKeys = Object.keys(vi).sort();
 

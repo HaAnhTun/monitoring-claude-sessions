@@ -84,7 +84,7 @@ describe('batch files: the bytes', () => {
   });
 });
 
-describe('batch files: the shape', () => {
+describe('TC-GATE-09 batch files: the shape', () => {
   it('the find-node block is identical in the three files', () => {
     const blocks = FILES.map((file) => blockOf(file, NODE_FROM, NODE_TO));
     expect(blocks[1]).toBe(blocks[0]);

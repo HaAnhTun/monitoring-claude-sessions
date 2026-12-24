@@ -66,7 +66,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('OutdatedNotice', () => {
+describe('TC-UI-13 OutdatedNotice', () => {
   it('shows the note with the restart command when the user instance is outdated', async () => {
     renderNotice();
     const note = await screen.findByRole('note');

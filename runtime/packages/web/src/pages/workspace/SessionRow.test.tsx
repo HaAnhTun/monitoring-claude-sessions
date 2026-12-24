@@ -176,7 +176,7 @@ describe('SessionRow', () => {
       });
     }
 
-    it('TC-UI-04 monitor: the transcript figures, the age and the errors of the session', () => {
+    it('TC-UI-04 TC-UNIT-16 monitor: the transcript figures, the age and the errors of the session', () => {
       const summary = makeSession({
         id: sessionId(1),
         usage: makeUsage({ output: 1234 }),

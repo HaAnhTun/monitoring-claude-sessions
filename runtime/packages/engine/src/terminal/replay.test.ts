@@ -140,7 +140,7 @@ describe('TC-UNIT-02 ReplayBuffer', () => {
     expect(() => new ReplayBuffer(capacity)).toThrow(RangeError);
   });
 
-  it('holds at most the capacity under three times that much output (the 1 MiB cap of a session)', () => {
+  it('TC-SEC-50 holds at most the capacity under three times that much output (the 1 MiB cap of a session)', () => {
     const buffer = new ReplayBuffer(MIB);
     const piece = Buffer.alloc(8192, 0x61);
     for (let i = 0; i < (3 * MIB) / piece.length; i += 1) buffer.append(piece);

@@ -188,7 +188,7 @@ describe('SKILL.md', () => {
   });
 });
 
-describe('skill folder', () => {
+describe('TC-GATE-07 skill folder', () => {
   it('holds no symlink and only its documented top-level entries', () => {
     for (const entry of readdirSync(SKILLDIR)) expect(SKILLDIR_ENTRIES, entry).toContain(entry);
     const walk = (dir: string): void => {

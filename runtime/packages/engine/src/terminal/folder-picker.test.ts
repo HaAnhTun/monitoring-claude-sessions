@@ -141,7 +141,7 @@ describe('the constant script (kind powershell.picker)', () => {
   });
 });
 
-describe('the answer', () => {
+describe('TC-UNIT-14 the answer', () => {
   it('is the folder on one line, normalised', async () => {
     const r = rig({ answers: [result({ stdout: 'd:/FIXTURE-work/proj/\r\n' })] });
     expect(await r.picker.pick(new AbortController().signal)).toBe('D:\\FIXTURE-work\\proj');

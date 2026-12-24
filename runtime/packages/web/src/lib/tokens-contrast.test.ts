@@ -149,7 +149,7 @@ function minimumFor(pair: Pair, theme: Theme): number {
   return theme === 'dark' && pair.exemptDark === true ? INFO : pair.min;
 }
 
-describe('tokens.css contrast (ADR 0100)', () => {
+describe('TC-UI-08 tokens.css contrast (ADR 0100)', () => {
   it('finds the plain fallback and the light-dark pairs', () => {
     expect(sheet.plain.size).toBeGreaterThan(100);
     expect(sheet.pairs.size).toBeGreaterThanOrEqual(58);

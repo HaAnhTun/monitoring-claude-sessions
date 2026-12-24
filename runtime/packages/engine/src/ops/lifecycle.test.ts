@@ -1922,7 +1922,7 @@ const shutdownRequest = (force: boolean): ControlRequest => ({
   ...(force ? { force: true as const } : {}),
 });
 
-describe('stop: the terminal guard of a user instance (06 3.2)', () => {
+describe('TC-UNIT-17 stop: the terminal guard of a user instance (06 3.2)', () => {
   it('asks the census first and refuses while terminals are live: TERMINALS_LIVE, nothing is sent, killed or deleted', async () => {
     const w = userWorld();
     liveUser(w);

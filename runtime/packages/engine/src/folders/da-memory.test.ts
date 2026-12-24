@@ -93,7 +93,7 @@ describe('a memory folder that is not there', () => {
   });
 });
 
-describe('the scan of meta.json', () => {
+describe('TC-UNIT-06 the scan of meta.json', () => {
   it('lists folders newest first, ties by slug, with the fields of the contract', async () => {
     const dir = memoryDir();
     writeDaMemory(dir, {

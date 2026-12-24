@@ -52,7 +52,7 @@ describePtyTests('cmd.exe shim route and metacharacters', () => {
   const start = useRealHarnesses();
 
   it(
-    'TC-PTY-06 a hostile argument or resume id is refused before any process starts, and no marker file appears',
+    'TC-PTY-06 TC-SEC-31 a hostile argument or resume id is refused before any process starts, and no marker file appears',
     async () => {
       const h = start({ route: 'shim' });
       const folder = h.projectDir();

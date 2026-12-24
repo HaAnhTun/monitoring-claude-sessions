@@ -119,7 +119,7 @@ function tokenHits(rel: string, text: string): string[] {
   return TOKENS.filter((token) => text.includes(token)).map((token) => `${rel}: ${token}`);
 }
 
-describe('the Python-free guard (ADR 0066)', () => {
+describe('TC-GATE-14 the Python-free guard (ADR 0066)', () => {
   it('finds no Python source, compiled file or cache folder', () => {
     const python = ENTRIES.filter(
       (e) => (e.dir && e.rel.split('/').pop() === '__pycache__') || (!e.dir && /\.pyc?$/.test(e.rel)),
