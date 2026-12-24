@@ -3,8 +3,17 @@
 // the tripwire, the leftover checks and the summary are proven without the product. Every folder is a temp folder, every port is
 // in 18850-18899.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -86,6 +95,13 @@ if (command === '--version') {
     server.stdout.destroy();
     server.unref();
   });
+} else if (command === 'status' && fault === 'leaky-status') {
+  log();
+  // like the real status: JSON with an absolute path, then the same paths as a plain message would name them
+  const paths = [join(value('--repo'), 'state.json'), process.env.FAKE_SMOKE_HOME];
+  console.log(JSON.stringify({ state_file: paths[0], home: paths[1] }, null, 2));
+  for (const path of paths) console.log(path + ' ' + path.replaceAll(String.fromCharCode(92), '/'));
+  process.exit(1);
 } else if (command === 'status') {
   log();
   console.log(JSON.stringify({ running: true }));
@@ -328,6 +344,28 @@ describe('clean-clone smoke, what fails a run', () => {
     },
     60_000,
   );
+
+  it('the summary names neither the temp root nor the home folder, also in output that is JSON', async () => {
+    const fake = fakeRepo();
+    process.env['FAKE_SMOKE_HOME'] = homedir();
+    let result;
+    try {
+      result = await run(fake, ['--source', fake.repo, '--layouts', 'clone'], 'leaky-status');
+    } finally {
+      delete process.env['FAKE_SMOKE_HOME'];
+    }
+    expect(result.code).toBe(1);
+    const summary = result.summary();
+    expect(failedOf(summary)).toEqual(['clone/status']);
+    const tail = summary.tail.join('\n');
+    expect(tail).toContain('"state_file": "<work>');
+    expect(tail).toContain('"home": "<home>"');
+    for (const root of [tmpdir(), realpathSync.native(tmpdir()), homedir()]) {
+      for (const form of [root, root.replaceAll('\\', '/'), JSON.stringify(root).slice(1, -1)]) {
+        expect(tail).not.toContain(form);
+      }
+    }
+  }, 60_000);
 
   it('a layout whose setup fails marks its later steps as not run and the other layouts still run', async () => {
     const fake = fakeRepo();

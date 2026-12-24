@@ -342,7 +342,9 @@ async function runLayout(layout, { tree, work, options, parentEnv, record }) {
 function sanitized(text, roots) {
   let out = text;
   for (const [path, placeholder] of roots) {
-    for (const form of [path, path.replaceAll('\\', '/')]) out = out.replaceAll(form, placeholder);
+    // as inside a JSON string (what `status` prints: doubled backslashes), as is, and with forward slashes
+    const forms = [JSON.stringify(path).slice(1, -1), path, path.replaceAll('\\', '/')];
+    for (const form of forms) out = out.replaceAll(form, placeholder);
   }
   return out;
 }
