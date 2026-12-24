@@ -25,7 +25,7 @@ import {
 // styles/tokens.css. Colours are written once as `light-dark(light, dark)` inside `@supports`; the plain `:root` block holds the
 // light fallback. The parser lives in `test/css-tokens.ts`. A new colour pair that a component uses must be added to PAIRS so that
 // the check keeps covering every combination. The core set below is the set of the design calculator
-// (`.dev/caw/design/contrast-check.mjs`: 135 pairs per theme, 270 checks), which produced the values of tokens.css.
+// (`.dev/pm/tools/contrast-check.mjs`: 135 pairs per theme, 270 checks), which produced the values of tokens.css.
 
 /** Lines of a style sheet that carry a font weight of 700 or bold (ADR 0071 decision 4: 400, 500 and 600 only). */
 function heavyWeights(raw: string): string[] {

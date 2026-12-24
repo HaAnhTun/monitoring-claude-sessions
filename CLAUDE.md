@@ -63,8 +63,15 @@ npx vitest run --project tooling tests/tooling/bundle.test.ts -t "bundles no nat
 - CI is local only (ADR 0078): there is no GitHub Actions workflow. Before a push run `npm run ci` (with `-- --bundle` when the bundle changed). Run gates on a clean checkout (`git worktree add --detach <dir> HEAD`), not only on the working tree: code that depends on an uncommitted file passes locally and fails there.
 - On Windows with Git Bash never redirect to `NUL` (it creates a file named `NUL` that breaks later tools); use `/dev/null`. A large heredoc with quotes can fail: write a file and run it.
 
+## Tickets, plans and progress (CAW)
+
+- All planned work lives in `.dev/pm/`, a private git repository of its own that exists only on the maintainer's machine (ignored here, absent in other clones): `BOARD.md` (progress and what can run, generated), `tickets/CAW-nn.md` (one file per ticket; its front matter is the status), `decisions/`, `design/`, `status/HANDOFF.md`, `tools/`. Read `.dev/pm/README.md` before running a ticket.
+- `node .dev/pm/tools/board.mjs` regenerates the board (`--ready` lists what can run, `--check` compares tickets with the git log). After a ticket is committed here as `caw CAW-nn: …`, set `status: done` and `commit:` in its file, regenerate the board and commit in `.dev/pm`.
+- Tickets with `phase: backlog` run only when the owner says so. Do not push without the owner's approval.
+- ADRs stay in `docs/decisions/`, design notes in `docs/design/`. Do not add plan, status or handoff files to this repository, and no backup or archive folders: git keeps the history.
+- The heavy gates (build, typecheck, Playwright, integration and the other process-spawning projects) run under the machine lock: `node .dev/pm/tools/mcslock.mjs dist -- <command>`.
+
 ## Work-package markers and `.dev/`
 
 - Some shared files contain `// @wp-begin WP-nn` … `// @wp-end WP-nn` blocks. They mark which work package owns the lines and are removed only by the planned cleanup; do not delete them or edit inside another work package's block.
-- `.dev/` is git-ignored (`.git/info/exclude`; the Python-free guard skips folders named `.dev`) and holds local working material: `mcs-v4/` (the V4 plan and decisions, the orchestration kit with `wp-gate.mjs` and `mcslock.mjs`, QA reports, backups), `workflows/` (Workflow scripts), `showcase/`, `mcs-archive/`. Nothing there is part of the product.
-- **Open work:** WP-123 (responsive/keyboard/language contract suite and the rewrite of `skeleton.spec.ts`) and WP-124 (final UI sweep: strict literal-text audit, retire the deprecated helpers, retune the bundle budget) are not finished; their partial files are in `.dev/mcs-v4/wip-wp123-124/`. M7 (hardening) and M8 (publication, history rewrite) have not started.
+- `.dev/` is git-ignored (`.git/info/exclude`; the Python-free guard skips folders named `.dev`) and holds only `pm/`. `git clean -xfd` would delete it together with the planning repository. Nothing there is part of the product.
