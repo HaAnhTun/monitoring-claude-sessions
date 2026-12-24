@@ -77,7 +77,7 @@ export interface WorkspaceSidebarProps {
   open?: boolean;
   /** The overlay asks to be closed (Escape, a click outside, a selection). */
   onClose?: () => void;
-  /** The button that opened the overlay: Escape gives the focus back to it, and a click on it is not a click outside. */
+  /** The button that opens the overlay: Escape gives the focus back to it, and a click on it is not a click outside. */
   returnFocusRef?: RefObject<HTMLElement | null>;
   onNewSession: (target: NewSessionTarget) => void;
   onOtherFolder: () => void;

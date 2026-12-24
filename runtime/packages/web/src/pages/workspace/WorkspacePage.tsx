@@ -12,6 +12,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -244,13 +245,16 @@ function WorkspaceScreen(): ReactNode {
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const columnPresent = authenticated && terminal.data?.capabilities.available !== false;
   const collapsed = prefs.workspaceCollapsed;
-  // what opened the overlay gets the focus back: the toggle of the header, or the button of a notice
-  const openerRef = useRef<HTMLElement | null>(null);
-  const openOverlay = useCallback(() => {
-    const active = document.activeElement;
-    openerRef.current = toggleRef.current ?? (active instanceof HTMLElement ? active : null);
-    setOverlayOpen(true);
-  }, []);
+  // What opens the overlay gets the focus back, and a press on it is not a press outside: the toggle of the header, or the
+  // button of a notice. It is resolved when read, because a session started from the open list swaps the notice for a header.
+  const listOpenerRef = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return toggleRef.current ?? document.querySelector<HTMLElement>(`button[data-opens="${PROJECT_LIST_ID}"]`);
+      },
+    }),
+    [],
+  );
   // the button of a notice goes away with the folded column: the focus moves into the list it brought back
   const focusList = useRef(false);
   useEffect(() => {
@@ -266,9 +270,8 @@ function WorkspaceScreen(): ReactNode {
         expanded: overlay ? overlayOpen : !collapsed,
         controlsId: PROJECT_LIST_ID,
         onToggle: () => {
-          if (!overlay) setPref('workspaceCollapsed', !collapsed);
-          else if (overlayOpen) setOverlayOpen(false);
-          else openOverlay();
+          if (overlay) setOverlayOpen((open) => !open);
+          else setPref('workspaceCollapsed', !collapsed);
         },
       }
     : null;
@@ -369,7 +372,7 @@ function WorkspaceScreen(): ReactNode {
           eventsOpen={eventsOpen}
           open={overlayOpen}
           onClose={closeOverlay}
-          returnFocusRef={openerRef}
+          returnFocusRef={listOpenerRef}
           onNewSession={setNewTarget}
           onOtherFolder={otherFolder}
           onResume={resume}
@@ -397,7 +400,7 @@ function WorkspaceScreen(): ReactNode {
         onOpenList={
           columnPresent && (overlay || collapsed)
             ? () => {
-                if (overlay) openOverlay();
+                if (overlay) setOverlayOpen(true);
                 else {
                   focusList.current = true;
                   setPref('workspaceCollapsed', false);

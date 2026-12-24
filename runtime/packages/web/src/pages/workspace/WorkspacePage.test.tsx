@@ -846,6 +846,48 @@ describe('the project list toggle (design 2.4)', () => {
     expect(screen.queryByRole('dialog', { name: msg('workspace.sidebar.label') })).toBeNull();
     expect(opener).toHaveFocus();
   });
+
+  /** Opens the list from the button of the notice, then starts a session from inside it: the list stays open and the
+   * notice gives way to the header of the new session. */
+  async function startFromTheList(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+    stubOverlay(true);
+    const created = makeTerminalSession(5);
+    const rig = renderPage({
+      handlers: {
+        terminalCreateSession: () => {
+          rig.server.state = makeTerminalState([created]);
+          return { session: created };
+        },
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: msg('workspace.pane.toggleList') }));
+    const list = await screen.findByRole('dialog', { name: msg('workspace.sidebar.label') });
+    await user.click(
+      (await within(list).findAllByRole('button', { name: new RegExp(msg('workspace.newSession')) }))[0]!,
+    );
+    const confirm = await screen.findByRole('dialog', { name: msg('workspace.dialog.new.title') });
+    await user.click(within(confirm).getByRole('button', { name: msg('workspace.dialog.new.confirm') }));
+    await screen.findByRole('heading', { level: 1, name: created.name });
+    expect(rig.rendered.container.querySelector('.workspace')).toHaveAttribute('data-list', 'open');
+    return rig.rendered.container;
+  }
+
+  it('TC-AUDUX-09 gives the focus to the header toggle when the button that opened the list is gone', async () => {
+    const user = userEvent.setup();
+    await startFromTheList(user);
+    const list = screen.getByRole('dialog', { name: msg('workspace.sidebar.label') });
+    await user.click(within(list).getByRole('searchbox', { name: msg('workspace.filter.label') }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: msg('workspace.sidebar.label') })).toBeNull();
+    expect(screen.getByRole('button', { name: msg('workspace.pane.toggleList') })).toHaveFocus();
+  });
+
+  it('TC-AUDUX-09 closes the list with the header toggle after another button opened it', async () => {
+    const user = userEvent.setup();
+    const container = await startFromTheList(user);
+    await user.click(screen.getByRole('button', { name: msg('workspace.pane.toggleList') }));
+    expect(container.querySelector('.workspace')).toHaveAttribute('data-list', 'closed');
+  });
 });
 
 describe('the data keys', () => {
