@@ -73,7 +73,7 @@ interface Env {
   readonly ingest: { hintSession: ReturnType<typeof vi.fn<(id: string) => void>> };
 }
 
-async function makeEnv(): Promise<Env> {
+async function makeEnv(o: { terminal?: Readonly<Record<string, unknown>> } = {}): Promise<Env> {
   const root = makeTemp('user-services').path;
   const skill = path.join(root, 'skill');
   mkdirSync(path.join(skill, 'config'), { recursive: true });
@@ -84,6 +84,9 @@ async function makeEnv(): Promise<Env> {
   mkdirSync(repo);
   const clock = new FakeClock(NOW);
   const { ws } = await initWorkspace({ repo, name: 'Demo', slug: 'demo', clock, newId: () => ID, kind: 'user' });
+  if (o.terminal !== undefined) {
+    writeFileSync(path.join(ws.dir, 'runtime.json'), JSON.stringify({ schema_version: 1, terminal: o.terminal }));
+  }
   const { logger, calls } = fakeLogger();
   const ctx = await buildInstanceContext({
     instanceDir: ws.dir,
@@ -429,6 +432,82 @@ describe('the terminal component: stop', () => {
     expect(proc.listeners.size).toBe(1);
     proc.exit();
     expect(service.calls).toContain('emergencyKillSync');
+  });
+});
+
+describe('the restore list (ADR 0113)', () => {
+  const fileOf = (env: Env): string => path.join(env.ctx.instanceDir, 'data', 'terminal-restore.json');
+  const read = (env: Env): { running: boolean; lastRun: { reason: string } | null } =>
+    JSON.parse(readFileSync(fileOf(env), 'utf8')) as { running: boolean; lastRun: { reason: string } | null };
+
+  it('opens a run after the sweep and then listens to the terminals', async () => {
+    const env = await makeEnv();
+    const seen: string[] = [];
+    const service = scripted({
+      sweepOrphans: () => {
+        seen.push(`sweep, file ${String(existsSync(fileOf(env)))}`);
+        return Promise.resolve({ files: 0, killed: 0, skipped: 0 });
+      },
+      onChange: () => {
+        seen.push(`listen, file ${String(existsSync(fileOf(env)))}`);
+        return () => undefined;
+      },
+    });
+    const services = build(env, { terminalService: service, exitHook: new FakeProcess() });
+    // the host listens from the start on
+    seen.length = 0;
+    await component(services, 'terminal').start();
+    expect(seen).toEqual(['sweep, file false', 'listen, file true']);
+    expect(read(env).running).toBe(true);
+    await expect(services.terminal?.restore?.list()).resolves.toMatchObject({ available: true, policy: 'ask' });
+  });
+
+  it('a stop that no drain came before closes the run as signal, before the sessions are ended', async () => {
+    const env = await makeEnv();
+    let atShutdown: unknown;
+    const service = scripted({
+      liveCount: () => 0,
+      shutdown: () => {
+        atShutdown = read(env);
+        return Promise.resolve();
+      },
+    });
+    const services = build(env, { terminalService: service, exitHook: new FakeProcess() });
+    await component(services, 'terminal').start();
+    await component(services, 'terminal').stop(NOW + 5000);
+    expect(atShutdown).toMatchObject({ running: false, lastRun: { reason: 'signal' } });
+    expect(read(env)).toMatchObject({ running: false, lastRun: { reason: 'signal' } });
+  });
+
+  it('records the reason of the drain that the census was told', async () => {
+    const env = await makeEnv();
+    const services = build(env, { terminalService: scripted({ liveCount: () => 0 }), exitHook: new FakeProcess() });
+    await component(services, 'terminal').start();
+    services.census.beginDrain({ reason: 'upgrade', force: false });
+    await component(services, 'terminal').stop(NOW + 5000);
+    expect(read(env).lastRun).toMatchObject({ reason: 'upgrade' });
+  });
+
+  it('the policy off makes no service and touches no file', async () => {
+    const env = await makeEnv({ terminal: { restore: 'off' } });
+    const services = build(env);
+    await startAll(services);
+    expect(services.terminal?.restore).toBeNull();
+    for (const c of [...services.components].reverse()) await c.stop(NOW + 5000);
+    expect(existsSync(fileOf(env))).toBe(false);
+  });
+
+  it('a host without a terminal backend has none and touches no file', async () => {
+    const env = await makeEnv();
+    const services = build(env, {
+      terminal: {
+        backend: new FakePtyBackend({ support: { supported: false, reason: 'native-missing' } }),
+        env: () => ({}),
+      },
+    });
+    await startAll(services);
+    expect(services.terminal?.restore).toBeNull();
+    expect(existsSync(fileOf(env))).toBe(false);
   });
 });
 

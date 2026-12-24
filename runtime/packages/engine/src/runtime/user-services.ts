@@ -13,6 +13,7 @@ import type { ControlShutdownReason } from '@mcs/shared/protocol';
 
 import type { FolderService } from '../folders/service.ts';
 import type { TerminalHost } from '../terminal/host.ts';
+import type { DrainInfo } from '../terminal/restore-recorder.ts';
 import type { AccessMint, AccessService } from './access-service.ts';
 import type { RuntimeComponent } from './instance-runtime.ts';
 
@@ -33,8 +34,11 @@ export interface TerminalCensusEntry {
 export interface TerminalCensus {
   count(): number;
   sessions(limit: number): readonly TerminalCensusEntry[];
-  /** From now on no session may start; one that is starting is cancelled. Idempotent, and it ends nothing that runs. */
-  beginDrain(): void;
+  /**
+   * From now on no session may start; one that is starting is cancelled. Idempotent, and it ends nothing that runs. `info` says why
+   * the run ends (the restore list records it); a caller that does not know leaves it out.
+   */
+  beginDrain(info?: DrainInfo): void;
 }
 
 /** The control op `access` asks for a code: one-use, short-lived, in memory only (ADR 0094). `AccessService.mint` is one. */
@@ -114,7 +118,7 @@ export function decideShutdown(i: ShutdownDecisionInput): ShutdownDecision {
     if (live !== 0) return { allow: false, live };
   }
   try {
-    i.census.beginDrain();
+    i.census.beginDrain({ reason: i.reason, force: i.force });
   } catch {
     return { allow: true, drained: false };
   }

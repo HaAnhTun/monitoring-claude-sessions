@@ -37,6 +37,7 @@ import {
   TerminalNameParamsSchema,
   TerminalStateSchema,
 } from './terminal.ts';
+import { RestoreForgetBodySchema, RestoreForgetResponseSchema, TerminalRestorableResponseSchema } from './restore.ts';
 
 const SID = '0b9f3f3e-6f0e-4c1e-9a53-0f4f2f1c9d11';
 const AT = '2026-10-11T10:00:00.000Z';
@@ -281,12 +282,17 @@ const TABLE: [RouteId, string, string, string, ErrorCode[]][] = [
       'terminal_limit',
     ],
   ],
+  ['terminalRestorable', 'GET', '/api/v3/terminal/restorable', '', []],
+  ['terminalRestorableForget', 'POST', '/api/v3/terminal/restorable/forget', '', ['terminal_unavailable']],
 ];
 
 /** The routes of the projects area: every one of them needs the session cookie (design 03 7.2). */
 const PROJECT_ROUTE_IDS: readonly RouteId[] = ['listFolders', 'addFolder', 'removeFolder', 'sessionResume'];
 
-/** The routes of the terminal: the list and the feed, the socket and the five commands; every one needs the session cookie. */
+/**
+ * The routes of the terminal: the list and the feed, the socket and the five commands, and the restore list with its forget; every
+ * one needs the session cookie.
+ */
 const TERMINAL_ROUTE_IDS: readonly RouteId[] = [
   'terminalState',
   'terminalEvents',
@@ -296,6 +302,8 @@ const TERMINAL_ROUTE_IDS: readonly RouteId[] = [
   'terminalPickFolder',
   'terminalResume',
   'terminalOpenNative',
+  'terminalRestorable',
+  'terminalRestorableForget',
 ];
 
 /** The write routes, spelled out here as the independent expectation of `WRITE_ROUTE_IDS` of the registry. */
@@ -310,6 +318,7 @@ const EXPECTED_WRITE_ROUTE_IDS: readonly string[] = [
   'terminalPickFolder',
   'terminalResume',
   'terminalOpenNative',
+  'terminalRestorableForget',
 ];
 
 /** Every open route (any local client that passes the guards): the monitoring reads, the nudge and the session probe. */
@@ -368,8 +377,9 @@ describe('route registry (03 6.1, 13)', () => {
     const all: readonly string[] = ROUTE_IDS;
     const own = all.filter((id) => id !== 'explainCompletion');
     expect([...own].sort()).toEqual(TABLE.map(([id]) => id).sort());
-    expect(own).toHaveLength(49);
-    expect(all).toHaveLength(all.includes('explainCompletion') ? 50 : 49);
+    // 51: the restore list and its forget (ADR 0113) are two more rows
+    expect(own).toHaveLength(51);
+    expect(all).toHaveLength(all.includes('explainCompletion') ? 52 : 51);
     expect(Object.keys(routes).sort()).toEqual([...ROUTE_IDS].sort());
   });
 
@@ -476,6 +486,7 @@ describe('route registry (03 6.1, 13)', () => {
       'terminalCreateSession',
       'terminalOpenNative',
       'terminalPickFolder',
+      'terminalRestorableForget',
       'terminalResume',
       'terminalSocket',
     ]);
@@ -542,7 +553,8 @@ describe('route metadata (02 2.1, A1)', () => {
       expect(routes[id].access, id).toBe(expected);
     }
     expect(ROUTE_IDS.filter((id) => routes[id].access === 'reader')).toHaveLength(9);
-    expect(ROUTE_IDS.filter((id) => routes[id].access === 'session')).toHaveLength(13);
+    // 15: the restore list and its forget (ADR 0113) need the cookie as well
+    expect(ROUTE_IDS.filter((id) => routes[id].access === 'session')).toHaveLength(15);
     expect(ROUTE_IDS.filter((id) => routes[id].access === 'ticket')).toEqual(['authExchange']);
   });
 
@@ -725,6 +737,7 @@ describe('access and terminal routes (CAW-09, design 02 2.1)', () => {
       'terminalPickFolder',
       'terminalResume',
       'terminalOpenNative',
+      'terminalRestorableForget',
     ] as const) {
       expect(routes[id].method, id).toBe('POST');
       expect(routes[id].body, id).not.toBeNull();
@@ -734,7 +747,7 @@ describe('access and terminal routes (CAW-09, design 02 2.1)', () => {
       );
       expect(routes[id].successStatus, id).toBe(200);
     }
-    for (const id of ['terminalState', 'terminalEvents', 'terminalSocket'] as const) {
+    for (const id of ['terminalState', 'terminalEvents', 'terminalSocket', 'terminalRestorable'] as const) {
       expect(routes[id].method, id).toBe('GET');
       expect(routes[id].body, id).toBeNull();
       expect(routes[id].maxBodyBytes, id).toBe(0);
@@ -785,6 +798,26 @@ describe('access and terminal routes (CAW-09, design 02 2.1)', () => {
       const keys = Object.keys(routes[id].body.shape);
       for (const forbidden of ['command', 'args', 'env', 'cmd', 'argv']) expect(keys, id).not.toContain(forbidden);
     }
+  });
+
+  it('the restore list is a read and its one write only forgets: entry ids in, a count out, no path, command or session id', () => {
+    expect(routes.terminalRestorable.response).toBe(TerminalRestorableResponseSchema);
+    expect(routes.terminalRestorable.body).toBeNull();
+    expect(routes.terminalRestorableForget.body).toBe(RestoreForgetBodySchema);
+    expect(routes.terminalRestorableForget.response).toBe(RestoreForgetResponseSchema);
+    const body = routes.terminalRestorableForget.body;
+    const id = (n: number): string => `r_${n.toString(16).padStart(12, '0')}`;
+    expect(body.safeParse({ ids: [id(1)] }).success).toBe(true);
+    expect(body.safeParse({ ids: Array.from({ length: 64 }, (_, i) => id(i)) }).success).toBe(true);
+    expect(body.safeParse({ ids: Array.from({ length: 65 }, (_, i) => id(i)) }).success).toBe(false);
+    expect(body.safeParse({ ids: [] }).success).toBe(false);
+    expect(body.safeParse({ ids: [SID] }).success).toBe(false);
+    for (const key of ['path', 'command', 'args', 'sessionId'])
+      expect(body.safeParse({ ids: [id(1)], [key]: 'x' }).success, key).toBe(false);
+    expect(ACCESS_POLICY.terminalRestorable).toBe('session');
+    expect(ACCESS_POLICY.terminalRestorableForget).toBe('session');
+    expect(WRITE_ROUTE_IDS).toContain('terminalRestorableForget');
+    expect(WRITE_ROUTE_IDS).not.toContain('terminalRestorable');
   });
 
   it('the registry names every error code of a route in its row: the browser and the CLI read the column', () => {

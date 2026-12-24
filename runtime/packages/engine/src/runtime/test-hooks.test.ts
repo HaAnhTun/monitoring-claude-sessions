@@ -158,6 +158,21 @@ describe('FAKE_TERMINALS (06 1.7): scripted terminal sessions for the stop guard
     expect([...stamps].sort()).toEqual(stamps);
   });
 
+  it('forwards what the drain is told: the reason and the force flag reach the wrapped census', () => {
+    const told: unknown[] = [];
+    const census: TerminalCensus = {
+      count: () => 0,
+      sessions: () => [],
+      beginDrain: (info) => {
+        told.push(info);
+      },
+    };
+    const wrapped = withFakeTerminals(census, { ...ON, MCS_TEST_FAKE_TERMINALS: '1' });
+    wrapped.beginDrain({ reason: 'upgrade', force: true });
+    wrapped.beginDrain();
+    expect(told).toEqual([{ reason: 'upgrade', force: true }, undefined]);
+  });
+
   it('hands the drain to the wrapped census and ends nothing itself', () => {
     const census = realCensus();
     const wrapped = withFakeTerminals(census, { ...ON, MCS_TEST_FAKE_TERMINALS: '1' });

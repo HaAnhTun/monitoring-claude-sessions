@@ -14,6 +14,7 @@ import {
   capabilitiesOf,
   createTerminalHost,
   type HostExit,
+  type HostRestore,
   type HostViewer,
   type TerminalHost,
 } from './host.ts';
@@ -129,6 +130,8 @@ interface RigOptions {
   readonly picker?: { pick: (signal: AbortSignal) => Promise<string | null> } | null;
   /** The native launcher; `undefined` for a host without one. */
   readonly native?: { available: boolean; via?: 'windows-terminal' | 'console' } | null;
+  /** The restore list of the host; absent for a host without one. */
+  readonly restore?: HostRestore | null;
 }
 
 function rig(o: RigOptions = {}) {
@@ -177,6 +180,7 @@ function rig(o: RigOptions = {}) {
     picker,
     clock,
     ...(native === undefined ? {} : { native }),
+    ...(o.restore === undefined ? {} : { restore: o.restore }),
   });
   return { host, service, backend, linker, planResume, clock, deps, pick, nativeOpen };
 }
@@ -822,6 +826,58 @@ describe('census: what a stop must not drop', () => {
     const error = await failure(r.host.sessions.create({ path: OTHER }));
     expect((error as TerminalError).code).toBe('SHUTTING_DOWN');
     expect(r.host.census.count()).toBe(1);
+  });
+});
+
+describe('the restore list of the host', () => {
+  function restoreScript(order: string[] = []) {
+    return {
+      list: vi.fn<HostRestore['list']>(() => Promise.reject(new Error('unused'))),
+      forget: vi.fn<HostRestore['forget']>(() => Promise.resolve(0)),
+      adopt: vi.fn<HostRestore['adopt']>(),
+      freeze: vi.fn<HostRestore['freeze']>(() => {
+        order.push('freeze');
+        return Promise.resolve();
+      }),
+    };
+  }
+
+  it('is what the host was given, or none', () => {
+    const restore = restoreScript();
+    expect(rig({ restore }).host.restore).toBe(restore);
+    expect(rig().host.restore).toBeNull();
+  });
+
+  it('adopts the terminal of a resume that continues the session', async () => {
+    const restore = restoreScript();
+    const r = rig({ restore });
+    const row = await r.host.resume({ sessionId: SESSION_ID, fork: false });
+    expect(restore.adopt).toHaveBeenCalledExactlyOnceWith(row.name, SESSION_ID);
+  });
+
+  it('adopts nothing for a copy, a new session, a window of the own terminal or a resume that did not start', async () => {
+    const restore = restoreScript();
+    const r = rig({ restore, native: { available: true }, config: { maxSessions: 2 } });
+    await r.host.resume({ sessionId: SESSION_ID, fork: true });
+    await r.host.openNative({ sessionId: SESSION_ID, fork: false });
+    await r.host.sessions.create({ path: OTHER });
+    await failure(r.host.resume({ sessionId: SESSION_ID, fork: false }));
+    r.planResume.mockRejectedValueOnce(new ResumeRefusal('transcript_gone'));
+    await failure(r.host.resume({ sessionId: SESSION_ID, fork: false }));
+    expect(restore.adopt).not.toHaveBeenCalled();
+  });
+
+  it('freezes the list with the reason of the drain before the service stops new sessions', () => {
+    const order: string[] = [];
+    const restore = restoreScript(order);
+    const r = rig({ restore });
+    const drain = vi.spyOn(r.service, 'beginDrain').mockImplementation(() => {
+      order.push('drain');
+    });
+    r.host.census.beginDrain({ reason: 'restart', force: true });
+    expect(restore.freeze).toHaveBeenCalledExactlyOnceWith({ reason: 'restart', force: true });
+    expect(order).toEqual(['freeze', 'drain']);
+    expect(drain).toHaveBeenCalledTimes(1);
   });
 });
 

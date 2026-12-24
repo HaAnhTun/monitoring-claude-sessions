@@ -61,6 +61,7 @@ import { ErrorItemSchema, HealthReportSchema, HookProbeResultSchema, InstanceInf
 import { CountSchema, ProbeSessionIdSchema, ProjectIdSchema, SessionIdSchema, intString } from './ids.ts';
 import { LegacyHealthSchema } from './legacy-health.ts';
 import { PanelKeySchema, PanelResponseSchema } from './panels.ts';
+import { RestoreForgetBodySchema, RestoreForgetResponseSchema, TerminalRestorableResponseSchema } from './restore.ts';
 import {
   AuthSessionResponseSchema,
   CreateSessionBodySchema,
@@ -947,6 +948,40 @@ export const routes = {
     access: 'session',
   }),
   // @wp-end CAW-145
+  // @wp-begin CAW-93
+  // the restore list (ADR 0113): the conversations of the last run that can be offered for resume. There is no start here: a
+  // restore is the browser's call of `terminalResume`. The cookie only, no Bearer value
+  terminalRestorable: defineRoute({
+    id: 'terminalRestorable',
+    method: 'GET',
+    path: '/api/v3/terminal/restorable',
+    params: null,
+    query: null,
+    body: null,
+    response: TerminalRestorableResponseSchema,
+    successStatus: 200,
+    errors: [],
+    summary:
+      'The conversations that were open in the workspace and can be offered for resume, with why one cannot; empty where nothing is kept.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  terminalRestorableForget: defineRoute({
+    id: 'terminalRestorableForget',
+    method: 'POST',
+    path: '/api/v3/terminal/restorable/forget',
+    params: null,
+    query: null,
+    body: RestoreForgetBodySchema,
+    response: RestoreForgetResponseSchema,
+    successStatus: 200,
+    errors: ['terminal_unavailable'],
+    summary:
+      'Removes entries from the restore list; an unknown id is not an error and the answer counts what went. No process is touched.',
+    contentType: 'application/json',
+    access: 'session',
+  }),
+  // @wp-end CAW-93
   // @wp-begin WP-29
   explainCompletion: defineRoute({
     id: 'explainCompletion',
@@ -1026,6 +1061,8 @@ export const ACCESS_POLICY: Readonly<Record<RouteId, RouteAccess>> = {
   terminalPickFolder: 'session',
   terminalResume: 'session',
   terminalOpenNative: 'session',
+  terminalRestorable: 'session',
+  terminalRestorableForget: 'session',
   explainCompletion: 'open',
 };
 
@@ -1044,6 +1081,7 @@ export const WRITE_ROUTE_IDS: readonly RouteId[] = [
   'terminalPickFolder',
   'terminalResume',
   'terminalOpenNative',
+  'terminalRestorableForget',
 ];
 
 // ---- URL building --------------------------------------------------------------------------------------------------

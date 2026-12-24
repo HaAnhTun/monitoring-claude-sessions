@@ -59,6 +59,8 @@ sent. The contract rules (versioning, errors, pagination) are in `docs/decisions
 | [`terminalPickFolder`](#terminalpickfolder) | POST | `/api/v3/terminal/pick-folder` | session | Opens the folder dialog of the computer and answers the chosen folder, or null when the dialog was closed. |
 | [`terminalResume`](#terminalresume) | POST | `/api/v3/terminal/resume` | session | Resumes a monitored session in a new terminal (claude --resume), or a copy of it with fork; the engine plans the folder and the arguments. |
 | [`terminalOpenNative`](#terminalopennative) | POST | `/api/v3/terminal/open-native` | session | Opens a monitored session in a new window of the person's own terminal (claude --resume); the engine plans the folder and the arguments. |
+| [`terminalRestorable`](#terminalrestorable) | GET | `/api/v3/terminal/restorable` | session | The conversations that were open in the workspace and can be offered for resume, with why one cannot; empty where nothing is kept. |
+| [`terminalRestorableForget`](#terminalrestorableforget) | POST | `/api/v3/terminal/restorable/forget` | session | Removes entries from the restore list; an unknown id is not an error and the answer counts what went. No process is touched. |
 | [`explainCompletion`](#explaincompletion) | GET | `/api/v3/completion` | open | Whether an unattended run really finished: the outcome (completed, failed or not terminal), the lifecycle state and the evidence. Give exactly one of session (a session id), label (an exact, case-sensitive label, 1..200 characters) and attemptPart (0..512 characters; the empty part is allowed). A terminal outcome rests on observed evidence only. |
 
 ## Access
@@ -656,6 +658,29 @@ Opens a monitored session in a new window of the person's own terminal (claude -
 - Body: `sessionId` (required), `fork` ([`api/terminalOpenNative.body.schema.json`](../../schemas/api/terminalOpenNative.body.schema.json))
 - Response: [`api/terminalOpenNative.response.schema.json`](../../schemas/api/terminalOpenNative.response.schema.json)
 - Specific errors: `session_not_found`, `resume_unavailable`, `folder_invalid`, `claude_not_found`, `terminal_unavailable`, `terminal_limit`
+
+## terminalRestorable
+
+`GET /api/v3/terminal/restorable`
+
+The conversations that were open in the workspace and can be offered for resume, with why one cannot; empty where nothing is kept.
+
+- Success: 200 `application/json`
+- Access: session
+- Response: [`api/terminalRestorable.response.schema.json`](../../schemas/api/terminalRestorable.response.schema.json)
+- Specific errors: none
+
+## terminalRestorableForget
+
+`POST /api/v3/terminal/restorable/forget`
+
+Removes entries from the restore list; an unknown id is not an error and the answer counts what went. No process is touched.
+
+- Success: 200 `application/json`
+- Access: session
+- Body: `ids` (required) ([`api/terminalRestorableForget.body.schema.json`](../../schemas/api/terminalRestorableForget.body.schema.json))
+- Response: [`api/terminalRestorableForget.response.schema.json`](../../schemas/api/terminalRestorableForget.response.schema.json)
+- Specific errors: `terminal_unavailable`
 
 ## explainCompletion
 

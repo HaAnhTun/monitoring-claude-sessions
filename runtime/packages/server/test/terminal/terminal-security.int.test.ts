@@ -1053,6 +1053,84 @@ describe('logout (TC-SEC-02)', () => {
   });
 });
 
+describe('the restore routes (ADR 0113): the session cookie, the page and nothing else', () => {
+  const body = JSON.stringify({ ids: ['r_0123456789ab'] });
+  const port = () => ({
+    list: vi.fn(() =>
+      Promise.resolve({
+        available: true,
+        policy: 'ask' as const,
+        lastRun: null,
+        entries: [],
+        spacingMs: 400,
+        maxSessions: 8,
+      }),
+    ),
+    forget: vi.fn(() => Promise.resolve(1)),
+  });
+
+  async function withRestore() {
+    const s = await startStack();
+    const restore = port();
+    Object.assign(s.ports, { restore });
+    const { valid } = await cookieStates(s);
+    return { s, restore, valid };
+  }
+
+  it('refuses no cookie and the control token as a Bearer value on both routes with 401', async () => {
+    const { s, restore } = await withRestore();
+    for (const credential of [{}, { bearer: CONTROL_TOKEN }]) {
+      for (const id of ['terminalRestorable', 'terminalRestorableForget'] as const) {
+        const reply = await send(s, methodOf(id), pathOf(id), credential);
+        expect([reply.status, codeOf(reply)], id).toEqual([401, 'access_required']);
+      }
+    }
+    expect(restore.list).not.toHaveBeenCalled();
+    expect(restore.forget).not.toHaveBeenCalled();
+  });
+
+  it('refuses a foreign Host, a foreign Origin and a cross-site request with a valid cookie, and serves the page', async () => {
+    const { s, restore, valid } = await withRestore();
+    const forget = pathOf('terminalRestorableForget');
+    const refused: [string, HttpReply, ErrorCode][] = [
+      [
+        'host',
+        await send(s, 'GET', pathOf('terminalRestorable'), { cookie: valid, host: 'evil.example' }),
+        'host_not_allowed',
+      ],
+      [
+        'origin',
+        await send(s, 'POST', forget, { cookie: valid, body, origin: 'http://evil.example' }),
+        'origin_not_allowed',
+      ],
+      ['no origin', await send(s, 'POST', forget, { cookie: valid, body, origin: null }), 'origin_not_allowed'],
+      [
+        'cross-site write',
+        await send(s, 'POST', forget, { cookie: valid, body, headers: { 'Sec-Fetch-Site': 'cross-site' } }),
+        'cross_site_request',
+      ],
+      [
+        'csrf header',
+        await send(s, 'POST', forget, {
+          cookie: valid,
+          body,
+          contentHeaders: false,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+        'csrf_rejected',
+      ],
+    ];
+    for (const [label, reply, code] of refused) expect([reply.status, codeOf(reply)], label).toEqual([403, code]);
+    expect(restore.list).not.toHaveBeenCalled();
+    expect(restore.forget).not.toHaveBeenCalled();
+
+    expect((await send(s, 'GET', pathOf('terminalRestorable'), { cookie: valid })).status).toBe(200);
+    const done = await send(s, 'POST', forget, { cookie: valid, body });
+    expect([done.status, JSON.parse(done.body)]).toEqual([200, { forgotten: 1 }]);
+    expect(restore.forget).toHaveBeenCalledExactlyOnceWith(['r_0123456789ab']);
+  });
+});
+
 describe('the log file', () => {
   it('holds no code, credential, cookie, session name, folder or token after a run of all of the above', async () => {
     const s = await startStack();

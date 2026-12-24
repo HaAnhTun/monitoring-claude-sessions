@@ -1,9 +1,10 @@
 // The terminal side of the user instance as one object (CAW-32, design 02 section 9, ADR 0084): the route modules the boot code
 // mounts beside the built-in ones, the upgrade registry its `http.on('upgrade')` listener is made from, and the one `close()` the
-// shutdown awaits before the HTTP server closes. The pieces exist already (the auth routes, the terminal routes, the event feed,
-// the socket route and its gateway, the folder routes); this module only builds them from the same host and the same access
-// service, so that the boot code has one thing to wire and the sockets and streams have one thing to close.
-//   - The modules are returned in a fixed order: auth, terminal, events, socket, folders (the last only with a folder service).
+// shutdown awaits before the HTTP server closes. The pieces exist already (the auth routes, the terminal routes, the restore
+// routes, the event feed, the socket route and its gateway, the folder routes); this module only builds them from the same host and
+// the same access service, so that the boot code has one thing to wire and the sockets and streams have one thing to close.
+//   - The modules are returned in a fixed order: auth, terminal, restore, events, socket, folders (the last only with a folder
+//     service).
 //   - `ports` is the terminal host or `null` (an instance without a usable host: the routes then say `terminal_unavailable`).
 //   - `close()` ends every socket with 1001 `shutting_down` and waits for the grace of the gateway, then destroys the event
 //     streams. It is idempotent and safe before any request. The server never starts a process; nothing here logs a name or a path.
@@ -12,6 +13,7 @@ import type { AccessService, Logger } from '@mcs/engine';
 import type { AppContext, RouteModule } from '../route-adapter.ts';
 import { createAuthRoutes } from '../routes/auth.ts';
 import { createFolderRoutes, type FolderRoutesOptions } from '../routes/folders.ts';
+import { createTerminalRestoreRoutes } from '../routes/terminal-restore.ts';
 import { createTerminalRoutes } from '../routes/terminal.ts';
 import { createTerminalSocketRoutes } from '../routes/terminal-socket.ts';
 import { createTerminalEventsRoutes, type TerminalEventLimits, type TerminalEvents } from './events.ts';
@@ -57,6 +59,7 @@ export function createTerminalServer(options: TerminalServerOptions): TerminalSe
   const modules: RouteModule[] = [
     createAuthRoutes({ access, instanceId: ctx.instanceId }),
     createTerminalRoutes({ ports, epoch: ctx.db.epoch, now: () => ctx.clock.now() }),
+    createTerminalRestoreRoutes({ ports, now: () => ctx.clock.now() }),
     createTerminalEventsRoutes({
       ports,
       access,

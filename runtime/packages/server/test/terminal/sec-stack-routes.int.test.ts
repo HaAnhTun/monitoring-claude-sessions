@@ -206,6 +206,7 @@ const WRITE_BODIES: Partial<Record<RouteId, (s: Stack) => unknown>> = {
   terminalPickFolder: () => ({}),
   terminalResume: () => ({ sessionId: RESUMABLE }),
   terminalOpenNative: () => ({ sessionId: RESUMABLE }),
+  terminalRestorableForget: () => ({ ids: ['r_000000000000'] }),
 };
 
 function bodyOf(s: Stack, id: RouteId): unknown {

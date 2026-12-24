@@ -9,7 +9,9 @@
 //     shared, the importer hint is `ingest.hintSession`, the process table is `listDescendantPids`);
 //   - the folder picker (the Windows dialog; the fake one of the testkit under the test hook);
 //   - the terminal host over them, and the access service (the control token is read from `run/control.token`, which boot writes
-//     after the runtime was created, so it is read at each check).
+//     after the runtime was created, so it is read at each check);
+//   - the restore list (ADR 0113, `data/terminal-restore.json`), unless `terminal.restore` is `off` or there is no terminal
+//     backend. It opens its run after the sweep, then hears the terminals and the linker; a stop freezes it before anything is ended.
 // Three components start in this order and stop in the reverse order: `folders`, `terminal-link`, `terminal`. The terminal one
 // sweeps the registry of a dead run first (at most 10 s; a failing or slow sweep never keeps the app down), registers the
 // synchronous kill of every process at `process.on('exit')`, and at stop kills every session (`shutdown`), then takes the hook off
@@ -31,6 +33,9 @@ import { createFolderPicker, type FolderPickerPort } from '../terminal/folder-pi
 import { createTerminalHost } from '../terminal/host.ts';
 import type { TerminalService } from '../terminal/manager.ts';
 import { createRealNativeTerminal, type NativeTerminal } from '../terminal/native-terminal.ts';
+import { createRestoreRecorder } from '../terminal/restore-recorder.ts';
+import { createRestoreService, type RestoreService } from '../terminal/restore-service.ts';
+import { createRestoreStore, restoreFileOf } from '../terminal/restore-store.ts';
 import { assertNotLink } from '../workspace/fsio.ts';
 import { createAccessService } from './access-service.ts';
 import type { InstanceContext } from './context.ts';
@@ -179,7 +184,33 @@ export function createUserServices(
           platform: options.terminal?.platform ?? hostPlatform,
           ...(options.terminal?.env === undefined ? {} : { env: options.terminal.env }),
         });
-  const host = createTerminalHost({ service: terminal, folders, linker, picker, native, clock: ctx.clock });
+
+  /** The restore list, or none: with the policy `off` or without a backend its file is left as it is. */
+  function restoreList(): RestoreService | null {
+    const { restore: policy, restoreSpacingMs, maxSessions } = ctx.config.runtime.terminal;
+    if (policy === 'off' || !terminal.status().supported) return null;
+    const store = createRestoreStore({ file: restoreFileOf(ctx.instanceDir), now: () => ctx.clock.now() });
+    return createRestoreService({
+      store,
+      recorder: createRestoreRecorder({ store, clock: ctx.clock, logger: ctx.logger }),
+      clock: ctx.clock,
+      logger: ctx.logger,
+      policy,
+      spacingMs: restoreSpacingMs,
+      maxSessions,
+      folders,
+      linker,
+      hintSession: (sessionUid) => {
+        services.ingest.hintSession(sessionUid);
+      },
+      liveCount: () => terminal.liveCount(),
+      bootedAtMs: ctx.clock.now(),
+    });
+  }
+  const restore = restoreList();
+  /** The ways out of the listeners of the restore list. */
+  const unheard: (() => void)[] = [];
+  const host = createTerminalHost({ service: terminal, folders, linker, picker, native, clock: ctx.clock, restore });
   const access = createAccessService({
     clock: ctx.clock,
     controlToken: options.controlToken ?? controlTokenOf(path.join(ctx.instanceDir, 'run', 'control.token')),
@@ -230,12 +261,26 @@ export function createUserServices(
         // registered first: a crash during the sweep must not leave a process behind either
         exitHook.on('exit', onExit);
         await sweepWithinBudget();
+        if (restore === null) return;
+        await restore.start();
+        unheard.push(
+          terminal.onChange((change) => {
+            restore.onTerminalChange(change);
+          }),
+          linker.onChange((name, link) => {
+            restore.onLinkChange(name, link);
+          }),
+        );
       },
       stop: async () => {
         try {
+          // written before anything is killed; nothing to do when the drain of the stop did it (else the reason is `signal`)
+          await restore?.freeze();
           // the sessions end here, so their links are forgotten and their viewers told before the host lets go
           await terminal.shutdown();
         } finally {
+          await restore?.stop();
+          for (const off of unheard.splice(0)) off();
           // The hook stays on while a process may still run (a lost session, a shutdown that gave up): the exit of this process
           // is the last try to end it here. The registry file that the shutdown keeps for it serves the sweep of a later start.
           if (terminal.liveCount() === 0) exitHook.off('exit', onExit);

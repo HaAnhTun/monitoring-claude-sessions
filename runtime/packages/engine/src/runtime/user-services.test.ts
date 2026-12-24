@@ -25,7 +25,7 @@ interface ScriptedSession {
 interface ScriptedCensus extends TerminalCensus {
   readonly count: Mock<() => number>;
   readonly sessions: Mock<(limit: number) => readonly TerminalCensusEntry[]>;
-  readonly beginDrain: Mock<() => void>;
+  readonly beginDrain: Mock<TerminalCensus['beginDrain']>;
 }
 
 function session(name: string, state: SessionState): ScriptedSession {
@@ -103,6 +103,7 @@ describe('UserServices: the members the terminal and the folder list add', () =>
         resume: () => Promise.reject(new Error('none')),
         openNative: () => Promise.reject(new Error('none')),
         census: EMPTY_CENSUS,
+        restore: null,
         close: () => undefined,
       },
     };
@@ -187,6 +188,31 @@ describe('decideShutdown: what is never guarded', () => {
     expect(decideShutdown(input(census, { stopping: true }))).toEqual({ allow: true, drained: true });
     expect(census.count).not.toHaveBeenCalled();
     expect(census.beginDrain).not.toHaveBeenCalled();
+  });
+});
+
+describe('decideShutdown: what the drain is told (the restore list records how a run ended)', () => {
+  it('passes the reason and the force flag of the request on every allow decision', () => {
+    for (const reason of ['stop', 'restart', 'upgrade', 'signal'] as const) {
+      for (const force of [false, true]) {
+        const census = censusOf([]);
+        decideShutdown(input(census, { reason, force }));
+        expect(census.beginDrain, `${reason} ${String(force)}`).toHaveBeenCalledExactlyOnceWith({ reason, force });
+      }
+    }
+  });
+
+  it('still works with a census whose drain takes no argument', () => {
+    let drained = 0;
+    const census: TerminalCensus = {
+      count: () => 0,
+      sessions: () => [],
+      beginDrain: () => {
+        drained += 1;
+      },
+    };
+    expect(decideShutdown(input(census))).toEqual({ allow: true, drained: true });
+    expect(drained).toBe(1);
   });
 });
 

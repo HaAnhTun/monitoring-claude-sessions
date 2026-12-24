@@ -11,7 +11,9 @@
 //     terminal of the application is created, so nothing is tracked or linked;
 //   - the linker learns of a resume only at `track`, so until then the host itself refuses a second one of the same session
 //     (CAW-156), with the reason the plan would give afterwards;
-//   - `capabilities` says what this host can do, with the shared reasons; `census` is what a stop must not drop.
+//   - `capabilities` says what this host can do, with the shared reasons; `census` is what a stop must not drop;
+//   - `restore` is the list of conversations of the last run (ADR 0113), when there is one: a resume that continues a session adopts
+//     its entry, and the drain of a stop freezes the list before anything can end a process.
 // The engine never imports the server: the types below mirror `server/src/terminal/ports.ts` member for member, and the host is
 // assignable to its `TerminalPorts` (the server adapts nothing but names). A failure that the server shows is an `Error` named
 // `TerminalError` with a `code`: the engine's own `TerminalError` (upper case codes, mapped there) or a `TerminalApiError` (the
@@ -35,6 +37,7 @@ import { TerminalError } from './errors.ts';
 import type { FolderPickerPort } from './folder-picker.ts';
 import type { TerminalService } from './manager.ts';
 import type { NativeTerminal, NativeVia } from './native-terminal.ts';
+import type { RestoreService } from './restore-service.ts';
 import type {
   CreateSessionRequest,
   SessionInfo,
@@ -125,6 +128,9 @@ export interface HostSessions {
   subscribe(listener: () => void): () => void;
 }
 
+/** What the host uses of the restore list (`RestoreService` is assignable). */
+export type HostRestore = Pick<RestoreService, 'list' | 'forget' | 'adopt' | 'freeze'>;
+
 export interface TerminalHost {
   /** What the host can do here, and why not. Cheap: no process is started and no addon is loaded. */
   capabilities(): TerminalCapabilities;
@@ -141,6 +147,8 @@ export interface TerminalHost {
   openNative(input: { readonly sessionId: string; readonly fork: boolean }): Promise<{ via: NativeVia; fork: boolean }>;
   /** The count and the list of what a stop would drop, and the drain; the shutdown decision of the control channel reads it. */
   readonly census: TerminalCensus;
+  /** The restore list for the routes; `null` with the policy `off` or without a terminal backend. */
+  readonly restore: Pick<RestoreService, 'list' | 'forget'> | null;
   /** Takes the host off the service and the linker. Idempotent. */
   close(): void;
 }
@@ -201,6 +209,8 @@ export interface TerminalHostDeps {
   readonly native?: Pick<NativeTerminal, 'capabilities' | 'open'> | null;
   /** The spawn time given to the linker is read here, just before the service creates the process. */
   readonly clock: Clock;
+  /** The restore list (ADR 0113); none with the policy `off` or without a terminal backend. */
+  readonly restore?: HostRestore | null;
 }
 
 /** The link of a terminal that the linker does not know (yet): the state `track` starts in. */
@@ -241,6 +251,7 @@ function isoOf(ms: number): string {
 export function createTerminalHost(deps: TerminalHostDeps): TerminalHost {
   const { service, linker, picker, clock } = deps;
   const native = deps.native ?? null;
+  const restore = deps.restore ?? null;
   /** The viewers of each live session, for the size changes. */
   const attached = new Map<string, Set<Attached>>();
   const listeners = new Set<() => void>();
@@ -428,7 +439,9 @@ export function createTerminalHost(deps: TerminalHostDeps): TerminalHost {
         .list()
         .slice(0, Math.max(0, limit))
         .map((info) => ({ name: info.name, startedAt: isoOf(info.startedAt) })),
-    beginDrain: () => {
+    beginDrain: (info) => {
+      // first: what is frozen records no removal, whatever ends after this call
+      void restore?.freeze(info);
       service.beginDrain();
     },
   };
@@ -447,7 +460,14 @@ export function createTerminalHost(deps: TerminalHostDeps): TerminalHost {
     resume: ({ sessionId, fork }) =>
       oneResumeAtATime(sessionId, fork, 'live_in_terminal', async () => {
         const plan = await planOf(sessionId, fork);
-        return createTracked({ folder: plan.folderPath, resume: plan.sessionId, ...(fork ? { fork: true } : {}) });
+        const row = await createTracked({
+          folder: plan.folderPath,
+          resume: plan.sessionId,
+          ...(fork ? { fork: true } : {}),
+        });
+        // a copy is a new conversation and takes over no entry
+        if (!fork) restore?.adopt(row.name, plan.sessionId);
+        return row;
       }),
     openNative: async ({ sessionId, fork }) => {
       if (native?.capabilities().available !== true) throw new TerminalApiError('terminal_unavailable');
@@ -458,6 +478,7 @@ export function createTerminalHost(deps: TerminalHostDeps): TerminalHost {
       });
     },
     census,
+    restore,
     close: () => {
       if (closed) return;
       closed = true;

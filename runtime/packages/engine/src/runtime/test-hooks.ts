@@ -96,8 +96,8 @@ export function withFakeTerminals(
   return {
     count: () => census.count() + n,
     sessions: (limit) => [...fakes, ...census.sessions(limit)].slice(0, Math.max(0, limit)),
-    beginDrain: () => {
-      census.beginDrain();
+    beginDrain: (info) => {
+      census.beginDrain(info);
     },
   };
 }

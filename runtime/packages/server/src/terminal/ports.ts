@@ -8,7 +8,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 
-import type { OpenNativeResponse, TerminalCapabilities, TerminalSessionInfo } from '@mcs/shared';
+import type { OpenNativeResponse, TerminalCapabilities, TerminalRestorable, TerminalSessionInfo } from '@mcs/shared';
 
 /** How a process ended: the exit code (or the signal) and whether the kill route ended it. */
 export interface TerminalExit {
@@ -67,6 +67,13 @@ export interface FolderPickerPort {
   pick(signal: AbortSignal): Promise<string | null>;
 }
 
+/** The restore list (ADR 0113): what was open in the last run. It starts and stops nothing. */
+export interface TerminalRestorePort {
+  list(): Promise<TerminalRestorable>;
+  /** Removes entries; unknown ids are not an error. Answers how many went. */
+  forget(ids: readonly string[]): Promise<number>;
+}
+
 /** Everything the terminal routes and the event feed ask of the host. */
 export interface TerminalPorts {
   /** What the host can do here, and why not (`available: false` makes every terminal route answer `terminal_unavailable`). */
@@ -82,6 +89,8 @@ export interface TerminalPorts {
    * throws `TerminalError` (`terminal_unavailable` where there is no such launcher).
    */
   openNative(input: { readonly sessionId: string; readonly fork: boolean }): Promise<OpenNativeResponse>;
+  /** `null` or absent where no list is kept (the policy `off`, no terminal backend). */
+  readonly restore?: TerminalRestorePort | null;
 }
 
 /** What the gateway of the socket route needs to be handed (design 02 5.3; the implementation is the WS-SOCKET package). */

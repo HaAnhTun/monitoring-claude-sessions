@@ -96,6 +96,8 @@ describe('createTerminalServer: the routes', () => {
         'terminalPickFolder',
         'terminalResume',
         'terminalOpenNative',
+        'terminalRestorable',
+        'terminalRestorableForget',
       ]),
     );
     expect(ids).not.toContain('listFolders');
