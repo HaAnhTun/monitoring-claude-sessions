@@ -33,6 +33,8 @@ const LINK_PROBE = 'runtime/packages/engine/test/link-real-claude.live.test.ts';
 const EVAL_READERS = ['lib/guard.ts', 'paper.live.test.ts', 'probes.live.test.ts'].map(
   (file) => `runtime/packages/cli/test/evals/${file}`,
 );
+const CONTROL_CLIENT = 'runtime/packages/engine/src/terminal-control/client.ts';
+const CLI_KERNEL = 'runtime/packages/cli/src/main.ts';
 
 export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
   { name: 'MCS_LOG_LEVEL', scope: 'runtime', readers: ['runtime/packages/engine/src/config/resolve.ts'] },
@@ -80,9 +82,13 @@ export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
   { name: 'CAW_LNK_WORKDIR', scope: 'runtime', readers: [AUTOSTART] },
   { name: 'CAW_LNK_DESC', scope: 'runtime', readers: [AUTOSTART] },
   // Child-only too: the marker of a terminal session (ADR 0115). Set in the environment of every session, replacing an inherited
-  // one, for scripts and skills that want to know where they run. The app never reads it and it authorizes nothing.
+  // one, for scripts and skills that want to know where they run. It authorizes nothing: the server never reads it, and the CLI
+  // only refuses a few commands of a person where `CAW_TERMINAL` is set (ADR 0119), a guard that `env -u` removes.
   { name: 'CAW_ENV', scope: 'runtime', readers: [TERMINAL_ENV] },
-  { name: 'CAW_TERMINAL', scope: 'runtime', readers: [TERMINAL_ENV] },
+  { name: 'CAW_TERMINAL', scope: 'runtime', readers: [TERMINAL_ENV, CLI_KERNEL] },
+  // The bearer of a script grant of agent control (ADR 0116, 0119): a person creates it in the app window, `term` reads it and
+  // nothing else does. It is a secret: nothing prints it, logs it or puts it into the environment of a session.
+  { name: 'CAW_GRANT', scope: 'runtime', readers: [CONTROL_CLIENT] },
   // The batch files at the repository root (06 4): the Node to run instead of the one found on PATH, and no pause or prompt
   // (scripts and tests; stop.bat then exits 3 when terminals are live).
   { name: 'CAW_NODE_PATH', scope: 'runtime', readers: BATCH_FILES },

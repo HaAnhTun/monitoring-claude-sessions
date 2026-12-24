@@ -31,6 +31,7 @@ const EXPECTED: readonly (readonly [string, 'runtime' | 'test' | 'dev'])[] = [
   ['CAW_LNK_DESC', 'runtime'],
   ['CAW_ENV', 'runtime'],
   ['CAW_TERMINAL', 'runtime'],
+  ['CAW_GRANT', 'runtime'],
   ['CAW_NODE_PATH', 'runtime'],
   ['CAW_NO_PROMPT', 'runtime'],
   ['MCS_TEST_CASES', 'test'],

@@ -92,6 +92,11 @@ export function isInteractive(): boolean {
   return process.stdin.isTTY && process.stdout.isTTY;
 }
 
+/** True when stdout is a terminal: a command that programs read prints its envelope otherwise (ADR 0119). */
+export function stdoutIsTerminal(): boolean {
+  return process.stdout.isTTY;
+}
+
 /** The only place in the CLI that writes to stdout: escaped text and a newline. `style` colours trusted text only. */
 export function printLine(text: string, style?: TextStyle): void {
   process.stdout.write(`${styled(text, process.stdout, style)}\n`);

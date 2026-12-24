@@ -1085,3 +1085,16 @@ export type { FolderPickerDeps, FolderPickerPort } from './terminal/folder-picke
 // @wp-begin CAW-99
 export * from './terminal-control/index.ts';
 // @wp-end CAW-99
+
+// @wp-begin CAW-101
+export * as opsTerm from './ops/term.ts';
+export type { TermDeps } from './ops/term.ts';
+export * as opsTermWork from './ops/term-work.ts';
+export type {
+  NewSessionInput,
+  NewSessionResult,
+  PromptSessionInput,
+  WaitSessionInput,
+  WaitUntilState,
+} from './ops/term-work.ts';
+// @wp-end CAW-101

@@ -499,6 +499,19 @@ describe('TC-GATE-06 environment variables of the repository (01 section 2.10)',
     expect(new RegExp(READ_FORM.source).test(readFileSync(join(SKILL, reader), 'utf8'))).toBe(false);
   });
 
+  it('reads the bearer of a grant in the client of agent control alone (ADR 0119)', () => {
+    const name = caw('GRANT');
+    const reader = 'runtime/packages/engine/src/terminal-control/client.ts';
+    expect(DOCUMENTED_ENV_VARS.find((v) => v.name === name)).toEqual({ name, scope: 'runtime', readers: [reader] });
+    // a second place that reads the variable from an environment would be a second place that can leak it
+    const reads = new RegExp(`(?:env|environment)(?:\\.|\\[\\s*['"\`])${name}\\b`);
+    const offenders = sourceFiles(SKILL).filter(
+      (file) => isProduction(file) && file !== reader && reads.test(readFileSync(join(SKILL, file), 'utf8')),
+    );
+    expect(offenders).toEqual([]);
+    expect(reads.test(readFileSync(join(SKILL, reader), 'utf8'))).toBe(true);
+  });
+
   it('prints the documented names that have no reader yet (zero is required at the Phase 6 gate)', () => {
     process.stdout.write(`env-vars: ${report.pending.length} pending: ${report.pending.join(', ')}
 `);

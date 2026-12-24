@@ -694,7 +694,8 @@ from `allocatePort([18500, 18599])` (04 11.4, 05 4.5) and the config has no `web
 | `MCS_HOME` | runtime | `resolveMcsHome(env)` | per-user state folder | 02 2.6.1 |
 | `CLAUDE_CONFIG_DIR` | runtime (non-MCS) | discovery, installer user scope, external pollers | Claude home (default `~/.claude`) | 01 2.10, 02 1.3 |
 | `CAW_ENV` | runtime | set in every terminal session; the app never reads it | `1` = the process runs inside a terminal of the app; a hint, never an authorization | CAW-80, ADR 0115 |
-| `CAW_TERMINAL` | runtime | set in every terminal session; the app never reads it | the name of the terminal session | CAW-80, ADR 0115 |
+| `CAW_TERMINAL` | runtime | set in every terminal session; the server never reads it, the CLI only for its cosmetic guard | the name of the terminal session | CAW-80, ADR 0115, ADR 0119 |
+| `CAW_GRANT` | runtime | `term` (the client of agent control) | the bearer of a script grant; a secret | CAW-101, ADR 0116, 0119 |
 | `MCS_FS_WATCH` | runtime | `createWatchHint` | `0` = no `fs.watch` hint | 06 4.4 |
 | `MCS_LAUNCHER_MODE` | runtime | launcher | `bundle` or `dev` forces the runtime the launcher imports (default: the bundle when it exists, else a checkout's `dist`) | ADR 0062 item 4 |
 | `MCS_DEBUG` | runtime | CLI, launcher | `1` = stack traces | 01 2.10 |
