@@ -1,5 +1,6 @@
 // The repair of the activity times of an older database (CAW-152): the rows of a session that nothing derives again are put
-// right once, from the stored facts and events, by the same rule the writer uses.
+// right once, from the stored facts and events, by the same rule the writer uses. The same place fills the time of the last
+// transcript record that a database imported before CAW-151 does not have (CAW-175).
 import { join } from 'node:path';
 
 import { FakeClock, useTempDirs } from '@mcs/testkit';
@@ -8,7 +9,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openInstanceDb, type InstanceDb } from '../db/open.ts';
 import { MetaRepo } from '../db/repos/meta.ts';
 import { FIXTURE_INSTANCE_ID, FIXTURE_SESSION_ID, SEQUENCE_START } from '../../test/fixtures/hook-sequences.ts';
-import { ACTIVITY_REPAIR_KEY, repairActivityTimes } from './activity-repair.ts';
+import {
+  ACTIVITY_REPAIR_KEY,
+  TRANSCRIPT_TIME_BACKFILL_KEY,
+  backfillLastTranscriptTimes,
+  repairActivityTimes,
+} from './activity-repair.ts';
 import { eventRow } from './event-row.ts';
 import { createIngestWriter, type IngestItem, type IngestWriterHandle } from './writer.ts';
 
@@ -175,5 +181,106 @@ describe('the repair of the activity times of an older database (CAW-152)', () =
   it('refuses a batch that is no positive whole number', async () => {
     const db = open();
     await expect(repairActivityTimes(db, CTX, { batchSize: 0 })).rejects.toThrow(RangeError);
+  });
+});
+
+/** What a version before CAW-151 stored: no transcript time in any session. */
+function forgetTranscriptTimes(db: InstanceDb): void {
+  db.driver.prepare('UPDATE sessions SET last_transcript_at = NULL').run();
+}
+
+function transcriptTimeOf(db: InstanceDb, sessionUid = FIXTURE_SESSION_ID): number | null {
+  const row = db.driver
+    .prepare<{ at: number | null }>('SELECT last_transcript_at AS at FROM sessions WHERE session_uid = ?')
+    .get([sessionUid]);
+  if (row === undefined) throw new Error('the session of the test has no row');
+  return row.at;
+}
+
+/** A stored row that is no transcript record: a hook event (`sources` 1) or a note of the monitor (`sources` 4). */
+function addEventRow(db: InstanceDb, sources: 1 | 4, at: number): void {
+  db.driver
+    .prepare(
+      `INSERT INTO events (session_id, kind, severity, sources, ts, ts_source, received_at, natural_key)
+         SELECT id, 'monitor.gap', 1, :sources, :at, 'derived', :at, :key FROM sessions WHERE session_uid = :uid`,
+    )
+    .run({ sources, at, key: `test:${String(sources)}:${String(at)}`, uid: FIXTURE_SESSION_ID });
+}
+
+describe('the last transcript time of an older database (CAW-175)', () => {
+  it('is filled from the newest stored transcript record of any agent, and the session is announced', async () => {
+    const db = open();
+    await seed(db, ...sessionItems(FIXTURE_SESSION_ID, 'a'));
+    forgetTranscriptTimes(db);
+    const before = changeCount(db);
+    expect(await backfillLastTranscriptTimes(db, CTX)).toEqual({ scanned: 1, sessions: 1 });
+    expect(transcriptTimeOf(db)).toBe(T + 61_000);
+    expect(changeCount(db)).toBe(before + 1);
+  });
+
+  it('counts no hook event and no note of the monitor', async () => {
+    const db = open();
+    await seed(db, record(FIXTURE_SESSION_ID, null, 'a-1', T + 2000));
+    forgetTranscriptTimes(db);
+    addEventRow(db, 1, T + 90_000);
+    addEventRow(db, 4, T + 95_000);
+    await backfillLastTranscriptTimes(db, CTX);
+    expect(transcriptTimeOf(db)).toBe(T + 2000);
+  });
+
+  it('stays unset for a session without a stored transcript record', async () => {
+    const db = open();
+    await seed(db, {
+      kind: 'record',
+      events: [{ k: 'agent.meta', sessionId: FIXTURE_SESSION_ID, agentId: HELPER }],
+      rows: [],
+    });
+    addEventRow(db, 1, T + 2000);
+    const before = changeCount(db);
+    expect(await backfillLastTranscriptTimes(db, CTX)).toEqual({ scanned: 1, sessions: 0 });
+    expect(transcriptTimeOf(db)).toBeNull();
+    expect(changeCount(db)).toBe(before);
+  });
+
+  it('never changes a value that exists', async () => {
+    const db = open();
+    await seed(db, ...sessionItems(FIXTURE_SESSION_ID, 'a'), ...sessionItems(SECOND_SESSION, 'b'));
+    forgetTranscriptTimes(db);
+    // older than the stored records, so a pass that derived the column again would move it
+    db.driver
+      .prepare('UPDATE sessions SET last_transcript_at = :at WHERE session_uid = :uid')
+      .run({ at: T + 5, uid: SECOND_SESSION });
+    const before = changeCount(db);
+    expect(await backfillLastTranscriptTimes(db, CTX)).toEqual({ scanned: 1, sessions: 1 });
+    expect(transcriptTimeOf(db)).toBe(T + 61_000);
+    expect(transcriptTimeOf(db, SECOND_SESSION)).toBe(T + 5);
+    expect(changeCount(db)).toBe(before + 1);
+  });
+
+  it('is filled in a database whose activity times are repaired already', async () => {
+    const db = open();
+    await seed(db, ...sessionItems(FIXTURE_SESSION_ID, 'a'));
+    await repairActivityTimes(db, CTX);
+    forgetTranscriptTimes(db);
+    expect(new MetaRepo(db).get(CTX, ACTIVITY_REPAIR_KEY)).toBe('1');
+    expect(await backfillLastTranscriptTimes(db, CTX)).toEqual({ scanned: 1, sessions: 1 });
+    expect(transcriptTimeOf(db)).toBe(T + 61_000);
+  });
+
+  it('works through every session in batches and runs once per database', async () => {
+    const db = open();
+    await seed(db, ...sessionItems(FIXTURE_SESSION_ID, 'a'), ...sessionItems(SECOND_SESSION, 'b'));
+    forgetTranscriptTimes(db);
+    expect(await backfillLastTranscriptTimes(db, CTX, { batchSize: 1 })).toEqual({ scanned: 2, sessions: 2 });
+    expect(transcriptTimeOf(db, SECOND_SESSION)).toBe(T + 61_000);
+    expect(new MetaRepo(db).get(CTX, TRANSCRIPT_TIME_BACKFILL_KEY)).toBe('1');
+    forgetTranscriptTimes(db);
+    expect(await backfillLastTranscriptTimes(db, CTX)).toEqual({ scanned: 0, sessions: 0 });
+    expect(transcriptTimeOf(db)).toBeNull();
+  });
+
+  it('refuses a batch that is no positive whole number', async () => {
+    const db = open();
+    await expect(backfillLastTranscriptTimes(db, CTX, { batchSize: 0 })).rejects.toThrow(RangeError);
   });
 });

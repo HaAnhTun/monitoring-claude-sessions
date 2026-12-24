@@ -523,6 +523,7 @@ describe('EventsRepo: references and scope', () => {
       () => repo.findByContent(FOREIGN, content),
       () => repo.newestActivityAt(FOREIGN, 1),
       () => repo.activitySpans(FOREIGN, 1),
+      () => repo.newestTranscriptAt(FOREIGN, 1),
       () => withWriteTx(db, CTX, (tx) => repo.deleteTranscriptOnly(FOREIGN, tx, 1)),
       () => withWriteTx(db, CTX, (tx) => repo.detachTranscript(FOREIGN, tx, 1)),
       () => withWriteTx(db, CTX, (tx) => repo.deleteOccurrences(FOREIGN, tx, 1)),
@@ -651,6 +652,21 @@ describe('EventsRepo.newestActivityAt (CAW-147)', () => {
       [100, 100],
       [300, 900],
     ]);
+  });
+
+  it('finds the newest row that has a transcript source, of whichever agent', () => {
+    const { db, repo, sessionId, files } = fixture();
+    const file = files[0] ?? 0;
+    expect(repo.newestTranscriptAt(CTX, sessionId)).toBeNull();
+    withWriteTx(db, CTX, (tx) => {
+      repo.insert(CTX, tx, hookRow(5000));
+    });
+    expect(repo.newestTranscriptAt(CTX, sessionId)).toBeNull();
+    withWriteTx(db, CTX, (tx) => {
+      repo.insert(CTX, tx, recordRow(900, file, 0, { agentUid: 'agent-a1b2c3' }));
+      repo.insert(CTX, tx, recordRow(100, file, 100, { agentUid: null }));
+    });
+    expect(repo.newestTranscriptAt(CTX, sessionId)).toBe(T0 + 900);
   });
 
   it('reads the newest row through the index of the session timeline', () => {

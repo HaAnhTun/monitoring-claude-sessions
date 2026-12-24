@@ -652,6 +652,7 @@ describe('SessionsRepo scope (DA-T-DB-7)', () => {
       completionCandidates: () => repo.completionCandidates(FOREIGN, { sessionId: UID_A }),
       withoutProject: () => repo.withoutProject(FOREIGN, 0, 10),
       activityRows: () => repo.activityRows(FOREIGN, 0, 10),
+      withoutTranscriptTime: () => repo.withoutTranscriptTime(FOREIGN, 0, 10),
     });
     expect(repo.byUid(CTX, UID_A)?.label).not.toBe('a');
     expect(repo.idByUid(CTX, UID_B)).toBeUndefined();

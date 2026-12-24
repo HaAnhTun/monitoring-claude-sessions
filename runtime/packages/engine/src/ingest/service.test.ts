@@ -19,6 +19,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { defaultSkillDir } from '../config/defaults.ts';
 import { resolveConfig, type ResolvedConfig } from '../config/resolve.ts';
+import { EventsRepo } from '../db/repos/events.ts';
+import { MetaRepo } from '../db/repos/meta.ts';
 import { SessionsRepo } from '../db/repos/sessions.ts';
 import { withWriteTx } from '../db/write.ts';
 import { nodeExternalFs } from '../external/fs.ts';
@@ -30,6 +32,8 @@ import { backfillProjects as realBackfill } from '../projects/backfill.ts';
 import { buildInstanceContext, type InstanceContext } from '../runtime/context.ts';
 import { initWorkspace } from '../workspace/init.ts';
 import { routeFilePath } from './routes-file.ts';
+import { ACTIVITY_REPAIR_KEY } from './activity-repair.ts';
+import { eventRow } from './event-row.ts';
 import { DEFAULT_IMPORT_SETTINGS } from './transcripts/importer.ts';
 import {
   IngestIdleTimeoutError,
@@ -345,6 +349,52 @@ describe('start repairs the activity times of an older database', () => {
     seedStaleSession(ctx);
     await expect(service.start()).resolves.toBeUndefined();
     expect(lastActivityOf(ctx)).toBe(NOW);
+  });
+
+  /** A session imported before CAW-151: a stored transcript record and no transcript time. */
+  function seedUntimedSession(ctx: InstanceContext): void {
+    const sessions = new SessionsRepo(ctx.db);
+    withWriteTx(ctx.db, ctx.scope, (tx) => {
+      sessions.ensure(ctx.scope, tx, { sessionUid: SESSION, projectId: null, startedAt: NOW - 60_000 });
+      new EventsRepo(ctx.db).insert(
+        ctx.scope,
+        tx,
+        eventRow({
+          sessionUid: SESSION,
+          agentUid: null,
+          kind: 'assistant.message',
+          sources: 2,
+          stamp: { at: NOW - 30_000, rank: 20, tie: 'fixture' },
+          tsSource: 'record',
+          receivedAt: NOW - 30_000,
+          recordUuid: 'fixture-record',
+        }),
+      );
+    });
+  }
+
+  const lastTranscriptOf = (ctx: InstanceContext): number | null | undefined =>
+    ctx.db.driver
+      .prepare<{ at: number | null }>('SELECT last_transcript_at AS at FROM sessions WHERE session_uid = ?')
+      .get([SESSION])?.at;
+
+  it('fills the transcript time also when the activity times are repaired already', async () => {
+    const { ctx, service } = await instance();
+    seedUntimedSession(ctx);
+    withWriteTx(ctx.db, ctx.scope, (tx) => {
+      new MetaRepo(ctx.db).set(ctx.scope, tx, ACTIVITY_REPAIR_KEY, '1');
+    });
+    await service.start();
+    expect(lastTranscriptOf(ctx)).toBe(NOW - 30_000);
+  });
+
+  it('starts anyway when the transcript time backfill fails', async () => {
+    const { ctx, service } = await instance({
+      backfillLastTranscriptTimes: () => Promise.reject(new Error('disk full')),
+    });
+    seedUntimedSession(ctx);
+    await expect(service.start()).resolves.toBeUndefined();
+    expect(lastTranscriptOf(ctx)).toBeNull();
   });
 });
 

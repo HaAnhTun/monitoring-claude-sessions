@@ -1774,6 +1774,11 @@ once per database at ingest start, by the same rule and before the producers sta
 changed row announced, the pass recorded in `meta` (`activity_times_repaired`). A row without any evidence (events removed by
 retention) keeps what it has.
 
+`sessions.last_transcript_at` (CAW-151) is the newest record time of any transcript file of the session. A database imported
+before the writer kept it is filled once at ingest start (CAW-175), after the repair above and with its own record in `meta`
+(`last_transcript_times_backfilled`), so a database repaired already is filled too: only where the column is NULL, from the
+newest stored event that has a transcript source, each filled session announced. A session without such an event stays NULL.
+
 ### 7.4 Session decision table (`derive-session.ts`; first matching rule wins)
 
 Derived inputs (cfg values in 7.8; `tol = crossSourceToleranceMs`):

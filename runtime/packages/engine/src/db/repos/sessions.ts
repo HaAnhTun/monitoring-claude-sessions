@@ -445,6 +445,17 @@ export class SessionsRepo {
       .all({ afterId, limit: rowLimit(limit) });
   }
 
+  /** The next sessions after `afterId`, in row id order, that have no transcript record time. */
+  withoutTranscriptTime(ctx: RepoContext, afterId: number, limit: number): { id: number; sessionUid: string }[] {
+    this.db.assertScope(ctx);
+    return this.db.driver
+      .prepare<{ id: number; sessionUid: string }>(
+        `SELECT id, session_uid AS sessionUid FROM sessions
+           WHERE id > :afterId AND last_transcript_at IS NULL ORDER BY id LIMIT :limit`,
+      )
+      .all({ afterId, limit: rowLimit(limit) });
+  }
+
   /**
    * Sessions that may match an attempt label (06 3.10.6). The one hour of slack only widens the prefilter
    * (`idx_sessions_activity`); the caller applies the exact window and delta rules. At most 500 labels per statement.

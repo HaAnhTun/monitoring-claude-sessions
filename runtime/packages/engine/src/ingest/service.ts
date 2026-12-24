@@ -30,7 +30,7 @@ import { DEFAULT_LIFECYCLE_CFG, type LifecycleCfg } from '../lifecycle/facts.ts'
 import { bindActivityFlush } from '../maintenance/schedule.ts';
 import { pidAlive as realPidAlive } from '../platform/process.ts';
 import { backfillProjects } from '../projects/backfill.ts';
-import { repairActivityTimes } from './activity-repair.ts';
+import { backfillLastTranscriptTimes, repairActivityTimes } from './activity-repair.ts';
 import { isAllScope, projectsRootOf } from '../projects/scope.ts';
 import type { InstanceContext } from '../runtime/context.ts';
 import { IngestWriterClosedError, ingestError } from './errors.ts';
@@ -112,6 +112,8 @@ export interface IngestServiceOptions {
   readonly backfillProjects?: typeof backfillProjects;
   /** Replaces the repair of the activity times that `start` runs (a test makes it fail). */
   readonly repairActivityTimes?: typeof repairActivityTimes;
+  /** Replaces the backfill of the transcript record times that `start` runs (a test makes it fail). */
+  readonly backfillLastTranscriptTimes?: typeof backfillLastTranscriptTimes;
 }
 
 // ---- configuration ------------------------------------------------------------------------------------------------------
@@ -533,6 +535,19 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
   }
 
   /**
+   * Sessions imported before the writer kept the time of their last transcript record get it from their stored events, once
+   * per database (CAW-175). The same rules as for the repair above: before the producers, a failure never stops ingestion.
+   */
+  async function backfillStoredTranscriptTimes(): Promise<void> {
+    try {
+      const result = await (options.backfillLastTranscriptTimes ?? backfillLastTranscriptTimes)(db, scope);
+      if (result.sessions > 0) logger.info('transcript_time_backfill', { ...result });
+    } catch (error) {
+      logger.warn('transcript_time_backfill_failed', { code: failureCode(error) });
+    }
+  }
+
+  /**
    * Sessions written before the project dimension was filled get their project now, once per start (CAW design 03 2.5). It runs
    * before the producers start, so it never competes with the writer; a failure is logged as a code and never stops ingestion.
    */
@@ -551,6 +566,7 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
       accepting = true;
       bindActivityFlush(ctx, () => writer.flushActivity());
       await repairStoredActivityTimes();
+      await backfillStoredTranscriptTimes();
       await backfillProjectDimension();
       transcriptsDir = await resolveTranscriptsDir(ctx);
       importer.setTranscriptsDir(transcriptsDir);

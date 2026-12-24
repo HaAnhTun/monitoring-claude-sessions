@@ -241,6 +241,21 @@ export class EventsRepo {
   }
 
   /**
+   * The time of the newest transcript record stored for the session, of any of its agents; `null` when it has none
+   * (`idx_events_session_ts`). A row that a hook delivered too carries the record time.
+   */
+  newestTranscriptAt(ctx: RepoContext, sessionId: number): number | null {
+    this.#db.assertScope(ctx);
+    return (
+      this.#db.driver
+        .prepare<{ ts: number }>(
+          'SELECT ts FROM events WHERE session_id = ? AND (sources & 2) != 0 ORDER BY ts DESC, id DESC LIMIT 1',
+        )
+        .get([sessionId])?.ts ?? null
+    );
+  }
+
+  /**
    * The times of the oldest and of the newest record or hook event stored for every agent of the session (`idx_events_session_ts`;
    * `agentId` null for rows that name no agent). Notes of the monitor are skipped. It reads every event of the session once.
    */
