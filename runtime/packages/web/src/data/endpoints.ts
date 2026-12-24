@@ -61,6 +61,15 @@ export const ENDPOINT_NAMES = [
   // the restore list (ADR 0113)
   'terminalRestorable',
   'terminalRestorableForget',
+  // agent control, the routes of a person (ADR 0116)
+  'controlState',
+  'controlSetMode',
+  'controlCreateGrant',
+  'controlRevokeGrant',
+  'controlPause',
+  'controlResume',
+  'controlTakeOver',
+  'controlAudit',
 ] as const;
 
 export type EndpointName = (typeof ENDPOINT_NAMES)[number];
@@ -105,6 +114,14 @@ export const ENDPOINT_ROUTE = {
   sessionResume: 'sessionResume',
   terminalRestorable: 'terminalRestorable',
   terminalRestorableForget: 'terminalRestorableForget',
+  controlState: 'controlState',
+  controlSetMode: 'controlSetMode',
+  controlCreateGrant: 'controlCreateGrant',
+  controlRevokeGrant: 'controlRevokeGrant',
+  controlPause: 'controlPause',
+  controlResume: 'controlResume',
+  controlTakeOver: 'controlTakeOver',
+  controlAudit: 'controlAudit',
 } as const satisfies Record<EndpointName, RouteId>;
 
 export function panelEndpoint(key: PanelKey): EndpointName {

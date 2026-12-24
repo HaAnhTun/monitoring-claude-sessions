@@ -1,4 +1,4 @@
-import type { TerminalSessionInfo, TerminalSessionsEvent, TerminalState } from '@mcs/shared';
+import type { ControlView, TerminalSessionInfo, TerminalSessionsEvent, TerminalState } from '@mcs/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
 import { StrictMode, type ReactNode } from 'react';
@@ -12,6 +12,8 @@ import {
   FIXTURE_INSTANCE_ID,
   iso,
   makeAuthSession,
+  makeControlEvent,
+  makeControlView,
   makeInstance,
   makeTerminalSession,
   makeTerminalState,
@@ -329,6 +331,21 @@ describe('debounced invalidation when the set of names changes', () => {
       vi.advanceTimersByTime(10_000);
     });
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('patches the view of agent control', () => {
+  it('TC-UI-70 writes the frame into the cached view, without its version, and leaves the terminals alone', () => {
+    const s = fakeSetup();
+    const { queryClient, unmount } = mount(s);
+    act(() => {
+      s.sources.last().open();
+      s.sources.last().emit('hello', helloOf());
+      s.sources.last().emit('control', makeControlEvent(1, { mode: 'on' }));
+    });
+    expect(queryClient.getQueryData<ControlView>(qk.controlState(IID))).toEqual(makeControlView({ mode: 'on' }));
+    expect(namesOf(stateOf(queryClient))).toEqual(['fixture-term-1']);
+    unmount();
   });
 });
 

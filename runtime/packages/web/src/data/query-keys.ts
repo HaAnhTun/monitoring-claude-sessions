@@ -32,6 +32,9 @@ export const qk = {
   folders: (iid: string) => ['mcs', iid, 'folders'] as const,
   /** The restore list (ADR 0113). Under `terminal`: what refreshes or drops the terminals does the same to it. */
   restorable: (iid: string) => ['mcs', iid, 'terminal', 'restorable'] as const,
+  /** The view of agent control and its audit (ADR 0116). Under `terminal` for the same reason as the restore list. */
+  controlState: (iid: string) => ['mcs', iid, 'terminal', 'control'] as const,
+  controlAudit: (iid: string) => ['mcs', iid, 'terminal', 'control', 'audit'] as const,
   /** The monitor rows of the live terminals (`ids`: the sorted session ids, comma-joined). Under `sessions`: the stream patches them in place. */
   linkedSessions: (iid: string, ids: string) => ['mcs', iid, 'sessions', { linked: true, ids }] as const,
   /** The recent sessions of one folder row (`folderKey`: the project key). Under `sessions`, like `linkedSessions`. */

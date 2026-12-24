@@ -1,9 +1,9 @@
 // The React side of the terminal events stream (ADR 0098, design 04 4.2): owns one events client while it is enabled, keeps the
-// `sessions` of the cached terminal state in step with the lists the server pushes, asks the page to refresh what the list
+// `sessions` of the cached terminal state and the cached view of agent control (ADR 0116) in step with what the server pushes, asks the page to refresh what the list
 // does not carry when sessions came or went, refreshes the whole instance after a restart of the server and locks the page
 // when the stream ended because the credential is gone. It opens nothing itself: `events-client.ts` decides which tab holds the
 // one stream of the browser, when a hidden tab lets go and how a failure is retried.
-import { routes, type TerminalState } from '@mcs/shared';
+import { routes, type ControlView, type TerminalState } from '@mcs/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useState } from 'react';
 
@@ -80,6 +80,12 @@ export function useTerminalEvents(o: UseTerminalEventsOptions): TerminalEventsSt
         if (before === undefined) return;
         queryClient.setQueryData<TerminalState>(key, { ...before, sessions: event.sessions });
         if (!sameNames(before.sessions, event.sessions)) refreshLater();
+      },
+      onControl: (event) => {
+        // the cache holds the view as the state route answers it, without the version of the frame
+        const view: ControlView & { version?: number } = { ...event };
+        delete view.version;
+        queryClient.setQueryData<ControlView>(qk.controlState(iid), view);
       },
       onEpochChanged: () => {
         void queryClient.invalidateQueries({ queryKey: qk.root(iid) });

@@ -36,6 +36,7 @@ const EXPECTED_LAYER: Record<string, (typeof LAYERS)[number]> = {
   'search.css': 'pages',
   'terminal.css': 'pages',
   'workspace.css': 'pages',
+  'control.css': 'pages',
 };
 
 /** Marked blocks that index.css keeps for the work packages that add a page stylesheet. */

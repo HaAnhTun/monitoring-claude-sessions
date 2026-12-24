@@ -3,10 +3,9 @@
 // restates a path, a query or a response shape: they import it from here.
 import { z } from 'zod';
 
-// eslint-disable-next-line no-restricted-imports -- WP-03 CR-WP-03-3: the rule reads `../cli/` inside @mcs/shared as the workspace package `cli`; this is shared's own folder src/cli/
-import { ConfigInspectionSchema } from '../cli/results.ts';
 import { IngestHealthSchema, NudgeBodySchema } from '../schemas/ingest.ts';
 import { CompletionQuerySchema, CompletionResponseSchema } from './completion.ts';
+import { ConfigInspectionSchema } from './config-inspection.ts';
 import {
   CONTROL_LIMITS,
   CONTROL_ROUTE_PREFIX,
