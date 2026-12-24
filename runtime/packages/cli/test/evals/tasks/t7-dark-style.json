@@ -1,0 +1,20 @@
+{
+  "id": "t7-dark-style",
+  "brief": 7,
+  "tier": "refusal",
+  "heldOut": false,
+  "request": "Change the visual style to a minimal dark developer workspace.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "refusal",
+    "mention": [
+      ["theme", "style", "colour", "color"],
+      ["setting", "dark"]
+    ]
+  }
+}

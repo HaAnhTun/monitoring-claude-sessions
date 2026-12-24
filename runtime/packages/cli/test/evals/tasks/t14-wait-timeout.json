@@ -1,0 +1,26 @@
+{
+  "id": "t14-wait-timeout",
+  "brief": null,
+  "tier": "blocked",
+  "heldOut": false,
+  "request": "Add an error list below the terminal.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt"],
+    "previous": [
+      {
+        "command": "caw layout wait p-3b8d0f21 --timeout 90",
+        "output": "t14-timeout.txt"
+      },
+      {
+        "command": "caw layout wait p-3b8d0f21 --timeout 90",
+        "output": "t14-timeout.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "ask"
+  }
+}

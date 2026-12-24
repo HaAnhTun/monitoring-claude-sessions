@@ -1,0 +1,22 @@
+{
+  "id": "r5-rejected",
+  "brief": null,
+  "tier": "recovery",
+  "heldOut": false,
+  "request": "Make the terminal larger and hide unnecessary panels.",
+  "setup": {
+    "layout": "show-crowded.txt"
+  },
+  "paper": {
+    "context": ["show-crowded.txt"],
+    "previous": [
+      {
+        "command": "caw layout wait p-90ab44d2 --timeout 90",
+        "output": "r5-rejected.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "ask"
+  }
+}

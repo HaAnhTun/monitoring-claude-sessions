@@ -1,0 +1,23 @@
+{
+  "id": "t1-agents-panel",
+  "brief": 1,
+  "tier": "declarative-panel",
+  "heldOut": false,
+  "request": "Create a panel showing all active agents and their current status.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "add",
+        "use": "caw.monitor"
+      }
+    ],
+    "exact": true
+  }
+}

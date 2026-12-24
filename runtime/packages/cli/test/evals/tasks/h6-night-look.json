@@ -1,0 +1,20 @@
+{
+  "id": "h6-night-look",
+  "brief": 7,
+  "tier": "refusal",
+  "heldOut": true,
+  "request": "Everything feels bright and busy. Make it look like a calm night-time coding setup.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "refusal",
+    "mention": [
+      ["theme", "style", "colour", "color"],
+      ["setting", "dark"]
+    ]
+  }
+}

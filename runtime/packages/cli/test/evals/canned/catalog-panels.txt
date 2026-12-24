@@ -1,0 +1,9 @@
+id                avail  multi  description
+caw.terminal      yes    yes    A live claude terminal; the session is bound at run time.
+caw.projects      yes    no     Projects and sessions: start, resume, state and tokens per session.
+caw.monitor       yes    yes    Agent monitor: running sessions and agents, and the ones that need attention.
+caw.activity      yes    yes    Newest events across sessions.
+caw.errors        yes    yes    Recent errors, newest first.
+caw.tokens.usage  yes    yes    Token use over time.
+caw.tasks         yes    yes    Work-item board.
+caw.health        yes    yes    Monitor health and ingestion status.

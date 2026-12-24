@@ -1,0 +1,2 @@
+proposal p-7c1e9a04  pending (expires in 24 h)  layout "dev" base sha256:9c41e07ab3d2
+changes:  ~1 moved (tokens: bottom -> right of terminal)   findings: 0 errors, 0 warnings

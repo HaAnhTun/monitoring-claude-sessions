@@ -1,0 +1,18 @@
+{
+  "id": "h3-three-sessions",
+  "brief": 6,
+  "tier": "layout-ops",
+  "heldOut": true,
+  "request": "I'm going to juggle three claude sessions at once. Set me up a separate workspace for that.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt", "catalog-terminal.txt"]
+  },
+  "expect": {
+    "kind": "document",
+    "minTerminals": 3,
+    "allOf": ["caw.monitor"]
+  }
+}

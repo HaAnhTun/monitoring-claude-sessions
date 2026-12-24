@@ -1,0 +1,59 @@
+{
+  "id": "h2-shell-room",
+  "brief": 5,
+  "tier": "layout-ops",
+  "heldOut": true,
+  "request": "I keep squinting at the shell. Give it most of the room and get the error list out of my sight.",
+  "setup": {
+    "layout": "show-crowded.txt"
+  },
+  "paper": {
+    "context": ["show-crowded.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "oneOf": [
+          {
+            "op": "resize",
+            "panel": "terminal",
+            "up": {
+              "oneOf": [null, 0]
+            },
+            "size": {
+              "weight": {
+                "gt": 2
+              }
+            }
+          },
+          {
+            "op": "resize",
+            "panel": "terminal",
+            "up": 1,
+            "size": {
+              "weight": {
+                "gt": 3
+              }
+            }
+          }
+        ]
+      },
+      {
+        "op": "hide",
+        "panel": "errors"
+      }
+    ],
+    "forbid": [
+      {
+        "op": {
+          "oneOf": ["remove", "hide"]
+        },
+        "panel": "terminal"
+      },
+      {
+        "op": "remove"
+      }
+    ]
+  }
+}

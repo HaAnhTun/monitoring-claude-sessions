@@ -1,0 +1,144 @@
+{
+  "ok": true,
+  "command": "layout show",
+  "data": {
+    "id": "daily",
+    "hash": "sha256:2f8a77c01b9e",
+    "layout": {
+      "schema": "caw.layout/1",
+      "id": "daily",
+      "title": {
+        "en": "Daily"
+      },
+      "root": {
+        "type": "split",
+        "dir": "row",
+        "children": [
+          {
+            "size": {
+              "px": 300
+            },
+            "node": {
+              "type": "panel",
+              "id": "projects"
+            }
+          },
+          {
+            "size": {
+              "weight": 3
+            },
+            "node": {
+              "type": "split",
+              "dir": "column",
+              "children": [
+                {
+                  "size": {
+                    "weight": 2
+                  },
+                  "node": {
+                    "type": "panel",
+                    "id": "terminal"
+                  }
+                },
+                {
+                  "size": {
+                    "weight": 1
+                  },
+                  "node": {
+                    "type": "split",
+                    "dir": "row",
+                    "children": [
+                      {
+                        "size": {
+                          "weight": 1
+                        },
+                        "node": {
+                          "type": "panel",
+                          "id": "activity"
+                        }
+                      },
+                      {
+                        "size": {
+                          "weight": 1
+                        },
+                        "node": {
+                          "type": "panel",
+                          "id": "errors"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "size": {
+              "weight": 1
+            },
+            "node": {
+              "type": "split",
+              "dir": "column",
+              "children": [
+                {
+                  "size": {
+                    "weight": 1
+                  },
+                  "node": {
+                    "type": "panel",
+                    "id": "monitor"
+                  }
+                },
+                {
+                  "size": {
+                    "weight": 1
+                  },
+                  "node": {
+                    "type": "panel",
+                    "id": "tokens"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "panels": {
+        "projects": {
+          "use": "caw.projects",
+          "config": {}
+        },
+        "terminal": {
+          "use": "caw.terminal",
+          "config": {
+            "bind": "selected"
+          }
+        },
+        "activity": {
+          "use": "caw.activity",
+          "config": {
+            "limit": 10
+          }
+        },
+        "errors": {
+          "use": "caw.errors",
+          "config": {
+            "limit": 5
+          }
+        },
+        "monitor": {
+          "use": "caw.monitor",
+          "config": {
+            "limit": 8
+          }
+        },
+        "tokens": {
+          "use": "caw.tokens.usage",
+          "config": {
+            "range": "24h"
+          }
+        }
+      }
+    }
+  }
+}

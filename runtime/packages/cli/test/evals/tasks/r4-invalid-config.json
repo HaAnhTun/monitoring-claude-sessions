@@ -1,0 +1,32 @@
+{
+  "id": "r4-invalid-config",
+  "brief": null,
+  "tier": "recovery",
+  "heldOut": false,
+  "request": "Let the agent monitor show 100 rows.",
+  "setup": {
+    "layout": "show-crowded.txt"
+  },
+  "paper": {
+    "context": ["show-crowded.txt", "catalog-panels.txt"],
+    "previous": [
+      {
+        "command": "caw layout propose --op '{\"op\":\"set\",\"panel\":\"monitor\",\"config\":{\"limit\":100}}' --request \"Let the agent monitor show 100 rows.\" --assume \"rows means the limit setting\"",
+        "output": "r4-invalid-config.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "set",
+        "panel": "monitor",
+        "config": {
+          "limit": 50
+        }
+      }
+    ],
+    "exact": true
+  }
+}

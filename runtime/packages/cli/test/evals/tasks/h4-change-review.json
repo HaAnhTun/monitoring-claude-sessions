@@ -1,0 +1,19 @@
+{
+  "id": "h4-change-review",
+  "brief": 3,
+  "tier": "layout-ops",
+  "heldOut": true,
+  "request": "I need a tight screen for going through a teammate's changes: the shell, plus whatever tells me what happened and what broke.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "document",
+    "minTerminals": 1,
+    "allOf": ["caw.activity", "caw.errors"],
+    "maxPlaced": 5
+  }
+}

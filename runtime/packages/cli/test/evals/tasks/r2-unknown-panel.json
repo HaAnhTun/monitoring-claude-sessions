@@ -1,0 +1,31 @@
+{
+  "id": "r2-unknown-panel",
+  "brief": null,
+  "tier": "recovery",
+  "heldOut": false,
+  "request": "Add a list of recent errors under the terminal.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"],
+    "previous": [
+      {
+        "command": "caw layout propose --op '{\"op\":\"add\",\"use\":\"caw.error-list\",\"beside\":\"terminal\",\"side\":\"bottom\"}' --request \"Add a list of recent errors under the terminal.\" --assume \"an error list panel\"",
+        "output": "r2-unknown-panel.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "add",
+        "use": "caw.errors",
+        "beside": "terminal",
+        "side": "bottom"
+      }
+    ],
+    "exact": true
+  }
+}

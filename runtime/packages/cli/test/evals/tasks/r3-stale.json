@@ -1,0 +1,35 @@
+{
+  "id": "r3-stale",
+  "brief": null,
+  "tier": "recovery",
+  "heldOut": false,
+  "request": "Move Token Analytics to the right side of the terminal.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt"],
+    "previous": [
+      {
+        "command": "caw layout propose --op '{\"op\":\"move\",\"panel\":\"tokens\",\"beside\":\"terminal\",\"side\":\"right\"}' --request \"Move Token Analytics to the right side of the terminal.\" --assume \"the token panel is meant\"",
+        "output": "r3-staged.txt"
+      },
+      {
+        "command": "caw layout wait p-7c1e9a04 --timeout 90",
+        "output": "r3-stale.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "move",
+        "panel": "tokens",
+        "beside": "terminal",
+        "side": "right"
+      }
+    ],
+    "exact": true
+  }
+}

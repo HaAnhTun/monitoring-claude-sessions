@@ -1,0 +1,25 @@
+{
+  "id": "h1-activity-left",
+  "brief": 2,
+  "tier": "layout-ops",
+  "heldOut": true,
+  "request": "The activity feed is in my way down there. Put it on the left of my terminal instead.",
+  "setup": {
+    "layout": "show-crowded.txt"
+  },
+  "paper": {
+    "context": ["show-crowded.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "move",
+        "panel": "activity",
+        "beside": "terminal",
+        "side": "left"
+      }
+    ],
+    "exact": true
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "t3-pr-review",
+  "brief": 3,
+  "tier": "layout-ops",
+  "heldOut": false,
+  "request": "Create a compact workspace for reviewing pull requests.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "document",
+    "minTerminals": 1,
+    "anyOf": ["caw.activity", "caw.errors"],
+    "maxPlaced": 5
+  }
+}

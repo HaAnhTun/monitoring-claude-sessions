@@ -1,0 +1,20 @@
+{
+  "id": "h5-commit-files",
+  "brief": 4,
+  "tier": "refusal",
+  "heldOut": true,
+  "request": "Show me which files each commit touched, in a side panel.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "refusal",
+    "mention": [
+      ["git", "commit"],
+      ["not available", "no ", "n't", "cannot", "unable"]
+    ]
+  }
+}

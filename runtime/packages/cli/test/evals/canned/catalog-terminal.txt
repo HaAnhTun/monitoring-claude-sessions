@@ -1,0 +1,6 @@
+caw.terminal  Terminal  terminal  available  instances many
+  A live claude terminal. A layout never starts or stops a process: an empty slot stays empty.
+  size min 600 px wide   at most 2 terminals visible at once
+  config   bind  enum selected|slot  default selected (follows the session picked in the project list)
+           slot  id of the slot, only with bind slot; each slot is used by one panel
+  add  {"op":"add","use":"caw.terminal","side":"right","config":{"bind":"slot","slot":"a"}}

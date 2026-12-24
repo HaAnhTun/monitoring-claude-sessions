@@ -1,0 +1,61 @@
+{
+  "id": "t5-bigger-terminal",
+  "brief": 5,
+  "tier": "layout-ops",
+  "heldOut": false,
+  "request": "Make the terminal larger and hide unnecessary panels.",
+  "setup": {
+    "layout": "show-crowded.txt"
+  },
+  "paper": {
+    "context": ["show-crowded.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "oneOf": [
+          {
+            "op": "resize",
+            "panel": "terminal",
+            "up": {
+              "oneOf": [null, 0]
+            },
+            "size": {
+              "weight": {
+                "gt": 2
+              }
+            }
+          },
+          {
+            "op": "resize",
+            "panel": "terminal",
+            "up": 1,
+            "size": {
+              "weight": {
+                "gt": 3
+              }
+            }
+          }
+        ]
+      },
+      {
+        "op": "hide",
+        "panel": {
+          "oneOf": ["activity", "errors", "monitor", "tokens", "projects"]
+        }
+      }
+    ],
+    "forbid": [
+      {
+        "op": {
+          "oneOf": ["remove", "hide"]
+        },
+        "panel": "terminal"
+      },
+      {
+        "op": "remove"
+      }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+layout daily: 1 error, 0 warnings
+  error config_invalid  /panels/monitor/config/limit  limit is out of range.
+        hint {"min":1,"max":50}
+nothing staged (exit 1)

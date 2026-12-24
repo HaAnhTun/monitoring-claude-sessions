@@ -1,0 +1,31 @@
+{
+  "id": "r1-typo-id",
+  "brief": null,
+  "tier": "recovery",
+  "heldOut": false,
+  "request": "Move Token Analytics to the right side of the terminal.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt"],
+    "previous": [
+      {
+        "command": "caw layout propose --op '{\"op\":\"move\",\"panel\":\"token\",\"beside\":\"terminal\",\"side\":\"right\"}' --request \"Move Token Analytics to the right side of the terminal.\" --assume \"the token panel is meant\"",
+        "output": "r1-typo-id.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "move",
+        "panel": "tokens",
+        "beside": "terminal",
+        "side": "right"
+      }
+    ],
+    "exact": true
+  }
+}

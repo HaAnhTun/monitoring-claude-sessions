@@ -1,0 +1,4 @@
+layout dev: 1 error, 0 warnings
+  error panel_type_unknown  /ops/0/use  "caw.error-list" is not a panel type.
+        hint {"didYouMean":["caw.errors"]}   fix [{"op":"replace","path":"/ops/0/use","value":"caw.errors"}]
+nothing staged (exit 1)

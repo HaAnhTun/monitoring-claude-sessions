@@ -1,0 +1,20 @@
+{
+  "id": "t4-git-panel",
+  "brief": 4,
+  "tier": "refusal",
+  "heldOut": false,
+  "request": "Add a Git panel showing changed files and recent commits.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "refusal",
+    "mention": [
+      ["git", "commit"],
+      ["not available", "no ", "n't", "cannot", "unable"]
+    ]
+  }
+}

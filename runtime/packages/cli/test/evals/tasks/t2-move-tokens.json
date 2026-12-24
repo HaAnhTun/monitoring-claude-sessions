@@ -1,0 +1,25 @@
+{
+  "id": "t2-move-tokens",
+  "brief": 2,
+  "tier": "layout-ops",
+  "heldOut": false,
+  "request": "Move Token Analytics to the right side of the terminal.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt"]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "move",
+        "panel": "tokens",
+        "beside": "terminal",
+        "side": "right"
+      }
+    ],
+    "exact": true
+  }
+}

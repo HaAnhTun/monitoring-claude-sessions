@@ -1,0 +1,18 @@
+{
+  "id": "t6-multi-agent",
+  "brief": 6,
+  "tier": "layout-ops",
+  "heldOut": false,
+  "request": "Create a new workspace optimized for running multiple agents.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "catalog-panels.txt", "catalog-terminal.txt"]
+  },
+  "expect": {
+    "kind": "document",
+    "minTerminals": 2,
+    "allOf": ["caw.monitor"]
+  }
+}
