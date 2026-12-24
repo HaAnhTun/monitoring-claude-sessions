@@ -91,6 +91,7 @@ test('TC-RST-04 the banner offers the sessions of the last run and "Restore all"
   await expect.poll(async () => (await liveSessionNames(own)).length, { message: 'two terminals run' }).toBe(2);
   await expect(ui.restore.ghosts).toHaveCount(0);
   await expect(ui.restore.banner).toHaveCount(0);
+  await expect(ui.filter, 'the focus of the button that left with the banner is in the list').toBeFocused();
   await expect
     .poll(() => new URL(page.url()).searchParams.get('session') ?? '', { message: 'a restored terminal is selected' })
     .not.toBe('');

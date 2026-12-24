@@ -718,16 +718,30 @@ describe('WorkspaceSidebar: the restore list', () => {
     folders: Folder[],
     entries = [restorableEntryFixture(1), restorableEntryFixture(3)],
     props: Partial<WorkspaceSidebarProps> = {},
+    /** Runs before a resume is answered: it may hold the answer back, or give an error response instead. */
+    beforeResume: () => Response | Promise<void> | undefined = () => undefined,
   ) {
     let left = entries;
+    let terminal = makeTerminalState([]);
     const api = fakeApi(
       { folders },
       {
+        terminalState: () => terminal,
         terminalRestorable: () => restorableFixture(left),
         terminalRestorableForget: (_query, request) => {
           const { ids } = request.body as { ids: string[] };
           left = left.filter((entry) => !ids.includes(entry.id));
           return { forgotten: ids.length };
+        },
+        terminalResume: async (_query, request) => {
+          const answer = beforeResume();
+          if (answer instanceof Response) return answer;
+          await answer;
+          const { sessionId: id } = request.body as { sessionId: string };
+          left = left.filter((entry) => entry.sessionId !== id);
+          const session = makeTerminalSession(terminal.sessions.length + 1);
+          terminal = makeTerminalState([...terminal.sessions, session]);
+          return { session };
         },
       },
     );
@@ -793,4 +807,58 @@ describe('WorkspaceSidebar: the restore list', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
   }
+
+  // A run that restores every row removes the banner, and with it the button that has the focus.
+  for (const [title, failures] of [
+    ['"Restore all"', 0],
+    ['"Retry the failed ones"', 1],
+  ] as const) {
+    it(`keeps the focus in the overlay when ${title} by keyboard removes the banner`, async () => {
+      stubOverlay(true);
+      const onClose = vi.fn<() => void>();
+      let failing: number = failures;
+      renderWithRestore([makeFolder(1)], [restorableEntryFixture(1)], { open: true, onClose }, () => {
+        if (failing === 0) return undefined;
+        failing -= 1;
+        return errorResponse('internal_error');
+      });
+      const first = await screen.findByRole('button', { name: msg('workspace.restore.all') });
+      await loaded();
+      first.focus();
+      const user = userEvent.setup();
+      await user.keyboard('{Enter}');
+      if (failures > 0) {
+        await waitFor(() => {
+          expect(first).toHaveAccessibleName(msg('workspace.restore.retryFailed'));
+        });
+        expect(first).toHaveFocus();
+        await user.keyboard('{Enter}');
+      }
+      await waitFor(() => {
+        expect(first).not.toBeInTheDocument();
+      });
+      expect(screen.getByRole('searchbox', { name: msg('workspace.filter.label') })).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it('takes no focus when the banner goes after the person left it', async () => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    renderWithRestore([makeFolder(1)], [restorableEntryFixture(1)], {}, () => held);
+    const all = await screen.findByRole('button', { name: msg('workspace.restore.all') });
+    await userEvent.click(all);
+    expect(all).toHaveFocus();
+    act(() => {
+      all.blur();
+    });
+    answer();
+    await waitFor(() => {
+      expect(all).not.toBeInTheDocument();
+    });
+    expect(document.body).toHaveFocus();
+  });
 });

@@ -346,16 +346,7 @@ export function WorkspaceSidebar({
       >
         <h2 className="workspace-sidebar__heading">{t('workspace.sidebar.heading')}</h2>
         <div className="workspace-restore-area">
-          <RestoreBanner
-            banner={restore.view.banner}
-            actions={{
-              ...restore,
-              dismissBanner: () => {
-                restore.dismissBanner();
-                filterRef.current?.focus();
-              },
-            }}
-          />
+          <RestoreBanner banner={restore.view.banner} actions={restore} returnFocusRef={filterRef} />
           {unlisted.length === 0 ? null : (
             <>
               <h3 className="workspace-restore__title">{t('workspace.restore.unlisted.title')}</h3>

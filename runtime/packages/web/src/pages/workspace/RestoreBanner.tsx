@@ -1,7 +1,8 @@
 // The offer to restore the sessions of the last run (ADR 0113), above the filter of the project column. A status region that
 // never takes the focus: the offer, the progress of a run, and what a run could not restore. Its first button stays the same
-// element through the three, so a person who started the run keeps the focus. Props only.
-import { useId } from 'react';
+// element through the three, so a person who started the run keeps the focus; a banner that leaves with the focus hands it on.
+// Props only.
+import { useCallback, useId, type RefObject } from 'react';
 
 import { Button } from '../../components/Button.tsx';
 import { useT } from '../../i18n/context.ts';
@@ -17,12 +18,22 @@ export interface BannerActions {
 export interface RestoreBannerProps {
   banner: RestoreBannerModel | null;
   actions: BannerActions;
+  /** Takes the focus when the banner goes while the focus is inside it. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
-export function RestoreBanner({ banner, actions }: RestoreBannerProps) {
+export function RestoreBanner({ banner, actions, returnFocusRef }: RestoreBannerProps) {
   const t = useT();
   const titleId = useId();
   const noneId = useId();
+  // The cleanup of a ref runs while the section is still in the document, so it can ask where the focus is. A run that restores
+  // every row removes the focused button: the focus would fall to the document, where the overlay hears no Escape and no Tab.
+  const section = useCallback(
+    (element: HTMLElement | null) => () => {
+      if (element?.contains(document.activeElement) === true) returnFocusRef?.current?.focus();
+    },
+    [returnFocusRef],
+  );
   if (banner === null) return null;
   const { kind } = banner;
   const none = kind === 'offer' && banner.restorable === 0;
@@ -39,7 +50,7 @@ export function RestoreBanner({ banner, actions }: RestoreBannerProps) {
     first = { label: t('workspace.restore.retryFailed'), act: actions.retryFailed };
   }
   return (
-    <section className="workspace-restore" role="status" aria-labelledby={titleId}>
+    <section ref={section} className="workspace-restore" role="status" aria-labelledby={titleId}>
       <h3 id={titleId} className="workspace-restore__title">
         {title}
       </h3>
