@@ -323,6 +323,9 @@ function changedSessionPatch(row: SessionRow, wanted: SessionPatch): SessionPatc
     patch.lastActivityAt = wanted.lastActivityAt;
   }
   if (wanted.lastHookAt !== undefined && wanted.lastHookAt !== row.lastHookAt) patch.lastHookAt = wanted.lastHookAt;
+  if (wanted.lastTranscriptAt !== undefined && wanted.lastTranscriptAt !== row.lastTranscriptAt) {
+    patch.lastTranscriptAt = wanted.lastTranscriptAt;
+  }
   if (wanted.endedAt !== undefined && wanted.endedAt !== row.endedAt) patch.endedAt = wanted.endedAt;
   if (wanted.eventCount !== undefined && wanted.eventCount !== row.eventCount) patch.eventCount = wanted.eventCount;
   if (wanted.errorCount !== undefined && wanted.errorCount !== row.errorCount) patch.errorCount = wanted.errorCount;
@@ -367,6 +370,11 @@ interface Working {
   titleCustom?: string;
   continuedIn?: string;
   copiedFrom?: string;
+  /**
+   * The time of the newest transcript record this transaction read for the session, of any of its files. It comes from
+   * record timestamps only: the stand-in time of `session.seen` (a file mtime or the clock) is no record.
+   */
+  transcriptAt?: number;
   /** The total of the cost-state record this transaction stored (the newest record of its file): mirrored into the session. */
   reportedCost?: { readonly usd: number; readonly at: number };
 }
@@ -820,6 +828,10 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
     turn_duration: 'turn_duration',
   };
 
+  function noteTranscriptRecord(w: Working, at: number): void {
+    w.transcriptAt = maxOf(w.transcriptAt, at);
+  }
+
   /** Applies one logical event to the entity rows (sessions, agents, runs, turns, tool calls) and to the working facts. */
   function applyEventToEntities(
     c: TxState,
@@ -958,6 +970,8 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
         w.copiedFrom = event.source;
         break;
       case 'activity':
+        // a record with no timeline row of its own is still a record of the transcript
+        if (origin === 'transcript') noteTranscriptRecord(w, event.stamp.at);
         if (event.agentId !== null) agentRowOf(c, w, event.agentId, event.stamp.at);
         break;
       case 'interrupt':
@@ -1008,6 +1022,8 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
         const r = row.row;
         const w = openWorking(c, r.sessionUid, r.stamp.at);
         if (r.agentUid !== null) agentRowOf(c, w, r.agentUid, r.stamp.at);
+        // before the dedupe: a record read again tells a session stored without this time that it has a transcript
+        if ((r.sources & 2) !== 0) noteTranscriptRecord(w, r.stamp.at);
         if (r.eventUid !== null) {
           c.envelopes += 1;
           c.lastEnvelopeAt = Math.max(c.lastEnvelopeAt ?? 0, r.receivedAt);
@@ -1304,6 +1320,8 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
         startedAt,
         lastActivityAt,
         lastHookAt: facts.lastHookAt ?? row.lastHookAt,
+        // the newest record ever read: a later read of an older part of a file does not move it back
+        ...(w.transcriptAt === undefined ? {} : { lastTranscriptAt: maxOf(row.lastTranscriptAt, w.transcriptAt) }),
         endedAt: facts.end === null ? row.endedAt : Math.max(startedAt, facts.end.stamp.at),
         eventCount: row.eventCount + w.eventsInserted,
         errorCount: row.errorCount + w.errorEvents,

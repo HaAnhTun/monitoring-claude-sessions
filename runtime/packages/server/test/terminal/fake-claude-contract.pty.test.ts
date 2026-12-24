@@ -251,15 +251,9 @@ describePtyTests('the files of the fake claude and the readers of the engine', (
     scaled(360_000),
   );
 
-  // DEFECT (product, the monitor): the import never sets `sessions.last_transcript_at`, so a session that was read from its transcript
-  // answers `sources.transcript: false` and `freshness.lastTranscriptAt: null`. Remove `.fails` when the import sets the column.
-  it.fails(
-    'fake-claude-contract: a session the import read from the transcript of the fake says so (sources.transcript)',
-    () => {
-      // without the session of the test above there is nothing to judge: this must not count as the expected failure
-      if (imported === undefined) return;
-      expect(imported.sources).toEqual({ hooks: false, transcript: true });
-      expect(imported.lastTranscriptAt).not.toBeNull();
-    },
-  );
+  it('fake-claude-contract: a session the import read from the transcript of the fake says so (sources.transcript)', () => {
+    // the test above records it: without that there is nothing to judge, and this fails too
+    expect(imported?.sources).toEqual({ hooks: false, transcript: true });
+    expect(imported?.lastTranscriptAt).toEqual(expect.any(String));
+  });
 });
