@@ -95,7 +95,7 @@ interface SegState {
   oldestReceivedAt: number | null;
   newestReceivedAt: number | null;
   tornCounted: boolean;
-  /** The cursor row exists in the database (a retention `forget` has something to delete). */
+  /** A cursor row was loaded, or a batch that writes it was handed to the writer: a pass with nothing new writes none. */
   persisted: boolean;
 }
 
@@ -354,12 +354,16 @@ export function createSpoolDrainer(options: SpoolDrainerOptions): SpoolDrainer {
     }
   }
 
+  /**
+   * Deletes a segment past its retention, only once the database holds its sealed cursor. That row is committed with, or
+   * after, the rows of the segment's last line: until then the file is the only durable copy of its envelopes (a full disk, a
+   * stop with batches queued). `state.sealed` alone says only that the lines were read. Not committed yet: a later pass tries.
+   */
   async function retire(state: SegState): Promise<void> {
+    if (cursors.get(scope, state.name)?.sealed !== true) return;
     await unlinkWithRetry(`${spoolDir}/${state.name}`);
     states.delete(state.name);
-    if (state.persisted) {
-      await give({ source: 'spool', items: [], bytes: 0, cursor: { kind: 'spool_forget', segment: state.name } });
-    }
+    await give({ source: 'spool', items: [], bytes: 0, cursor: { kind: 'spool_forget', segment: state.name } });
   }
 
   async function pass(): Promise<void> {

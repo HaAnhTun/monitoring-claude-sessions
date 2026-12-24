@@ -29,7 +29,7 @@ import {
   replaceSegment,
 } from '../../../test/fixtures/spool.ts';
 import { SpoolSegmentNotFoundError } from '../errors.ts';
-import { createIngestWriter, type IngestWriterHandle } from '../writer.ts';
+import { createIngestWriter, type IngestWriterHandle, type IngestWriterOptions } from '../writer.ts';
 import { createSpoolDrainer, type SpoolDrainer, type SpoolDrainerOptions } from './spool-drainer.ts';
 
 const tempDir = useTempDirs();
@@ -52,7 +52,14 @@ afterEach(async () => {
   for (const db of dbs.splice(0)) db.close();
 });
 
-function rig(over: Partial<SpoolDrainerOptions> & { now?: number; queueMaxItems?: number; root?: string } = {}): Rig {
+type RigOptions = Partial<SpoolDrainerOptions> & {
+  now?: number;
+  queueMaxItems?: number;
+  root?: string;
+  writerOver?: Partial<IngestWriterOptions>;
+};
+
+function rig(over: RigOptions = {}): Rig {
   const root = over.root ?? tempDir('drainer').path;
   const spool = join(root, 'data', 'spool');
   const clock = new FakeClock(over.now ?? SEQUENCE_START + 60_000);
@@ -70,6 +77,7 @@ function rig(over: Partial<SpoolDrainerOptions> & { now?: number; queueMaxItems?
     retryBaseMs: 1,
     sleep: () => Promise.resolve(),
     ...(over.queueMaxItems === undefined ? {} : { queueMaxItems: over.queueMaxItems }),
+    ...over.writerOver,
   });
   const drainer = createSpoolDrainer({
     db,
@@ -471,5 +479,88 @@ describe('stop', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('retention waits for the commit (CAW-199)', () => {
+  // past hour 03, the seal grace and the 24 h retention: the first pass reads, seals and may retire the segment
+  const EXPIRED = Date.UTC(2026, 0, 3, 5, 0, 0);
+  const fullDisk = (): never => {
+    throw new Error('ENOSPC: no space left on device');
+  };
+
+  it('keeps a segment whose batch cannot be committed, and ingests it once after a restart', async () => {
+    const root = tempDir('drainer-full-disk').path;
+    // the writer never ends its pause: only `close` wakes it, as a stop of the server does
+    const full = rig({
+      root,
+      now: EXPIRED,
+      writerOver: { beforeCommit: fullDisk, sleep: () => new Promise<void>(() => undefined) },
+    });
+    appendEnvelopes(full.spool, labSequence());
+    await full.drainer.start();
+    await full.drainer.stop();
+    expect(existsSync(join(full.spool, SEGMENT_03))).toBe(true);
+    expect(count(full.db, 'events')).toBe(0);
+    await full.writer.close();
+    full.db.close();
+    dbs.splice(dbs.indexOf(full.db), 1);
+
+    const back = rig({ root, now: EXPIRED });
+    await back.drainer.start();
+    await back.drainer.drainNow();
+    expect(count(back.db, 'events')).toBe(27);
+    expect(readCounters(back.db)).toMatchObject({ envelopes: 27, duplicates: {} });
+    expect(existsSync(join(back.spool, SEGMENT_03))).toBe(false);
+    expect(new SpoolCursorsRepo(back.db).list(CTX)).toEqual([]);
+  });
+
+  it('deletes the segment on a later pass, once the refused batch is committed', async () => {
+    let full = true;
+    const r = rig({
+      now: EXPIRED,
+      writerOver: {
+        dbErrorPauseMs: 1,
+        sleep: () =>
+          new Promise<void>((resolve) => {
+            setImmediate(resolve);
+          }),
+        beforeCommit: () => {
+          if (full) fullDisk();
+        },
+      },
+    });
+    appendEnvelopes(r.spool, labSequence());
+    await r.drainer.start();
+    // `lastDrainAt` is set when the pass is over, after its retention step
+    await vi.waitFor(() => {
+      expect(r.drainer.stats().lastDrainAt).not.toBeNull();
+    });
+    expect(existsSync(join(r.spool, SEGMENT_03))).toBe(true);
+
+    full = false;
+    await r.writer.flushNow();
+    await r.drainer.drainNow();
+    expect(existsSync(join(r.spool, SEGMENT_03))).toBe(false);
+    expect(new SpoolCursorsRepo(r.db).list(CTX)).toEqual([]);
+    expect(count(r.db, 'events')).toBe(27);
+  });
+
+  it('keeps a segment whose batch the writer never took because the drainer stopped', async () => {
+    const r = rig({ now: EXPIRED });
+    appendEnvelopes(r.spool, labSequence());
+    const spy = vi.spyOn(r.writer, 'submit').mockImplementationOnce(() => {
+      void r.drainer.stop();
+      return false;
+    });
+    await r.drainer.start();
+    await r.drainer.stop();
+    expect(existsSync(join(r.spool, SEGMENT_03))).toBe(true);
+    spy.mockRestore();
+
+    await r.drainer.start();
+    await r.drainer.drainNow();
+    expect(count(r.db, 'events')).toBe(27);
+    expect(existsSync(join(r.spool, SEGMENT_03))).toBe(false);
   });
 });
