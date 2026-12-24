@@ -300,7 +300,7 @@ export interface ServeResult {
   readonly exitCode: 0 | 1;
   readonly message: readonly string[];
   readonly warnings: readonly string[];
-  /** A SIGINT, SIGBREAK or SIGHUP arrived and was forwarded. */
+  /** A SIGINT, SIGTERM, SIGBREAK or SIGHUP arrived and was forwarded. */
   readonly interrupted: boolean;
 }
 
@@ -1443,8 +1443,8 @@ async function openWhenReady(
 
 /**
  * `ops.lifecycle.serveForeground` (01 4.10): the server runs attached to this terminal, with the same argv (and so the same
- * marker) as `start`. SIGINT, SIGBREAK and SIGHUP are forwarded as the control `shutdown` (and, where the host has real
- * signals, as the signal itself). The exit code of the server is mapped: 0 to 0, anything else is an error that names it.
+ * marker) as `start`. SIGINT, SIGTERM, SIGBREAK and SIGHUP are forwarded as the control `shutdown` (and, where the host has
+ * real signals, as the signal itself). The exit code of the server is mapped: 0 to 0, anything else is an error that names it.
  */
 export async function serveForeground(
   ctx: OpContext,

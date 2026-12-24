@@ -588,6 +588,7 @@ describe('a database that takes no write at all (CAW-166)', () => {
       }, mode);
     const sequence = labSequence().slice(0, 3);
     r.writer.submit(batchOf(sequence, cursor(300, 3)));
+    const first = r.writer.flushUnlessRefused();
     // the writer retries, splits, and then waits with the batch instead of dropping anything
     await waitFor(
       () => {
@@ -600,6 +601,9 @@ describe('a database that takes no write at all (CAW-166)', () => {
     expect(count(r.db, 'events')).toBe(0);
     expect(count(r.db, 'ingest_errors')).toBe(0);
     expect(r.writer.stats.queued).toBe(3);
+    // a caller that must not wait is told so: the one that was waiting, and one that asks now
+    await expect(first).resolves.toBe(false);
+    await expect(r.writer.flushUnlessRefused()).resolves.toBe(false);
 
     r.db.driver.transaction = original;
     await waitFor(
@@ -612,6 +616,7 @@ describe('a database that takes no write at all (CAW-166)', () => {
     expect(count(r.db, 'ingest_errors')).toBe(0);
     expect(new SpoolCursorsRepo(r.db).get(CTX, SEG)?.offsetBytes).toBe(300);
     expect(r.writer.stats.paused).toBe(false);
+    await expect(r.writer.flushUnlessRefused()).resolves.toBe(true);
   });
 });
 

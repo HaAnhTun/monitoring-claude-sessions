@@ -9,7 +9,21 @@ import { createIngestService, ingestHealthEvaluatorOf, type InstanceRuntimeOptio
 import { waitFor, type TranscriptBuilder } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
-import { boot, createRig, session, transcriptPath, turn, turns, usageTotals, type Booted, type Rig } from './_rig.ts';
+import {
+  appendSpool,
+  boot,
+  captureLines,
+  count,
+  createRig,
+  open,
+  session,
+  transcriptPath,
+  turn,
+  turns,
+  usageTotals,
+  type Booted,
+  type Rig,
+} from './_rig.ts';
 
 const SESSION = 'a0000000-0000-4000-8000-00000000000b';
 
@@ -143,4 +157,87 @@ describe('a database file that is read-only when the instance starts', () => {
     },
     60_000,
   );
+});
+
+// ---- a spool with lines waiting when the instance starts --------------------------------------------------------------------
+
+const HOUR_MS = 3_600_000;
+
+const hookLines = (run: Booted): number => count(run.ctx.db, 'SELECT sum(lines) AS n FROM spool_cursors');
+
+/** A workspace that has run once and is stopped, with one hook line per segment in its spool. */
+async function stoppedWithSpool(segments: number): Promise<Rig> {
+  const { rig, run } = await start('res-storage-spool');
+  await run.stop();
+  const lines = await captureLines(
+    rig,
+    SESSION,
+    Array.from({ length: segments }, () => ['UserPromptSubmit'] as const),
+  );
+  lines.forEach((line, index) => appendSpool(rig, [line], Date.now() - (segments - 1 - index) * HOUR_MS));
+  return rig;
+}
+
+/** Fails the test, and does not hang it, when `promise` is still pending after 20 s. */
+async function settles(promise: Promise<unknown>, what: string): Promise<void> {
+  let done = false;
+  const tracked = promise.then(() => {
+    done = true;
+  });
+  await Promise.race([tracked, waitFor(() => done, { what, timeoutMs: 20_000 })]);
+}
+
+describe('a database that takes no write while lines wait in the spool at the start', () => {
+  it.skipIf(IS_ROOT)(
+    'a read-only database file: the start resolves, the stop returns, and the line is stored later',
+    async () => {
+      const rig = await stoppedWithSpool(1);
+      chmodSync(rig.dbPath, 0o444);
+      try {
+        const run = await open(rig, FAST_WRITER);
+        await settles(run.runtime.start(), 'the start with a read-only database');
+        expect(run.runtime.health().status).toBe('error');
+        // the batch is still queued: not idle, and the wait for it ends at its timeout
+        expect((await run.runtime.ingestUntilIdle({ timeoutMs: 300 })).idle).toBe(false);
+        await settles(run.runtime.stop(Date.now() + 3000), 'the stop with a read-only database');
+        await run.stop();
+      } finally {
+        chmodSync(rig.dbPath, 0o644);
+      }
+      const again = await boot(rig);
+      expect(hookLines(again)).toBe(1);
+    },
+    90_000,
+  );
+
+  it.each(FAULTS)(
+    '$name: the start resolves with the line queued, and it is stored once the fault clears',
+    async ({ error }) => {
+      const rig = await stoppedWithSpool(1);
+      const run = await open(rig, FAST_WRITER);
+      const clear = breakWrites(run, error);
+      await settles(run.runtime.start(), 'the start with a database that takes no write');
+      expect((await run.runtime.ingestUntilIdle({ timeoutMs: 300 })).idle).toBe(false);
+      clear();
+      await run.idle();
+      expect(hookLines(run)).toBe(1);
+    },
+    90_000,
+  );
+
+  it('a full queue does not hold the start either, and every segment is stored once the fault clears', async () => {
+    const rig = await stoppedWithSpool(3);
+    const run = await open(rig, {
+      factories: {
+        createIngestService: (ctx) =>
+          createIngestService(ctx, {
+            writer: { queueMaxItems: 1, dbErrorPauseMs: 100, retryBaseMs: 5, retryMaxMs: 10 },
+          }),
+      },
+    });
+    const clear = breakWrites(run, sqliteError(1544));
+    await settles(run.runtime.start(), 'the start with a full queue');
+    clear();
+    await waitFor(() => hookLines(run) === 3, { what: 'the three segments', timeoutMs: 20_000 });
+  }, 90_000);
 });

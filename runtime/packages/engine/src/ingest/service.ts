@@ -667,8 +667,8 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
       await drainer.drainNow();
       await importer.statTick();
       if (idleNow()) {
-        await writer.flushNow();
-        if (idleNow()) return;
+        // a batch in the middle of its retries counts in no queue: the flush tells whether it was stored or refused
+        if ((await writer.flushUnlessRefused()) && idleNow()) return;
       }
       const remaining = deadline - clock.now();
       if (remaining <= 0) throw new IngestIdleTimeoutError(stats());

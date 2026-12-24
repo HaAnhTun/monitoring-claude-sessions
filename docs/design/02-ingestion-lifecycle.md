@@ -1040,6 +1040,11 @@ do every write; no code of this design calls `driver.transaction` or `BEGIN` dir
    batch, the kind of the item and its event kinds; the record also keeps the file and the offset of the line (or the spool
    segment) and the session, also for an item of a half that carries no cursor (CAW-146). `DbError` `db_full` / `ENOSPC` sets
    `persisted.status = "db_error"` and pauses ingestion (retry every 30 s).
+   When that record itself fails for a storage reason (`db_busy`, `db_locked`, `db_full`, `db_io`, `db_readonly`, `db_cantopen`,
+   `db_corrupt`, `ENOSPC`), the item is not the cause: nothing is dropped, no cursor advances, the batch goes back to the front
+   of the queue and is tried again every `retryMaxMs` (5 s). A health report that the database refuses to store is what the
+   health queries answer until a write works (CAW-166). `flushNow` waits for an empty queue, so it does not return while the
+   database takes no write; `start` and `untilIdle` use `flushUnlessRefused`, which returns as soon as a batch is put back.
 No file I/O happens inside the transaction (reads happen before `submit`).
 
 ### 4.7 Backpressure
@@ -1070,7 +1075,7 @@ These are `ingest_errors.code` values (uppercase, 03 `ingest_errors` CHECK); the
 | `SYMLINK_SKIPPED` | discovery | entry is a symlink | not tracked |
 | `PATH_OUTSIDE_ROOT` | discovery/hint | resolved path outside the transcripts dir | ignored |
 | `IDENTITY_RESET` | tail | truncation or replacement | reconciliation `identity_reset`, re-read from 0 |
-| `PERSIST_FAILED` | writer | item failed alone after retries | dropped, cursor advanced |
+| `PERSIST_FAILED` | writer | item failed alone after retries | dropped, cursor advanced; kept and retried when the database takes no write (4.6 step 7) |
 | `EXTERNAL_READ_FAILED` | external | registry/job file unreadable | ignore that observation |
 
 ### 4.9 Tests that prove it (pipeline)
@@ -1123,7 +1128,8 @@ export function createLifecycleSweeper(ctx: InstanceContext, deps: { writer: Ing
 
 `start()` (in order): 1. resolve the transcripts dir (5.1.1); 2. `writeRouteFile(instance, {stoppedAt: null})` (2.6.2); 3. drain
 every unsealed spool segment once (records `runtime_unavailable`, 2.7); 4. start the spool poll (`spool.pollMs`), the import
-scheduler (5.4) and the external pollers (7.10); resolves after step 3's first drain is committed. `stop(deadlineMs)`: 1. stop
+scheduler (5.4) and the external pollers (7.10); resolves after step 3's first drain is committed, or as soon as the database
+refuses a batch of it (the batch stays queued, 4.6 step 7). `stop(deadlineMs)`: 1. stop
 accepting nudges and replays; 2. stop pollers and the scheduler after the current slice; 3. `writer.flushNow()` raced against
 `deadlineMs` (uncommitted lines stay in the spool, uncommitted transcript bytes are re-read: nothing is lost); 4.
 `writeRouteFile(instance, {stoppedAt: now, spoolUntil: ...})`. The sweeper's `start()` begins the `lifecycle.sweepIntervalMs` timer

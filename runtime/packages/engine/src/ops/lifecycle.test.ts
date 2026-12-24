@@ -1812,26 +1812,29 @@ describe('serveForeground (01 4.10)', () => {
     ]);
   });
 
-  it('forwards SIGINT as a control shutdown with the token, and exits 0 when the server then exits 0 (T-LC-15)', async () => {
-    const w = world();
-    writeToken(w);
-    w.probes = [stopped()];
-    const signals = new EventEmitter();
-    const done = serveForeground(w.ctx, { task: 'demo' }, { ...w.deps, signals: signals as never });
-    await spawned(w);
-    signals.emit('SIGINT');
-    await waitFor(() => w.requests.length > 0, { what: 'the shutdown request' });
-    expect(w.requests).toEqual([{ v: 1, op: 'shutdown', instanceId: ID, token: TOKEN, reason: 'signal' }]);
-    w.foreground[0]?.child.emit('exit', 0, null);
-    const result = await done;
-    expect(result).toMatchObject({ exitCode: 0, interrupted: true });
-    expect(signals.listenerCount('SIGINT')).toBe(0);
-    expect(signals.listenerCount('SIGTERM')).toBe(0);
-    expect(signals.listenerCount('SIGBREAK')).toBe(0);
-    expect(signals.listenerCount('SIGHUP')).toBe(0);
-  });
+  it.each(['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const)(
+    'forwards %s as a control shutdown with the token, and exits 0 when the server then exits 0 (T-LC-15)',
+    async (signal) => {
+      const w = world();
+      writeToken(w);
+      w.probes = [stopped()];
+      const signals = new EventEmitter();
+      const done = serveForeground(w.ctx, { task: 'demo' }, { ...w.deps, signals: signals as never });
+      await spawned(w);
+      signals.emit(signal);
+      await waitFor(() => w.requests.length > 0, { what: 'the shutdown request' });
+      expect(w.requests).toEqual([{ v: 1, op: 'shutdown', instanceId: ID, token: TOKEN, reason: 'signal' }]);
+      w.foreground[0]?.child.emit('exit', 0, null);
+      const result = await done;
+      expect(result).toMatchObject({ exitCode: 0, interrupted: true });
+      expect(signals.listenerCount('SIGINT')).toBe(0);
+      expect(signals.listenerCount('SIGTERM')).toBe(0);
+      expect(signals.listenerCount('SIGBREAK')).toBe(0);
+      expect(signals.listenerCount('SIGHUP')).toBe(0);
+    },
+  );
 
-  it('SIGTERM, SIGBREAK and SIGHUP are forwarded too, and a missing token does not break the wait', async () => {
+  it('a missing token sends no shutdown and does not break the wait', async () => {
     const w = world();
     w.probes = [stopped()];
     const signals = new EventEmitter();

@@ -140,6 +140,14 @@ afterEach(async () => {
 
 /** Opens the database of the rig and starts the real runtime over it, then ingests until idle. */
 export async function boot(rig: Rig, options: InstanceRuntimeOptions = {}): Promise<Booted> {
+  const run = await open(rig, options);
+  await run.runtime.start();
+  await run.idle();
+  return run;
+}
+
+/** Opens the database of the rig and builds the runtime over it, without starting it. */
+export async function open(rig: Rig, options: InstanceRuntimeOptions = {}): Promise<Booted> {
   const ctx = await buildInstanceContext({
     instanceDir: rig.dir,
     env: { MCS_HOME: rig.mcsHome, CLAUDE_CONFIG_DIR: rig.claudeHome },
@@ -165,8 +173,6 @@ export async function boot(rig: Rig, options: InstanceRuntimeOptions = {}): Prom
     },
   };
   booted.push(run);
-  await runtime.start();
-  await run.idle();
   return run;
 }
 

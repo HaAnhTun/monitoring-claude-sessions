@@ -63,13 +63,16 @@ export interface SpoolStats {
 }
 
 export interface SpoolDrainer {
-  /** The first drain of a server start: every unsealed segment, then `runtime_unavailable` evidence; resolves when committed. */
+  /**
+   * The first drain of a server start: every unsealed segment, then `runtime_unavailable` evidence; resolves when committed, or
+   * as soon as the database refuses a batch (it stays queued, and the pass goes on once the writer takes work again).
+   */
   start(): Promise<void>;
   /** Stops the poll and lets the pass in progress finish its slice; nothing more is read. */
   stop(): Promise<void>;
   /** `POST /api/v3/ingest/nudge` (02 2.8): schedule a pass now, coalesced; never waits. */
   nudge(): void;
-  /** One full pass (and another if a nudge came meanwhile), then waits for the writer to commit it. */
+  /** One full pass (and another if a nudge came meanwhile), then waits for the writer to commit it, as `start` does. */
   drainNow(): Promise<void>;
   /** `IngestService.replay` (02 2.7 step 4): plan, reset the cursors from the writer queue, read again. */
   replay(fromSegment: string | null): Promise<{ segmentsReset: number }>;
@@ -465,8 +468,8 @@ export function createSpoolDrainer(options: SpoolDrainerOptions): SpoolDrainer {
       stopped = false;
       startedAt = clock.now();
       firstPass = true;
-      await run();
-      await writer.flushNow();
+      // not `await run()`: with a database that takes no write a full queue holds the pass, and the start would never end
+      await writer.flushUnlessRefused(run());
       schedule();
     },
     async stop() {
@@ -483,8 +486,7 @@ export function createSpoolDrainer(options: SpoolDrainerOptions): SpoolDrainer {
       void run();
     },
     async drainNow() {
-      await run();
-      await writer.flushNow();
+      await writer.flushUnlessRefused(run());
     },
     async replay(fromSegment) {
       return serial(async () => {

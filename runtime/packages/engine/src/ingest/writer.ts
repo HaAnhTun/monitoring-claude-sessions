@@ -160,6 +160,12 @@ export interface IngestWriter {
 /** The writer plus what its owner (the ingest service) needs. */
 export interface IngestWriterHandle extends IngestWriter {
   /**
+   * `flushNow` for a caller that must not wait for a database that takes no writes (a start, a wait with a time limit): waits
+   * for `work` and then for the commits, but resolves `false` as soon as the writer puts a batch back (at once when it holds
+   * one now). That batch stays queued and is tried again. `true`: everything is committed.
+   */
+  flushUnlessRefused(work?: Promise<unknown>): Promise<boolean>;
+  /**
    * Runs `fn` between two transactions of the writer, never inside one (replay, 02 2.7 step 4). `fn` may itself open a
    * `withWriteTx`: no writer transaction is open at that moment.
    */
@@ -1757,6 +1763,16 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
 
   // ---- the loop ------------------------------------------------------------------------------------------------------------
 
+  /** True from the moment a batch is put back until a commit works again. */
+  let stalled = false;
+  const stallWaiters = new Set<() => void>();
+
+  function noteStall(): void {
+    stalled = true;
+    for (const wake of stallWaiters) wake();
+    stallWaiters.clear();
+  }
+
   function room(): boolean {
     return queuedItems === 0 || (queuedItems < queueMaxItems && queuedBytes < queueMaxBytes);
   }
@@ -1823,10 +1839,12 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
           }
           stats.queued = queuedItems;
           stats.queuedBytes = queuedBytes;
+          noteStall();
           // a full disk waits at the top of the loop; any other refusal of the database waits here
           if (!stats.paused) await backOff();
           continue;
         }
+        stalled = false;
         notifyDrain();
       }
     } finally {
@@ -1866,6 +1884,20 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
   }
 
   const writer: IngestWriterHandle = {
+    async flushUnlessRefused(work = Promise.resolve()) {
+      let wake = (): void => undefined;
+      const refusal = new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+      if (stalled) wake();
+      else stallWaiters.add(wake);
+      try {
+        await Promise.race([work.then(() => writer.flushNow()), refusal]);
+      } finally {
+        stallWaiters.delete(wake);
+      }
+      return !stalled;
+    },
     submit(batch) {
       if (closed) throw new IngestWriterClosedError();
       const n = itemCount(batch);
