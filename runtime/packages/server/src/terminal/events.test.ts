@@ -25,6 +25,7 @@ class FakeSink implements TerminalEventSink {
   readonly chunks: string[] = [];
   blocked = false;
   destroyed = 0;
+  ended = 0;
   throwOnWrite = false;
   private drain: (() => void) | undefined;
 
@@ -36,6 +37,10 @@ class FakeSink implements TerminalEventSink {
 
   onceDrain(callback: () => void): void {
     this.drain = callback;
+  }
+
+  end(): void {
+    this.ended += 1;
   }
 
   destroy(): void {
@@ -403,7 +408,7 @@ describe('the subscription exists only while a client is connected', () => {
 });
 
 describe('revocation (TC-SEC-08)', () => {
-  it('destroys the streams of the revoked credential and no other', () => {
+  it('ends the answers of the revoked credential and no other, without cutting them', () => {
     const { events, access } = harness();
     const mine = new FakeSink();
     const mine2 = new FakeSink();
@@ -412,12 +417,25 @@ describe('revocation (TC-SEC-08)', () => {
     events.accept(mine2, 'cred-1');
     events.accept(other, 'cred-2');
     access.revoke('cred-1');
-    expect(mine.destroyed).toBe(1);
-    expect(mine2.destroyed).toBe(1);
-    expect(other.destroyed).toBe(0);
+    expect([mine.ended, mine.destroyed]).toEqual([1, 0]);
+    expect([mine2.ended, mine2.destroyed]).toEqual([1, 0]);
+    expect([other.ended, other.destroyed]).toEqual([0, 0]);
     expect(events.size).toBe(1);
     access.revoke('unknown');
     expect(events.size).toBe(1);
+  });
+
+  it('cuts a stream of the revoked credential that has not drained: nobody reads its end', () => {
+    const { events, access, list } = harness();
+    const stuck = new FakeSink();
+    events.accept(stuck, 'cred-1');
+    stuck.blocked = true;
+    list.change([sessionInfo({ name: 'alpha-1' })]);
+    vi.advanceTimersByTime(50);
+    access.revoke('cred-1');
+    expect([stuck.ended, stuck.destroyed]).toEqual([0, 1]);
+    expect(events.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

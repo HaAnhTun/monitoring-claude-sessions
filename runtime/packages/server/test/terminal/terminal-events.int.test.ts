@@ -328,6 +328,8 @@ describe('closing on revocation (TC-SEC-08)', () => {
     });
     expect((await logout(app, cookie)).status).toBe(200);
     await waitFor(() => mine.closed && mine2.closed, { what: 'the streams of the credential to close' });
+    // each answer ended with its last chunk: a browser that still holds the stream reads an end, not a cut connection
+    expect([mine.res.complete, mine2.res.complete]).toEqual([true, true]);
     expect(theirs.closed).toBe(false);
     expect(app.events().size).toBe(1);
     ports.addSession({ name: 'after-1' });

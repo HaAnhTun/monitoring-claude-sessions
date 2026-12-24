@@ -96,8 +96,6 @@ test('TC-E2E-W2 the locked state: the paste field, a browser that keeps no cooki
 
   const session = (await instance.createSession(world.folders.alpha)).name;
   await test.step('"Lock terminals" locks the page again and the server closes the socket as signed out', async () => {
-    // known defect, held strictly by the next test: the server cuts the terminal-events stream of the page in mid-answer
-    watch.allowCutStream('/api/v3/terminal/events');
     await ui.folder('FIXTURE-alpha').open();
     await ui.session(session).click();
     await expectLive(page, session);
@@ -126,10 +124,6 @@ test('TC-E2E-W2 the locked state: the paste field, a browser that keeps no cooki
 });
 
 test('TC-E2E-W2 "Lock terminals" writes no error to the console', async ({ app, watch }) => {
-  test.fail(
-    true,
-    'product defect: on logout the server destroys the terminal-events stream while the page still holds it; Chrome logs net::ERR_INCOMPLETE_CHUNKED_ENCODING',
-  );
   const { page } = await openTerminal(app, watch, app.world.folders.alpha);
   const ui = workspace(page);
   await ui.menu.open();

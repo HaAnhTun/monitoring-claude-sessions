@@ -7,7 +7,9 @@
 //   - Latest wins: a client has at most one pending frame. A write that the sink refuses stops the client until `drain`; frames
 //     that come meanwhile replace the pending one, so nothing queues. A client undrained for 30 s is destroyed and reconnects.
 //   - The feed subscribes to the session list and to the revocations only while at least one client is connected, so an instance
-//     that nobody watches holds no listener and no timer. A revoked credential closes its streams.
+//     that nobody watches holds no listener and no timer. A revoked credential ends its streams: the answer is finished with
+//     its last chunk, because the page that locks still holds the stream and a browser logs a cut answer as an error. Only a
+//     client that has not drained is destroyed, so that one which reads nothing cannot keep the answer open.
 //   - At most 8 streams: the 9th is `503 stream_limit`, answered before any byte of the stream is written.
 // The module knows neither HTTP nor the cookie: it writes to a `TerminalEventSink` (the response, in the route) and is told who
 // is connected by the credential id the access guard admitted. It never logs a session name, a folder or a credential: only a
@@ -51,6 +53,9 @@ export interface TerminalEventSink {
   write(chunk: string): boolean;
   /** Calls `callback` once, when the sink can take data again. */
   onceDrain(callback: () => void): void;
+  /** Finishes the answer: what was written is delivered, then the end of the stream. */
+  end(): void;
+  /** Cuts the connection; nothing more is delivered. */
   destroy(): void;
 }
 
@@ -172,7 +177,7 @@ export function createTerminalEvents(options: TerminalEventsOptions): TerminalEv
     return true;
   }
 
-  /** Removes the client and destroys its sink (a stall, a failed write, a revocation, shutdown). */
+  /** Removes the client and destroys its sink (a stall, a failed write). */
   function evict(client: Client, reason: string): void {
     if (!remove(client)) return;
     logger.warn('terminal_events_client_evicted', { reason });
@@ -243,11 +248,22 @@ export function createTerminalEvents(options: TerminalEventsOptions): TerminalEv
     }, limits.coalesceMs);
   }
 
+  /** Removes the client of a revoked credential and finishes its answer; one that has not drained is cut. */
+  function signOut(client: Client): void {
+    if (!remove(client)) return;
+    try {
+      if (client.waiting) client.sink.destroy();
+      else client.sink.end();
+    } catch {
+      // the socket is gone already
+    }
+  }
+
   function revoked(credentialId: string): void {
     let closed = 0;
     for (const client of [...clients]) {
       if (client.credentialId !== credentialId) continue;
-      evict(client, 'revoked');
+      signOut(client);
       closed += 1;
     }
     if (closed > 0) logger.info('terminal_events_revoked', { count: closed });
@@ -310,6 +326,9 @@ function sinkOf(res: Response): TerminalEventSink {
     write: (chunk) => res.write(chunk),
     onceDrain: (callback) => {
       res.once('drain', callback);
+    },
+    end: () => {
+      res.end();
     },
     destroy: () => {
       res.destroy();

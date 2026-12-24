@@ -268,11 +268,6 @@ export interface Watch {
    */
   allowLostConnection(): void;
   /**
-   * Declares that the server cuts a stream of the page in mid-answer (Chrome writes "net::ERR_INCOMPLETE_CHUNKED_ENCODING" for
-   * it). Only for a cut that is a known defect, named where this is called. An allowance that nothing used fails the test too.
-   */
-  allowCutStream(pathname: string): void;
-  /**
    * Names a second origin of the test (an attacker's page). What its pages write to the console is evidence, not a problem of the
    * app, and its own requests are not held to the instance origin.
    */
@@ -347,8 +342,6 @@ function scrub(text: string): string {
 }
 
 const FAILED_LOAD = /^Failed to load resource: the server responded with a status of (\d{3})\b/;
-/** What Chrome writes when a server ends a chunked answer without its last chunk. */
-const CUT_STREAM = 'Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING';
 /** What Chrome writes when the server is not there: a refused, reset or cut connection of a request, a stream or a socket. */
 const LOST_CONNECTION =
   /net::ERR_(CONNECTION_REFUSED|CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|INCOMPLETE_CHUNKED_ENCODING|FAILED)\b|^WebSocket connection to .* failed/;
@@ -616,13 +609,6 @@ function createWatch(browser: Browser): { watch: Watch; closeAll: () => Promise<
     },
     allowLostConnection() {
       allowances.push({ what: 'no connection was lost', matches: (text) => LOST_CONNECTION.test(text), used: 0 });
-    },
-    allowCutStream(pathname) {
-      allowances.push({
-        what: `no stream was cut on ${pathname}`,
-        matches: (text, where) => text === CUT_STREAM && where === pathname,
-        used: 0,
-      });
     },
     foreign(origin) {
       foreignOrigins.add(origin);
