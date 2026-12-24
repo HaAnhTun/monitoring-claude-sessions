@@ -109,14 +109,21 @@ function instanceIdOf(workspace: string): string {
   throw new Error('instance.json has no instanceId');
 }
 
-/** One initialised workspace that is not started. */
-export async function initTask(purpose: string): Promise<TaskHome> {
+/**
+ * One initialised workspace that is not started. `prepare` runs before `init`: it writes what the first command should find
+ * and may add to the environment of every later one.
+ */
+export async function initTask(
+  purpose: string,
+  prepare?: (root: string, env: Record<string, string>) => void,
+): Promise<TaskHome> {
   const root = tempRoot(purpose);
   const env = hermeticEnv(root);
   const mcsHome = env['MCS_HOME'] ?? '';
   const claudeHome = env['CLAUDE_CONFIG_DIR'] ?? '';
   mkdirSync(env['HOME'] ?? '', { recursive: true });
   const { repo } = buildRepo(join(root, 'repo'));
+  prepare?.(root, env);
   const port = await allocatePort();
   const mcs: TaskHome['mcs'] = (args) => runCli([...args, '--repo', repo], { mcsHome, env, cwd: root });
   const made = await mcs(['init', '--name', 'FIXTURE security', '--slug', SLUG, '--port', String(port)]);
@@ -177,14 +184,18 @@ export async function startTask(task: TaskHome): Promise<void> {
 
 /**
  * A started user instance of a sandbox of its own (the harness stops it at the end). `prepare` writes what the instance
- * should find when it starts.
+ * should find when it starts; `env` is added for the start, and so for the server.
  */
-export async function startUser(purpose: string, prepare?: (sandbox: UserSandbox) => void): Promise<UserInstance> {
+export async function startUser(
+  purpose: string,
+  prepare?: (sandbox: UserSandbox) => void,
+  env?: Readonly<Record<string, string>>,
+): Promise<UserInstance> {
   for (let attempt = 1; ; attempt += 1) {
     const sandbox = await createUserSandbox({ purpose });
     prepare?.(sandbox);
     try {
-      return await sandbox.start();
+      return await sandbox.start(env === undefined ? {} : { env });
     } catch (error) {
       if (!portWasTaken(attempt, error)) throw error;
       // its cleanup reports the port of the other run as still in use
