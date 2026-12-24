@@ -52,19 +52,29 @@ function stopArgs(ws: Pick<InstanceWorkspace, 'repo' | 'slug'>): string[] {
   return ['stop', '--task', ws.slug, '--repo', ws.repo];
 }
 
-function pidOf(ws: Pick<InstanceWorkspace, 'repo' | 'slug'>, stdout: string): number {
-  const fromOutput = /\(pid (\d+)\)/.exec(stdout);
-  if (fromOutput?.[1] !== undefined) return Number(fromOutput[1]);
+/** The process and the port of the server that `start` reports. */
+interface Bound {
+  readonly pid: number;
+  /** The port it bound: not the one asked for when the port scan moved on. */
+  readonly port: number;
+}
+
+function boundOf(ws: Pick<InstanceWorkspace, 'repo' | 'slug'>, stdout: string): Bound {
+  const fromOutput = /127\.0\.0\.1:(\d+) \(pid (\d+)\)/.exec(stdout);
+  if (fromOutput !== null) return { port: Number(fromOutput[1]), pid: Number(fromOutput[2]) };
   const state: unknown = JSON.parse(
     readFileSync(join(ws.repo, '.claude', 'monitor', 'tasks', ws.slug, 'state.json'), 'utf8'),
   );
-  if (typeof state === 'object' && state !== null && 'pid' in state && typeof state.pid === 'number') return state.pid;
-  throw new Error(`startInstance: cannot find the pid of task ${ws.slug} in the start output or state.json`);
+  if (typeof state === 'object' && state !== null && 'pid' in state && 'port' in state) {
+    if (typeof state.pid === 'number' && typeof state.port === 'number') return { pid: state.pid, port: state.port };
+  }
+  throw new Error(`startInstance: cannot find the pid and port of task ${ws.slug} in the start output or state.json`);
 }
 
 /**
  * Starts a real instance through the CLI (`$MCS start`), waits for `/api/v3/health` to answer 200 and returns a handle.
- * `stop()` runs `$MCS stop` and asserts the port is closed; `killAllTracked` runs it too.
+ * `stop()` runs `$MCS stop` and asserts the port is closed; `killAllTracked` runs it too. Fails, and stops the instance,
+ * when it does not listen on `opts.port`: the health answer on that port would come from another server.
  */
 export async function startInstance(ws: InstanceWorkspace, opts: { port: number }): Promise<StartedInstance> {
   const mcsHome = ws.env['MCS_HOME'];
@@ -75,11 +85,11 @@ export async function startInstance(ws: InstanceWorkspace, opts: { port: number 
   }
   // The server now runs detached from this process. The cleanup is registered before anything can fail or time out, so
   // `killAllTracked` always finds it; when the polite stop fails (a loaded machine, a timed-out test) it ends the tree by pid.
-  let found: number | undefined;
+  let found: Bound | undefined;
   try {
-    found = pidOf(ws, started.stdout);
+    found = boundOf(ws, started.stdout);
   } catch {
-    // reported after the health check, once the cleanup is in place
+    // reported below, once the cleanup is in place
   }
   let stopped = false;
   const stop = async (): Promise<void> => {
@@ -89,20 +99,31 @@ export async function startInstance(ws: InstanceWorkspace, opts: { port: number 
       const result = await runCli(stopArgs(ws), { mcsHome, env: ws.env });
       if (result.code !== 0)
         throw new Error(`startInstance: \`stop\` exited ${String(result.code)}: ${result.stderr || result.stdout}`);
-      await assertPortClosed(opts.port);
+      await assertPortClosed(found?.port ?? opts.port);
     } catch (error) {
-      if (found !== undefined) killPidTree(found);
+      if (found !== undefined) killPidTree(found.pid);
       throw error;
     }
   };
   onKillAll(stop);
+  const bound = found ?? boundOf(ws, started.stdout);
+  if (bound.port !== opts.port) {
+    const failure =
+      `startInstance: task ${ws.slug} listens on port ${String(bound.port)}, not on port ${String(opts.port)} ` +
+      '(the port is taken and the port scan moved on, or the task already ran)';
+    try {
+      await stop();
+    } catch (error) {
+      throw new Error(`${failure}; stopping it failed`, { cause: error });
+    }
+    throw new Error(`${failure}; it was stopped`);
+  }
   await waitFor(async () => (await httpRequest(opts.port, '/api/v3/health')).status === 200, {
     what: `health of task ${ws.slug} on port ${String(opts.port)}`,
     timeoutMs: 20_000,
     intervalMs: 100,
   });
-  const pid = found ?? pidOf(ws, started.stdout);
-  return { repo: ws.repo, slug: ws.slug, port: opts.port, pid, stop };
+  return { repo: ws.repo, slug: ws.slug, port: opts.port, pid: bound.pid, stop };
 }
 
 /**

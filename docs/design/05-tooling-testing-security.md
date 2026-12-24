@@ -565,7 +565,9 @@ export function hermeticEnv(root: string): Record<string, string>;
 export interface StartedInstance { readonly repo: string; readonly slug: string; readonly port: number; readonly pid: number; stop(): Promise<void> }
 export function startInstance(ws: { repo: string; slug: string; env: Record<string, string> }, opts: { port: number }):
   Promise<StartedInstance>;                                       // real `$MCS start` through runCli; waits for /api/v3/health 200;
-                                                                  // stop() = `$MCS stop` + assertPortClosed (also run by killAllTracked)
+                                                                  // stop() = `$MCS stop` + assertPortClosed (also run by killAllTracked);
+                                                                  // fails (and stops the instance) when the server is not on opts.port: a
+                                                                  // taken port makes it scan on, and another server would answer the health check
 export function spawnImpostor(argv: readonly string[]): TrackedProcess; // idle Node child whose command line ends with argv (pid reuse)
 export function makeJunction(link: string, target: string): void; // win32 fs.symlinkSync(target, link, 'junction') (no shell, no
                                                                   // privilege needed); elsewhere a 'dir' symlink
