@@ -1,7 +1,8 @@
 // `term new`, `prompt`, `wait`, `result`, `interrupt`, `kill` and `note` (ADR 0119): the typed operations of a grant from a
 // shell. All act on the app only and need the bearer of a grant in `CAW_GRANT`. Option tables, the reading of a prompt and
 // rendering; the operations are `ops.termWork` of the engine, and every rule about what may be typed is the app's. The exit
-// code says how a wait ended (0 ready, 20 blocked, 4 timeout, 5 ended, 23 replaced). The answer of a session is transcript
+// code says how a wait ended (0 ready, 20 blocked, 4 timeout, 5 ended, 23 replaced); a wait that fails after something was
+// delivered keeps the data and takes the exit code of the failure. The answer of a session is transcript
 // text: it is printed below a line that says it is untrusted.
 import path from 'node:path';
 
@@ -12,6 +13,7 @@ import {
   CONTROL_WAIT_UNTILS,
   McsError,
   TERM_WAIT_EXIT_CODES,
+  cliExitCode,
   parseDuration,
   type ControlReadiness,
   type TermNewData,
@@ -107,6 +109,13 @@ function exitOf(wait: TermWaitData | null): Pick<CommandResult, 'exitCode'> {
   return { exitCode: TERM_WAIT_EXIT_CODES[wait.outcome] };
 }
 
+/** The exit code of a wait that failed after the delivery: that of its error. */
+function exitOfFailure(error: McsError): Pick<CommandResult, 'exitCode'> {
+  const code = cliExitCode(error.code);
+  // 2 and 3 are of a command line and of a stop, which no wait is
+  return { exitCode: code === 2 || code === 3 ? 1 : code };
+}
+
 export function newLines(data: TermNewData): string[] {
   const lines = [`started ${data.name} in ${cell(data.folder, 64)}: ${readinessText(data.state)}`];
   if (data.prompt !== null) lines.push(`prompt sent: ${data.prompt.token}`);
@@ -161,7 +170,7 @@ export function makeCommands(
         const file = ctx.args.string('prompt-file');
         const prompt =
           typed !== undefined ? await textOf(typed) : file !== undefined ? await readPromptFile(file) : undefined;
-        const { data, notTyped, warnings } = await ops.newSession(ctx.op, {
+        const { data, notTyped, warnings, waitError } = await ops.newSession(ctx.op, {
           ...(folder === undefined ? {} : { folder: path.resolve(folder) }),
           ...(prompt === undefined ? {} : { prompt }),
           ...waiting,
@@ -170,7 +179,11 @@ export function makeCommands(
           data,
           text: newLines(data),
           warnings,
-          ...(notTyped ? { exitCode: NOT_TYPED_EXIT_CODES[data.state.readiness] } : exitOf(data.wait)),
+          ...(notTyped
+            ? { exitCode: NOT_TYPED_EXIT_CODES[data.state.readiness] }
+            : waitError === null
+              ? exitOf(data.wait)
+              : exitOfFailure(waitError)),
         };
       },
     },
@@ -194,7 +207,7 @@ export function makeCommands(
         const typed = argument(ctx, 1, 'term prompt', 'TEXT, or - to read it from stdin');
         const waiting = waitOf(ctx, 'term prompt');
         const key = ctx.args.string('key');
-        const data = await ops.promptSession(ctx.op, {
+        const { data, warnings, waitError } = await ops.promptSession(ctx.op, {
           name,
           text: await textOf(typed),
           ...(key === undefined ? {} : { key }),
@@ -206,7 +219,8 @@ export function makeCommands(
         return {
           data,
           text: [sent, ...(data.wait === null ? [] : waitLines(data.wait))],
-          ...exitOf(data.wait),
+          warnings,
+          ...(waitError === null ? exitOf(data.wait) : exitOfFailure(waitError)),
         };
       },
     },

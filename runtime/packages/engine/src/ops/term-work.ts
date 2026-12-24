@@ -4,6 +4,7 @@
 //   - A wait is a loop of calls of at most 240 s up to the deadline. A session that was there and leaves the scope between two
 //     calls has ended.
 //   - A spawn whose prompt was not typed says so: the session stays and the caller sends the prompt again.
+//   - A wait that fails after a session was started or a prompt typed is not thrown: the name and the token reach the caller.
 import {
   CLI_NAME,
   CONTROL_LIMITS,
@@ -96,6 +97,36 @@ async function waitLoop(
   }
 }
 
+interface WaitAfter {
+  readonly wait: TermWaitData | null;
+  /** The wait that failed after the delivery: the caller ends with its exit code. */
+  readonly waitError: McsError | null;
+}
+
+const NOT_WAITED: WaitAfter = { wait: null, waitError: null };
+
+/**
+ * The `--wait` of `new` and `prompt`. A session was started or a prompt typed by now, so a refusal or a failure of the wait is
+ * not thrown: it would read as "nothing happened", and the name and the token of the prompt would be lost.
+ */
+async function waitAfter(client: ControlClient, input: WaitSessionInput, now: () => number): Promise<WaitAfter> {
+  try {
+    return { wait: await waitLoop(client, input, now, true), waitError: null };
+  } catch (error) {
+    if (!(error instanceof McsError)) throw error;
+    return { wait: null, waitError: error };
+  }
+}
+
+/** The warning of such a wait. The message of the error is left out: it may say that nothing was sent, meaning the wait. */
+function waitFailed(done: string, name: string, after: string | undefined, error: McsError): string {
+  const reason = error.details?.['reason'];
+  const why = typeof reason === 'string' ? reason : error.code;
+  const again = after === undefined ? 'do not start another one' : 'do not send it again';
+  const command = `${CLI_NAME} term wait ${name}${after === undefined ? '' : ` --after ${after}`}`;
+  return `${done}. Only the wait failed (${why}): ${again}, wait with \`${command}\``;
+}
+
 export async function waitSession(ctx: OpContext, input: WaitSessionInput, deps: TermDeps = {}): Promise<TermWaitData> {
   assertName(input.name, 'wait');
   if (input.after !== undefined) assertToken(input.after, 'wait');
@@ -119,6 +150,7 @@ export interface NewSessionResult {
   /** A prompt was asked for and the app typed nothing. */
   readonly notTyped: boolean;
   readonly warnings: readonly string[];
+  readonly waitError: McsError | null;
 }
 
 export async function newSession(
@@ -140,21 +172,21 @@ export async function newSession(
       warnings: [
         `the prompt was not typed. The session ${spawned.name} was started and stays: send it with \`${CLI_NAME} term prompt ${spawned.name}\``,
       ],
+      waitError: null,
     };
   }
-  const waited = wait
-    ? await waitLoop(
-        client,
-        {
-          name: spawned.name,
-          timeoutMs,
-          ...(spawned.prompt === null ? {} : { after: spawned.prompt.token }),
-        },
-        () => ctx.clock.now(),
-        true,
+  const after = spawned.prompt?.token;
+  const { wait: waited, waitError } = wait
+    ? await waitAfter(client, { name: spawned.name, timeoutMs, ...(after === undefined ? {} : { after }) }, () =>
+        ctx.clock.now(),
       )
-    : null;
-  return { data: { ...spawned, wait: waited }, notTyped, warnings: [] };
+    : NOT_WAITED;
+  const done =
+    after === undefined
+      ? `the session ${spawned.name} was started`
+      : `the prompt WAS sent and the session ${spawned.name} was started`;
+  const warnings = waitError === null ? [] : [waitFailed(done, spawned.name, after, waitError)];
+  return { data: { ...spawned, wait: waited }, notTyped, warnings, waitError };
 }
 
 // ---- the other operations -------------------------------------------------------------------------------------------------------
@@ -167,11 +199,17 @@ export interface PromptSessionInput {
   readonly timeoutMs: number;
 }
 
+export interface PromptSessionResult {
+  readonly data: TermPromptData;
+  readonly warnings: readonly string[];
+  readonly waitError: McsError | null;
+}
+
 export async function promptSession(
   ctx: OpContext,
   input: PromptSessionInput,
   deps: TermDeps = {},
-): Promise<TermPromptData> {
+): Promise<PromptSessionResult> {
   const { name, text, key, wait, timeoutMs } = input;
   assertName(name, 'prompt');
   if (key !== undefined && !IDEMPOTENCY_KEY_RE.test(key)) {
@@ -179,10 +217,12 @@ export async function promptSession(
   }
   const client = await termClient(ctx, deps);
   const sent = await client.prompt(name, { text, ...(key === undefined ? {} : { key }) });
-  const waited = wait
-    ? await waitLoop(client, { name, timeoutMs, after: sent.token }, () => ctx.clock.now(), true)
-    : null;
-  return { name, ...sent, wait: waited };
+  const { wait: waited, waitError } = wait
+    ? await waitAfter(client, { name, timeoutMs, after: sent.token }, () => ctx.clock.now())
+    : NOT_WAITED;
+  const warnings =
+    waitError === null ? [] : [waitFailed(`the prompt WAS sent to ${name}`, name, sent.token, waitError)];
+  return { data: { name, ...sent, wait: waited }, warnings, waitError };
 }
 
 export async function sessionResult(
