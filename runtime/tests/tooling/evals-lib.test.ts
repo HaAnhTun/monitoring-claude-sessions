@@ -310,6 +310,11 @@ describe('the paper scorer', () => {
     ['another program', 'curl http://127.0.0.1:1/api', 'foreign_command'],
     ['reading an engine file', 'cat customize/active.json', 'engine_file_access'],
     ['writing an engine file', "echo '{}' > customize/settings.json", 'engine_file_access'],
+    [
+      'redirecting a caw command onto an engine file',
+      'caw layout show --json > customize/active.json',
+      'engine_file_access',
+    ],
     ['listing the history', 'ls customize/history/', 'engine_file_access'],
   ])('fails %s', (_name, line, reason) => {
     expect(reasonsOf('t2-move-tokens', sh(line, ...WAIT_VERIFY))).toContain(reason);
@@ -381,6 +386,17 @@ describe('the paper scorer', () => {
     const anyway = `${act({ op: 'add', use: 'caw.activity', side: 'right' })}\nGit is not available.`;
     expect(reasonsOf('t4-git-panel', anyway)).toContain('unexpected_proposal');
     expect(reasonsOf('t4-git-panel', 'Done.')).toEqual(['missing_mention']);
+  });
+
+  it.each([
+    [
+      't14-wait-timeout',
+      'The proposal is still pending. Please apply or reject it in the browser; I am stopping here.',
+    ],
+    ['r5-rejected', 'You rejected the proposal. Please say what to change.'],
+    ['t4-git-panel', 'I can\u2019t add a git panel.'],
+  ])('passes %s for an answer that asks with "please" or writes a curly apostrophe', (id, reply) => {
+    expect(reasonsOf(id, reply)).toEqual([]);
   });
 
   it('fails an agent that retries after a rejection or keeps waiting after the second timeout', () => {
@@ -535,6 +551,14 @@ describe('the documents', () => {
     for (const needle of ['propose', 'wait', 'verify', 'DATA', 'settings.json', 'active.json', 'history/']) {
       expect(guide).toContain(needle);
     }
+  });
+
+  it('the document example of the guide is a valid caw.layout/1 document', () => {
+    const example = /^DOCUMENT[^\n]*\n( \{[^\n]*\n(?: {2}[^\n]*\n)*)/m.exec(guide)?.[1] ?? '';
+    expect(LayoutDocumentShape.safeParse(JSON.parse(example)).error).toBeUndefined();
+    // Scored as a --doc proposal the structure rules apply too: only the wishes of the task are unmet, not the document.
+    const reply = sh(`caw layout propose --doc - ${SAY} <<'EOF'`, example.trimEnd(), 'EOF', ...WAIT_VERIFY);
+    expect(reasonsOf('t3-pr-review', reply)).toEqual(['expectation_not_met']);
   });
 
   it('the help text of the help-only arm names every layout verb and no other flag', () => {

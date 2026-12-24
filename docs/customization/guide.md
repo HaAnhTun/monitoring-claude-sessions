@@ -56,7 +56,7 @@ DOCUMENT (for --doc; this one is only an illustration of the shape)
   "root":{"type":"split","dir":"row","children":[
     {"size":{"px":300},"node":{"type":"panel","id":"projects"}},
     {"size":{"weight":3},"node":{"type":"panel","id":"terminal"}},
-    {"size":{"weight":1},"node":{"type":"panel","id":"health"}}]}},
+    {"size":{"weight":1},"node":{"type":"panel","id":"health"}}]},
   "panels":{"projects":{"use":"caw.projects"},
     "terminal":{"use":"caw.terminal","config":{"bind":"selected"}},"health":{"use":"caw.health"}}}
  A node is a split (dir row or column, two or more children, each with a size), a tabs group
