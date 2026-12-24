@@ -1,6 +1,7 @@
 // The security matrix of the terminal over real HTTP (CAW-32, design 02 section 10, design 08 section 3.6, ADR 0084, 0085): a real
-// instance, database, app and access service, with the terminal side built by `createTerminalServer` exactly as the boot code builds
-// it, a scriptable fake terminal host and the raw clients of the testkit. The matrix runs for every route of `ACCESS_POLICY` that is
+// instance, database, app and access service, with the terminal side built by `createTerminalServer` and agent control by
+// `createControlServer` exactly as the boot code builds them, a scriptable fake terminal host, a scripted control plane that
+// records every operation asked of it, and the raw clients of the testkit. The matrix runs for every route of `ACCESS_POLICY` that is
 // not open and for the socket: cookie states, `Origin`, `Host`, fetch metadata, the CSRF header, body limits, name and path attacks,
 // the exchange and its limiter, cookie attributes, two instances in one jar, the reader routes with the control token, a task
 // instance, and that no secret reaches the log file. Ids of design 08: TC-SEC-01 to 06, 08, 11 to 16, 19 to 22, 60 and 61.
@@ -26,6 +27,7 @@ import {
   WRITE_ROUTE_IDS,
   buildPath,
   routes,
+  type ControlCreateGrantBody,
   type ErrorCode,
   type RouteId,
 } from '@mcs/shared';
@@ -43,11 +45,13 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp, createHttpServer } from '../../src/app.ts';
+import { createControlServer } from '../../src/control/index.ts';
 import { createAccessVerifier } from '../../src/http/access-guard.ts';
 import { clearCookieHeader, cookieName, setCookieHeader } from '../../src/http/cookie.ts';
 import { readLegacyTask } from '../../src/routes/meta.ts';
 import { createTerminalServer, type TerminalServer } from '../../src/terminal/index.ts';
 import { cookieFromReply, mintAndExchange, pageOrigin, postExchange, writeHeaders } from './helpers/auth.ts';
+import { FakeControlPlane } from './helpers/fake-control.ts';
 import { FAKE_INSTANCE_ID, FakeTerminalPorts } from './helpers/fake-terminal.ts';
 
 type HttpReply = Awaited<ReturnType<typeof httpRequest>>;
@@ -77,6 +81,8 @@ interface Stack {
   readonly access: AccessService;
   readonly ports: FakeTerminalPorts;
   readonly folders: FakeFolders;
+  /** The scripted control plane: `calls` holds every operation a request reached, `principals` every grant that was served. */
+  readonly plane: FakeControlPlane;
   readonly logFile: string;
   readonly spies: {
     readonly get: ReturnType<typeof vi.spyOn>;
@@ -139,24 +145,30 @@ async function startStack(options: { kind?: 'user' | 'task'; instanceId?: string
     resume: vi.spyOn(ports, 'resume'),
   };
   const port = await allocatePort();
+  const plane = new FakeControlPlane();
+  const control = kind === 'user' ? createControlServer({ plane, now: () => clock.now() }) : null;
   const terminal =
-    kind === 'user'
-      ? createTerminalServer({
+    control === null
+      ? null
+      : createTerminalServer({
           ctx,
           ports,
           access,
           folders: folders as unknown as Pick<FolderService, 'list' | 'add' | 'remove' | 'resumeEligibility'>,
+          control: control.feed,
           logger,
-        })
-      : null;
+        });
   const app = createApp({
     ctx,
     port: () => port,
     nudge: () => undefined,
     task: await readLegacyTask(ws.dir),
-    ...(terminal === null
+    ...(terminal === null || control === null
       ? {}
-      : { access: createAccessVerifier(access, ctx.instanceId), extraModules: terminal.modules }),
+      : {
+          access: createAccessVerifier(access, ctx.instanceId, control.verifier),
+          extraModules: [...terminal.modules, ...control.modules],
+        }),
   });
   const server = createHttpServer(app, ctx.config.runtime.server.requestTimeoutMs);
   if (terminal !== null) server.on('upgrade', terminal.upgrades.listener(app));
@@ -165,11 +177,12 @@ async function startStack(options: { kind?: 'user' | 'task'; instanceId?: string
       resolve();
     });
   });
-  const stack: Stack = { port, instanceId, clock, access, ports, folders, logFile, spies, secrets: [] };
+  const stack: Stack = { port, instanceId, clock, access, ports, folders, plane, logFile, spies, secrets: [] };
   running.push({
     stack,
     terminal,
     close: async () => {
+      await control?.close();
       await terminal?.close();
       await new Promise<void>((resolve) => {
         server.closeAllConnections();
@@ -299,17 +312,35 @@ function pathOf(id: RouteId, overrides: Record<string, string> = {}): string {
 
 const methodOf = (id: RouteId): 'GET' | 'POST' => routes[id].method;
 const ids = Object.keys(routes) as RouteId[];
-/**
- * The routes of agent control (ADR 0116) are in the registry and no server mounts them yet. They are kept out of the matrices
- * below and proven absent by their own test, which fails when one is mounted: the route then belongs back in the matrices.
- */
-const NOT_MOUNTED = ids.filter((id) => /^\/api\/v3\/(terminal\/)?control\//.test(routes[id].path));
-const SESSION_ROUTES = ids.filter((id) => ACCESS_POLICY[id] === 'session' && !NOT_MOUNTED.includes(id));
+const SESSION_ROUTES = ids.filter((id) => ACCESS_POLICY[id] === 'session');
 const READER_ROUTES = ids.filter((id) => ACCESS_POLICY[id] === 'reader');
-const WRITES = WRITE_ROUTE_IDS.filter(
-  (id) => (ACCESS_POLICY[id] === 'session' || ACCESS_POLICY[id] === 'ticket') && !NOT_MOUNTED.includes(id),
-);
+/** The routes of a program (ADR 0116): the bearer of a grant opens them, a browser never does. */
+const GRANT_ROUTES = ids.filter((id) => ACCESS_POLICY[id] === 'grant');
+const WRITES = WRITE_ROUTE_IDS.filter((id) => ACCESS_POLICY[id] === 'session' || ACCESS_POLICY[id] === 'ticket');
 const WRITES_WITH_SESSION = WRITES.filter((id) => ACCESS_POLICY[id] === 'session');
+/** The routes of a person on agent control: all of them need the session. */
+const CONTROL_HUMAN_ROUTES = SESSION_ROUTES.filter((id) => routes[id].path.startsWith('/api/v3/terminal/control/'));
+
+const GRANT_BODY: ControlCreateGrantBody = {
+  label: 'script',
+  verbs: ['observe'],
+  folders: ['demo-folder'],
+  named: [],
+  ttlSeconds: 3600,
+  budgets: { maxChildren: 1, maxLive: 1, maxPrompts: 1, promptsPerMinute: 1 },
+  allowUnpromptedChildren: false,
+};
+/** For every write of a person on agent control: a body that reaches the plane, and the operation it reaches. */
+const CONTROL_WRITES: Partial<Record<RouteId, { readonly body: unknown; readonly op: string }>> = {
+  controlSetMode: { body: { mode: 'on' }, op: 'setMode' },
+  controlCreateGrant: { body: GRANT_BODY, op: 'createScriptGrant' },
+  controlRevokeGrant: { body: {}, op: 'revoke' },
+  controlPause: { body: {}, op: 'pause' },
+  controlResume: { body: {}, op: 'resume' },
+  controlTakeOver: { body: {}, op: 'takeOver' },
+};
+/** The body that would change something on a control route, so that a refusal is shown to have kept it from the plane. */
+const writeBodyOf = (id: RouteId): string => JSON.stringify(CONTROL_WRITES[id]?.body ?? {});
 
 /** A cookie header for a credential value. */
 const cookieOf = (instanceId: string, value: string): string => `${cookieName(instanceId)}=${value}`;
@@ -346,6 +377,7 @@ describe('every route of ACCESS_POLICY that is not open, by cookie state (TC-SEC
       for (const state of ['none', 'wrong', 'junk', 'expired'] as const) {
         const reply = await send(s, methodOf(id), pathOf(id), {
           ...(states[state] === undefined ? {} : { cookie: states[state] }),
+          ...(methodOf(id) === 'POST' ? { body: writeBodyOf(id) } : {}),
         });
         expect(reply.status, `${id} with a ${state} cookie`).toBe(401);
         expect(codeOf(reply), `${id} with a ${state} cookie`).toBe('access_required');
@@ -359,21 +391,45 @@ describe('every route of ACCESS_POLICY that is not open, by cookie state (TC-SEC
     expect(s.folders.add).not.toHaveBeenCalled();
     expect(s.folders.remove).not.toHaveBeenCalled();
     expect(s.ports.sessions.list()).toHaveLength(1);
+    expect(s.plane.calls).toEqual([]);
   });
 
-  it('serves no route of agent control yet: 404 route_not_found with a valid cookie and without one', async () => {
+  it('reaches the plane for every route of a person on agent control with a valid cookie (the refusals kept it from being asked)', async () => {
     const s = await startStack();
     const { valid } = await cookieStates(s);
-    expect(NOT_MOUNTED).toHaveLength(17);
-    for (const id of NOT_MOUNTED) {
-      for (const cookie of [undefined, valid]) {
-        const reply = await send(s, methodOf(id), pathOf(id), {
-          ...(cookie === undefined ? {} : { cookie }),
-          ...(methodOf(id) === 'POST' ? { body: '{}', origin: pageOrigin(s.port) } : {}),
-        });
-        expect([reply.status, codeOf(reply)], id).toEqual([404, 'route_not_found']);
-      }
+    expect(CONTROL_HUMAN_ROUTES).toHaveLength(8);
+    expect(Object.keys(CONTROL_WRITES).sort()).toEqual(
+      CONTROL_HUMAN_ROUTES.filter((id) => methodOf(id) === 'POST').sort(),
+    );
+    for (const id of CONTROL_HUMAN_ROUTES) {
+      const reply = await send(s, methodOf(id), pathOf(id), {
+        cookie: valid,
+        ...(methodOf(id) === 'POST' ? { body: writeBodyOf(id) } : {}),
+      });
+      expect(reply.status, id).toBe(routes[id].successStatus);
     }
+    // `controlState` reads the view, which the fake does not record
+    expect(s.plane.calls.map((call) => call.op).sort()).toEqual(
+      [...Object.values(CONTROL_WRITES).map((write) => write.op), 'audit'].sort(),
+    );
+  });
+
+  it('never opens a route of an agent to a browser: the cookie is 401 grant_required, the page origin 403', async () => {
+    const s = await startStack();
+    const { valid } = await cookieStates(s);
+    // the scripted verifier admits whatever it is asked about unless told otherwise; the real one refuses a missing bearer
+    s.plane.verdict = { ok: false, reason: 'invalid' };
+    expect(GRANT_ROUTES).toHaveLength(9);
+    for (const id of GRANT_ROUTES) {
+      const bare = await send(s, methodOf(id), pathOf(id), { cookie: valid, origin: null });
+      expect([bare.status, codeOf(bare)], id).toEqual([401, 'grant_required']);
+      const page = await send(s, methodOf(id), pathOf(id), { cookie: valid, origin: pageOrigin(s.port) });
+      expect([page.status, codeOf(page)], id).toEqual([403, 'origin_not_allowed']);
+    }
+    // the cookie is never looked at, and no operation is asked for
+    expect(s.plane.verified.every((header) => header === undefined)).toBe(true);
+    expect(s.plane.principals).toEqual([]);
+    expect(s.plane.calls).toEqual([]);
   });
 
   it('lets a valid cookie through to the handler of every one of them (nothing but the credential was wrong before)', async () => {
@@ -416,9 +472,9 @@ describe('every route of ACCESS_POLICY that is not open, by cookie state (TC-SEC
     await socket.client.close();
   });
 
-  it('mounts no auth, terminal or folder route on a task instance: 404 route_not_found for every path (TC-SEC-60)', async () => {
+  it('mounts no auth, terminal, control or folder route on a task instance: 404 route_not_found for every path (TC-SEC-60)', async () => {
     const s = await startStack({ kind: 'task' });
-    for (const id of [...SESSION_ROUTES, 'authExchange' as const]) {
+    for (const id of [...SESSION_ROUTES, ...GRANT_ROUTES, 'authExchange' as const]) {
       const reply = await send(s, methodOf(id), pathOf(id), {});
       expect(reply.status, id).toBe(404);
       expect(codeOf(reply), id).toBe('route_not_found');
@@ -503,6 +559,7 @@ describe('the reader routes (design 02 A1)', () => {
     }
     expect(s.spies.create).not.toHaveBeenCalled();
     expect(s.spies.kill).not.toHaveBeenCalled();
+    expect(s.plane.calls).toEqual([]);
     expect((await send(s, 'POST', pathOf('listToolCalls'), { bearer: CONTROL_TOKEN })).status).toBe(405);
   });
 
@@ -540,7 +597,11 @@ describe('Origin (TC-SEC-12, TC-SEC-15)', () => {
     for (const id of WRITES) {
       for (const origin of BAD_ORIGINS(s.port)) {
         for (const cookie of [valid, undefined]) {
-          const reply = await send(s, 'POST', pathOf(id), { origin, ...(cookie === undefined ? {} : { cookie }) });
+          const reply = await send(s, 'POST', pathOf(id), {
+            origin,
+            body: writeBodyOf(id),
+            ...(cookie === undefined ? {} : { cookie }),
+          });
           expect(reply.status, `${id} ${String(origin)}`).toBe(403);
           expect(codeOf(reply), `${id} ${String(origin)}`).toBe('origin_not_allowed');
         }
@@ -552,6 +613,7 @@ describe('Origin (TC-SEC-12, TC-SEC-15)', () => {
     expect(s.spies.resume).not.toHaveBeenCalled();
     expect(s.folders.add).not.toHaveBeenCalled();
     expect(s.ports.sessions.list()).toHaveLength(1);
+    expect(s.plane.calls).toEqual([]);
   });
 
   it('accepts both loopback spellings of the page origin on a write', async () => {
@@ -721,7 +783,7 @@ describe('the CSRF header and the content type of a write (TC-SEC-14)', () => {
           cookie: valid,
           contentHeaders: false,
           headers,
-          body: '{}',
+          body: writeBodyOf(id),
         });
         expect([reply.status, codeOf(reply)], `${id} ${JSON.stringify(headers)}`).toEqual([403, 'csrf_rejected']);
       }
@@ -730,6 +792,7 @@ describe('the CSRF header and the content type of a write (TC-SEC-14)', () => {
     expect(s.spies.kill).not.toHaveBeenCalled();
     expect(s.spies.pick).not.toHaveBeenCalled();
     expect(s.spies.resume).not.toHaveBeenCalled();
+    expect(s.plane.calls).toEqual([]);
   });
 
   it('refuses the same for the exchange, which has no cookie to check', async () => {

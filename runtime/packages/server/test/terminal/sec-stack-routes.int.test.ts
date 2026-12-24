@@ -1,12 +1,12 @@
 // The security matrix over the real stack, route half (CAW-57, design 08 section 3.6, ids TC-SEC-02, 18, 20, 21, 23 and 45): the
-// production app and guards over the REAL engine host, terminal service, folder service and access service, with a scripted
-// pseudo terminal (`startTerminalHarness`). Design 02's suite proves the guards over a scripted host; here the question is what
+// production app and guards over the REAL engine host, terminal service, folder service, access service and control plane, with
+// a scripted pseudo terminal (`startTerminalHarness`). Design 02's suite proves the guards over a scripted host; here the question is what
 // a refused request did to the real thing: nothing. Every loop runs over `ACCESS_POLICY`, so a route that is added later is
 // tested the day it is added, and a write route without a row in the tables below fails the suite instead of being skipped.
 //   - A refused request carries a body that WOULD have an effect (a folder that exists, the name of a live session, a session
 //     that can be resumed), and the same requests with a live cookie do have it: the refusal is the credential and nothing else.
 //   - "Nothing happened" is a snapshot of the real service: the session rows, the census, the spawns, and per pseudo terminal
-//     what was written, resized, killed and attached, plus the folder list.
+//     what was written, resized, killed and attached, plus the folder list and agent control (its mode, grants and notes).
 // Expected codes are typed with the shared `ErrorCode` and their statuses come from the catalogue.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
@@ -16,6 +16,8 @@ import { projectFolderName } from '@mcs/engine';
 import type { FakePty } from '@mcs/engine/testing';
 import {
   ACCESS_POLICY,
+  ControlCreateGrantResponseSchema,
+  ControlViewSchema,
   CreateSessionResponseSchema,
   ERROR_HTTP_STATUS,
   ErrorEnvelopeSchema,
@@ -27,6 +29,7 @@ import {
   TerminalStateSchema,
   WRITE_ROUTE_IDS,
   routes,
+  type ControlCreateGrantBody,
   type ErrorCode,
   type RouteAccess,
   type RouteId,
@@ -54,17 +57,25 @@ const NEVER_ISSUED = Buffer.alloc(32, 9).toString('base64url');
 const ECHO_MARK = 'zq-echo-mark';
 
 const ALL_IDS = Object.keys(ACCESS_POLICY) as RouteId[];
-/**
- * The routes of agent control (ADR 0116) are in the registry and no server mounts them yet. The matrices run over the mounted
- * routes; a test below proves the others absent, so that mounting one fails it: the route then belongs back in the matrices.
- */
-const NOT_MOUNTED = ALL_IDS.filter((id) => /^\/api\/v3\/(terminal\/)?control\//.test(routes[id].path));
-const MOUNTED_IDS = ALL_IDS.filter((id) => !NOT_MOUNTED.includes(id));
-const idsOf = (access: RouteAccess): RouteId[] => MOUNTED_IDS.filter((id) => ACCESS_POLICY[id] === access);
+const idsOf = (access: RouteAccess): RouteId[] => ALL_IDS.filter((id) => ACCESS_POLICY[id] === access);
 const SESSION_ROUTES = idsOf('session');
 const READER_ROUTES = idsOf('reader');
 const OPEN_ROUTES = idsOf('open');
 const TICKET_ROUTES = idsOf('ticket');
+/** The routes of a program (ADR 0116): the bearer of a grant opens them, neither the cookie nor the control token does. */
+const GRANT_ROUTES = idsOf('grant');
+/**
+ * The writes of a person on agent control, in the order in which each of them changes something on a fresh stack: take back the
+ * session the grant names, add a grant, revoke the first one, pause, resume, turn off.
+ */
+const CONTROL_WRITES = [
+  'controlTakeOver',
+  'controlCreateGrant',
+  'controlRevokeGrant',
+  'controlPause',
+  'controlResume',
+  'controlSetMode',
+] as const satisfies readonly RouteId[];
 const methodOf = (id: RouteId): 'GET' | 'POST' => routes[id].method;
 const isStream = (id: RouteId): boolean => routes[id].contentType === 'text/event-stream';
 
@@ -95,6 +106,21 @@ interface Stack {
   readonly extraFolder: string;
   /** A file, for the folder table. */
   readonly file: string;
+  /** A grant of agent control that names the live session: a refused revoke, pause or take over must not end it. */
+  readonly grantId: string;
+}
+
+/** A grant that could be created on the stack: it covers the folder added by hand. */
+function grantBody(folderKey: string, named: readonly string[]): ControlCreateGrantBody {
+  return {
+    label: 'script',
+    verbs: ['observe'],
+    folders: [folderKey],
+    named: [...named],
+    ttlSeconds: 3600,
+    budgets: { maxChildren: 1, maxLive: 1, maxPrompts: 1, promptsPerMinute: 1 },
+    allowUnpromptedChildren: false,
+  };
 }
 
 /** Writes what the ingestion would have written for one session of the folder `h.work` (a project, a session, its main file). */
@@ -178,14 +204,24 @@ async function startStack(): Promise<Stack> {
   const expired = h.cookie;
   h.clock.advance(COOKIE_MAX_AGE_SECONDS * 1000 + 1000);
   const valid = await mintAndExchange(h.port, h.access);
+  // agent control is on, with one grant: something a refused control write could change
+  const on = await h.http('POST', routes.controlSetMode.path, { cookie: valid, body: { mode: 'on' } });
+  expect(on.status, on.body).toBe(200);
+  const granted = await h.http('POST', routes.controlCreateGrant.path, {
+    cookie: valid,
+    body: grantBody(handKey, [name]),
+  });
+  expect(granted.status, granted.body).toBe(200);
+  const grantId = ControlCreateGrantResponseSchema.parse(granted.json).grant.id;
   // the stack is handed out at rest: two snapshots of it differ only by what a request did
   await linkSettled(h);
-  return { h, valid, expired, revoked, live: { name, pty }, handKey, extraFolder, file };
+  return { h, valid, expired, revoked, live: { name, pty }, handKey, extraFolder, file, grantId };
 }
 
 /** The value of every `:param` a route path can hold; a new parameter name fails here until it has a row. */
 function paramOf(s: Stack, id: RouteId, param: string): string {
   if (param === 'sessionId') return RESUMABLE;
+  if (param === 'id') return s.grantId;
   if (param === 'name') return s.live.name;
   if (param === 'key') return id === 'panel' ? PANEL_KEYS[0] : s.handKey;
   if (param === 'eventId' || param === 'workItemId' || param === 'probeSessionId') return '1';
@@ -213,6 +249,12 @@ const WRITE_BODIES: Partial<Record<RouteId, (s: Stack) => unknown>> = {
   terminalResume: () => ({ sessionId: RESUMABLE }),
   terminalOpenNative: () => ({ sessionId: RESUMABLE }),
   terminalRestorableForget: () => ({ ids: ['r_000000000000'] }),
+  controlSetMode: () => ({ mode: 'off' }),
+  controlCreateGrant: (s) => grantBody(s.handKey, []),
+  controlRevokeGrant: () => ({}),
+  controlPause: () => ({}),
+  controlResume: () => ({}),
+  controlTakeOver: () => ({}),
 };
 
 function bodyOf(s: Stack, id: RouteId): unknown {
@@ -294,7 +336,17 @@ function admittedCall(s: Stack, id: RouteId, credential: Credential): Promise<{ 
 async function snapshot(s: Stack): Promise<unknown> {
   const folders = await s.h.http('GET', routes.listFolders.path, { cookie: s.valid });
   expect(folders.status, folders.body).toBe(200);
+  const state = await s.h.http('GET', routes.controlState.path, { cookie: s.valid });
+  expect(state.status, state.body).toBe(200);
+  const control = ControlViewSchema.parse(state.json);
   return {
+    control: {
+      mode: control.mode,
+      pausedReason: control.pausedReason,
+      grants: control.grants,
+      takenOver: control.takenOver,
+      notes: control.notes,
+    },
     sessions: s.h.ports.sessions.list(),
     census: s.h.ports.census.count(),
     spawns: s.h.backend.spawns.length,
@@ -340,25 +392,16 @@ function expectRefused(reply: Reply, code: ErrorCode, label: string): void {
 // ---- the matrix over ACCESS_POLICY ---------------------------------------------------------------------------------------------
 
 describe('every route of ACCESS_POLICY, by what it asks for', () => {
-  it('the policy has exactly the five kinds this suite knows, and every mounted kind has routes', () => {
+  it('the policy has exactly the five kinds this suite knows, and every kind has routes', () => {
     const known: readonly RouteAccess[] = ['open', 'reader', 'session', 'ticket', 'grant'];
     for (const id of ALL_IDS) expect(known, id).toContain(ACCESS_POLICY[id]);
     expect([...ALL_IDS].sort()).toEqual(Object.keys(routes).sort());
-    // the 17 control routes: 8 of a person, 9 of an agent; every grant route is one of them
-    expect(NOT_MOUNTED).toHaveLength(17);
-    expect(NOT_MOUNTED.filter((id) => ACCESS_POLICY[id] === 'grant')).toEqual(
-      ALL_IDS.filter((id) => ACCESS_POLICY[id] === 'grant'),
-    );
-    expect(SESSION_ROUTES.length + READER_ROUTES.length + OPEN_ROUTES.length + TICKET_ROUTES.length).toBe(
-      MOUNTED_IDS.length,
-    );
-    for (const group of [SESSION_ROUTES, READER_ROUTES, OPEN_ROUTES, TICKET_ROUTES]) {
-      expect(group.length).toBeGreaterThan(0);
-    }
+    const groups = [SESSION_ROUTES, READER_ROUTES, OPEN_ROUTES, TICKET_ROUTES, GRANT_ROUTES];
+    expect(groups.reduce((sum, group) => sum + group.length, 0)).toBe(ALL_IDS.length);
+    for (const group of groups) expect(group.length).toBeGreaterThan(0);
     // every write that needs the session has a body that would change something
     for (const id of WRITE_ROUTE_IDS) {
-      if (ACCESS_POLICY[id] === 'session' && !NOT_MOUNTED.includes(id))
-        expect(WRITE_BODIES[id], id).toBeTypeOf('function');
+      if (ACCESS_POLICY[id] === 'session') expect(WRITE_BODIES[id], id).toBeTypeOf('function');
     }
     // and every route of the session kind is either a GET or a known write
     for (const id of SESSION_ROUTES) {
@@ -378,7 +421,9 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
     let before = await snapshot(s);
     // not here: the folder dialog and the native window (the harness has neither), and the logout (no snapshot can be taken
     // with a revoked credential)
+    // the control writes first: the take over needs the live session
     for (const id of [
+      ...CONTROL_WRITES,
       'terminalCreateSession',
       'terminalResume',
       'terminalKillSession',
@@ -393,22 +438,25 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
     }
   });
 
-  it('serves no route of agent control yet: every one is 404 route_not_found, whatever the credential', async () => {
+  it('a route of an agent opens neither to the live cookie nor to the control token, and never to a page; nothing changes', async () => {
     const s = await startStack();
-    const samples: Readonly<Record<string, string>> = { id: 'g_0123456789ab', name: s.live.name };
-    const credentials: readonly Credential[] = [{}, { cookie: s.valid }, { bearer: CONTROL_TOKEN }];
     const before = await snapshot(s);
-    for (const id of NOT_MOUNTED) {
-      const url = routes[id].path.replace(/:(\w+)/g, (_match, param: string) => samples[param] ?? '');
-      for (const credential of credentials) {
-        const reply = await s.h.http(methodOf(id), url, {
-          cookie: credential.cookie ?? null,
-          ...(credential.bearer === undefined ? {} : { headers: { Authorization: `Bearer ${credential.bearer}` } }),
-          ...(methodOf(id) === 'POST' ? { body: {} } : {}),
-        });
-        expectRefused(reply, 'route_not_found', id);
+    const url = (id: RouteId): string => routes[id].path.replace(':name', encodeURIComponent(s.live.name));
+    for (const id of GRANT_ROUTES) {
+      const body = methodOf(id) === 'POST' ? { body: {} } : {};
+      for (const cookie of [null, s.valid]) {
+        const reply = await s.h.http(methodOf(id), url(id), { cookie, origin: null, ...body });
+        expectRefused(reply, 'grant_required', id);
       }
+      const page = await s.h.http(methodOf(id), url(id), { cookie: s.valid, origin: pageOrigin(s.h.port), ...body });
+      expectRefused(page, 'origin_not_allowed', `${id} from the page`);
     }
+    // once: every wrong bearer counts towards the limiter of the grants
+    const token = await s.h.http('GET', routes.controlWhoami.path, {
+      cookie: null,
+      headers: { Authorization: `Bearer ${CONTROL_TOKEN}` },
+    });
+    expectRefused(token, 'grant_required', 'the control token on a route of an agent');
     expect(await snapshot(s)).toEqual(before);
   });
 
@@ -443,8 +491,10 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
   it('TC-SEC-02: the same requests with a live cookie are admitted and do what they say (the refusal was the credential)', async () => {
     const s = await startStack();
     const cookie = s.valid;
-    // the logout revokes the credential, so it goes last
-    const ordered = [...SESSION_ROUTES.filter((id) => id !== 'authLogout'), 'authLogout' as const];
+    // the control writes first, in the order in which each has something to do; the logout revokes the credential, so it goes last
+    const rest = SESSION_ROUTES.filter((id) => id !== 'authLogout' && !CONTROL_WRITES.some((write) => write === id));
+    const ordered = [...CONTROL_WRITES, ...rest, 'authLogout' as const];
+    expect([...ordered].sort()).toEqual([...SESSION_ROUTES].sort());
     const replies = new Map<RouteId, { status: number; body: string }>();
     for (const id of ordered) {
       const reply = await admittedCall(s, id, { cookie });
@@ -459,6 +509,10 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
     }
     // a plain GET of the socket route is admitted and then told to upgrade
     expect(statusOf('terminalSocket')).toBe(ERROR_HTTP_STATUS.upgrade_required);
+    // agent control answered its page: the two reads and the six writes
+    for (const id of ['controlState', 'controlAudit', ...CONTROL_WRITES] as const) {
+      expect(statusOf(id), `${id}: ${replies.get(id)?.body ?? ''}`).toBe(routes[id].successStatus);
+    }
     // the writes changed the real service: two more terminals (create, resume), the live one killed, the folders edited
     for (const id of [
       'terminalCreateSession',
@@ -554,7 +608,8 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
 
   it('TC-SEC-18: no GET route has a side effect, and every answer of the API says Cache-Control: no-store', async () => {
     const s = await startStack();
-    const gets = MOUNTED_IDS.filter((id) => methodOf(id) === 'GET');
+    // (the GET routes of an agent refuse every browser: their own test is above)
+    const gets = ALL_IDS.filter((id) => methodOf(id) === 'GET' && ACCESS_POLICY[id] !== 'grant');
     expect(gets.length).toBeGreaterThan(30);
     const before = await snapshot(s);
     for (const id of gets) {
@@ -582,8 +637,9 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
 describe('hostile names and paths against the real service', () => {
   it('TC-SEC-20: a session name the pattern refuses is 400 validation_failed on every :name route, and the real session is untouched', async () => {
     const s = await startStack();
-    const named = MOUNTED_IDS.filter((id) => routes[id].path.includes(':name'));
-    expect(named).toEqual(expect.arrayContaining(['terminalKillSession', 'terminalSocket']));
+    // the :name routes of an agent refuse the cookie before any parameter is read
+    const named = ALL_IDS.filter((id) => routes[id].path.includes(':name') && ACCESS_POLICY[id] !== 'grant');
+    expect(named).toEqual(expect.arrayContaining(['terminalKillSession', 'terminalSocket', 'controlTakeOver']));
     const { name } = s.live;
     // the path segment as it is sent (already percent-encoded where it has to be)
     const hostile: readonly string[] = [
