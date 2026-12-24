@@ -147,6 +147,14 @@ function alive(pid: number): boolean {
   }
 }
 
+/**
+ * The failure of a stop, thrown again unless it is only about the port: a port that is in use although the server process
+ * of this file is gone belongs to another test run of this machine. `pid` undefined (no start succeeded): always thrown.
+ */
+function rethrowStopFailure(error: unknown, pid: number | undefined): void {
+  if (!String(error).includes('is still in use') || pid === undefined || alive(pid)) throw error;
+}
+
 /** `mcs start` of the workspace, health 200; `closeAll` stops it. `task.port` is the port it listens on afterwards. */
 export async function startTask(task: TaskHome): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
@@ -156,8 +164,7 @@ export async function startTask(task: TaskHome): Promise<void> {
         try {
           await handle.stop();
         } catch (error) {
-          // a port that is in use although our process is gone belongs to another test run of this machine
-          if (!String(error).includes('is still in use') || alive(handle.pid)) throw error;
+          rethrowStopFailure(error, handle.pid);
         }
       });
       return;
@@ -214,9 +221,14 @@ export async function startBundled(): Promise<BundledServer> {
     });
   await mcs(['init', '--name', 'FIXTURE bundled', '--slug', SLUG, '--port', String(port)]);
   await mcs(NO_PORT_SCAN);
+  const server: { pid?: number } = {};
   stops.push(async () => {
     await mcs(['stop', '--task', SLUG]);
-    await assertPortClosed(port);
+    try {
+      await assertPortClosed(port);
+    } catch (error) {
+      rethrowStopFailure(error, server.pid);
+    }
   });
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -227,6 +239,8 @@ export async function startBundled(): Promise<BundledServer> {
       port = await allocatePort();
     }
   }
+  // read now: the stop removes state.json
+  server.pid = readState(join(repo, '.claude', 'monitor', 'tasks', SLUG)).pid;
   await waitFor(async () => (await httpRequest(port, '/api/v3/health')).status === 200, {
     what: `health of the bundled server on port ${String(port)}`,
     timeoutMs: 30_000,
@@ -235,9 +249,13 @@ export async function startBundled(): Promise<BundledServer> {
   return { port, skillDir, env };
 }
 
+function readState(workspace: string) {
+  return StateFileSchema.parse(JSON.parse(readFileSync(join(workspace, 'state.json'), 'utf8')));
+}
+
 /** `state.json` of a started task. */
 export function stateOf(task: Pick<TaskHome, 'ws'>): { port: number; url: string } {
-  const state = StateFileSchema.parse(JSON.parse(readFileSync(join(task.ws, 'state.json'), 'utf8')));
+  const state = readState(task.ws);
   return { port: state.port, url: state.url };
 }
 
