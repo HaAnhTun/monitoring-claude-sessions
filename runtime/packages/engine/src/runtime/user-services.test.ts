@@ -66,6 +66,7 @@ describe('EMPTY_CENSUS and EMPTY_USER_SERVICES', () => {
     expect(EMPTY_USER_SERVICES.accessService).toBeNull();
     expect(EMPTY_USER_SERVICES.terminal).toBeNull();
     expect(EMPTY_USER_SERVICES.folders).toBeNull();
+    expect(EMPTY_USER_SERVICES.control).toBeNull();
     expect(EMPTY_USER_SERVICES.components).toEqual([]);
     expect(Object.isFrozen(EMPTY_USER_SERVICES)).toBe(true);
     expect(Object.isFrozen(EMPTY_USER_SERVICES.components)).toBe(true);

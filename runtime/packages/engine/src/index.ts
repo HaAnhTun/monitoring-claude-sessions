@@ -1081,3 +1081,7 @@ export {
 } from './terminal/folder-picker.ts';
 export type { FolderPickerDeps, FolderPickerPort } from './terminal/folder-picker.ts';
 // @wp-end CAW-31
+
+// @wp-begin CAW-99
+export * from './terminal-control/index.ts';
+// @wp-end CAW-99

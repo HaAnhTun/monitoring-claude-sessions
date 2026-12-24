@@ -11,8 +11,12 @@
 //   - the terminal host over them, and the access service (the control token is read from `run/control.token`, which boot writes
 //     after the runtime was created, so it is read at each check);
 //   - the restore list (ADR 0113, `data/terminal-restore.json`), unless `terminal.restore` is `off` or there is no terminal
-//     backend. It opens its run after the sweep, then hears the terminals and the linker; a stop freezes it before anything is ended.
-// Three components start in this order and stop in the reverse order: `folders`, `terminal-link`, `terminal`. The terminal one
+//     backend. It opens its run after the sweep, then hears the terminals and the linker; a stop freezes it before anything is ended;
+//   - the plane of agent control (ADR 0116), where a terminal can run: over the host (a session it starts is linked), the linker,
+//     the query layer, the folder list and a read of the registry of its own. It is off at the start; a drain of the census drains
+//     it too, and every access code that is made is a line of its audit, also while it is off.
+// The components start in this order and stop in the reverse order: `folders`, `terminal-link`, `terminal`, and `control` where
+// there is a plane. The terminal one
 // sweeps the registry of a dead run first (at most 10 s; a failing or slow sweep never keeps the app down), registers the
 // synchronous kill of every process at `process.on('exit')`, and at stop kills every session (`shutdown`), then takes the hook off
 // when no process is left (CAW-156: an exit during the shutdown, or after a session that could not be ended, still kills) and
@@ -22,6 +26,7 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import type { Stmt } from '../db/driver.ts';
+import { onCommitted } from '../db/write.ts';
 import { createRegistrySnapshot, type RegistrySnapshot } from '../external/registry.ts';
 import { createFolderService, type FolderServiceDeps } from '../folders/service.ts';
 import { createTerminalLinker } from '../link/linker.ts';
@@ -36,8 +41,11 @@ import { createRealNativeTerminal, type NativeTerminal } from '../terminal/nativ
 import { createRestoreRecorder } from '../terminal/restore-recorder.ts';
 import { createRestoreService, type RestoreService } from '../terminal/restore-service.ts';
 import { createRestoreStore, restoreFileOf } from '../terminal/restore-store.ts';
+import { createControlPlane, type ControlPlane } from '../terminal-control/control-service.ts';
+import { createFolderPort } from '../terminal-control/folder-scope.ts';
+import { createMonitorAdapter, createRegistryStatusProbe } from '../terminal-control/monitor-adapter.ts';
 import { assertNotLink } from '../workspace/fsio.ts';
-import { createAccessService } from './access-service.ts';
+import { createAccessService, type AccessService } from './access-service.ts';
 import type { InstanceContext } from './context.ts';
 import type { IngestService, RuntimeComponent } from './instance-runtime.ts';
 import type { UserServices } from './user-services.ts';
@@ -211,10 +219,61 @@ export function createUserServices(
   /** The ways out of the listeners of the restore list. */
   const unheard: (() => void)[] = [];
   const host = createTerminalHost({ service: terminal, folders, linker, picker, native, clock: ctx.clock, restore });
-  const access = createAccessService({
+
+  /** The plane of agent control, or none where no terminal can run. */
+  function controlPlane(): ControlPlane | null {
+    if (!terminal.status().supported) return null;
+    const { maxSessions, args } = ctx.config.runtime.terminal;
+    // no memo: whether something may be typed is decided on what the registry says now
+    const fresh =
+      options.registry ??
+      createRegistrySnapshot({
+        claudeHome: ctx.claudeHome,
+        pidAlive: alive,
+        now: () => ctx.clock.now(),
+        memoMs: 0,
+      });
+    return createControlPlane({
+      clock: ctx.clock,
+      logger: ctx.logger,
+      instanceDir: ctx.instanceDir,
+      claudeHome: ctx.claudeHome,
+      terminals: {
+        create: (folder) => host.sessions.create({ path: folder }),
+        get: (name) => terminal.get(name),
+        liveCount: () => terminal.liveCount(),
+        kill: (name) => terminal.kill(name),
+        onChange: (listener) => terminal.onChange(listener),
+      },
+      config: { maxSessions, args },
+      linker,
+      monitor: createMonitorAdapter({
+        queries: ctx.queries,
+        scope: ctx.scope,
+        onCommit: (listener) => onCommitted(ctx.db, listener),
+      }),
+      folders: createFolderPort(folders),
+      registryStatus: createRegistryStatusProbe({ linker, registry: fresh }),
+    });
+  }
+  const control = controlPlane();
+
+  const accessService = createAccessService({
     clock: ctx.clock,
     controlToken: options.controlToken ?? controlTokenOf(path.join(ctx.instanceDir, 'run', 'control.token')),
   });
+  /** Every code that is made leaves a line in the control audit, whatever the switch says. */
+  const access: AccessService =
+    control === null
+      ? accessService
+      : {
+          ...accessService,
+          mint: () => {
+            const minted = accessService.mint();
+            control.accessCodeMinted();
+            return minted;
+          },
+        };
 
   // ---- the exit hook and the sweep ---------------------------------------------------------------------------------------
 
@@ -288,14 +347,29 @@ export function createUserServices(
         }
       },
     },
+    ...(control === null ? [] : [{ name: 'control', start: () => control.start(), stop: () => control.stop() }]),
   ];
 
+  const census: UserServices['census'] =
+    control === null
+      ? host.census
+      : {
+          count: () => host.census.count(),
+          sessions: (limit) => host.census.sessions(limit),
+          beginDrain: (info) => {
+            // the terminals first: the list of the run is frozen and no session starts, whatever the plane does after
+            host.census.beginDrain(info);
+            control.beginDrain();
+          },
+        };
+
   return {
-    census: host.census,
+    census,
     access,
     accessService: access,
     terminal: host,
     folders,
+    control,
     components,
   };
 }

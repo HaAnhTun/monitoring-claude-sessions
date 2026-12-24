@@ -186,14 +186,14 @@ class FakeProcess {
 }
 
 describe('what createUserServices builds', () => {
-  it('a census, the minter, the whole access service, the terminal host, the folder service and three components', async () => {
+  it('a census, the minter, the whole access service, the terminal host, the folder service, the control plane and four components', async () => {
     const env = await makeEnv();
     const services = build(env);
     expect(services.access).not.toBeNull();
     expect(services.accessService).toBe(services.access);
     expect(services.terminal).not.toBeNull();
     expect(services.folders).not.toBeNull();
-    expect(services.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal']);
+    expect(services.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal', 'control']);
     expect(services.census.count()).toBe(0);
     expect(services.census.sessions(10)).toEqual([]);
   });
@@ -508,6 +508,59 @@ describe('the restore list (ADR 0113)', () => {
     await startAll(services);
     expect(services.terminal?.restore).toBeNull();
     expect(existsSync(fileOf(env))).toBe(false);
+  });
+});
+
+describe('TC-CTL-69 agent control in the user services (CAW-99)', () => {
+  const auditFile = (env: Env): string => path.join(env.ctx.instanceDir, 'audit', 'control.jsonl');
+  const verbs = async (services: UserServices): Promise<string[]> =>
+    ((await services.control?.audit(20))?.lines ?? []).map((line) => line.verb);
+
+  it('has a control plane that is off at the start, and none where no terminal can run', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    await startAll(services);
+    expect(services.control?.view()).toMatchObject({ mode: 'off', grants: [], controlled: [] });
+    const without = build(env, {
+      terminal: {
+        backend: new FakePtyBackend({ support: { supported: false, reason: 'native-missing' } }),
+        env: () => ({}),
+      },
+    });
+    expect(without.control).toBeNull();
+    expect(without.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal']);
+  });
+
+  it('audits every access code while control is off, through either way to the access service', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    expect(services.accessService).toBe(services.access);
+    services.access?.mint();
+    services.accessService?.mint();
+    expect(await verbs(services)).toEqual(['access_code', 'access_code']);
+    expect(services.control?.view()).toMatchObject({ mode: 'off', accessCodes: { count: 2 } });
+    expect(readFileSync(auditFile(env), 'utf8')).not.toContain('code=');
+  });
+
+  it('a drain of the census drains the plane too and forwards why the run ends', async () => {
+    const env = await makeEnv();
+    const told: unknown[] = [];
+    const service = scripted({ liveCount: () => 0 });
+    const services = build(env, { terminalService: service, exitHook: new FakeProcess() });
+    await component(services, 'terminal').start();
+    const plane = services.control;
+    if (!plane) throw new Error('no plane');
+    const drained = vi.spyOn(plane, 'beginDrain').mockImplementation(() => {
+      told.push('plane');
+    });
+    services.census.beginDrain({ reason: 'upgrade', force: false });
+    expect(drained).toHaveBeenCalledOnce();
+    expect(service.calls).toContain('beginDrain');
+    await component(services, 'terminal').stop(NOW + 5000);
+    const restore = JSON.parse(
+      readFileSync(path.join(env.ctx.instanceDir, 'data', 'terminal-restore.json'), 'utf8'),
+    ) as { lastRun: { reason: string } };
+    expect(restore.lastRun.reason).toBe('upgrade');
   });
 });
 

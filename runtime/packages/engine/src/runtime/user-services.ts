@@ -1,7 +1,7 @@
 // The seam between the instance runtime and what only the user instance has (06 1.7, ADR 0091, ADR 0093, ADR 0094): the census of
 // the terminal sessions that the stop guard and the control op `terminals` read, the minter of the one-use access code that the
-// control op `access` calls, and the components that start with the runtime (the terminal host, the folder picker). A task
-// instance has none of it: `InstanceRuntime.user` is `null` there.
+// control op `access` calls, the components that start with the runtime (the terminal host, the folder picker) and the plane of
+// agent control (CAW-99, ADR 0116). A task instance has none of it: `InstanceRuntime.user` is `null` there.
 //
 // The real services are made by `createUserServices` (`create-user-services.ts`, CAW-31) and registered as
 // `RuntimeFactories.createUserServices`; `EMPTY_USER_SERVICES` stands in where none is wanted (tests): no sessions, no minter, no
@@ -13,6 +13,7 @@ import type { ControlShutdownReason } from '@mcs/shared/protocol';
 
 import type { FolderService } from '../folders/service.ts';
 import type { TerminalHost } from '../terminal/host.ts';
+import type { ControlPlane } from '../terminal-control/control-service.ts';
 import type { DrainInfo } from '../terminal/restore-recorder.ts';
 import type { AccessMint, AccessService } from './access-service.ts';
 import type { RuntimeComponent } from './instance-runtime.ts';
@@ -66,6 +67,11 @@ export interface UserServices {
   readonly terminal?: TerminalHost | null;
   /** The folder service of the sidebar (`listFolders`, `addFolder`, `removeFolder`, `sessionResume`). `null` or absent: none. */
   readonly folders?: FolderService | null;
+  /**
+   * The plane of agent control: the grants, the typed operations of a program and the operations of a person on them. It is off
+   * at every start. `null` or absent: there is none (no terminal can run here), and no control route or operation is served.
+   */
+  readonly control?: ControlPlane | null;
 }
 
 /** No terminal can exist: nothing to protect, nothing to drain. */
@@ -82,6 +88,7 @@ export const EMPTY_USER_SERVICES: UserServices = Object.freeze({
   accessService: null,
   terminal: null,
   folders: null,
+  control: null,
   components: Object.freeze([]),
 });
 
