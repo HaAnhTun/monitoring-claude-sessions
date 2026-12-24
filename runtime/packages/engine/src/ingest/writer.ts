@@ -5,7 +5,8 @@
 // transaction as the rows derived from the bytes the cursor passed, and only after COMMIT do the `onCommitted` listeners
 // run (the stream hub publishes; this writer's own listener swaps the working facts into its cache). A throw rolls back,
 // publishes nothing and leaves the cache as it was; the batch is retried with backoff, then split until the one item that
-// cannot be stored is recorded as `PERSIST_FAILED` and dropped while its cursor advances, so the pipeline never wedges.
+// cannot be stored is recorded as `PERSIST_FAILED` and dropped while its cursor advances, so one bad item does not wedge
+// the pipeline. It is never dropped without that record: while the record cannot be written, the batch is kept (CAW-200).
 //
 // Delivery is at-least-once and idempotent: a line read twice is a dedupe hit (D-1 to D-4, `dedupe.ts`), and the facts merge
 // (02 7.2) is idempotent by construction. No file I/O happens inside a transaction: producers read before they `submit`.
@@ -1624,12 +1625,13 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
   /**
    * The one item that cannot be stored: recorded by reference, its cursor advances, the pipeline goes on (02 4.6 step 7). The
    * record names what failed (the constraint and the table SQLite named, the kind of the item) and where the item was read
-   * (`origin` is the cursor of the batch it was split from), never a value of the item. `false` when the database could not
-   * take the record either: then the item is not the cause, and it must not be dropped.
+   * (`origin` is the cursor of the batch it was split from), never a value of the item. `true` only when the record is
+   * committed: an item without a record is never dropped, or a later batch would move the cursor past its lines. The cursor
+   * itself may be what fails, so a refused record is written once more without it. `false` = keep the batch and try again.
    */
   function dropPoison(batch: IngestBatch, error: unknown, origin: CursorUpdate | undefined): boolean {
     const [item] = batch.items;
-    try {
+    const record = (cursor: CursorUpdate | undefined): void => {
       withWriteTx(db, scope, (tx) => {
         const c: TxState = {
           tx,
@@ -1655,18 +1657,24 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
           ...referenceOf(item, batch.cursor ?? origin),
           detail: persistFailedDetail(describeFailure(error), batch.source, item),
         });
-        if (batch.cursor !== undefined) applyCursor(c, batch.cursor);
+        if (cursor !== undefined) applyCursor(c, cursor);
         finalizeHealth(c, [batch.source]);
       });
-    } catch (second) {
-      options.logger?.error(
-        'ingest_drop_failed',
-        commitFailureLogFields(describeFailure(second), { source: batch.source, items: batch.items }),
-      );
-      // any other failure of the record itself: keep going, the next tick tries the next batch
-      return !isStorageFault(second);
+    };
+    for (const cursor of batch.cursor === undefined ? [undefined] : [batch.cursor, undefined]) {
+      try {
+        record(cursor);
+        return true;
+      } catch (second) {
+        options.logger?.error(
+          'ingest_drop_failed',
+          commitFailureLogFields(describeFailure(second), { source: batch.source, items: batch.items }),
+        );
+        // a database that takes no write says nothing about the cursor: the item is not the cause either
+        if (isStorageFault(second)) return false;
+      }
     }
-    return true;
+    return false;
   }
 
   /**
@@ -1749,7 +1757,7 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
             return done && (await process([{ batch: second, ...from }], 1));
           }
           if (dropPoison(batch, error, origin)) return true;
-          // the database takes no write at all: nothing is dropped, the batch goes back to the queue
+          // the drop could not be recorded: nothing is dropped, the batch goes back to the queue
           stats.paused = false;
           return false;
         }
@@ -1831,7 +1839,8 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
         const group = takeGroup();
         const ok = await process(group, 3);
         if (!ok && !isClosed()) {
-          // the database takes no writes (a full disk, read-only, I/O): put the batches back at the front and try later
+          // the database takes no writes (a full disk, read-only, I/O) or a drop could not be recorded: put the batches back
+          // at the front, so that no later batch passes them, and try later
           queue.unshift(...group.map((queued): Entry => ({ kind: 'batch', queued })));
           for (const { batch } of group) {
             queuedItems += itemCount(batch);

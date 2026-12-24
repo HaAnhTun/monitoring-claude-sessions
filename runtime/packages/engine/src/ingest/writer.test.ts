@@ -875,6 +875,118 @@ describe('a poison item of a producer without a cursor (CAW-146)', () => {
   });
 });
 
+describe('a dropped item is never skipped without a record (CAW-200)', () => {
+  /** The delay before a batch that was put back: the cap of the retries, far above the two retry delays of one commit. */
+  const PUT_BACK_MS = 1000;
+
+  interface Wait {
+    readonly ms: number;
+    readonly wake: () => void;
+  }
+
+  /** A writer whose delays the test ends one by one. */
+  function heldRig(): Rig & { readonly waits: Wait[] } {
+    const waits: Wait[] = [];
+    const r = rig({
+      retryMaxMs: PUT_BACK_MS,
+      sleep: (ms) => new Promise<void>((wake) => waits.push({ ms, wake })),
+    });
+    return { ...r, waits };
+  }
+
+  /** Ends the retry delays until the writer has committed everything (`true`) or has put a batch back (`false`). */
+  async function settle(r: Rig & { readonly waits: Wait[] }): Promise<boolean> {
+    let committed: boolean | undefined;
+    void r.writer.flushUnlessRefused().then((value) => {
+      committed = value;
+    });
+    await waitFor(
+      () => {
+        for (const wait of r.waits.filter((w) => w.ms !== PUT_BACK_MS)) wait.wake();
+        return committed !== undefined;
+      },
+      { what: 'the writer to commit or to put the batch back', intervalMs: 1 },
+    );
+    return committed === true;
+  }
+
+  function poisonedAt(envelopes: readonly HookEnvelopeV1[], index: number): IngestItem[] {
+    return envelopes.map((env, at) => {
+      const item = envelopeItem(env, { segment: SEG, offset: at * 100 });
+      const [row] = item.rows;
+      if (at !== index) return item;
+      if (row?.t !== 'event') throw new Error('fixture');
+      // a row that refers to a transcript file that does not exist violates a constraint
+      return { ...item, rows: [{ t: 'event', row: eventRow({ ...row.row, fileId: 999_999 }) }] };
+    });
+  }
+
+  it.each([
+    ['of a half that carries no cursor', 1],
+    ['that carries the cursor', 2],
+  ])('keeps an item %s while its record is refused: no later batch moves the cursor past it', async (_name, index) => {
+    const r = heldRig();
+    const sequence = labSequence();
+    // the record write fails for a reason that is no storage fault
+    r.db.driver.exec(
+      `CREATE TEMP TRIGGER refuse_record BEFORE INSERT ON ingest_errors BEGIN SELECT RAISE(ABORT, 'FIXTURE'); END`,
+    );
+    const items = poisonedAt(sequence.slice(0, 3), index);
+    r.writer.submit({
+      source: 'spool',
+      items,
+      bytes: 300,
+      cursor: { kind: 'spool', segment: SEG, cursor: cursor(300, 3) },
+    });
+    r.writer.submit(batchOf(sequence.slice(3, 5), cursor(500, 5)));
+
+    const committed = await settle(r);
+    expect(new SpoolCursorsRepo(r.db).get(CTX, SEG)).toBeUndefined();
+    expect(committed).toBe(false);
+    expect(count(r.db, 'ingest_errors')).toBe(0);
+    expect(r.writer.stats.queued).toBe(5);
+
+    r.db.driver.exec('DROP TRIGGER refuse_record');
+    await waitFor(
+      () => {
+        for (const wait of r.waits.splice(0)) wait.wake();
+        return r.writer.stats.queued === 0 && count(r.db, 'events') === 4;
+      },
+      { what: 'the kept batches to be stored', intervalMs: 5 },
+    );
+    expect(await settle(r)).toBe(true);
+    expect(dumpDatabase(r.db)['ingest_errors']).toEqual([{ code: 'PERSIST_FAILED', n: 1 }]);
+    expect(new SpoolCursorsRepo(r.db).get(CTX, SEG)?.offsetBytes).toBe(500);
+  });
+
+  it.each<[string, () => IngestBatch]>([
+    [
+      // the offset may not be past the size that was seen (a CHECK of the cursor row)
+      'a spool cursor that the table refuses',
+      () => batchOf(labSequence().slice(0, 1), { ...cursor(300, 3), sizeSeen: 100 }),
+    ],
+    [
+      'the cursor of a transcript file that has no row, in a batch without items',
+      () => ({
+        source: 'transcript',
+        items: [],
+        bytes: 0,
+        cursor: { kind: 'transcript', fileId: 999_999, cursor: { tailOffset: 10 } },
+      }),
+    ],
+  ])('records the drop without the cursor when the cursor is what fails: %s', async (_name, batch) => {
+    const r = heldRig();
+    r.writer.submit(batch());
+
+    // recorded and done: a cursor that can never be stored does not hold the queue
+    expect(await settle(r)).toBe(true);
+    expect(dumpDatabase(r.db)['ingest_errors']).toEqual([{ code: 'PERSIST_FAILED', n: 1 }]);
+    expect(readCounters(r.db).persistFailed).toBe(1);
+    expect(new SpoolCursorsRepo(r.db).get(CTX, SEG)).toBeUndefined();
+    expect(r.writer.stats.queued).toBe(0);
+  });
+});
+
 describe('out-of-order input (T-PL-09)', () => {
   it('any order of arrival gives the same facts and views (25 seeded shuffles, one batch each)', async () => {
     const reference = rig();

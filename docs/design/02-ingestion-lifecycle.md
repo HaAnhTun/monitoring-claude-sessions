@@ -1040,6 +1040,10 @@ do every write; no code of this design calls `driver.transaction` or `BEGIN` dir
    batch, the kind of the item and its event kinds; the record also keeps the file and the offset of the line (or the spool
    segment) and the session, also for an item of a half that carries no cursor (CAW-146). `DbError` `db_full` / `ENOSPC` sets
    `persisted.status = "db_error"` and pauses ingestion (retry every 30 s).
+   An item is dropped only once its record is committed (CAW-200). The cursor itself may be what fails (its row is gone, or the
+   table refuses it): when the record with the cursor is refused for another reason than storage, it is written once more without
+   the cursor, which then stays where it is. When that is refused too, the batch goes back to the front of the queue as below, so
+   that no later batch moves the cursor past the lines of the item.
    When that record itself fails for a storage reason (`db_busy`, `db_locked`, `db_full`, `db_io`, `db_readonly`, `db_cantopen`,
    `db_corrupt`, `ENOSPC`), the item is not the cause: nothing is dropped, no cursor advances, the batch goes back to the front
    of the queue and is tried again every `retryMaxMs` (5 s). A health report that the database refuses to store is what the
@@ -1075,7 +1079,7 @@ These are `ingest_errors.code` values (uppercase, 03 `ingest_errors` CHECK); the
 | `SYMLINK_SKIPPED` | discovery | entry is a symlink | not tracked |
 | `PATH_OUTSIDE_ROOT` | discovery/hint | resolved path outside the transcripts dir | ignored |
 | `IDENTITY_RESET` | tail | truncation or replacement | reconciliation `identity_reset`, re-read from 0 |
-| `PERSIST_FAILED` | writer | item failed alone after retries | dropped, cursor advanced; kept and retried when the database takes no write (4.6 step 7) |
+| `PERSIST_FAILED` | writer | item failed alone after retries | dropped, cursor advanced; kept and retried while the record cannot be written (4.6 step 7) |
 | `EXTERNAL_READ_FAILED` | external | registry/job file unreadable | ignore that observation |
 
 ### 4.9 Tests that prove it (pipeline)
