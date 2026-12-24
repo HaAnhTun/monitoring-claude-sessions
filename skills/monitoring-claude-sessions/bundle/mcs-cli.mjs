@@ -7666,12 +7666,12 @@ var init_spool = __esmMin((() => {
 
 //#endregion
 //#region packages/shared/src/config/runtime/terminal.ts
-var INPUT_MAX_BYTES, command$39, args, envKeep, TerminalSectionKeys, TerminalSectionSchema;
+var INPUT_MAX_BYTES, command$41, args, envKeep, TerminalSectionKeys, TerminalSectionSchema;
 var init_terminal$2 = __esmMin((() => {
 	init_zod();
 	init_section();
 	INPUT_MAX_BYTES = 256 * KIB$1;
-	command$39 = {
+	command$41 = {
 		/** Program of every new session: a name on PATH or an absolute path. No quotes or control characters. */
 		schema: string().min(1).max(260).regex(/^[\u0020\u0021\u0023-\u007e\u00a1-\uffff]+$/),
 		default: "claude"
@@ -7687,7 +7687,7 @@ var init_terminal$2 = __esmMin((() => {
 		default: []
 	};
 	TerminalSectionKeys = {
-		command: command$39,
+		command: command$41,
 		args,
 		envKeep,
 		/** Live and starting sessions at once; a create over the limit is refused. */
@@ -7984,7 +7984,8 @@ var init_runtime = __esmMin((() => {
 /**
 * Envelope schema for a given `data` schema. Beyond the shapes it checks what the contract says about the exit code:
 * `ok` means exit 0 and no error; a failure has a non-zero exit code, and an error fixes it (`USAGE` = 2, `TERMINALS_LIVE` = 3, others = 1).
-* A failure may carry `data` and no error (a check that found problems).
+* A failure may carry `data` and no error (a check that found problems, a wait that was not met: exit codes 4, 5 and 6 are
+* never the code of an error).
 */
 function cliEnvelopeSchema(data) {
 	return strictObject({
@@ -7995,7 +7996,10 @@ function cliEnvelopeSchema(data) {
 			literal(0),
 			literal(1),
 			literal(2),
-			literal(3)
+			literal(3),
+			literal(4),
+			literal(5),
+			literal(6)
 		]),
 		data: data.nullable(),
 		error: CliErrorSchema.nullable(),
@@ -8017,7 +8021,7 @@ function cliEnvelopeSchema(data) {
 		if (env.exitCode === 0) ctx.addIssue({
 			code: "custom",
 			path: ["exitCode"],
-			message: "a failure needs exitCode 1, 2 or 3"
+			message: "a failure needs a non-zero exitCode"
 		});
 		else if (env.error !== null && env.exitCode !== cliExitCode(env.error.code)) ctx.addIssue({
 			code: "custom",
@@ -11204,7 +11208,30 @@ function change(kind, op, data) {
 		data
 	});
 }
-var STREAM_HEARTBEAT_MS, CHANGE_KINDS, ChangeKindSchema, CHANGE_OPS, ChangeOpSchema, StreamHelloSchema, StreamHeartbeatSchema, STREAM_RESET_REASONS, StreamResetSchema, WorkflowRunItemSchema, STREAM_CHANGE_SCHEMAS, StreamChangeSchema;
+function pairSchema(value) {
+	if (typeof value !== "object" || value === null) return void 0;
+	const kind = Reflect.get(value, "kind");
+	const op = Reflect.get(value, "op");
+	if (typeof kind !== "string" || typeof op !== "string") return void 0;
+	return Object.entries(STREAM_CHANGE_SCHEMAS).find(([key]) => key === kind + "/" + op)?.[1];
+}
+/**
+* Validates a change frame by looking at its `kind` and `op` first, so that a bad frame reports the issues of its own pair
+* (and not twelve union branches) and a valid one is parsed once.
+*/
+function safeParseStreamChange(value) {
+	const schema = pairSchema(value);
+	if (schema === void 0) return StreamChangeSchema.safeParse(value);
+	const parsed = schema.safeParse(value);
+	return parsed.success ? {
+		success: true,
+		data: parsed.data
+	} : {
+		success: false,
+		error: parsed.error
+	};
+}
+var STREAM_HEARTBEAT_MS, CHANGE_KINDS, ChangeKindSchema, CHANGE_OPS, ChangeOpSchema, StreamHelloSchema, StreamHeartbeatSchema, STREAM_RESET_REASONS, StreamResetSchema, WorkflowRunItemSchema, STREAM_CHANGE_SCHEMAS, StreamChangeSchema, StreamEventSchemas;
 var init_stream = __esmMin((() => {
 	init_zod();
 	init_entities();
@@ -11311,6 +11338,12 @@ var init_stream = __esmMin((() => {
 		STREAM_CHANGE_SCHEMAS["health/upsert"],
 		STREAM_CHANGE_SCHEMAS["attempt/upsert"]
 	]);
+	StreamEventSchemas = {
+		hello: StreamHelloSchema,
+		change: StreamChangeSchema,
+		heartbeat: StreamHeartbeatSchema,
+		reset: StreamResetSchema
+	};
 }));
 
 //#endregion
@@ -12167,6 +12200,362 @@ var init_results = __esmMin((() => {
 		matchesLauncher: boolean().nullable(),
 		note: string().nullable()
 	});
+}));
+
+//#endregion
+//#region packages/shared/src/attention.ts
+/** `S-8b` is `S-8`, `S-10` is `S-10`; an id of another shape is its own family. */
+function ruleFamily(rule) {
+	return RULE_FAMILY_RE.exec(rule)?.[1] ?? rule;
+}
+function kindOfRule(rule) {
+	return Object.hasOwn(RULE_KINDS, rule) ? RULE_KINDS[rule] ?? null : null;
+}
+/** The kind of a rule the table does not know: read from the state, and a `waiting_input` stays unknown. */
+function kindOfState(state) {
+	switch (state) {
+		case "completed": return "session_done";
+		case "failed": return "session_failed";
+		case "running":
+		case "working":
+		case "waiting_tool":
+		case "waiting_agent": return "working";
+		case "turn_ended": return "turn_outcome";
+		case "waiting_input":
+		case "stale":
+		case "unknown": return "unknown";
+	}
+}
+function attentionOf(input) {
+	const family = ruleFamily(input.rule);
+	const cls = (posture, reason = null) => ({
+		posture,
+		reason,
+		family
+	});
+	if (input.state === "unknown" || input.state === "stale") return cls("unknown");
+	let kind = kindOfRule(input.rule) ?? kindOfState(input.state);
+	if (kind === "by_state") kind = input.state === "completed" ? "session_done" : input.state === "failed" ? "session_failed" : "unknown";
+	switch (kind) {
+		case "session_done": return cls("ended", "session_done");
+		case "session_failed": return cls("failed", "session_failed");
+		case "needs_you": return cls("needs_you", input.waitReason === "permission" ? "permission" : "question");
+		case "working": return cls("working");
+		case "turn_done": return cls("ready", "turn_done");
+		case "turn_outcome":
+			if (input.turnOutcome === "error") return cls("failed", "turn_failed");
+			return cls("ready", input.turnOutcome === "interrupted" ? "interrupted" : "turn_done");
+		case "first_prompt": return cls("ready", "first_prompt");
+		case "unknown": return cls("unknown");
+	}
+}
+var ATTENTION_POSTURES, ATTENTION_REASONS, ATTENTION_RULES, RULE_FAMILY_RE, RULE_KINDS;
+var init_attention = __esmMin((() => {
+	ATTENTION_POSTURES = [
+		"needs_you",
+		"failed",
+		"ready",
+		"working",
+		"ended",
+		"unknown"
+	];
+	ATTENTION_REASONS = [
+		"permission",
+		"question",
+		"not_linked",
+		"session_failed",
+		"turn_failed",
+		"turn_done",
+		"session_done",
+		"interrupted",
+		"first_prompt"
+	];
+	ATTENTION_RULES = {
+		"S-1": "by_state",
+		"S-2": "unknown",
+		"S-3a": "session_failed",
+		"S-3b": "session_done",
+		"S-4a": "session_done",
+		"S-4b": "session_failed",
+		"S-5": "unknown",
+		"S-6a": "needs_you",
+		"S-6b": "needs_you",
+		"S-6c": "needs_you",
+		"S-7a": "working",
+		"S-7b": "working",
+		"S-7c": "working",
+		"S-7d": "unknown",
+		"S-7e": "working",
+		"S-7f": "unknown",
+		"S-8a": "working",
+		"S-8b": "turn_done",
+		"S-8c": "turn_done",
+		"S-8d": "unknown",
+		"S-8e": "turn_outcome",
+		"S-8f": "first_prompt",
+		"S-9a": "working",
+		"S-9b": "working",
+		"S-9c": "working",
+		"S-10": "unknown"
+	};
+	RULE_FAMILY_RE = /^(S-\d+)[a-z]$/;
+	RULE_KINDS = ATTENTION_RULES;
+}));
+
+//#endregion
+//#region packages/shared/src/cli/watch.ts
+function waitStateOf(state) {
+	return {
+		state: state.state,
+		rule: state.rule,
+		basis: state.basis,
+		confidence: state.confidence,
+		presence: state.presence,
+		waitReason: state.waitReason,
+		turnOutcome: state.turnOutcome,
+		since: state.since
+	};
+}
+function attentionSummaryOf(state) {
+	const { posture, reason } = attentionOf(state);
+	return {
+		posture,
+		reason
+	};
+}
+/** The `session` of a `change` line, from the state of a session summary. */
+function cliEventSessionOf(state) {
+	return {
+		...waitStateOf(state),
+		attention: attentionSummaryOf(state)
+	};
+}
+function waitExitCode(outcome) {
+	return WAIT_EXIT_CODES[outcome];
+}
+/**
+* Parses `0`, `45`, `45s`, `30m`, `2h`, `7d` (whole numbers; no unit means seconds) to milliseconds. Returns `null` for
+* any other text and for a duration above `maxMs` (7 days unless given).
+*/
+function parseDuration(text, maxMs = WAIT_TIMEOUT_MAX_MS) {
+	const match = DURATION_RE.exec(text);
+	if (match === null) return null;
+	const unitMs = UNIT_MS[match[2] ?? "s"];
+	if (unitMs === void 0) return null;
+	const ms = Number(match[1]) * unitMs;
+	return ms <= maxMs ? ms : null;
+}
+var CLI_EVENT_SCHEMA, WaitStateSchema, AttentionSummarySchema, CliEventSessionSchema, schemaTag, CliEventHelloSchema, CliEventChangeSchema, CliEventResetSchema, CliEventEndSchema, CliEventSchema, WAIT_UNTILS, WaitUntilSchema, WAIT_OUTCOMES, WaitOutcomeSchema, WAIT_EXIT_CODES, WaitResultSchema, WAIT_TIMEOUT_MAX_MS, WAIT_TIMEOUT_DEFAULT_MS, WAIT_HOLD_DEFAULT_MS, WAIT_APPEAR_DEFAULT_MS, DURATION_RE, UNIT_MS;
+var init_watch$1 = __esmMin((() => {
+	init_zod();
+	init_completion$2();
+	init_entities();
+	init_ids();
+	init_stream();
+	init_time();
+	init_attention();
+	CLI_EVENT_SCHEMA = "caw.event/1";
+	WaitStateSchema = StateAssessmentSchema.pick({
+		state: true,
+		rule: true,
+		basis: true,
+		confidence: true,
+		presence: true,
+		waitReason: true,
+		turnOutcome: true,
+		since: true
+	});
+	AttentionSummarySchema = strictObject({
+		posture: _enum(ATTENTION_POSTURES),
+		reason: _enum(ATTENTION_REASONS).nullable()
+	});
+	CliEventSessionSchema = WaitStateSchema.extend({ attention: AttentionSummarySchema });
+	schemaTag = literal(CLI_EVENT_SCHEMA);
+	CliEventHelloSchema = strictObject({
+		schema: schemaTag,
+		type: literal("hello"),
+		instanceId: InstanceIdSchema,
+		epoch: EpochSchema,
+		headSeq: CountSchema$1,
+		serverTime: IsoTimeSchema
+	});
+	CliEventChangeSchema = strictObject({
+		schema: schemaTag,
+		type: literal("change"),
+		seq: PositiveIdSchema,
+		at: IsoTimeSchema,
+		kind: ChangeKindSchema,
+		op: ChangeOpSchema,
+		sessionId: SessionIdSchema.nullable(),
+		session: CliEventSessionSchema.nullable()
+	}).refine((event) => event.session === null || event.kind === "session" && event.op === "upsert", {
+		path: ["session"],
+		message: "session is set only for a session upsert"
+	});
+	CliEventResetSchema = strictObject({
+		schema: schemaTag,
+		type: literal("reset"),
+		reason: _enum(STREAM_RESET_REASONS),
+		headSeq: CountSchema$1
+	});
+	CliEventEndSchema = strictObject({
+		schema: schemaTag,
+		type: literal("end"),
+		headSeq: CountSchema$1,
+		count: CountSchema$1
+	});
+	CliEventSchema = discriminatedUnion("type", [
+		CliEventHelloSchema,
+		CliEventChangeSchema,
+		CliEventResetSchema,
+		CliEventEndSchema
+	]);
+	WAIT_UNTILS = [
+		"needs_you",
+		"turn_ended",
+		"completed",
+		"failed",
+		"ended"
+	];
+	WaitUntilSchema = _enum(WAIT_UNTILS);
+	WAIT_OUTCOMES = [
+		"met",
+		"timeout",
+		"ended",
+		"missing"
+	];
+	WaitOutcomeSchema = _enum(WAIT_OUTCOMES);
+	WAIT_EXIT_CODES = {
+		met: 0,
+		timeout: 4,
+		ended: 5,
+		missing: 6
+	};
+	WaitResultSchema = strictObject({
+		outcome: WaitOutcomeSchema,
+		until: WaitUntilSchema,
+		sessionId: SessionIdSchema.nullable(),
+		/** The last state read, `null` when the session was never seen. */
+		state: WaitStateSchema.nullable(),
+		attention: AttentionSummarySchema.nullable(),
+		/** The answer of the completion check; set only for `until: completed` once it was asked. */
+		completion: strictObject({
+			outcome: CompletionOutcomeSchema,
+			ruleId: string()
+		}).nullable(),
+		waitedMs: CountSchema$1,
+		/** The condition already held at the first read (never with `--next`). */
+		alreadyTrue: boolean()
+	});
+	WAIT_TIMEOUT_MAX_MS = 6048e5;
+	WAIT_TIMEOUT_DEFAULT_MS = 18e5;
+	WAIT_HOLD_DEFAULT_MS = 3e3;
+	WAIT_APPEAR_DEFAULT_MS = 3e4;
+	DURATION_RE = /^(\d{1,9})(s|m|h|d)?$/;
+	UNIT_MS = {
+		s: 1e3,
+		m: 6e4,
+		h: 36e5,
+		d: 864e5
+	};
+}));
+
+//#endregion
+//#region packages/shared/src/wait-machine.ts
+/**
+* `true`: the condition holds. `false`: not now. `over`: the session is over and the condition can no longer come true.
+* `proof`: only the completion check can say (a transcript alone never proves completion).
+*/
+function conditionOf(until, s) {
+	const over = sessionEnded(s) || processGone(s);
+	const otherwise = over ? "over" : "false";
+	switch (until) {
+		case "needs_you": return attentionOf(s).posture === "needs_you" ? "true" : otherwise;
+		case "turn_ended": return TURN_ENDED_RULES.has(s.rule) || sessionEnded(s) ? "true" : otherwise;
+		case "completed": return over ? "proof" : "false";
+		case "failed": return attentionOf(s).posture === "failed" ? "true" : otherwise;
+		case "ended": return s.presence === "ended" ? "true" : otherwise;
+	}
+}
+function createWaitMachine(o, startedAt) {
+	const deadline = startedAt + o.timeoutMs;
+	const appearDeadline = Math.min(startedAt + o.appearMs, deadline);
+	const holdMs = Math.min(o.holdMs, o.timeoutMs);
+	let done = null;
+	let last = null;
+	/** The condition was seen false since the wait began (what `next` needs, and what `alreadyTrue` denies). */
+	let sawFalse = false;
+	/** Since when the condition holds without a break. */
+	let heldSince = null;
+	let awaitingProof = false;
+	const finish = (outcome) => {
+		done = {
+			status: "done",
+			outcome,
+			alreadyTrue: outcome === "met" && !sawFalse
+		};
+		return done;
+	};
+	/**
+	* The step after the facts were applied: a hold that ran out, a deadline, or still pending. `proofGrace` keeps a wait
+	* open at its deadline until the completion check it just asked for has answered (so that a timeout of 0 can be met).
+	*/
+	const settle = (now, proofGrace = false) => {
+		if (heldSince !== null && now - heldSince >= holdMs) return finish("met");
+		if (last === null && now >= appearDeadline) return finish("missing");
+		if (now >= deadline && !(proofGrace && awaitingProof)) return finish("timeout");
+		const wakes = [deadline];
+		if (last === null) wakes.push(appearDeadline);
+		if (heldSince !== null) wakes.push(heldSince + holdMs);
+		return {
+			status: "pending",
+			wakeAt: Math.min(...wakes),
+			needsProof: awaitingProof
+		};
+	};
+	return {
+		feed(snapshot, now) {
+			if (done !== null) return done;
+			if (snapshot === "missing") return last === null ? settle(now) : finish("ended");
+			last = snapshot;
+			awaitingProof = false;
+			const condition = conditionOf(o.until, snapshot);
+			if (condition === "over") return finish("ended");
+			if (condition === "proof") {
+				heldSince = null;
+				awaitingProof = true;
+			} else if (condition === "false") {
+				sawFalse = true;
+				heldSince = null;
+			} else if (o.next && !sawFalse) {
+				if (sessionEnded(snapshot) || processGone(snapshot)) return finish("ended");
+			} else heldSince ??= now;
+			return settle(now, true);
+		},
+		tick(now) {
+			return done ?? settle(now);
+		},
+		proof(outcome, now) {
+			if (done !== null) return done;
+			if (!awaitingProof || last === null) return settle(now);
+			awaitingProof = false;
+			if (outcome === "completed") return finish(o.next && !sawFalse ? "ended" : "met");
+			if (outcome === "failed" || last.presence === "ended" || processGone(last)) return finish("ended");
+			sawFalse = true;
+			return settle(now);
+		}
+	};
+}
+var TURN_ENDED_RULES, sessionEnded, processGone;
+var init_wait_machine = __esmMin((() => {
+	init_attention();
+	TURN_ENDED_RULES = /* @__PURE__ */ new Set([
+		"S-8b",
+		"S-8c",
+		"S-8e"
+	]);
+	sessionEnded = (s) => s.presence === "ended" || s.state === "completed" || s.state === "failed";
+	processGone = (s) => s.state === "stale" && s.staleKind === "process_gone";
 }));
 
 //#endregion
@@ -13994,6 +14383,9 @@ var init_src$1 = __esmMin((() => {
 	init_runtime();
 	init_envelope();
 	init_results();
+	init_watch$1();
+	init_attention();
+	init_wait_machine();
 	init_folders$1();
 	init_ids();
 	init_time();
@@ -14288,7 +14680,7 @@ function runChild(spec, signal) {
 			}
 			timer = setTimeout(() => {
 				stop("TIMEOUT");
-			}, Math.min(spec.timeoutMs, MAX_TIMER_MS$4));
+			}, Math.min(spec.timeoutMs, MAX_TIMER_MS$5));
 			signal?.addEventListener("abort", onAbort, { once: true });
 			if (signal?.aborted === true) onAbort();
 		} catch {
@@ -14456,7 +14848,7 @@ function createResolver(deps) {
 function resolveExecutable(name) {
 	return realResolver(name);
 }
-var MAX_STDIN_BYTES, MAX_RUNNING, MAX_QUEUED, EXIT_GRACE_MS, MAX_TIMER_MS$4, ENV_ALLOW_LIST, DOCKER_PASSTHROUGH, counters, logSink, running$1, queue, RESOLVE_TTL_MS, RESOLVE_MISS_TTL_MS, realResolver;
+var MAX_STDIN_BYTES, MAX_RUNNING, MAX_QUEUED, EXIT_GRACE_MS, MAX_TIMER_MS$5, ENV_ALLOW_LIST, DOCKER_PASSTHROUGH, counters, logSink, running$1, queue, RESOLVE_TTL_MS, RESOLVE_MISS_TTL_MS, realResolver;
 var init_exec = __esmMin((() => {
 	init_src$1();
 	init_host$1();
@@ -14464,7 +14856,7 @@ var init_exec = __esmMin((() => {
 	MAX_RUNNING = 2;
 	MAX_QUEUED = 8;
 	EXIT_GRACE_MS = 300;
-	MAX_TIMER_MS$4 = 2147483647;
+	MAX_TIMER_MS$5 = 2147483647;
 	ENV_ALLOW_LIST = [
 		"PATH",
 		"SystemRoot",
@@ -17055,6 +17447,8 @@ var init_errors$5 = __esmMin((() => {
 		constraint;
 		version;
 		sqliteCode;
+		table;
+		constraintTarget;
 		constructor(code, message, details = {}) {
 			super(message, details.cause === void 0 ? void 0 : { cause: details.cause });
 			this.name = "DbError";
@@ -17062,6 +17456,8 @@ var init_errors$5 = __esmMin((() => {
 			this.constraint = details.constraint;
 			this.version = details.version;
 			this.sqliteCode = details.sqliteCode;
+			this.table = details.table;
+			this.constraintTarget = details.constraintTarget;
 		}
 	};
 }));
@@ -17158,36 +17554,78 @@ function classify$1(errcode) {
 		};
 	}
 }
-function fromErrcode(errcode) {
+/**
+* What the message of a constraint failure names, kept only in the exact form SQLite builds it from the schema:
+* `UNIQUE constraint failed: t.a, t.b`, `NOT NULL constraint failed: t.c`, `CHECK constraint failed: <the name or the
+* expression of the CREATE TABLE>`, `cannot store TEXT value in INTEGER column t.c`. SQLite puts no value of the row into
+* these texts. A message of any other form gives nothing: the text a trigger raises, a foreign key failure (which names
+* nothing), or words that do not belong to the kind of the result code.
+*/
+function constraintTargetOf(kind, message) {
+	const after = (prefix) => message.startsWith(prefix) ? message.slice(prefix.length) : void 0;
+	switch (kind) {
+		case "unique": {
+			const rest = after("UNIQUE constraint failed: ");
+			return rest !== void 0 && COLUMNS_OR_INDEX.test(rest) ? rest : void 0;
+		}
+		case "notnull": {
+			const rest = after("NOT NULL constraint failed: ");
+			return rest !== void 0 && COLUMNS_OR_INDEX.test(rest) ? rest : void 0;
+		}
+		case "check": {
+			const rest = after("CHECK constraint failed: ");
+			return rest !== void 0 && CHECK_TEXT.test(rest) ? rest.slice(0, CHECK_TEXT_MAX) : void 0;
+		}
+		case "datatype": return DATATYPE_COLUMN.exec(message)?.[1];
+		case "foreignkey":
+		case "other": return;
+	}
+}
+/** The table a statement writes, from its first keywords; undefined for any other statement (a WITH, a script, a quoted name). */
+function writtenTableOf(statement) {
+	return statement === void 0 ? void 0 : WRITTEN_TABLE.exec(statement)?.[1];
+}
+function fromErrcode(errcode, message, statement) {
 	const sqliteCode = sqliteName(errcode);
 	const mapped = classify$1(errcode);
-	return new DbError(mapped.code, `${mapped.text} (${sqliteCode})`, {
+	const text = `${mapped.text} (${sqliteCode})`;
+	if (mapped.constraint === void 0) return new DbError(mapped.code, text, { sqliteCode });
+	const table = writtenTableOf(statement);
+	const constraintTarget = message === void 0 ? void 0 : constraintTargetOf(mapped.constraint, message);
+	return new DbError(mapped.code, text, {
 		sqliteCode,
-		...mapped.constraint === void 0 ? {} : { constraint: mapped.constraint }
+		constraint: mapped.constraint,
+		...table === void 0 ? {} : { table },
+		...constraintTarget === void 0 ? {} : { constraintTarget }
 	});
 }
 /**
 * Maps a `node:sqlite` error (`code: 'ERR_SQLITE_ERROR'`, numeric `errcode`) to a DbError. The message is built from the
 * code only: the SQLite message can name a column or echo a CHECK expression. A SQLite error without a usable `errcode`
 * becomes `db_io` without a cause (its message can still hold data); any other error becomes `db_io` and keeps the cause.
+* A constraint error also carries the table of `statement` (the text of the statement that failed, when the caller has it)
+* and what the SQLite message named, as names of the schema (`DbError.table`, `DbError.constraintTarget`).
 */
-function toDbError(error) {
+function toDbError(error, statement) {
 	if (error instanceof DbError) return error;
 	const errcode = errcodeOf(error);
-	if (errcode !== void 0) return fromErrcode(errcode);
+	if (errcode !== void 0) return fromErrcode(errcode, error instanceof Error ? error.message : void 0, statement);
 	if (isSqliteError(error)) return new DbError("db_io", "database operation failed");
 	return new DbError("db_io", "database operation failed", { cause: error });
 }
 /** A SQLite failure becomes a DbError; any other error (a programming error: closed database, out of range) is kept. */
-function mapError(error) {
-	return isSqliteError(error) ? toDbError(error) : error;
+function mapError(error, statement) {
+	return isSqliteError(error) ? toDbError(error, statement) : error;
 }
-/** Runs `fn`; a SQLite failure becomes a DbError, any other error (a programming error) passes through untouched. */
-function guard$2(fn) {
+/**
+* Runs `fn`; a SQLite failure becomes a DbError, any other error (a programming error) passes through untouched.
+* `statement` is the text of the prepared statement that `fn` runs: a constraint error then names its table.
+*/
+function guard$2(fn, statement) {
 	try {
 		return fn();
 	} catch (error) {
-		throw mapError(error);
+		throw mapError(error, statement);
 	}
 }
 function isPositional(params) {
@@ -17197,17 +17635,17 @@ function isThenable(value) {
 	return (typeof value === "object" || typeof value === "function") && value !== null && "then" in value && typeof value.then === "function";
 }
 function noop() {}
-function wrapStatement(raw) {
+function wrapStatement(raw, sql) {
 	return {
 		run: (params) => {
-			const result = guard$2(() => params === void 0 ? raw.run() : isPositional(params) ? raw.run(...params) : raw.run(params));
+			const result = guard$2(() => params === void 0 ? raw.run() : isPositional(params) ? raw.run(...params) : raw.run(params), sql);
 			return {
 				changes: Number(result.changes),
 				lastInsertRowid: Number(result.lastInsertRowid)
 			};
 		},
-		get: (params) => guard$2(() => params === void 0 ? raw.get() : isPositional(params) ? raw.get(...params) : raw.get(params)),
-		all: (params) => guard$2(() => params === void 0 ? raw.all() : isPositional(params) ? raw.all(...params) : raw.all(params))
+		get: (params) => guard$2(() => params === void 0 ? raw.get() : isPositional(params) ? raw.get(...params) : raw.get(params), sql),
+		all: (params) => guard$2(() => params === void 0 ? raw.all() : isPositional(params) ? raw.all(...params) : raw.all(params), sql)
 	};
 }
 /** Undoes a failed transaction step. A failing undo is dropped: the caller rethrows the original error (ADR 0064 5). */
@@ -17271,7 +17709,7 @@ function openSqlite(path, opts) {
 				cache.set(sql, cached);
 				return cached;
 			}
-			const statement = wrapStatement(guard$2(() => raw.prepare(sql)));
+			const statement = wrapStatement(guard$2(() => raw.prepare(sql)), sql);
 			if (cache.size >= 200) {
 				const oldest = cache.keys().next();
 				if (oldest.done !== true) cache.delete(oldest.value);
@@ -17323,7 +17761,7 @@ function pragmaNumber(driver, text) {
 	if (typeof value !== "number") throw new DbError("db_io", `PRAGMA ${text} did not answer a number`);
 	return value;
 }
-var STATEMENT_CACHE_SIZE, BUSY_TIMEOUT_MS, BACKUP_PAGES_PER_STEP, sqliteModule, PRIMARY_NAMES, EXTENDED_NAMES, SQLITE_CONSTRAINT;
+var STATEMENT_CACHE_SIZE, BUSY_TIMEOUT_MS, BACKUP_PAGES_PER_STEP, sqliteModule, PRIMARY_NAMES, EXTENDED_NAMES, SQLITE_CONSTRAINT, IDENT, COLUMN, COLUMNS_OR_INDEX, DATATYPE_COLUMN, WS, WRITTEN_TABLE, CHECK_TEXT, CHECK_TEXT_MAX;
 var init_driver = __esmMin((() => {
 	init_errors$5();
 	STATEMENT_CACHE_SIZE = 200;
@@ -17398,6 +17836,14 @@ var init_driver = __esmMin((() => {
 		3091: "SQLITE_CONSTRAINT_DATATYPE"
 	};
 	SQLITE_CONSTRAINT = 19;
+	IDENT = "[A-Za-z_][A-Za-z0-9_]*";
+	COLUMN = `${IDENT}[.]${IDENT}`;
+	COLUMNS_OR_INDEX = new RegExp(`^(?:${COLUMN}(?:, ${COLUMN})*|index '${IDENT}')$`);
+	DATATYPE_COLUMN = new RegExp(`^cannot store [A-Z]+ value in [A-Z]+ column (${COLUMN})$`);
+	WS = "[ 	\r\n]";
+	WRITTEN_TABLE = new RegExp(`^${WS}*(?:INSERT(?:${WS}+OR${WS}+[A-Za-z]+)?${WS}+INTO|REPLACE${WS}+INTO|UPDATE(?:${WS}+OR${WS}+[A-Za-z]+)?|DELETE${WS}+FROM)${WS}+(${IDENT})(?=${WS}|[(]|$)`, "i");
+	CHECK_TEXT = /^[ -~]+$/;
+	CHECK_TEXT_MAX = 120;
 }));
 
 //#endregion
@@ -20506,7 +20952,7 @@ async function ledgerCandidates(repo) {
 	return files.map((file) => relativeToRepo(repo, file)).filter((relative) => !relative.includes("node_modules"));
 }
 function clipPrompt(prompt) {
-	return Array.from(prompt.trim().split(LF$10).join(" ")).slice(0, PROMPT_CHARS).join("");
+	return Array.from(prompt.trim().split(LF$11).join(" ")).slice(0, PROMPT_CHARS).join("");
 }
 function sessionLine(s) {
 	const age = String(Math.round(s.ageSeconds)).padStart(5);
@@ -20621,7 +21067,7 @@ async function version(ctx, deps = {}) {
 		text: `mcs ${RUNTIME_VERSION} (code ${code ?? "unknown"}, node ${node}, build ${build})`
 	};
 }
-var SESSION_LIMIT, CANDIDATE_LIMIT, PROMPT_CHARS, LF$10;
+var SESSION_LIMIT, CANDIDATE_LIMIT, PROMPT_CHARS, LF$11;
 var init_workspace = __esmMin((() => {
 	init_src$1();
 	init_glob();
@@ -20635,7 +21081,7 @@ var init_workspace = __esmMin((() => {
 	SESSION_LIMIT = 15;
 	CANDIDATE_LIMIT = 5;
 	PROMPT_CHARS = 110;
-	LF$10 = String.fromCharCode(10);
+	LF$11 = String.fromCharCode(10);
 }));
 
 //#endregion
@@ -20769,13 +21215,13 @@ function requestControl(address, message, o) {
 		}, o.timeoutMs);
 		socket.once("connect", () => {
 			connected = true;
-			socket.write(`${JSON.stringify(message)}${LF$9}`);
+			socket.write(`${JSON.stringify(message)}${LF$10}`);
 		});
 		socket.on("data", (chunk) => {
 			received.push(chunk);
 			size += chunk.length;
 			const all = text();
-			const end = all.indexOf(LF$9);
+			const end = all.indexOf(LF$10);
 			if (end >= 0) finish(judgeLine(all.slice(0, end)));
 			else if (size > CONTROL_REPLY_MAX_BYTES) finish({
 				kind: "silent",
@@ -20784,7 +21230,7 @@ function requestControl(address, message, o) {
 		});
 		socket.on("error", (error) => {
 			const code = errnoOf$1(error);
-			if (size > 0) finish(judgeLine(text().split(LF$9)[0] ?? ""));
+			if (size > 0) finish(judgeLine(text().split(LF$10)[0] ?? ""));
 			else if (!connected && (code === "ENOENT" || code === "ECONNREFUSED")) finish({ kind: "absent" });
 			else finish({
 				kind: "silent",
@@ -20795,7 +21241,7 @@ function requestControl(address, message, o) {
 			finish(size === 0 ? {
 				kind: "silent",
 				reason: "closed"
-			} : judgeLine(text().split(LF$9)[0] ?? ""));
+			} : judgeLine(text().split(LF$10)[0] ?? ""));
 		});
 	});
 }
@@ -21107,7 +21553,7 @@ async function pidOfHungRuntime(deps, instanceId, stateFile, runtimeDir) {
 function probeInstance(ws, o) {
 	return realProbe(ws, o);
 }
-var LF$9, CONTROL_REPLY_MAX_BYTES, BASE_RE, URL_RE, HTTP_BODY_MAX_BYTES, CONTROL_TOKEN_RE$1, TOKEN_FILE_MAX_BYTES$1, DEFAULT_TIMEOUT_MS$1, UNMANAGED_HEALTH_TIMEOUT_MS, STATE_FILE_MAX_BYTES$1, realProbe;
+var LF$10, CONTROL_REPLY_MAX_BYTES, BASE_RE, URL_RE, HTTP_BODY_MAX_BYTES, CONTROL_TOKEN_RE$1, TOKEN_FILE_MAX_BYTES$1, DEFAULT_TIMEOUT_MS$1, UNMANAGED_HEALTH_TIMEOUT_MS, STATE_FILE_MAX_BYTES$1, realProbe;
 var init_probe = __esmMin((() => {
 	init_src$1();
 	init_protocol$1();
@@ -21118,7 +21564,7 @@ var init_probe = __esmMin((() => {
 	init_adopt();
 	init_fsio();
 	init_paths$1();
-	LF$9 = String.fromCharCode(10);
+	LF$10 = String.fromCharCode(10);
 	CONTROL_REPLY_MAX_BYTES = 65536;
 	BASE_RE = /^http:\/\/127\.0\.0\.1:([0-9]{1,5})$/;
 	URL_RE = /^(http:\/\/127\.0\.0\.1:[0-9]{1,5})(\/[^\s]*)$/;
@@ -30446,7 +30892,7 @@ function createDbSchedulerWith(ctx, seams) {
 			runDue().then(() => {
 				if (armed) arm(pollMs);
 			});
-		}, Math.min(delayMs, MAX_TIMER_MS$3));
+		}, Math.min(delayMs, MAX_TIMER_MS$4));
 		timer.unref();
 	}
 	return {
@@ -30479,7 +30925,7 @@ function createDbSchedulerWith(ctx, seams) {
 function createDbScheduler(ctx) {
 	return createDbSchedulerWith(ctx, { evaluator: ingestHealthEvaluatorOf(ctx) });
 }
-var POLL_MS$1, LIVENESS_MS, HEALTH_MS, ANNOUNCE_MS, WAL_CHECK_MS, WAL_EVERY_MS, WAL_LARGE_BYTES, OPTIMIZE_MS, RETENTION_FIRST_MS, RETENTION_MS, MAX_TIMER_MS$3, activityFlushes, scheduledRuns;
+var POLL_MS$1, LIVENESS_MS, HEALTH_MS, ANNOUNCE_MS, WAL_CHECK_MS, WAL_EVERY_MS, WAL_LARGE_BYTES, OPTIMIZE_MS, RETENTION_FIRST_MS, RETENTION_MS, MAX_TIMER_MS$4, activityFlushes, scheduledRuns;
 var init_schedule = __esmMin((() => {
 	init_meta();
 	init_write();
@@ -30495,7 +30941,7 @@ var init_schedule = __esmMin((() => {
 	OPTIMIZE_MS = 216e5;
 	RETENTION_FIRST_MS = 6e4;
 	RETENTION_MS = 216e5;
-	MAX_TIMER_MS$3 = 2 ** 31 - 1;
+	MAX_TIMER_MS$4 = 2 ** 31 - 1;
 	activityFlushes = /* @__PURE__ */ new WeakMap();
 	scheduledRuns = /* @__PURE__ */ new WeakMap();
 }));
@@ -30872,7 +31318,7 @@ var init_spool_cursors = __esmMin((() => {
 //#endregion
 //#region packages/engine/src/ingest/tail/file-identity.ts
 /** Error code of a failed file call, `'UNKNOWN'` when the error carries none. */
-function errorCodeOf$2(error) {
+function errorCodeOf$3(error) {
 	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
 	return "UNKNOWN";
 }
@@ -30929,7 +31375,7 @@ async function checkIdentity(path, stored, storedSize, lowestCursor, storedMtime
 	try {
 		st = await stat(path, { bigint: true });
 	} catch (error) {
-		const code = errorCodeOf$2(error);
+		const code = errorCodeOf$3(error);
 		return classifyFsError(code) === "missing" ? { kind: "missing" } : {
 			kind: "unreadable",
 			code
@@ -30961,7 +31407,7 @@ async function checkIdentity(path, stored, storedSize, lowestCursor, storedMtime
 			try {
 				head = await readHead(path, size);
 			} catch (error) {
-				const code = errorCodeOf$2(error);
+				const code = errorCodeOf$3(error);
 				return classifyFsError(code) === "missing" ? { kind: "missing" } : {
 					kind: "unreadable",
 					code
@@ -30998,9 +31444,9 @@ function emptyCounters() {
 function hasBom(bytes) {
 	return bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191;
 }
-var LF$8, CR, LineSplitter;
+var LF$9, CR, LineSplitter;
 var init_line_splitter = __esmMin((() => {
-	LF$8 = 10;
+	LF$9 = 10;
 	CR = 13;
 	LineSplitter = class {
 		counters = emptyCounters();
@@ -31040,7 +31486,7 @@ var init_line_splitter = __esmMin((() => {
 		push(chunk, chunkStart, stop, out) {
 			let from = 0;
 			for (;;) {
-				const lf = chunk.indexOf(LF$8, from);
+				const lf = chunk.indexOf(LF$9, from);
 				if (lf < 0) {
 					this.#hold(chunk.subarray(from));
 					return false;
@@ -31316,7 +31762,7 @@ var init_jsonl_tailer = __esmMin((() => {
 					counters: result.counters
 				};
 			} catch (error) {
-				const code = errorCodeOf$2(error);
+				const code = errorCodeOf$3(error);
 				return classifyFsError(code) === "missing" ? { status: "missing" } : {
 					status: "unreadable",
 					code
@@ -31332,7 +31778,7 @@ function notFound$2(what) {
 	return new DbError("db_constraint", `the ${what} does not exist`, { constraint: "foreignkey" });
 }
 var INSERT$1, EventsRepo;
-var init_events$1 = __esmMin((() => {
+var init_events$2 = __esmMin((() => {
 	init_errors$5();
 	INSERT$1 = `INSERT INTO events (session_id, agent_id, kind, entry_kind, severity, sources, ts, ts_rank, ts_tie, ts_source,
     received_at, event_uid, natural_key, record_uuid, hook_event, content_hash, spool_segment, spool_offset, flags, prompt_id,
@@ -31456,6 +31902,14 @@ var init_events$1 = __esmMin((() => {
 				from: query.receivedAt - query.windowMs,
 				to: query.receivedAt + query.windowMs
 			}) ?? null;
+		}
+		/**
+		* The time of the newest record or hook event stored for the session, of any of its agents; `null` when it has none
+		* (`idx_events_session_ts`). A note of the monitor (`sources` 4 alone) is not activity of the session and is skipped.
+		*/
+		newestActivityAt(ctx, sessionId) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare("SELECT ts FROM events WHERE session_id = ? AND (sources & 3) != 0 ORDER BY ts DESC, id DESC LIMIT 1").get([sessionId])?.ts ?? null;
 		}
 		/** Identity reset of a file (02 5.3): deletes the rows that only the transcript knew about, and returns how many. */
 		deleteTranscriptOnly(ctx, _tx, fileId) {
@@ -31844,6 +32298,80 @@ ON CONFLICT(session_id, prompt_id) DO UPDATE SET
 			if (this.#db.driver.prepare("SELECT id FROM agents WHERE id = ? AND session_id = ?").get([agentId, sessionId]) === void 0) throw new DbError("db_constraint", "the agent does not exist in this session", { constraint: "foreignkey" });
 		}
 	};
+}));
+
+//#endregion
+//#region packages/engine/src/ingest/commit-failure.ts
+/** Reads the names out of `error`. The message of an error that is not a `DbError` is never read: it can carry data. */
+function describeFailure$2(error) {
+	if (isDbError(error)) {
+		const ownCheck = error.code === "db_constraint" && error.sqliteCode === void 0;
+		return {
+			code: error.code,
+			constraint: error.constraint ?? null,
+			sqliteCode: error.sqliteCode ?? null,
+			table: error.table ?? null,
+			target: error.constraintTarget ?? (ownCheck ? error.message : null)
+		};
+	}
+	return {
+		code: error instanceof Error && ERROR_NAME.test(error.name) ? error.name : "unknown",
+		constraint: null,
+		sqliteCode: null,
+		table: null,
+		target: null
+	};
+}
+/** The event kinds of an item, each once, in order: `activity, tool.start`. */
+function eventKinds(item) {
+	const kinds = [...new Set(item.events.map((event) => event.k))];
+	return kinds.length > EVENTS_NAMED ? [...kinds.slice(0, EVENTS_NAMED), "more"] : kinds;
+}
+/** The value of a log field: the logger keeps only `[\w.:/@-]`, at most 128 characters (05 5.3 S-LOG-1). */
+function logSafe(text) {
+	return text.replace(/[^\w.:/@-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 128);
+}
+/**
+* The fields of `ingest_commit_failed`, within the closed field list of the logger: `code` (the error), `status` (the SQLite
+* result name, else the kind of the constraint), `phase` (`<table>/<what SQLite named>`), `kind` (`<batch source>/<item
+* kind>/<event kinds>` when one item failed, else the batch source) and `count` (the items of the failed transaction).
+*/
+function commitFailureLogFields(failure, attempt) {
+	const status = failure.sqliteCode ?? failure.constraint;
+	const where = [failure.table, failure.target].filter((part) => part !== null).join("/");
+	const [only] = attempt.items;
+	const what = attempt.items.length === 1 && only !== void 0 ? `${attempt.source}/${only.kind}/${eventKinds(only).join(":") || "none"}` : attempt.source;
+	return {
+		code: failure.code,
+		...status === null ? {} : { status: logSafe(status) },
+		...where === "" ? {} : { phase: logSafe(where) },
+		kind: logSafe(what),
+		count: attempt.items.length
+	};
+}
+/**
+* The detail of a `PERSIST_FAILED` record, at most 200 code points:
+* `item could not be stored (db_constraint check; tool_calls; summary IS NULL OR length(summary) <= 160; transcript record: tool.start)`.
+*/
+function persistFailedDetail(failure, source, item) {
+	const error = failure.constraint === null ? failure.code : `${failure.code} ${failure.constraint}`;
+	const kinds = item === void 0 ? [] : eventKinds(item);
+	const what = item === void 0 ? source : `${source} ${item.kind}${kinds.length === 0 ? "" : `: ${kinds.join(", ")}`}`;
+	const parts = [
+		error,
+		failure.table,
+		failure.target === null ? null : clipCodePoints$1(failure.target, 80),
+		what
+	];
+	return clipCodePoints$1(`item could not be stored (${parts.filter((part) => part !== null).join("; ")})`, 200);
+}
+var ERROR_NAME, EVENTS_NAMED;
+var init_commit_failure = __esmMin((() => {
+	init_errors$5();
+	init_fsx();
+	init_errors$4();
+	ERROR_NAME = /^[A-Za-z][A-Za-z0-9]{0,39}$/;
+	EVENTS_NAMED = 6;
 }));
 
 //#endregion
@@ -32589,6 +33117,20 @@ function changedSessionPatch(row, wanted) {
 	if (wanted.projectId !== void 0 && wanted.projectId !== row.projectId) patch.projectId = wanted.projectId;
 	return patch;
 }
+/** Where a dropped item was read: the transcript file and the offset of its line, or the spool segment; and its session. */
+function referenceOf(item, origin) {
+	const row = item?.rows.find((r) => r.t === "event");
+	const eventRow = row?.t === "event" ? row.row : void 0;
+	const event = item?.events.find((e) => "sessionId" in e);
+	const sessionUid = eventRow?.sessionUid ?? item?.derive?.sessionId ?? (event === void 0 ? null : event.sessionId);
+	const fileId = origin?.kind === "transcript" ? origin.fileId : null;
+	return {
+		...fileId === null ? {} : { fileId },
+		...fileId !== null && eventRow?.fileId === fileId && eventRow.byteOffset !== null ? { byteOffset: eventRow.byteOffset } : {},
+		...origin?.kind === "spool" ? { segment: origin.segment } : {},
+		...typeof sessionUid === "string" && sessionUid.length === 36 ? { sessionUid } : {}
+	};
+}
 function createIngestWriter(options) {
 	const { db, scope } = options;
 	const cfg = options.lifecycle ?? DEFAULT_LIFECYCLE_CFG;
@@ -32898,7 +33440,7 @@ function createIngestWriter(options) {
 			toolUseId,
 			name: modelRow.name ?? nameRow?.toolName ?? "unknown",
 			mcpServer: null,
-			summary: event.k === "tool.start" ? event.summary ?? null : null,
+			summary: event.k === "tool.start" && event.summary !== void 0 ? clipCodePoints$1(event.summary, 160) : null,
 			inputHash: modelRow.inputHash,
 			inputBytes: null,
 			startedAt: modelRow.startedAt,
@@ -33293,6 +33835,25 @@ function createIngestWriter(options) {
 			since: first
 		};
 	}
+	/**
+	* `sessions.last_activity_at` (02 7.3; CAW-147, UI review R-36): the newest of the activity of the main agent, the hook
+	* events of the session, the activity of every agent of the session (a subagent or a workflow agent that still writes
+	* after the last record of its parent) and the newest record or hook event stored for the session (a record that closes
+	* a turn is no activity fact, but a timeline that shows it after the "last activity" contradicts itself). So no stored
+	* record or hook event of a session is later than its last activity, in whatever order its files arrive.
+	*
+	* The value is derived from this evidence every time and not accumulated: the time a row was created with is only a
+	* stand-in while nothing is known (the first thing seen of a session may carry no time of its own, as the meta file of a
+	* subagent, and then that time is the clock of the ingest), and a row that an earlier version stored too early or too
+	* late is put right the next time its session is derived. A note of the monitor, the mtime of a file and the time of a
+	* poll or of the ingest are bookkeeping and never count.
+	*/
+	function lastActivityOf(w, startedAt, stored) {
+		const facts = w.model.session;
+		let newest = maxOf$1(facts.lastActivity?.at, facts.lastHookAt, events.newestActivityAt(scope, w.rowId));
+		for (const agent of Object.values(w.model.agents)) newest = maxOf$1(newest, agent.lastActivity?.at);
+		return Math.max(startedAt, Number.isFinite(newest) ? newest : stored);
+	}
 	function finalizeSession(c, w) {
 		const now = c.tx.now;
 		const views = deriveModel(w.model, now, cfg, { costStateTrailing: costStates.sessionTrailing(scope, w.rowId) });
@@ -33341,7 +33902,7 @@ function createIngestWriter(options) {
 		if (row !== void 0) {
 			const startedAt = Math.min(row.startedAt, w.startedAt);
 			const pid = facts.claudePid?.value;
-			const lastActivityAt = Math.max(startedAt, maxOf$1(row.lastActivityAt, facts.lastActivity?.at, facts.lastHookAt));
+			const lastActivityAt = lastActivityOf(w, startedAt, row.lastActivityAt);
 			const projectId = row.projectId === null && w.project !== void 0 ? projects.ensure(scope, c.tx, {
 				projectKey: w.project.key,
 				dirName: w.project.dirName,
@@ -33547,9 +34108,13 @@ function createIngestWriter(options) {
 			throw error;
 		}
 	}
-	/** The one item that cannot be stored: recorded by reference, its cursor advances, the pipeline goes on (02 4.6 step 7). */
-	function dropPoison(batch, error) {
-		const code = isDbError(error) ? error.code : "unknown";
+	/**
+	* The one item that cannot be stored: recorded by reference, its cursor advances, the pipeline goes on (02 4.6 step 7). The
+	* record names what failed (the constraint and the table SQLite named, the kind of the item) and where the item was read
+	* (`origin` is the cursor of the batch it was split from), never a value of the item.
+	*/
+	function dropPoison(batch, error, origin) {
+		const [item] = batch.items;
 		try {
 			withWriteTx(db, scope, (tx) => {
 				const c = {
@@ -33573,26 +34138,36 @@ function createIngestWriter(options) {
 				recordError(c, {
 					code: "PERSIST_FAILED",
 					source: "writer",
-					...batch.cursor?.kind === "spool" ? { segment: batch.cursor.segment } : {},
-					...batch.cursor?.kind === "transcript" ? { fileId: batch.cursor.fileId } : {},
-					detail: `item could not be stored (${code})`
+					...referenceOf(item, batch.cursor ?? origin),
+					detail: persistFailedDetail(describeFailure$2(error), batch.source, item)
 				});
 				if (batch.cursor !== void 0) applyCursor(c, batch.cursor);
 				finalizeHealth(c, [batch.source]);
 			});
 		} catch (second) {
-			options.logger?.error("ingest_drop_failed", { code: isDbError(second) ? second.code : "unknown" });
+			options.logger?.error("ingest_drop_failed", commitFailureLogFields(describeFailure$2(second), {
+				source: batch.source,
+				items: batch.items
+			}));
 		}
 	}
-	function noteFailure(error) {
+	/**
+	* Counts the failure and logs what failed in names only (`commitFailureLogFields`): the error, the constraint and the table
+	* SQLite named, the source of the batches and, when the transaction held one item, the kind of that item.
+	*/
+	function noteFailure(error, group) {
 		stats.failures += 1;
-		const code = isDbError(error) ? error.code : error instanceof Error ? error.name : "unknown";
+		const failure = describeFailure$2(error);
 		stats.lastError = {
-			code,
+			code: failure.code,
 			at: db.clock.now()
 		};
 		const diskFull = isDbError(error) && error.code === "db_full" || error instanceof Error && error.message.includes("ENOSPC");
-		options.logger?.warn("ingest_commit_failed", { code });
+		const sources = [...new Set(group.map(({ batch }) => batch.source))];
+		options.logger?.warn("ingest_commit_failed", commitFailureLogFields(failure, {
+			source: sources.length === 1 && sources[0] !== void 0 ? sources[0] : "mixed",
+			items: group.flatMap(({ batch }) => batch.items)
+		}));
 		return { diskFull };
 	}
 	/** Commits `group`; on a failure retries with backoff, then splits, down to the single item (02 4.6 step 7). */
@@ -33607,7 +34182,7 @@ function createIngestWriter(options) {
 				stats.paused = false;
 				return true;
 			} catch (error) {
-				const { diskFull } = noteFailure(error);
+				const { diskFull } = noteFailure(error, group);
 				if (diskFull) {
 					stats.paused = true;
 					pausedUntil = Date.now() + dbErrorPauseMs;
@@ -33622,6 +34197,7 @@ function createIngestWriter(options) {
 				const [only] = group;
 				if (group.length === 1 && only !== void 0) {
 					const { batch } = only;
+					const origin = batch.cursor ?? only.origin;
 					if (batch.items.length > 1) {
 						const half = Math.ceil(batch.items.length / 2);
 						const first = {
@@ -33635,9 +34211,16 @@ function createIngestWriter(options) {
 							bytes: batch.bytes / 2,
 							...batch.cursor === void 0 ? {} : { cursor: batch.cursor }
 						};
-						return await process([{ batch: first }], 1) && await process([{ batch: second }], 1);
+						const from = origin === void 0 ? {} : { origin };
+						return await process([{
+							batch: first,
+							...from
+						}], 1) && await process([{
+							batch: second,
+							...from
+						}], 1);
 					}
-					dropPoison(batch, error);
+					dropPoison(batch, error, origin);
 					return true;
 				}
 				for (const part of group) if (!await process([part], 1)) return false;
@@ -33861,7 +34444,7 @@ var init_writer = __esmMin((() => {
 	init_errors$5();
 	init_agents$1();
 	init_cost_states();
-	init_events$1();
+	init_events$2();
 	init_hook_probes();
 	init_ingest_errors();
 	init_ingest_health$1();
@@ -33880,6 +34463,7 @@ var init_writer = __esmMin((() => {
 	init_merge$1();
 	init_fsx();
 	init_folder_key();
+	init_commit_failure();
 	init_dedupe();
 	init_errors$4();
 	init_normalize_envelope();
@@ -36899,7 +37483,7 @@ function createTranscriptImporter(options) {
 			}
 		} catch (error) {
 			if (file.busy) return;
-			const code = errorCodeOf$2(error);
+			const code = errorCodeOf$3(error);
 			markState(file, classifyFsError(code) === "missing" ? "missing" : "unreadable");
 		}
 	}
@@ -36986,7 +37570,7 @@ var MIB$2, HOUR_MS$7, DEFAULT_IMPORT_SETTINGS, DEFAULT_CHUNK_BYTES, STAT_PARALLE
 var init_importer = __esmMin((() => {
 	init_protocol$1();
 	init_agents$1();
-	init_events$1();
+	init_events$2();
 	init_sessions$1();
 	init_transcript_files();
 	init_usage$2();
@@ -37301,7 +37885,7 @@ function createIngestService(ctx, options = {}) {
 					running = null;
 					if (armed) arm(intervalMs);
 				});
-			}, Math.min(delayMs, MAX_TIMER_MS$2));
+			}, Math.min(delayMs, MAX_TIMER_MS$3));
 			timer.unref();
 		}
 		return {
@@ -37320,7 +37904,7 @@ function createIngestService(ctx, options = {}) {
 				if (pending === null) return;
 				let guard;
 				const expired = new Promise((resolve) => {
-					guard = setTimeout(resolve, Math.min(Math.max(0, until - clock.now()), MAX_TIMER_MS$2));
+					guard = setTimeout(resolve, Math.min(Math.max(0, until - clock.now()), MAX_TIMER_MS$3));
 				});
 				try {
 					await Promise.race([pending, expired]);
@@ -37408,7 +37992,7 @@ function createIngestService(ctx, options = {}) {
 	async function within(until, promise) {
 		let guard;
 		const expired = new Promise((resolve) => {
-			guard = setTimeout(resolve, Math.min(Math.max(0, until - clock.now()), MAX_TIMER_MS$2));
+			guard = setTimeout(resolve, Math.min(Math.max(0, until - clock.now()), MAX_TIMER_MS$3));
 		});
 		try {
 			await Promise.race([promise.then(() => void 0), expired]);
@@ -37489,7 +38073,7 @@ function createIngestService(ctx, options = {}) {
 		stats
 	};
 }
-var IngestIdleTimeoutError, IDLE_POLL_MS, HOUR_MS$6, ITEM_BYTES$1, COMMIT_SAMPLES, MAX_TIMER_MS$2, WRITER_CLOSE_GRACE_MS, START_FAILURE_STOP_MS$1;
+var IngestIdleTimeoutError, IDLE_POLL_MS, HOUR_MS$6, ITEM_BYTES$1, COMMIT_SAMPLES, MAX_TIMER_MS$3, WRITER_CLOSE_GRACE_MS, START_FAILURE_STOP_MS$1;
 var init_service$4 = __esmMin((() => {
 	init_src$1();
 	init_protocol$1();
@@ -37524,7 +38108,7 @@ var init_service$4 = __esmMin((() => {
 	HOUR_MS$6 = 36e5;
 	ITEM_BYTES$1 = 200;
 	COMMIT_SAMPLES = 200;
-	MAX_TIMER_MS$2 = 2 ** 31 - 1;
+	MAX_TIMER_MS$3 = 2 ** 31 - 1;
 	WRITER_CLOSE_GRACE_MS = 1e3;
 	START_FAILURE_STOP_MS$1 = 2e3;
 }));
@@ -38942,7 +39526,7 @@ function createEventQueries(db, deps) {
 	};
 }
 var SCAN_CAP, SEVERITIES, SEVERITY_NAMES, RANK_STEP, EVENT_COLUMNS, EVENT_FROM;
-var init_events = __esmMin((() => {
+var init_events$1 = __esmMin((() => {
 	init_src$1();
 	init_transitions();
 	SCAN_CAP = 5e4;
@@ -40568,7 +41152,7 @@ var init_overview = __esmMin((() => {
 	init_alerts$1();
 	init_scope();
 	init_alerts();
-	init_events();
+	init_events$1();
 	init_transitions();
 	init_metrics();
 	providers = [];
@@ -41028,7 +41612,7 @@ function contentOf(record) {
 function resultText(content) {
 	let value = content;
 	const parts = listOf$1(value);
-	if (parts !== void 0) value = parts.filter(isPlain$2).map((part) => typeof part["text"] === "string" ? part["text"] : "").join(LF$7);
+	if (parts !== void 0) value = parts.filter(isPlain$2).map((part) => typeof part["text"] === "string" ? part["text"] : "").join(LF$8);
 	return truthy(value) ? value : "";
 }
 /** The first line of the first truthy of `command`, `file_path`, `pattern`, `description`, `prompt`, `script` (legacy `key`). */
@@ -41037,7 +41621,7 @@ function summaryOf$1(input) {
 		const value = input[key];
 		if (truthy(value)) {
 			const text = pyStr(value);
-			const line = text.indexOf(LF$7);
+			const line = text.indexOf(LF$8);
 			return clipText(line < 0 ? text : text.slice(0, line), 160);
 		}
 	}
@@ -41130,13 +41714,13 @@ function countEntries(record) {
 	}
 	return count;
 }
-var TOOL_INPUT_CHARS, THINK_CHARS, SUMMARY_CHARS, LF$7, SUMMARY_KEYS, FLOAT_FORM_FROM, MAX_JSON_DEPTH;
+var TOOL_INPUT_CHARS, THINK_CHARS, SUMMARY_CHARS, LF$8, SUMMARY_KEYS, FLOAT_FORM_FROM, MAX_JSON_DEPTH;
 var init_entries = __esmMin((() => {
 	init_json$1();
 	TOOL_INPUT_CHARS = 4e3;
 	THINK_CHARS = 1500;
 	SUMMARY_CHARS = 160;
-	LF$7 = String.fromCharCode(10);
+	LF$8 = String.fromCharCode(10);
 	SUMMARY_KEYS = [
 		"command",
 		"file_path",
@@ -41176,7 +41760,7 @@ async function orGone(call) {
 	try {
 		return await call();
 	} catch (error) {
-		if (classifyFsError(errorCodeOf$2(error)) === "missing") throw new TranscriptError("transcript_gone");
+		if (classifyFsError(errorCodeOf$3(error)) === "missing") throw new TranscriptError("transcript_gone");
 		throw error;
 	}
 }
@@ -41970,7 +42554,7 @@ function isResume(position) {
 }
 /** An error of the file system (the code is an errno name), as against a database error or a bug. */
 function isFsError(error) {
-	return error instanceof Error && /^E[A-Z0-9]+$/.test(errorCodeOf$2(error));
+	return error instanceof Error && /^E[A-Z0-9]+$/.test(errorCodeOf$3(error));
 }
 function mb(bytes) {
 	return `${(bytes / MIB$1).toFixed(1)} MB`;
@@ -42007,7 +42591,7 @@ function criteriaOf(q) {
 		errors: q.errors === true
 	};
 }
-function kindsOf(kinds) {
+function kindsOf$1(kinds) {
 	return [...new Set(kinds ?? ENTRY_KINDS)];
 }
 function createSearchService(db, options) {
@@ -42108,7 +42692,7 @@ function createSearchService(db, options) {
 				if (error.code === "aborted") return { kind: "cancelled" };
 				return { kind: error.code === "transcript_gone" ? "missing" : "unreadable" };
 			}
-			if (isFsError(error)) return { kind: classifyFsError(errorCodeOf$2(error)) };
+			if (isFsError(error)) return { kind: classifyFsError(errorCodeOf$3(error)) };
 			throw error;
 		}
 	}
@@ -42256,7 +42840,7 @@ function createSearchService(db, options) {
 				}
 			} catch (error) {
 				if (!isFsError(error)) throw error;
-				failure = classifyFsError(errorCodeOf$2(error));
+				failure = classifyFsError(errorCodeOf$3(error));
 			}
 			if (failure !== null) {
 				noteProblem(tally, target, failure);
@@ -42362,7 +42946,7 @@ function createSearchService(db, options) {
 				searchedEntries: coverage.entriesScanned,
 				query: {
 					q: q.q ?? "",
-					kinds: kindsOf(q.kinds),
+					kinds: kindsOf$1(q.kinds),
 					tool: q.tool ?? null,
 					errors: q.errors === true
 				},
@@ -42465,7 +43049,7 @@ function createSearchService(db, options) {
 			return {
 				query: {
 					q: q.q,
-					kinds: kindsOf(q.kinds)
+					kinds: kindsOf$1(q.kinds)
 				},
 				matches: result.collected.map(({ target, hit }) => ({
 					sessionId: target.sessionUid,
@@ -43067,7 +43651,7 @@ var init_query = __esmMin((() => {
 	init_health();
 	init_completion();
 	init_agents();
-	init_events();
+	init_events$1();
 	init_sessions();
 	init_tool_calls();
 	init_transitions();
@@ -43637,7 +44221,7 @@ var init_pid = __esmMin((() => {
 //#endregion
 //#region packages/engine/src/lifecycle/sweeper.ts
 /** What a log line or the error ring may say about a failure: its code or its name, never its message (a path may be in it). */
-function errorCodeOf$1(error) {
+function errorCodeOf$2(error) {
 	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
 	return error instanceof Error ? error.name : "unknown";
 }
@@ -43765,12 +44349,12 @@ function createLifecycleSweeper(ctx, deps, options = {}) {
 			try {
 				await tick();
 			} catch (error) {
-				ctx.logger.warn("sweeper_tick_failed", { code: errorCodeOf$1(error) });
+				ctx.logger.warn("sweeper_tick_failed", { code: errorCodeOf$2(error) });
 				ctx.errors.push({
 					source: "lifecycle",
 					code: "SWEEPER_TICK_FAILED",
 					where: "lifecycle.sweeper",
-					message: `the sweeper tick failed (${errorCodeOf$1(error)})`
+					message: `the sweeper tick failed (${errorCodeOf$2(error)})`
 				});
 			} finally {
 				running = null;
@@ -43786,7 +44370,7 @@ function createLifecycleSweeper(ctx, deps, options = {}) {
 			tickNow().then(() => {
 				if (armed) arm();
 			});
-		}, Math.min(intervalMs, MAX_TIMER_MS$1));
+		}, Math.min(intervalMs, MAX_TIMER_MS$2));
 		timer.unref();
 	}
 	return {
@@ -43806,7 +44390,7 @@ function createLifecycleSweeper(ctx, deps, options = {}) {
 			if (pending !== null) {
 				let guard;
 				const expired = new Promise((resolve) => {
-					guard = setTimeout(resolve, Math.min(Math.max(0, deadlineMs - clock.now()), MAX_TIMER_MS$1));
+					guard = setTimeout(resolve, Math.min(Math.max(0, deadlineMs - clock.now()), MAX_TIMER_MS$2));
 				});
 				try {
 					await Promise.race([pending, expired]);
@@ -43820,7 +44404,7 @@ function createLifecycleSweeper(ctx, deps, options = {}) {
 		tickNow
 	};
 }
-var DEFAULT_MAX_PER_TICK, MAX_TIMER_MS$1, ITEM_BYTES;
+var DEFAULT_MAX_PER_TICK, MAX_TIMER_MS$2, ITEM_BYTES;
 var init_sweeper = __esmMin((() => {
 	init_agents$1();
 	init_sessions$1();
@@ -43828,7 +44412,7 @@ var init_sweeper = __esmMin((() => {
 	init_pid();
 	init_process();
 	DEFAULT_MAX_PER_TICK = 200;
-	MAX_TIMER_MS$1 = 2 ** 31 - 1;
+	MAX_TIMER_MS$2 = 2 ** 31 - 1;
 	ITEM_BYTES = 200;
 }));
 
@@ -45972,7 +46556,7 @@ function outcome(state, over = {}) {
 }
 /** Why a file read failed: ENOENT and ENOTDIR are `missing` (the rows are kept), anything else is `error`. */
 function readFailure(ctx, state, error) {
-	const code = errorCodeOf$2(error);
+	const code = errorCodeOf$3(error);
 	if (classifyFsError(code) === "missing") return "missing";
 	if (state.lastReadError !== code) ctx.logger.warn("attempts_read_failed", { code });
 	state.lastReadError = code;
@@ -47562,7 +48146,7 @@ var init_da_memory = __esmMin((() => {
 			try {
 				return await readdir(dir);
 			} catch (error) {
-				return { code: errorCodeOf$2(error) };
+				return { code: errorCodeOf$3(error) };
 			}
 		},
 		readText: (file, maxBytes) => nodeDiscoveryFs.readText(file, maxBytes)
@@ -48114,7 +48698,7 @@ var init_user_folders = __esmMin((() => {
 					text: bytes.toString("utf8")
 				};
 			} catch (error) {
-				return classifyFsError(errorCodeOf$2(error)) === "missing" ? { kind: "absent" } : { kind: "unreadable" };
+				return classifyFsError(errorCodeOf$3(error)) === "missing" ? { kind: "absent" } : { kind: "unreadable" };
 			}
 		},
 		async isDirectory(target) {
@@ -48132,7 +48716,7 @@ var init_user_folders = __esmMin((() => {
 			try {
 				await copyFile(file, copy, constants.COPYFILE_EXCL);
 			} catch (error) {
-				if (errorCodeOf$2(error) !== "EEXIST") throw error;
+				if (errorCodeOf$3(error) !== "EEXIST") throw error;
 			}
 		}
 	};
@@ -48145,7 +48729,7 @@ async function nodeIsDirectory(target) {
 	try {
 		return (await stat(target)).isDirectory();
 	} catch (error) {
-		const code = errorCodeOf$2(error);
+		const code = errorCodeOf$3(error);
 		return code === "ENOENT" || code === "ENOTDIR" ? false : null;
 	}
 }
@@ -49332,7 +49916,7 @@ function isContinuationByte(byte) {
 function prepareReplay(snapshot, trimmed) {
 	let bytes = snapshot;
 	if (trimmed) {
-		const lineFeed = bytes.subarray(0, LINE_SEARCH_BYTES).indexOf(LF$6);
+		const lineFeed = bytes.subarray(0, LINE_SEARCH_BYTES).indexOf(LF$7);
 		if (lineFeed !== -1) bytes = bytes.subarray(lineFeed + 1);
 		bytes = Buffer.concat([SGR_RESET, stripTerminalQueries(bytes)]);
 		return bytes;
@@ -49510,12 +50094,12 @@ function* replayFrames(bytes, maxFrame = REPLAY_FRAME_BYTES) {
 	const size = Math.min(maxFrame, REPLAY_FRAME_BYTES);
 	for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
 }
-var ESC$1, BEL, LF$6, LEFT_BRACKET, RIGHT_BRACKET, BACKSLASH, UPPER_P, MAX_CONTINUATION_BYTES, LINE_SEARCH_BYTES, SGR_RESET, ReplayBuffer, MARKER_MIN, MARKER_MAX, QUESTION, GREATER, EQUALS, DOLLAR, LOWER_Q, DIGIT_ZERO, DIGIT_NINE, SEMICOLON, COLON, WINDOW_REPORTS, OSC_QUERY_NUMBERS;
+var ESC$1, BEL, LF$7, LEFT_BRACKET, RIGHT_BRACKET, BACKSLASH, UPPER_P, MAX_CONTINUATION_BYTES, LINE_SEARCH_BYTES, SGR_RESET, ReplayBuffer, MARKER_MIN, MARKER_MAX, QUESTION, GREATER, EQUALS, DOLLAR, LOWER_Q, DIGIT_ZERO, DIGIT_NINE, SEMICOLON, COLON, WINDOW_REPORTS, OSC_QUERY_NUMBERS;
 var init_replay = __esmMin((() => {
 	init_limits();
 	ESC$1 = 27;
 	BEL = 7;
-	LF$6 = 10;
+	LF$7 = 10;
 	LEFT_BRACKET = 91;
 	RIGHT_BRACKET = 93;
 	BACKSLASH = 92;
@@ -50439,14 +51023,14 @@ function codeOf$2(value) {
 * The `code` of a thrown value, or of its `cause` when it has none of its own (the package wrapper of node-pty rethrows the
 * `MODULE_NOT_FOUND` of a missing platform package as a plain Error). A value that is not a plain token gives null.
 */
-function errorCodeOf(error) {
+function errorCodeOf$1(error) {
 	const own = codeOf$2(error);
 	if (own !== null) return own;
 	return typeof error === "object" && error !== null && "cause" in error ? codeOf$2(error.cause) : null;
 }
 /** The only thing of a native error that may travel in a TerminalError: its code. */
 function safeCause(error) {
-	return { code: errorCodeOf(error) };
+	return { code: errorCodeOf$1(error) };
 }
 function isNodePtyModule(value) {
 	return (typeof value === "object" || typeof value === "function") && value !== null && "spawn" in value && typeof value.spawn === "function";
@@ -50568,7 +51152,7 @@ function createNodePtyBackend(options) {
 		loaded = load();
 	} catch (error) {
 		const reason = (error instanceof TerminalError ? unsupportedReasonOf(error.code) : null) ?? "native-load-failed";
-		const code = errorCodeOf(error instanceof TerminalError ? error.cause : error);
+		const code = errorCodeOf$1(error instanceof TerminalError ? error.cause : error);
 		logNative(options.logger, "warn", {
 			phase: reason === "native-missing" ? "missing" : "failed",
 			...code === null ? {} : { code }
@@ -52268,7 +52852,7 @@ function createInstanceRuntime(ctx, options = {}) {
 		let timer;
 		return {
 			expired: new Promise((resolve) => {
-				const delay = Math.min(Math.max(0, deadlineMs - ctx.clock.now()), MAX_TIMER_MS);
+				const delay = Math.min(Math.max(0, deadlineMs - ctx.clock.now()), MAX_TIMER_MS$1);
 				timer = setTimeout(() => {
 					resolve("expired");
 				}, delay);
@@ -52398,7 +52982,7 @@ function createInstanceRuntime(ctx, options = {}) {
 		user
 	};
 }
-var NO_STATS, closedWriter, STUB_FACTORIES, registeredFactories, STUB_SERVICES, USER_STUB_SERVICE, ATTEMPTS_TICK_MS, START_FAILURE_STOP_MS, MAX_TIMER_MS, IDLE_TIMEOUT_ERROR;
+var NO_STATS, closedWriter, STUB_FACTORIES, registeredFactories, STUB_SERVICES, USER_STUB_SERVICE, ATTEMPTS_TICK_MS, START_FAILURE_STOP_MS, MAX_TIMER_MS$1, IDLE_TIMEOUT_ERROR;
 var init_instance_runtime = __esmMin((() => {
 	init_src$1();
 	init_context();
@@ -52477,7 +53061,7 @@ var init_instance_runtime = __esmMin((() => {
 	USER_STUB_SERVICE = ["user-services", "createUserServices"];
 	ATTEMPTS_TICK_MS = 2e3;
 	START_FAILURE_STOP_MS = 2e3;
-	MAX_TIMER_MS = 2 ** 31 - 1;
+	MAX_TIMER_MS$1 = 2 ** 31 - 1;
 	IDLE_TIMEOUT_ERROR = "IngestIdleTimeoutError";
 	registeredFactories.createIngestService = createIngestService;
 	registeredFactories.createLifecycleSweeper = createLifecycleSweeper;
@@ -52835,7 +53419,7 @@ function isOurs$1(probe, pid) {
 }
 async function failedStart(ws, headline, hint, details) {
 	const tail = await bootLogTail(ws);
-	return new McsError("START_FAILED", [headline, ...tail].join(LF$5), {
+	return new McsError("START_FAILED", [headline, ...tail].join(LF$6), {
 		hint,
 		details
 	});
@@ -52860,7 +53444,7 @@ async function timedOut(e, ws, pid, timeoutMs) {
 		await removeStateOf(ws, pid);
 	}
 	const tail = await bootLogTail(ws);
-	throw new McsError("START_TIMEOUT", [`runtime did not become healthy within ${secondsText(timeoutMs)} s`, ...tail].join(LF$5), {
+	throw new McsError("START_TIMEOUT", [`runtime did not become healthy within ${secondsText(timeoutMs)} s`, ...tail].join(LF$6), {
 		hint: `mcs doctor --task ${ws.slug}`,
 		details: {
 			pid,
@@ -52881,7 +53465,7 @@ async function markRouteStopped(ctx, instanceId, spoolHours) {
 			spoolUntil: spoolHours === null ? null : now + spoolHours * HOUR_MS$1,
 			updatedAt: now
 		};
-		await atomicWriteFile(routeFilePath(mcsHome, instanceId), `${JSON.stringify(stopped, null, 2)}${LF$5}`);
+		await atomicWriteFile(routeFilePath(mcsHome, instanceId), `${JSON.stringify(stopped, null, 2)}${LF$6}`);
 	} catch (error) {
 		ctx.log.warn("route_stop_failed", { code: errnoOf(error) });
 	}
@@ -53420,7 +54004,7 @@ async function serveForeground(ctx, input = {}, deps = {}) {
 		interrupted
 	};
 }
-var LF$5, DEFAULT_SLUG, DEFAULT_NAME, FALLBACK_STOP_TIMEOUT_MS, FORCED_KILL_WAIT_MS, POLL_MS, BOOT_LOG_TAIL_LINES, BOOT_LOG_LINE_CHARS, HTTP_TIMEOUT_MS, CONTROL_TIMEOUT_MS, TOKEN_RE, HOUR_MS$1, REAL_PROCESSES, INSTANCE_LOCKED, endedLine, staleMessage, UNKNOWN_CENSUS, NO_TERMINALS, NAMES_SHOWN, PURPOSE_WORDS, SESSION_PAGES_MAX, SESSION_PAGE_SIZE, outdatedHint, VERIFY_ENDPOINTS, FORWARDED_SIGNALS;
+var LF$6, DEFAULT_SLUG, DEFAULT_NAME, FALLBACK_STOP_TIMEOUT_MS, FORCED_KILL_WAIT_MS, POLL_MS, BOOT_LOG_TAIL_LINES, BOOT_LOG_LINE_CHARS, HTTP_TIMEOUT_MS, CONTROL_TIMEOUT_MS, TOKEN_RE, HOUR_MS$1, REAL_PROCESSES, INSTANCE_LOCKED, endedLine, staleMessage, UNKNOWN_CENSUS, NO_TERMINALS, NAMES_SHOWN, PURPOSE_WORDS, SESSION_PAGES_MAX, SESSION_PAGE_SIZE, outdatedHint, VERIFY_ENDPOINTS, FORWARDED_SIGNALS;
 var init_lifecycle = __esmMin((() => {
 	init_src$1();
 	init_protocol$1();
@@ -53439,7 +54023,7 @@ var init_lifecycle = __esmMin((() => {
 	init_paths$1();
 	init_probe();
 	init_workspace();
-	LF$5 = String.fromCharCode(10);
+	LF$6 = String.fromCharCode(10);
 	DEFAULT_SLUG = "default";
 	DEFAULT_NAME = "Default monitor";
 	FALLBACK_STOP_TIMEOUT_MS = 1e4;
@@ -53773,7 +54357,7 @@ function needsTask(id, ws) {
 function configOf(ctx, ws, deps) {
 	return check$1(ctx, ws === null ? {} : { task: ws.slug }, deps);
 }
-var NODE_FLOOR, DISK_FREE_MIN_BYTES, TRANSCRIPTS_SAMPLE, TRANSCRIPT_TAIL_BYTES, LF$4, nodeDoctorSeams, ok, fail$1, nodeVersion, nodeSqlite, runtimeLayout, bundleIntegrity, claudeHome, scopeFactsOf, transcriptsDir, transcriptsParse, mcsHomeWritable, diskFree, configValid, portFree, workspaceWritable, instanceIdentity, databaseIntegrity, stateCurrent, runtimeOutdated, workspaceGitignored, OPEN_GROUPS, workspacePermissions, hooksScope, hooksDefault, BUILTIN_CHECKS;
+var NODE_FLOOR, DISK_FREE_MIN_BYTES, TRANSCRIPTS_SAMPLE, TRANSCRIPT_TAIL_BYTES, LF$5, nodeDoctorSeams, ok, fail$1, nodeVersion, nodeSqlite, runtimeLayout, bundleIntegrity, claudeHome, scopeFactsOf, transcriptsDir, transcriptsParse, mcsHomeWritable, diskFree, configValid, portFree, workspaceWritable, instanceIdentity, databaseIntegrity, stateCurrent, runtimeOutdated, workspaceGitignored, OPEN_GROUPS, workspacePermissions, hooksScope, hooksDefault, BUILTIN_CHECKS;
 var init_doctor_checks = __esmMin((() => {
 	init_protocol$1();
 	init_resolve();
@@ -53792,7 +54376,7 @@ var init_doctor_checks = __esmMin((() => {
 	DISK_FREE_MIN_BYTES = 1024 ** 3;
 	TRANSCRIPTS_SAMPLE = 5;
 	TRANSCRIPT_TAIL_BYTES = 1048576;
-	LF$4 = String.fromCharCode(10);
+	LF$5 = String.fromCharCode(10);
 	nodeDoctorSeams = {
 		nodeVersion: process.versions.node,
 		platform: hostPlatform,
@@ -53997,7 +54581,7 @@ var init_doctor_checks = __esmMin((() => {
 		let bad = 0;
 		for (const file of files) {
 			const { text, truncated } = await e.seams.readTail(file, TRANSCRIPT_TAIL_BYTES);
-			const lines = text.split(LF$4);
+			const lines = text.split(LF$5);
 			if (truncated) lines.shift();
 			for (const line of lines) {
 				if (line.trim() === "") continue;
@@ -54482,7 +55066,7 @@ async function readEntryText(db, scope, ref, opts = {}) {
 	try {
 		handle = await open(row.path, "r");
 	} catch (error) {
-		return classifyFsError(errorCodeOf$2(error)) === "missing" ? NOT_FOUND : FAILED;
+		return classifyFsError(errorCodeOf$3(error)) === "missing" ? NOT_FOUND : FAILED;
 	}
 	try {
 		const st = await handle.stat({ bigint: true });
@@ -55926,7 +56510,7 @@ async function readFileTail(file, maxBytes) {
 * newline ends is torn unless it parses on its own (the handler appends the newline with the line); the JSON parse decides.
 */
 function wholeLines(tail) {
-	const lines = tail.text.split(LF$3);
+	const lines = tail.text.split(LF$4);
 	if (tail.cutAtStart) lines.shift();
 	return lines;
 }
@@ -55973,14 +56557,14 @@ async function summarizeHandlerLog(file) {
 		lastAt: t.lastAt
 	})).sort((a, b) => b.lastAt - a.lastAt || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
 }
-var HANDLER_LOG_TAIL_BYTES, HANDLER_LOG_FILE, HANDLER_LOG_MAX_CODES, UNKNOWN_LOG_CODE, CODE_SHAPE, LF$3;
+var HANDLER_LOG_TAIL_BYTES, HANDLER_LOG_FILE, HANDLER_LOG_MAX_CODES, UNKNOWN_LOG_CODE, CODE_SHAPE, LF$4;
 var init_handler_log = __esmMin((() => {
 	HANDLER_LOG_TAIL_BYTES = 65536;
 	HANDLER_LOG_FILE = "hook-handler.jsonl";
 	HANDLER_LOG_MAX_CODES = 64;
 	UNKNOWN_LOG_CODE = "UNKNOWN";
 	CODE_SHAPE = /^[A-Z][A-Z0-9_]{0,39}$/;
-	LF$3 = String.fromCharCode(10);
+	LF$4 = String.fromCharCode(10);
 }));
 
 //#endregion
@@ -57742,7 +58326,7 @@ var init_export$1 = __esmMin((() => {
 	init_src$1();
 	init_driver();
 	init_alerts();
-	init_events();
+	init_events$1();
 	init_query();
 	init_transitions();
 	PAGE_SIZE = 1e3;
@@ -57906,7 +58490,7 @@ function createApiReader(options) {
 				let size = 0;
 				for await (const chunk of reply.body) {
 					size += chunk.length;
-					if (size > ERROR_BODY_MAX_BYTES) break;
+					if (size > ERROR_BODY_MAX_BYTES$1) break;
 					parts.push(Buffer.from(chunk));
 				}
 				throw failureOf(reply.status, Buffer.concat(parts).toString("utf8"), void 0);
@@ -57998,7 +58582,7 @@ function summaryOf(tally) {
 		includeContent: header.data.includeContent
 	};
 }
-var DEFAULT_TIMEOUT_MS, MAX_BODY_BYTES, SEARCH_GRACE_MS, EXPORT_IDLE_TIMEOUT_MS, MAX_LINE_BYTES, ERROR_BODY_MAX_BYTES, LF$2, loopbackStream, LineTally;
+var DEFAULT_TIMEOUT_MS, MAX_BODY_BYTES, SEARCH_GRACE_MS, EXPORT_IDLE_TIMEOUT_MS, MAX_LINE_BYTES, ERROR_BODY_MAX_BYTES$1, LF$3, loopbackStream, LineTally;
 var init_api_reader = __esmMin((() => {
 	init_src$1();
 	init_probe();
@@ -58008,8 +58592,8 @@ var init_api_reader = __esmMin((() => {
 	SEARCH_GRACE_MS = 1e4;
 	EXPORT_IDLE_TIMEOUT_MS = 6e4;
 	MAX_LINE_BYTES = 67108864;
-	ERROR_BODY_MAX_BYTES = 65536;
-	LF$2 = 10;
+	ERROR_BODY_MAX_BYTES$1 = 65536;
+	LF$3 = 10;
 	loopbackStream = (url, o) => new Promise((resolve) => {
 		const match = /^(http:\/\/127\.0\.0\.1:[0-9]{1,5})(\/[^\s]*)$/.exec(url);
 		const base = match?.[1];
@@ -58040,7 +58624,7 @@ var init_api_reader = __esmMin((() => {
 			agent: false,
 			headers: {
 				Host: `127.0.0.1:${String(port)}`,
-				Accept: "application/x-ndjson",
+				Accept: o.accept ?? "application/x-ndjson",
 				Connection: "close",
 				...authorization
 			}
@@ -58085,7 +58669,7 @@ var init_api_reader = __esmMin((() => {
 			const buffer = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.length);
 			let from = 0;
 			for (;;) {
-				const at = buffer.indexOf(LF$2, from);
+				const at = buffer.indexOf(LF$3, from);
 				if (at < 0) break;
 				this.complete(buffer.subarray(from, at + 1));
 				from = at + 1;
@@ -58935,7 +59519,7 @@ async function shapeOf(file) {
 	for await (const chunk of chunksOf(createReadStream(file))) {
 		let from = 0;
 		for (;;) {
-			const at = chunk.indexOf(LF$1, from);
+			const at = chunk.indexOf(LF$2, from);
 			if (at < 0) break;
 			lines += 1;
 			prevLf = lastLf;
@@ -59055,7 +59639,7 @@ async function exportToFile(ctx, ws, query, out, o = {}) {
 		}
 	});
 }
-var LF$1, RENAME_BUDGET_MS, WINDOWS_DEVICES, WINDOWS_BAD_CHARS;
+var LF$2, RENAME_BUDGET_MS, WINDOWS_DEVICES, WINDOWS_BAD_CHARS;
 var init_export_file = __esmMin((() => {
 	init_src$1();
 	init_discovery();
@@ -59063,7 +59647,7 @@ var init_export_file = __esmMin((() => {
 	init_host$1();
 	init_paths$1();
 	init_data();
-	LF$1 = 10;
+	LF$2 = 10;
 	RENAME_BUDGET_MS = 3e3;
 	WINDOWS_DEVICES = /^(?:con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])$/i;
 	WINDOWS_BAD_CHARS = /[<>:"|?*]/;
@@ -62655,7 +63239,7 @@ async function createExclusive(target, text) {
 async function bundle(ctx, input = {}, deps = {}, seams = {}) {
 	const target = await targetOf(ctx, input.task === void 0 ? null : await openWorkspace(ctx, input.task), input.out);
 	const collected = await collect(ctx, input, deps, seams);
-	const text = `${JSON.stringify(collected, null, 2)}${LF}`;
+	const text = `${JSON.stringify(collected, null, 2)}${LF$1}`;
 	const file = await createExclusive(target, text);
 	const written = DiagnosticsBundleSchema.parse(JSON.parse(await readFile(file, "utf8")));
 	return {
@@ -62670,7 +63254,7 @@ function bundleLines(result) {
 	if (result.bundle.notes.length > 0) lines.push(...result.bundle.notes.map((n) => `note: ${n}`));
 	return lines;
 }
-var NODE_SEAMS, LF, HEALTH_TIMEOUT_MS, LOG_STRING_MAX, KEY_RE, SECRET_ENV_RE, SECRET_MIN_LENGTH, WITHHELD_DETAIL, WITHHELD_TEXT, SAFE_ENUMS, PATH_KEY_RE, PATTERN_KEY_RE, PATH_VALUE_RE, WINDOWS_PATH_RE, UNC_PATH_RE, POSIX_PATH_RE, same;
+var NODE_SEAMS, LF$1, HEALTH_TIMEOUT_MS, LOG_STRING_MAX, KEY_RE, SECRET_ENV_RE, SECRET_MIN_LENGTH, WITHHELD_DETAIL, WITHHELD_TEXT, SAFE_ENUMS, PATH_KEY_RE, PATTERN_KEY_RE, PATH_VALUE_RE, WINDOWS_PATH_RE, UNC_PATH_RE, POSIX_PATH_RE, same;
 var init_diagnostics$1 = __esmMin((() => {
 	init_src$1();
 	init_resolve();
@@ -62691,7 +63275,7 @@ var init_diagnostics$1 = __esmMin((() => {
 		homeDirs: [],
 		tailLines
 	};
-	LF = String.fromCharCode(10);
+	LF$1 = String.fromCharCode(10);
 	HEALTH_TIMEOUT_MS = 3e3;
 	LOG_STRING_MAX = 128;
 	KEY_RE = /^[A-Za-z0-9_.-]{1,80}$/;
@@ -62726,6 +63310,559 @@ var init_diagnostics$1 = __esmMin((() => {
 	UNC_PATH_RE = /\\\\[^\s\\/"'<>|]+[\\/][^\s"'<>|*?]*/g;
 	POSIX_PATH_RE = /(?<![\w.<>-])\/(?:Users|home|root|private|var|tmp|mnt|opt|Volumes|srv|etc|usr)\/[^\s"'<>|*?]*/g;
 	same = (a, b) => pathsCaseInsensitive ? a.toLowerCase() === b.toLowerCase() : a === b;
+}));
+
+//#endregion
+//#region packages/engine/src/reader/sse.ts
+function createSseParser(maxFrameBytes = SSE_MAX_FRAME_BYTES) {
+	/** The pieces of the line that has not ended yet. */
+	let pending = [];
+	/** The bytes of the frame that has not ended yet, line ends included. */
+	let frameBytes = 0;
+	let id = null;
+	let event = null;
+	let data = [];
+	const count = (bytes) => {
+		frameBytes += bytes;
+		if (frameBytes > maxFrameBytes) throw new McsError("API_ERROR", "a frame of the change stream is larger than the reader accepts", { details: { reason: "frame_too_large" } });
+	};
+	/** Applies one complete line; returns the frame when the line ended one that has data. */
+	const line = (text) => {
+		if (text === "") {
+			const frame = data.length === 0 ? null : {
+				id,
+				event: event ?? "message",
+				data: data.join("\n")
+			};
+			frameBytes = 0;
+			id = null;
+			event = null;
+			data = [];
+			return frame;
+		}
+		if (text.startsWith(":")) return null;
+		const colon = text.indexOf(":");
+		const field = colon < 0 ? text : text.slice(0, colon);
+		const rest = colon < 0 ? "" : text.slice(colon + 1);
+		const value = rest.startsWith(" ") ? rest.slice(1) : rest;
+		if (field === "data") data.push(value);
+		else if (field === "event") event = value;
+		else if (field === "id" && !value.includes("\0")) id = value;
+		return null;
+	};
+	return { push(chunk) {
+		const frames = [];
+		const buffer = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.length);
+		let from = 0;
+		for (;;) {
+			const at = buffer.indexOf(LF, from);
+			if (at < 0) break;
+			count(at + 1 - from);
+			pending.push(buffer.subarray(from, at));
+			const text = Buffer.concat(pending).toString("utf8");
+			pending = [];
+			from = at + 1;
+			const frame = line(text.endsWith("\r") ? text.slice(0, -1) : text);
+			if (frame !== null) frames.push(frame);
+		}
+		if (from < buffer.length) {
+			count(buffer.length - from);
+			pending.push(Buffer.from(buffer.subarray(from)));
+		}
+		return frames;
+	} };
+}
+var SSE_MAX_FRAME_BYTES, LF;
+var init_sse = __esmMin((() => {
+	init_src$1();
+	SSE_MAX_FRAME_BYTES = 71680;
+	LF = 10;
+}));
+
+//#endregion
+//#region packages/engine/src/reader/change-feed.ts
+function contractError(what) {
+	return new McsError("API_ERROR", `the instance sent ${what} that does not match the API contract`, {
+		hint: `the instance may run another version than this command; restart it with \`${CLI_NAME} restart\``,
+		details: {
+			reason: "contract",
+			route: routes.stream.id
+		}
+	});
+}
+/** The frame as a feed event; `null` for an event name this version does not know. */
+function eventOf(frame) {
+	if (!Object.hasOwn(StreamEventSchemas, frame.event)) return null;
+	let value;
+	try {
+		value = JSON.parse(frame.data);
+	} catch {
+		throw contractError(`a ${frame.event} frame`);
+	}
+	if (frame.event === "change") {
+		const change = safeParseStreamChange(value);
+		if (!change.success) throw contractError("a change frame");
+		return {
+			type: "change",
+			change: change.data
+		};
+	}
+	if (frame.event === "heartbeat") {
+		const heartbeat = StreamEventSchemas.heartbeat.safeParse(value);
+		if (!heartbeat.success) throw contractError("a heartbeat frame");
+		return {
+			type: "heartbeat",
+			heartbeat: heartbeat.data
+		};
+	}
+	if (frame.event === "reset") {
+		const reset = StreamEventSchemas.reset.safeParse(value);
+		if (!reset.success) throw contractError("a reset frame");
+		return {
+			type: "reset",
+			reset: reset.data
+		};
+	}
+	const hello = StreamEventSchemas.hello.safeParse(value);
+	if (!hello.success) throw contractError("a hello frame");
+	return {
+		type: "hello",
+		hello: hello.data,
+		reconnect: false
+	};
+}
+/** The code of an error envelope, `null` for a body that is not one. */
+function errorCodeOf(text) {
+	try {
+		const envelope = ErrorEnvelopeSchema.safeParse(JSON.parse(text));
+		return envelope.success ? envelope.data.error.code : null;
+	} catch {
+		return null;
+	}
+}
+/** The error of an answer that is not `200`: the envelope's code, with the words for a full stream table. */
+async function failureOf(reply) {
+	const { status } = reply;
+	if (status >= 300 && status < 400) return new McsError("API_ERROR", "the instance answered with a redirect; the reader does not follow redirects", { details: {
+		reason: "redirect",
+		status
+	} });
+	const parts = [];
+	let size = 0;
+	try {
+		for await (const chunk of reply.body) {
+			size += chunk.length;
+			if (size > ERROR_BODY_MAX_BYTES) break;
+			parts.push(Buffer.from(chunk));
+		}
+	} catch {}
+	const code = errorCodeOf(Buffer.concat(parts).toString("utf8"));
+	if (code === null) return new McsError("API_ERROR", `the instance answered with status ${String(status)} and no error envelope`, { details: {
+		reason: "no_envelope",
+		status
+	} });
+	if (code === "stream_limit") return new McsError("API_ERROR", "every live stream of the instance is taken", {
+		hint: "close a monitor tab or another follower",
+		details: { reason: "stream_limit" }
+	});
+	return readerErrorOfCode(code);
+}
+/**
+* Follows the change stream of the instance of `ws`. The generator yields every valid frame (the `hello` of each connection,
+* changes, heartbeats, resets) and reconnects by itself; it throws `McsError` when the instance does not run, answers for
+* another instance, breaks the contract, has no free stream, or stays unreachable. It returns only when `signal` aborts.
+*/
+async function* openChangeFeed(ws, deps, options = {}) {
+	const { signal } = options;
+	const instance = await requireInstance(ws);
+	const probe = await (deps.probe ?? probeInstance)(ws, { runtimeDir: deps.runtimeDir });
+	if (probe.state !== "running" || probe.url === null || !isLoopbackBase(probe.url)) throw new McsError("INSTANCE_NOT_RUNNING", `the instance of task '${ws.slug}' is not running (${probe.state})`, {
+		hint: `changes are followed on a running instance only; start it with \`${CLI_NAME} start --task ${ws.slug}\``,
+		details: {
+			reason: "not_running",
+			state: probe.state
+		}
+	});
+	const base = probe.url;
+	const openStream = deps.openStream ?? loopbackStream;
+	const sleep = deps.sleep ?? abortableSleep;
+	const idleTimeoutMs = deps.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
+	/** The last id seen: where a reconnect goes on. */
+	let cursor = options.since;
+	let epoch;
+	let greeted = false;
+	/** Connections in a row that ended without one frame. */
+	let failures = 0;
+	/** Asked again after every wait: the signal aborts while the feed waits for a connection, a frame or a pause. */
+	const aborted = () => signal?.aborted === true;
+	for (;;) {
+		if (aborted()) return;
+		const query = cursor === void 0 ? {} : {
+			since: cursor,
+			...epoch === void 0 ? {} : { epoch }
+		};
+		const attempt = await openStream(`${base}${routeUrl(routes.stream, { query })}`, {
+			idleTimeoutMs,
+			accept: "text/event-stream"
+		});
+		const refused = !attempt.ok && attempt.reason === "refused";
+		if (attempt.ok) {
+			const { reply } = attempt;
+			if (aborted()) {
+				reply.abort();
+				return;
+			}
+			const close = () => {
+				reply.abort();
+			};
+			signal?.addEventListener("abort", close, { once: true });
+			try {
+				if (reply.headers["x-mcs-instance"] !== instance.instanceId) throw new McsError("IDENTITY_MISMATCH", `the server at ${base} answers for another instance; nothing was read`, {
+					hint: `the instance may have been replaced; run \`${CLI_NAME} instances list\` and try again`,
+					details: { reason: "instance_header" }
+				});
+				if (reply.status !== 200) throw await failureOf(reply);
+				const parser = createSseParser();
+				for await (const chunk of reply.body) for (const frame of parser.push(chunk)) {
+					const event = eventOf(frame);
+					if (event === null) continue;
+					failures = 0;
+					if (event.type === "hello") {
+						const { hello } = event;
+						if (hello.instanceId !== instance.instanceId) throw new McsError("IDENTITY_MISMATCH", `the server at ${base} streams for another instance`, { details: { reason: "instance_hello" } });
+						epoch = hello.epoch;
+						cursor ??= hello.headSeq;
+						const reconnect = greeted;
+						greeted = true;
+						yield {
+							type: "hello",
+							hello,
+							reconnect
+						};
+						continue;
+					}
+					if (event.type === "change") {
+						if (cursor !== void 0 && event.change.seq <= cursor) continue;
+						cursor = event.change.seq;
+					} else if (event.type === "reset") cursor = event.reset.headSeq;
+					yield event;
+				}
+			} catch (error) {
+				if (error instanceof McsError) throw error;
+			} finally {
+				signal?.removeEventListener("abort", close);
+				reply.abort();
+			}
+		}
+		if (aborted()) return;
+		failures += 1;
+		if (failures > 8) {
+			if (refused) throw new McsError("INSTANCE_NOT_RUNNING", "the instance stopped answering while its changes were followed", {
+				hint: `it may have been stopped; check \`${CLI_NAME} status --task ${ws.slug}\``,
+				details: { reason: "connection_refused" }
+			});
+			throw new McsError("API_ERROR", "the change stream of the instance was lost and did not come back", {
+				hint: `check \`${CLI_NAME} status --task ${ws.slug}\` and \`${CLI_NAME} doctor --task ${ws.slug}\``,
+				details: { reason: "stream_lost" }
+			});
+		}
+		await sleep(Math.min(FEED_BACKOFF_BASE_MS * 2 ** (failures - 1), FEED_BACKOFF_CAP_MS), signal);
+	}
+}
+var FEED_BACKOFF_BASE_MS, FEED_BACKOFF_CAP_MS, FEED_MAX_RECONNECTS, IDLE_TIMEOUT_MS, ERROR_BODY_MAX_BYTES, abortableSleep;
+var init_change_feed = __esmMin((() => {
+	init_src$1();
+	init_backup$1();
+	init_probe();
+	init_api_reader();
+	init_open$1();
+	init_sse();
+	FEED_BACKOFF_BASE_MS = 1e3;
+	FEED_BACKOFF_CAP_MS = 8e3;
+	FEED_MAX_RECONNECTS = 8;
+	IDLE_TIMEOUT_MS = STREAM_HEARTBEAT_MS * 2.5;
+	ERROR_BODY_MAX_BYTES = 65536;
+	abortableSleep = (ms, signal) => new Promise((resolve) => {
+		if (signal?.aborted === true) {
+			resolve();
+			return;
+		}
+		const done = () => {
+			clearTimeout(timer);
+			signal?.removeEventListener("abort", done);
+			resolve();
+		};
+		const timer = setTimeout(done, ms);
+		signal?.addEventListener("abort", done, { once: true });
+	});
+}));
+
+//#endregion
+//#region packages/engine/src/ops/watch.ts
+var watch_exports = /* @__PURE__ */ __exportAll({
+	WAIT_POLL_MS: () => WAIT_POLL_MS,
+	followEvents: () => followEvents,
+	waitFor: () => waitFor
+});
+function feedDepsOf(ctx, deps) {
+	return {
+		runtimeDir: ctx.runtimeDir,
+		...deps.probe === void 0 ? {} : { probe: deps.probe },
+		...deps.openStream === void 0 ? {} : { openStream: deps.openStream },
+		...deps.sleep === void 0 ? {} : { sleep: deps.sleep }
+	};
+}
+function changeLineOf(change) {
+	return {
+		schema: CLI_EVENT_SCHEMA,
+		type: "change",
+		seq: change.seq,
+		at: change.at,
+		kind: change.kind,
+		op: change.op,
+		sessionId: change.sessionId,
+		session: change.kind === "session" && change.op === "upsert" && change.data !== null ? cliEventSessionOf(change.data.state) : null
+	};
+}
+/**
+* The lines of `events`: `hello` first, then one `change` per frame of a reported kind and a `reset` whenever the server could
+* not serve the cursor. Without `follow` a replay ends with an `end` line once the head of the `hello` is reached (or at the
+* first heartbeat, should the last change never arrive). Heartbeats and the `hello` of a reconnect are not reported.
+*/
+async function* followEvents(ctx, input, deps = {}) {
+	const ws = await openWorkspace(ctx, input.task);
+	const feed = (deps.openFeed ?? openChangeFeed)(ws, feedDepsOf(ctx, deps), {
+		...input.since === void 0 ? {} : { since: input.since },
+		...input.signal === void 0 ? {} : { signal: input.signal }
+	});
+	/** A replay without `follow`: the head it has to reach. */
+	let target = null;
+	let count = 0;
+	const end = (headSeq) => ({
+		schema: CLI_EVENT_SCHEMA,
+		type: "end",
+		headSeq,
+		count
+	});
+	for await (const event of feed) if (event.type === "hello") {
+		if (event.reconnect) continue;
+		const { instanceId, epoch, headSeq, serverTime } = event.hello;
+		yield {
+			schema: CLI_EVENT_SCHEMA,
+			type: "hello",
+			instanceId,
+			epoch,
+			headSeq,
+			serverTime
+		};
+		if (input.follow) continue;
+		if (input.since === void 0) return;
+		if (input.since === headSeq) {
+			yield end(headSeq);
+			return;
+		}
+		target = headSeq;
+	} else if (event.type === "change") {
+		const { change } = event;
+		if (input.kinds === null || input.kinds.includes(change.kind)) {
+			count += 1;
+			yield changeLineOf(change);
+		}
+		if (target !== null && change.seq >= target) {
+			yield end(target);
+			return;
+		}
+	} else if (event.type === "reset") {
+		yield {
+			schema: CLI_EVENT_SCHEMA,
+			type: "reset",
+			reason: event.reset.reason,
+			headSeq: event.reset.headSeq
+		};
+		if (target !== null) {
+			yield end(event.reset.headSeq);
+			return;
+		}
+	} else if (target !== null) {
+		yield end(target);
+		return;
+	}
+}
+/**
+* Waits until the condition `until` holds for the session, the timeout passes, the session is over without it, or the session
+* never appears; the result says which. Throws `McsError` for everything else (`INSTANCE_NOT_RUNNING` when there is no running
+* instance to follow, `USAGE` for an id that is not one). A timeout of 0 reads once and answers, also from a stopped instance.
+*/
+async function waitFor(ctx, input, deps = {}) {
+	const { sessionId } = input;
+	if (!SessionIdSchema.safeParse(sessionId).success) throw new McsError("USAGE", "the session id is not valid", { details: { reason: "validation_failed" } });
+	const ws = await openWorkspace(ctx, input.task);
+	const { clock } = ctx;
+	const sleep = deps.sleep ?? abortableSleep;
+	const startedAt = clock.now();
+	const machine = createWaitMachine({
+		until: input.until,
+		holdMs: input.holdMs,
+		next: input.next,
+		appearMs: input.appearMs,
+		timeoutMs: input.timeoutMs
+	}, startedAt);
+	const seen = {
+		state: null,
+		completion: null,
+		polling: false
+	};
+	const feedState = (state) => {
+		seen.state = state;
+		return machine.feed(state, clock.now());
+	};
+	/** Reads the session and feeds the machine; `asOfSeq` is the seq the answer was read at (`null` without a session). */
+	const readSession = async () => {
+		const detail = await withReader(ctx, input.task, deps, (reader) => {
+			if (seen.polling && reader.mode !== "api") throw new McsError("INSTANCE_NOT_RUNNING", "the instance stopped while the session was waited for", { details: { reason: "not_running" } });
+			return reader.session(sessionId);
+		});
+		if (detail === null) return {
+			step: machine.feed("missing", clock.now()),
+			asOfSeq: null
+		};
+		return {
+			step: feedState(detail.state),
+			asOfSeq: detail.asOfSeq
+		};
+	};
+	/** Asks the completion check for as long as the machine wants its answer. */
+	const prove = async (step) => {
+		let current = step;
+		while (current.status === "pending" && current.needsProof) try {
+			const answer = await withReader(ctx, input.task, deps, (reader) => reader.explainCompletion({ sessionId }));
+			seen.completion = {
+				outcome: answer.outcome,
+				ruleId: answer.ruleId
+			};
+			current = machine.proof(answer.outcome, clock.now());
+		} catch (error) {
+			if (readerReasonOf(error) !== "target_not_found") throw error;
+			current = machine.feed("missing", clock.now());
+		}
+		return current;
+	};
+	const resultOf = (step) => ({
+		outcome: step.outcome,
+		until: input.until,
+		sessionId,
+		state: seen.state === null ? null : waitStateOf(seen.state),
+		attention: seen.state === null ? null : attentionSummaryOf(seen.state),
+		completion: seen.completion,
+		waitedMs: Math.max(0, clock.now() - startedAt),
+		alreadyTrue: step.alreadyTrue
+	});
+	/**
+	* The result of a wait that is done. A timeout of `completed` says what is missing also when no state ever asked for the
+	* completion check (a finished turn without hooks): the check is asked once more here. Its `completed` is as good as any.
+	*/
+	const conclude = async (step) => {
+		if (!(step.outcome === "timeout" && input.until === "completed" && seen.completion === null) || seen.state === null) return resultOf(step);
+		try {
+			const answer = await withReader(ctx, input.task, deps, (reader) => reader.explainCompletion({ sessionId }));
+			seen.completion = {
+				outcome: answer.outcome,
+				ruleId: answer.ruleId
+			};
+		} catch {
+			return resultOf(step);
+		}
+		return resultOf(seen.completion.outcome === "completed" ? {
+			...step,
+			outcome: "met"
+		} : step);
+	};
+	const inner = new AbortController();
+	const forward = () => {
+		inner.abort();
+	};
+	input.signal?.addEventListener("abort", forward, { once: true });
+	let feed = null;
+	/** The next frame of the feed, asked for once and kept across the timers that fire before it arrives. */
+	let pending = null;
+	const pull = (from) => {
+		pending = from.next().then((result) => ({
+			kind: "event",
+			result
+		}), (error) => ({
+			kind: "failed",
+			error
+		}));
+	};
+	/** The next frame, or `null` when `ms` passed first. */
+	const arrive = async (ms) => {
+		const timer = new AbortController();
+		const slept = sleep(Math.min(Math.max(0, ms), MAX_TIMER_MS), timer.signal).then(() => null);
+		try {
+			return await (pending === null ? slept : Promise.race([pending, slept]));
+		} finally {
+			timer.abort();
+		}
+	};
+	try {
+		const first = await readSession();
+		let step = await prove(first.step);
+		if (step.status === "done") return await conclude(step);
+		let readOnHello = first.asOfSeq === null;
+		let pollAt = null;
+		feed = (deps.openFeed ?? openChangeFeed)(ws, feedDepsOf(ctx, deps), {
+			...first.asOfSeq === null ? {} : { since: first.asOfSeq },
+			signal: inner.signal
+		});
+		pull(feed);
+		for (;;) {
+			step = await prove(step);
+			if (step.status === "done") return await conclude(step);
+			const arrived = await arrive(Math.min(step.wakeAt ?? Number.POSITIVE_INFINITY, pollAt ?? Number.POSITIVE_INFINITY) - clock.now());
+			if (arrived === null) {
+				if (pollAt !== null && clock.now() >= pollAt) {
+					pollAt = clock.now() + WAIT_POLL_MS;
+					step = (await readSession()).step;
+				} else step = machine.tick(clock.now());
+				continue;
+			}
+			if (arrived.kind === "failed") {
+				if (readerReasonOf(arrived.error) !== "stream_limit") throw arrived.error;
+				feed = null;
+				pending = null;
+				seen.polling = true;
+				pollAt = clock.now() + WAIT_POLL_MS;
+				step = (await readSession()).step;
+				continue;
+			}
+			if (arrived.result.done === true) throw new McsError("API_ERROR", "the wait was interrupted", { details: { reason: "aborted" } });
+			if (feed !== null) pull(feed);
+			const event = arrived.result.value;
+			if (event.type === "reset" || event.type === "hello" && readOnHello && !event.reconnect) {
+				readOnHello = false;
+				step = (await readSession()).step;
+			} else if (event.type === "change" && event.change.kind === "session" && event.change.sessionId === sessionId) {
+				const { change } = event;
+				if (change.op === "delete") step = machine.feed("missing", clock.now());
+				else if (change.data === null) step = (await readSession()).step;
+				else step = feedState(change.data.state);
+			} else step = machine.tick(clock.now());
+		}
+	} finally {
+		input.signal?.removeEventListener("abort", forward);
+		inner.abort();
+		feed?.return(void 0).catch(() => void 0);
+	}
+}
+var WAIT_POLL_MS, MAX_TIMER_MS;
+var init_watch = __esmMin((() => {
+	init_src$1();
+	init_change_feed();
+	init_open$1();
+	init_data();
+	init_workspace();
+	WAIT_POLL_MS = 3e3;
+	MAX_TIMER_MS = 2 ** 31 - 1;
 }));
 
 //#endregion
@@ -64301,6 +65438,7 @@ var src_exports = /* @__PURE__ */ __exportAll({
 	SID_RE: () => SID_RE,
 	SKILL_FOLDER_NAME: () => SKILL_FOLDER_NAME,
 	SOURCE_HOOK: () => 1,
+	SSE_MAX_FRAME_BYTES: () => SSE_MAX_FRAME_BYTES,
 	STALE_KINDS: () => STALE_KINDS,
 	START_SOURCES: () => START_SOURCES,
 	SWEEP_BUDGET_MS: () => SWEEP_BUDGET_MS,
@@ -64322,6 +65460,7 @@ var src_exports = /* @__PURE__ */ __exportAll({
 	WORKSPACE_DIRS: () => WORKSPACE_DIRS,
 	WORKSPACE_JSON_FILES: () => WORKSPACE_JSON_FILES,
 	WorkflowFactsSchema: () => WorkflowFactsSchema,
+	abortableSleep: () => abortableSleep,
 	acquireMutex: () => acquireMutex,
 	activeAlertConditions: () => activeAlertConditions,
 	adoptWorkspace: () => adoptWorkspace,
@@ -64426,6 +65565,7 @@ var src_exports = /* @__PURE__ */ __exportAll({
 	createSearchQueryPart: () => createSearchQueryPart,
 	createSearchService: () => createSearchService,
 	createSpoolDrainer: () => createSpoolDrainer,
+	createSseParser: () => createSseParser,
 	createStateWatchdog: () => createStateWatchdog,
 	createTerminalHost: () => createTerminalHost,
 	createTranscriptImporter: () => createTranscriptImporter,
@@ -64573,6 +65713,7 @@ var src_exports = /* @__PURE__ */ __exportAll({
 	nodeDiscoveryFs: () => nodeDiscoveryFs,
 	nodeExternalFs: () => nodeExternalFs,
 	onCommitted: () => onCommitted,
+	openChangeFeed: () => openChangeFeed,
 	openDbReader: () => openDbReader,
 	openInstanceDb: () => openInstanceDb,
 	openInstanceReader: () => openInstanceReader,
@@ -64594,6 +65735,7 @@ var src_exports = /* @__PURE__ */ __exportAll({
 	opsLifecycle: () => lifecycle_exports,
 	opsMigrate: () => migrate_workspace_exports$1,
 	opsVersion: () => version,
+	opsWatch: () => watch_exports,
 	opsWorkspace: () => workspace_exports,
 	ourHandlers: () => ourHandlers,
 	parseAgentFacts: () => parseAgentFacts,
@@ -64873,6 +66015,9 @@ var init_src = __esmMin((() => {
 	init_cleanup$1();
 	init_diagnostics$1();
 	init_access_service();
+	init_sse();
+	init_change_feed();
+	init_watch();
 	init_browser();
 	init_paths();
 	init_ensure();
@@ -64958,11 +66103,24 @@ function printLine(text, style) {
 function printErrorLine(text, style) {
 	process.stderr.write(`${styled(text, process.stderr, style)}\n`);
 }
+/**
+* Names who is told when writing to stdout fails (EPIPE: the reader of the pipe went away, `events --follow | head`); a later
+* call names another. The one listener stays for the life of the process, so a failure that arrives after the command
+* returned is not an uncaught error.
+*/
+function watchStdoutClosed(onClosed) {
+	stdoutClosed = onClosed;
+	if (stdoutWatched) return;
+	stdoutWatched = true;
+	process.stdout.on("error", () => {
+		stdoutClosed?.();
+	});
+}
 /** One JSON document on stdout (`--json`, and the commands whose legacy output was JSON), safe for a terminal. */
 function printJson(value, space) {
 	process.stdout.write(`${safeJsonStringify(value, space)}\n`);
 }
-var ESC, SGR;
+var ESC, SGR, stdoutClosed, stdoutWatched;
 var init_terminal = __esmMin((() => {
 	ESC = String.fromCharCode(27);
 	SGR = {
@@ -64973,6 +66131,8 @@ var init_terminal = __esmMin((() => {
 		yellow: "33",
 		cyan: "36"
 	};
+	stdoutClosed = null;
+	stdoutWatched = false;
 }));
 
 //#endregion
@@ -65086,8 +66246,8 @@ function generalHelpLines(defs, globals) {
 		"commands:",
 		...defs.map((d) => `  ${d.name.padEnd(width)}  ${d.summary}`),
 		"",
-		"scope: start, stop, restart, status, serve, verify, doctor and check act on the app instance unless --task, --repo or --root",
-		"select a task; every other command acts on a task, and on the app with --user.",
+		"scope: start, stop, restart, status, serve, verify, doctor, check, events and wait act on the app instance unless --task,",
+		"--repo or --root select a task; every other command acts on a task, and on the app with --user.",
 		"",
 		"common options (every command):",
 		...optionLines(globals)
@@ -65099,18 +66259,24 @@ var init_text = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/render/json.ts
-function renderEnvelope(envelope) {
-	printJson(envelope, 2);
+/** `oneLine`: the envelope that ends the NDJSON output of a stream command is a line like the lines before it. */
+function renderEnvelope(envelope, oneLine = false) {
+	if (oneLine) printJson(envelope);
+	else printJson(envelope, 2);
 }
-/** The envelope of a command that ran: ok at exit 0, otherwise `ok: false`, exit code 1, `data` kept and `error: null`. */
+/**
+* The envelope of a command that ran: ok at exit 0, otherwise `ok: false`, the exit code of the result (1 for problems found;
+* 4, 5 and 6 are the outcomes of `wait`, ADR 0108), `data` kept and `error: null`.
+*/
 function resultEnvelope(command, result) {
 	const warnings = result.warnings ?? [];
-	if ((result.exitCode ?? 0) === 0) return successEnvelope(command, result.data, warnings);
+	const exitCode = result.exitCode ?? 0;
+	if (exitCode === 0) return successEnvelope(command, result.data, warnings);
 	return {
 		schema: "mcs.cli/1",
 		command,
 		ok: false,
-		exitCode: 1,
+		exitCode,
 		data: result.data,
 		error: null,
 		warnings: [...warnings]
@@ -65195,7 +66361,9 @@ const APP_DEFAULT_COMMANDS = /* @__PURE__ */ new Set([
 	"serve",
 	"verify",
 	"doctor",
-	"check"
+	"check",
+	"events",
+	"wait"
 ]);
 /**
 * `<program> <command words and values> --task user`: the program word, the first command word (its default scope decides), the
@@ -65241,11 +66409,11 @@ function appErrorOf(error) {
 
 //#endregion
 //#region packages/cli/src/commands/discover.ts
-var discover_exports = /* @__PURE__ */ __exportAll({ command: () => command$38 });
-var command$38;
+var discover_exports = /* @__PURE__ */ __exportAll({ command: () => command$40 });
+var command$40;
 var init_discover = __esmMin((() => {
 	init_src();
-	command$38 = {
+	command$40 = {
 		name: "discover",
 		summary: "show the transcripts, recent sessions, log candidates, tasks and runtime of this repository",
 		synopsis: "[--repo PATH]",
@@ -65262,11 +66430,11 @@ var init_discover = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/init.ts
-var init_exports = /* @__PURE__ */ __exportAll({ command: () => command$37 });
-var command$37;
+var init_exports = /* @__PURE__ */ __exportAll({ command: () => command$39 });
+var command$39;
 var init_init = __esmMin((() => {
 	init_src();
-	command$37 = {
+	command$39 = {
 		name: "init",
 		aliases: ["init-task"],
 		summary: "create a task workspace (or reuse the existing one, adding the Node runtime files when they are missing)",
@@ -65324,11 +66492,11 @@ var init_init = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/inspect.ts
-var inspect_exports = /* @__PURE__ */ __exportAll({ command: () => command$36 });
-var command$36;
+var inspect_exports = /* @__PURE__ */ __exportAll({ command: () => command$38 });
+var command$38;
 var init_inspect = __esmMin((() => {
 	init_src();
-	command$36 = {
+	command$38 = {
 		name: "inspect",
 		summary: "show the effective configuration, provenance, recent audit and runtime state of a task (without --task: list tasks)",
 		synopsis: "[--task SLUG]",
@@ -65360,11 +66528,11 @@ var init_inspect = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/configure.ts
-var configure_exports = /* @__PURE__ */ __exportAll({ command: () => command$35 });
-var command$35;
+var configure_exports = /* @__PURE__ */ __exportAll({ command: () => command$37 });
+var command$37;
 var init_configure = __esmMin((() => {
 	init_src();
-	command$35 = {
+	command$37 = {
 		name: "configure",
 		summary: "change the configuration of a task (validated as a whole, written atomically, audited)",
 		synopsis: "--task SLUG [--set KEY=JSON]... [--unset KEY]... [--reason TEXT] [--decision TEXT] [--dry-run]",
@@ -65425,11 +66593,11 @@ var init_configure = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/decide.ts
-var decide_exports = /* @__PURE__ */ __exportAll({ command: () => command$34 });
-var command$34;
+var decide_exports = /* @__PURE__ */ __exportAll({ command: () => command$36 });
+var command$36;
 var init_decide = __esmMin((() => {
 	init_src();
-	command$34 = {
+	command$36 = {
 		name: "decide",
 		summary: "record a decision (and the alternatives rejected) in audit/decisions.md of a task",
 		synopsis: "--task SLUG --title TEXT --decision TEXT [--rejected TEXT]",
@@ -65478,11 +66646,11 @@ var init_decide = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/audit.ts
-var audit_exports = /* @__PURE__ */ __exportAll({ command: () => command$33 });
-var command$33;
+var audit_exports = /* @__PURE__ */ __exportAll({ command: () => command$35 });
+var command$35;
 var init_audit = __esmMin((() => {
 	init_src();
-	command$33 = {
+	command$35 = {
 		name: "audit",
 		summary: "check task workspaces (identity, schema, configuration, audit trail, links, transcript copies); exit 1 on problems",
 		synopsis: "[--task SLUG]",
@@ -65506,8 +66674,8 @@ var init_audit = __esmMin((() => {
 //#endregion
 //#region packages/cli/src/commands/doctor.ts
 var doctor_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$32,
-	makeCommand: () => makeCommand$31,
+	command: () => command$34,
+	makeCommand: () => makeCommand$33,
 	runForApp: () => runForApp
 });
 /**
@@ -65525,7 +66693,7 @@ async function runForApp(ctx, ops, app, only) {
 		absent
 	};
 }
-function makeCommand$31(ops = doctor_exports$1, app = app_exports) {
+function makeCommand$33(ops = doctor_exports$1, app = app_exports) {
 	return {
 		name: "doctor",
 		summary: "check Node, the runtime, the Claude home, the app prerequisites and its workspace; with --task, the workspace, configuration, database and port of a task",
@@ -65556,19 +66724,19 @@ function makeCommand$31(ops = doctor_exports$1, app = app_exports) {
 		}
 	};
 }
-var command$32;
+var command$34;
 var init_doctor = __esmMin((() => {
 	init_src();
-	command$32 = makeCommand$31();
+	command$34 = makeCommand$33();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/check.ts
 var check_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$31,
-	makeCommand: () => makeCommand$30
+	command: () => command$33,
+	makeCommand: () => makeCommand$32
 });
-function makeCommand$30(config = config_exports, doctor = doctor_exports$1, app = app_exports) {
+function makeCommand$32(config = config_exports, doctor = doctor_exports$1, app = app_exports) {
 	return {
 		name: "check",
 		summary: "check what the app needs to run (Node, the runtime, claude, the terminal, the port); with --task, validate the configuration of a task (every file, every regex) and print a one-line summary",
@@ -65598,20 +66766,20 @@ function makeCommand$30(config = config_exports, doctor = doctor_exports$1, app 
 		}
 	};
 }
-var command$31;
+var command$33;
 var init_check = __esmMin((() => {
 	init_src();
 	init_doctor();
-	command$31 = makeCommand$30();
+	command$33 = makeCommand$32();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/version.ts
-var version_exports = /* @__PURE__ */ __exportAll({ command: () => command$30 });
-var command$30;
+var version_exports = /* @__PURE__ */ __exportAll({ command: () => command$32 });
+var command$32;
 var init_version = __esmMin((() => {
 	init_src();
-	command$30 = {
+	command$32 = {
 		name: "version",
 		summary: "print the runtime version, code stamp, Node version and whether the build is current",
 		synopsis: "[--short]",
@@ -65638,12 +66806,12 @@ var init_version = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/help.ts
-var help_exports = /* @__PURE__ */ __exportAll({ command: () => command$29 });
-var command$29;
+var help_exports = /* @__PURE__ */ __exportAll({ command: () => command$31 });
+var command$31;
 var init_help = __esmMin((() => {
 	init_src$1();
 	init_text();
-	command$29 = {
+	command$31 = {
 		name: "help",
 		summary: "show the commands, or the options of one command",
 		synopsis: "[command]",
@@ -65676,9 +66844,9 @@ var init_help = __esmMin((() => {
 var start_exports = /* @__PURE__ */ __exportAll({
 	START_OPTIONS: () => START_OPTIONS,
 	START_SYNOPSIS: () => START_SYNOPSIS,
-	command: () => command$28,
+	command: () => command$30,
 	fallbackLoginLine: () => fallbackLoginLine,
-	makeCommand: () => makeCommand$29,
+	makeCommand: () => makeCommand$31,
 	startInputOf: () => startInputOf,
 	userRestartResult: () => userRestartResult,
 	userStartInputOf: () => userStartInputOf,
@@ -65753,7 +66921,7 @@ function userRestartResult(result, print) {
 		exitCode: result.exitCode
 	};
 }
-function makeCommand$29(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$31(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "start",
 		summary: "start the app in the background and open it in the browser; with --task, start the monitor of a task (or report the one that runs)",
@@ -65772,7 +66940,7 @@ function makeCommand$29(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var LOG_LEVELS, START_OPTIONS, START_SYNOPSIS, command$28;
+var LOG_LEVELS, START_OPTIONS, START_SYNOPSIS, command$30;
 var init_start = __esmMin((() => {
 	init_src();
 	LOG_LEVELS = [
@@ -65832,16 +67000,16 @@ var init_start = __esmMin((() => {
 		}
 	};
 	START_SYNOPSIS = "[--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--timeout-ms MS]";
-	command$28 = makeCommand$29();
+	command$30 = makeCommand$31();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/stop.ts
 var stop_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$27,
-	makeCommand: () => makeCommand$28
+	command: () => command$29,
+	makeCommand: () => makeCommand$30
 });
-function makeCommand$28(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$30(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "stop",
 		summary: "stop the app (graceful; it refuses while terminals are live unless --force); with --task, stop the monitor of a task",
@@ -65893,17 +67061,17 @@ function makeCommand$28(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var command$27;
+var command$29;
 var init_stop = __esmMin((() => {
 	init_src();
-	command$27 = makeCommand$28();
+	command$29 = makeCommand$30();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/status.ts
 var status_exports$1 = /* @__PURE__ */ __exportAll({
-	command: () => command$26,
-	makeCommand: () => makeCommand$27,
+	command: () => command$28,
+	makeCommand: () => makeCommand$29,
 	uptimeText: () => uptimeText,
 	userStatusLines: () => userStatusLines
 });
@@ -65953,7 +67121,7 @@ function userStatusLines(report) {
 	lines.push(field("autostart", report.autostart), field("folder", report.home), field("logs", report.logs_dir));
 	return lines;
 }
-function makeCommand$27(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$29(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "status",
 		summary: "show whether the app runs: address, pid, uptime, live terminals, autostart; with --task, the monitor of a task (JSON)",
@@ -65984,7 +67152,7 @@ function makeCommand$27(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var MINUTE, HOUR, DAY, LABEL_WIDTH$2, command$26;
+var MINUTE, HOUR, DAY, LABEL_WIDTH$2, command$28;
 var init_status$1 = __esmMin((() => {
 	init_src();
 	init_src$1();
@@ -65993,16 +67161,16 @@ var init_status$1 = __esmMin((() => {
 	HOUR = 3600;
 	DAY = 24 * HOUR;
 	LABEL_WIDTH$2 = 12;
-	command$26 = makeCommand$27();
+	command$28 = makeCommand$29();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/restart.ts
 var restart_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$25,
-	makeCommand: () => makeCommand$26
+	command: () => command$27,
+	makeCommand: () => makeCommand$28
 });
-function makeCommand$26(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$28(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "restart",
 		summary: "stop the app and start it again (loads new code; it refuses while terminals are live unless --force); with --task, restart the monitor of a task",
@@ -66027,7 +67195,7 @@ function makeCommand$26(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var RESTART_OPTIONS, command$25;
+var RESTART_OPTIONS, command$27;
 var init_restart = __esmMin((() => {
 	init_src();
 	init_start();
@@ -66039,16 +67207,16 @@ var init_restart = __esmMin((() => {
 			description: "end the live terminal sessions instead of refusing with exit 3"
 		}
 	};
-	command$25 = makeCommand$26();
+	command$27 = makeCommand$28();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/verify.ts
 var verify_exports$1 = /* @__PURE__ */ __exportAll({
-	command: () => command$24,
-	makeCommand: () => makeCommand$25
+	command: () => command$26,
+	makeCommand: () => makeCommand$27
 });
-function makeCommand$25(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$27(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "verify",
 		summary: "check that the running app answers health, instance, sessions and overview with valid bodies; with --task, the monitor of a task",
@@ -66078,19 +67246,19 @@ function makeCommand$25(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var command$24;
+var command$26;
 var init_verify$1 = __esmMin((() => {
 	init_src();
-	command$24 = makeCommand$25();
+	command$26 = makeCommand$27();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/serve.ts
 var serve_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$23,
-	makeCommand: () => makeCommand$24
+	command: () => command$25,
+	makeCommand: () => makeCommand$26
 });
-function makeCommand$24(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$26(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "serve",
 		summary: "run the app in the foreground (Ctrl+C stops it gracefully); with --task, run the monitor of a task",
@@ -66132,7 +67300,7 @@ function makeCommand$24(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var SERVE_OPTIONS, STATE_FILE_IGNORED, command$23;
+var SERVE_OPTIONS, STATE_FILE_IGNORED, command$25;
 var init_serve = __esmMin((() => {
 	init_src();
 	init_start();
@@ -66156,7 +67324,7 @@ var init_serve = __esmMin((() => {
 		}
 	};
 	STATE_FILE_IGNORED = "--state-file is ignored: the app always uses its own state.json";
-	command$23 = makeCommand$24();
+	command$25 = makeCommand$26();
 }));
 
 //#endregion
@@ -66375,10 +67543,10 @@ var init_shared = __esmMin((() => {
 //#endregion
 //#region packages/cli/src/commands/hooks/install.ts
 var install_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$22,
-	makeCommand: () => makeCommand$23
+	command: () => command$24,
+	makeCommand: () => makeCommand$25
 });
-function makeCommand$23(ops = hooks_exports, consent = realConsentIo) {
+function makeCommand$25(ops = hooks_exports, consent = realConsentIo) {
 	return {
 		name: "hooks install",
 		summary: "install the hook entries into a settings file (dry run unless --yes; asks on a terminal)",
@@ -66413,20 +67581,20 @@ function makeCommand$23(ops = hooks_exports, consent = realConsentIo) {
 		}
 	};
 }
-var command$22;
+var command$24;
 var init_install = __esmMin((() => {
 	init_src();
 	init_shared();
-	command$22 = makeCommand$23();
+	command$24 = makeCommand$25();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/hooks/uninstall.ts
 var uninstall_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$21,
-	makeCommand: () => makeCommand$22
+	command: () => command$23,
+	makeCommand: () => makeCommand$24
 });
-function makeCommand$22(ops = hooks_exports, consent = realConsentIo) {
+function makeCommand$24(ops = hooks_exports, consent = realConsentIo) {
 	return {
 		name: "hooks uninstall",
 		summary: "remove the hook entries from a settings file (dry run unless --yes; asks on a terminal)",
@@ -66455,18 +67623,18 @@ function makeCommand$22(ops = hooks_exports, consent = realConsentIo) {
 		}
 	};
 }
-var command$21;
+var command$23;
 var init_uninstall = __esmMin((() => {
 	init_src();
 	init_shared();
-	command$21 = makeCommand$22();
+	command$23 = makeCommand$24();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/hooks/verify.ts
 var verify_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$20,
-	makeCommand: () => makeCommand$21,
+	command: () => command$22,
+	makeCommand: () => makeCommand$23,
 	verifyLines: () => verifyLines
 });
 /** `[ok] V1: detail`, `[FAIL] V3: detail`, `[skip] V7: detail`. */
@@ -66475,7 +67643,7 @@ function verifyLines(result) {
 		return `[${check.ok === null ? "skip" : check.ok ? "ok" : "FAIL"}] ${check.check}: ${check.detail}`;
 	});
 }
-function makeCommand$21(ops = hooks_exports) {
+function makeCommand$23(ops = hooks_exports) {
 	return {
 		name: "hooks verify",
 		summary: "check the settings file, the paths, the handler version, the route file and a synthetic probe (writes no settings)",
@@ -66495,18 +67663,18 @@ function makeCommand$21(ops = hooks_exports) {
 		}
 	};
 }
-var command$20;
+var command$22;
 var init_verify = __esmMin((() => {
 	init_src();
 	init_shared();
-	command$20 = makeCommand$21();
+	command$22 = makeCommand$23();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/hooks/status.ts
 var status_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$19,
-	makeCommand: () => makeCommand$20,
+	command: () => command$21,
+	makeCommand: () => makeCommand$22,
 	statusLines: () => statusLines
 });
 function iso(ms) {
@@ -66539,7 +67707,7 @@ function statusLines(result) {
 	if (result.installs.length > 0) lines.push("to remove the hooks: mcs hooks uninstall [--scope user | --settings-file FILE] (a dry run; add --yes to apply)");
 	return lines;
 }
-function makeCommand$20(ops = hooks_exports) {
+function makeCommand$22(ops = hooks_exports) {
 	return {
 		name: "hooks status",
 		summary: "show where the hooks are installed, the state of the script copy and the handler log (writes nothing)",
@@ -66559,10 +67727,10 @@ function makeCommand$20(ops = hooks_exports) {
 		}
 	};
 }
-var command$19;
+var command$21;
 var init_status = __esmMin((() => {
 	init_src();
-	command$19 = makeCommand$20();
+	command$21 = makeCommand$22();
 }));
 
 //#endregion
@@ -66570,7 +67738,7 @@ var init_status = __esmMin((() => {
 var toggle_exports = /* @__PURE__ */ __exportAll({
 	disableCommand: () => disableCommand$1,
 	enableCommand: () => enableCommand$1,
-	makeCommand: () => makeCommand$19
+	makeCommand: () => makeCommand$21
 });
 function resultOf$1(result) {
 	const word = result.enabled ? "enabled" : "disabled";
@@ -66580,7 +67748,7 @@ function resultOf$1(result) {
 		warnings: result.running ? [`the monitor of task '${result.task}' is running: restart it (mcs restart --task ${result.task}) so that it keeps this change`] : []
 	};
 }
-function makeCommand$19(enabled, ops = hooks_exports) {
+function makeCommand$21(enabled, ops = hooks_exports) {
 	const verb = enabled ? "enable" : "disable";
 	return {
 		name: `hooks ${verb}`,
@@ -66603,17 +67771,17 @@ function makeCommand$19(enabled, ops = hooks_exports) {
 var enableCommand$1, disableCommand$1;
 var init_toggle = __esmMin((() => {
 	init_src();
-	enableCommand$1 = makeCommand$19(true);
-	disableCommand$1 = makeCommand$19(false);
+	enableCommand$1 = makeCommand$21(true);
+	disableCommand$1 = makeCommand$21(false);
 }));
 
 //#endregion
 //#region packages/cli/src/commands/ingest-replay.ts
 var ingest_replay_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$18,
-	makeCommand: () => makeCommand$18
+	command: () => command$20,
+	makeCommand: () => makeCommand$20
 });
-function makeCommand$18(ops = ingest_exports) {
+function makeCommand$20(ops = ingest_exports) {
 	return {
 		name: "ingest replay",
 		summary: "read the spool segments of a task again (dry run unless --yes; duplicates are ignored by event_uid)",
@@ -66650,10 +67818,10 @@ function makeCommand$18(ops = ingest_exports) {
 		}
 	};
 }
-var command$18;
+var command$20;
 var init_ingest_replay = __esmMin((() => {
 	init_src();
-	command$18 = makeCommand$18();
+	command$20 = makeCommand$20();
 }));
 
 //#endregion
@@ -66661,10 +67829,10 @@ var init_ingest_replay = __esmMin((() => {
 var sessions_list_exports = /* @__PURE__ */ __exportAll({
 	cell: () => cell,
 	clip: () => clip,
-	command: () => command$17,
+	command: () => command$19,
 	compact: () => compact,
 	isoShort: () => isoShort,
-	makeCommand: () => makeCommand$17,
+	makeCommand: () => makeCommand$19,
 	modeNote: () => modeNote,
 	sessionsListLines: () => sessionsListLines,
 	table: () => table,
@@ -66767,7 +67935,7 @@ function sessionsListLines(result) {
 	if (result.items.some((session) => usageNotes(session.usageInclSubagents).length > 0)) lines.push(">= marks token counts that are a lower bound (part of a transcript was not read)");
 	return lines;
 }
-function makeCommand$17(ops = data_exports) {
+function makeCommand$19(ops = data_exports) {
 	return {
 		name: "sessions list",
 		summary: "list the sessions of a task: id, label, state, basis, last activity, tokens and errors",
@@ -66818,20 +67986,20 @@ function makeCommand$17(ops = data_exports) {
 		}
 	};
 }
-var LABEL_WIDTH$1, command$17;
+var LABEL_WIDTH$1, command$19;
 var init_sessions_list = __esmMin((() => {
 	init_src();
 	init_terminal();
 	LABEL_WIDTH$1 = 44;
-	command$17 = makeCommand$17();
+	command$19 = makeCommand$19();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/sessions-show.ts
 var sessions_show_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$16,
+	command: () => command$18,
 	durationText: () => durationText,
-	makeCommand: () => makeCommand$16,
+	makeCommand: () => makeCommand$18,
 	sessionsShowLines: () => sessionsShowLines
 });
 /** `3725000` as `1h 02m 05s`; the largest two units that matter. */
@@ -66938,7 +68106,7 @@ function sessionsShowLines(result) {
 	lines.push(`(${modeNote(result.mode)})`);
 	return lines;
 }
-function makeCommand$16(ops = data_exports) {
+function makeCommand$18(ops = data_exports) {
 	return {
 		name: "sessions show",
 		summary: "show one session: state with basis and evidence, tokens, agents and the newest events",
@@ -66983,20 +68151,20 @@ function makeCommand$16(ops = data_exports) {
 		}
 	};
 }
-var LABEL_WIDTH, TEXT_WIDTH, command$16;
+var LABEL_WIDTH, TEXT_WIDTH, command$18;
 var init_sessions_show = __esmMin((() => {
 	init_src();
 	init_sessions_list();
 	LABEL_WIDTH = 70;
 	TEXT_WIDTH = 300;
-	command$16 = makeCommand$16();
+	command$18 = makeCommand$18();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/usage.ts
 var usage_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$15,
-	makeCommand: () => makeCommand$15,
+	command: () => command$17,
+	makeCommand: () => makeCommand$17,
 	usageDayLines: () => usageDayLines,
 	usageLines: () => usageLines,
 	usageReportLines: () => usageReportLines,
@@ -67171,7 +68339,7 @@ function usageLines(result) {
 	if (result.by === "tool") return usageToolLines(result.tools, result.mode);
 	return usageReportLines(result.by, result.report, result.mode);
 }
-function makeCommand$15(ops = data_exports) {
+function makeCommand$17(ops = data_exports) {
 	return {
 		name: "usage",
 		summary: "token usage of a task by model, session, day or tool (with lower-bound and partial markers)",
@@ -67225,21 +68393,21 @@ function makeCommand$15(ops = data_exports) {
 		}
 	};
 }
-var NAME_WIDTH, command$15;
+var NAME_WIDTH, command$17;
 var init_usage = __esmMin((() => {
 	init_src();
 	init_src$1();
 	init_sessions_list();
 	NAME_WIDTH = 48;
-	command$15 = makeCommand$15();
+	command$17 = makeCommand$17();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/errors.ts
 var errors_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$14,
+	command: () => command$16,
 	errorsLines: () => errorsLines,
-	makeCommand: () => makeCommand$14
+	makeCommand: () => makeCommand$16
 });
 /** One line per error: time, source, code, where, then the message. */
 function errorsLines(result) {
@@ -67254,7 +68422,7 @@ function errorsLines(result) {
 		`${String(result.items.length)} errors, newest first (${modeNote(result.mode)})`
 	];
 }
-function makeCommand$14(ops = data_exports) {
+function makeCommand$16(ops = data_exports) {
 	return {
 		name: "errors",
 		summary: "show the recent errors of a task, newest first (ingestion errors; a running monitor adds its own)",
@@ -67293,20 +68461,20 @@ function makeCommand$14(ops = data_exports) {
 		}
 	};
 }
-var command$14;
+var command$16;
 var init_errors$1 = __esmMin((() => {
 	init_src();
 	init_sessions_list();
-	command$14 = makeCommand$14();
+	command$16 = makeCommand$16();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/backup.ts
 var backup_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$13,
-	makeCommand: () => makeCommand$13
+	command: () => command$15,
+	makeCommand: () => makeCommand$15
 });
-function makeCommand$13(ops = backup_exports$1) {
+function makeCommand$15(ops = backup_exports$1) {
 	return {
 		name: "backup",
 		aliases: ["backup create"],
@@ -67338,19 +68506,19 @@ function makeCommand$13(ops = backup_exports$1) {
 		}
 	};
 }
-var command$13;
+var command$15;
 var init_backup = __esmMin((() => {
 	init_src();
-	command$13 = makeCommand$13();
+	command$15 = makeCommand$15();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/backup-list.ts
 var backup_list_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$12,
-	makeCommand: () => makeCommand$12
+	command: () => command$14,
+	makeCommand: () => makeCommand$14
 });
-function makeCommand$12(ops = backup_exports$1) {
+function makeCommand$14(ops = backup_exports$1) {
 	return {
 		name: "backup list",
 		summary: "list the backups of a task (id, reason, time, versions, size); --verify re-checks every sha256",
@@ -67381,19 +68549,19 @@ function makeCommand$12(ops = backup_exports$1) {
 		}
 	};
 }
-var command$12;
+var command$14;
 var init_backup_list = __esmMin((() => {
 	init_src();
-	command$12 = makeCommand$12();
+	command$14 = makeCommand$14();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/backup-restore.ts
 var backup_restore_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$11,
-	makeCommand: () => makeCommand$11
+	command: () => command$13,
+	makeCommand: () => makeCommand$13
 });
-function makeCommand$11(ops = backup_exports$1) {
+function makeCommand$13(ops = backup_exports$1) {
 	return {
 		name: "backup restore",
 		summary: "restore the database from a backup (dry run unless --yes; the instance must be stopped)",
@@ -67435,19 +68603,19 @@ function makeCommand$11(ops = backup_exports$1) {
 		}
 	};
 }
-var command$11;
+var command$13;
 var init_backup_restore = __esmMin((() => {
 	init_src();
-	command$11 = makeCommand$11();
+	command$13 = makeCommand$13();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/upgrade.ts
 var upgrade_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$10,
-	makeCommand: () => makeCommand$10
+	command: () => command$12,
+	makeCommand: () => makeCommand$12
 });
-function makeCommand$10(ops = instance_upgrade_exports) {
+function makeCommand$12(ops = instance_upgrade_exports) {
 	return {
 		name: "upgrade",
 		summary: "upgrade a task to this runtime: backup, database migrations, instance.json (dry run unless --yes)",
@@ -67488,19 +68656,19 @@ function makeCommand$10(ops = instance_upgrade_exports) {
 		}
 	};
 }
-var command$10;
+var command$12;
 var init_upgrade = __esmMin((() => {
 	init_src();
-	command$10 = makeCommand$10();
+	command$12 = makeCommand$12();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/db-migrate.ts
 var db_migrate_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$9,
-	makeCommand: () => makeCommand$9
+	command: () => command$11,
+	makeCommand: () => makeCommand$11
 });
-function makeCommand$9(ops = instance_upgrade_exports) {
+function makeCommand$11(ops = instance_upgrade_exports) {
 	return {
 		name: "db migrate",
 		summary: "apply the pending database migrations after a backup (dry run unless --yes; the instance must be stopped)",
@@ -67535,19 +68703,19 @@ function makeCommand$9(ops = instance_upgrade_exports) {
 		}
 	};
 }
-var command$9;
+var command$11;
 var init_db_migrate = __esmMin((() => {
 	init_src();
-	command$9 = makeCommand$9();
+	command$11 = makeCommand$11();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/db-rebuild.ts
 var db_rebuild_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$8,
-	makeCommand: () => makeCommand$8
+	command: () => command$10,
+	makeCommand: () => makeCommand$10
 });
-function makeCommand$8(ops = instance_upgrade_exports) {
+function makeCommand$10(ops = instance_upgrade_exports) {
 	return {
 		name: "db rebuild",
 		summary: "move the database aside so that the next start rebuilds it from the sources on disk (needs --yes --confirm)",
@@ -67585,18 +68753,18 @@ function makeCommand$8(ops = instance_upgrade_exports) {
 		}
 	};
 }
-var command$8;
+var command$10;
 var init_db_rebuild = __esmMin((() => {
 	init_src();
-	command$8 = makeCommand$8();
+	command$10 = makeCommand$10();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/export.ts
 var export_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$7,
+	command: () => command$9,
 	exportLines: () => exportLines,
-	makeCommand: () => makeCommand$7
+	makeCommand: () => makeCommand$9
 });
 /** The text of `export`: where the file is, what it holds and how it was checked. */
 function exportLines(result) {
@@ -67610,7 +68778,7 @@ function exportLines(result) {
 		`(${modeNote(result.mode)})`
 	];
 }
-function makeCommand$7(ops = {
+function makeCommand$9(ops = {
 	exportQueryOf,
 	openWorkspace,
 	exportToFile
@@ -67705,20 +68873,20 @@ function makeCommand$7(ops = {
 		}
 	};
 }
-var command$7;
+var command$9;
 var init_export = __esmMin((() => {
 	init_src();
 	init_src$1();
 	init_sessions_list();
-	command$7 = makeCommand$7();
+	command$9 = makeCommand$9();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/verify-completion.ts
 var verify_completion_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$6,
+	command: () => command$8,
 	expectationMet: () => expectationMet,
-	makeCommand: () => makeCommand$6,
+	makeCommand: () => makeCommand$8,
 	verifyCompletionLines: () => verifyCompletionLines
 });
 /** True when `outcome` is the one that `expect` asks for. */
@@ -67741,7 +68909,7 @@ function verifyCompletionLines(result) {
 	if (c.evidence.length === 0) lines.push("no evidence recorded");
 	return lines;
 }
-function makeCommand$6(ops = data_exports) {
+function makeCommand$8(ops = data_exports) {
 	return {
 		name: "verify-completion",
 		summary: "check from observed evidence whether a run finished (exit 0 only when it matches --expect)",
@@ -67802,14 +68970,14 @@ function makeCommand$6(ops = data_exports) {
 		}
 	};
 }
-var TARGET_WIDTH, EVIDENCE_WIDTH, command$6;
+var TARGET_WIDTH, EVIDENCE_WIDTH, command$8;
 var init_verify_completion = __esmMin((() => {
 	init_src();
 	init_src$1();
 	init_sessions_list();
 	TARGET_WIDTH = 80;
 	EVIDENCE_WIDTH = 200;
-	command$6 = makeCommand$6();
+	command$8 = makeCommand$8();
 }));
 
 //#endregion
@@ -89844,10 +91012,10 @@ var init_server = __esmMin((() => {
 //#endregion
 //#region packages/cli/src/commands/mcp.ts
 var mcp_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$5,
-	makeCommand: () => makeCommand$5
+	command: () => command$7,
+	makeCommand: () => makeCommand$7
 });
-function makeCommand$5(deps = defaultDeps) {
+function makeCommand$7(deps = defaultDeps) {
 	return {
 		name: "mcp",
 		summary: "run the read-only MCP server of a task over stdio, or print the commands that register it with Claude Code",
@@ -89906,7 +91074,7 @@ function makeCommand$5(deps = defaultDeps) {
 		}
 	};
 }
-var defaultDeps, command$5;
+var defaultDeps, command$7;
 var init_mcp = __esmMin((() => {
 	init_src();
 	init_src$1();
@@ -89915,16 +91083,16 @@ var init_mcp = __esmMin((() => {
 		stdinIsTerminal: () => process.stdin.isTTY,
 		loadServer: () => Promise.resolve().then(() => (init_server(), server_exports))
 	};
-	command$5 = makeCommand$5();
+	command$7 = makeCommand$7();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/migrate-workspace.ts
 var migrate_workspace_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$4,
-	makeCommand: () => makeCommand$4
+	command: () => command$6,
+	makeCommand: () => makeCommand$6
 });
-function makeCommand$4(ops = migrate_workspace_exports$1) {
+function makeCommand$6(ops = migrate_workspace_exports$1) {
 	return {
 		name: "migrate-workspace",
 		summary: "convert pre-4.0 task workspaces (Python regex syntax, no instance.json), one with --task or all with --all; a dry run unless --apply",
@@ -89973,20 +91141,20 @@ function makeCommand$4(ops = migrate_workspace_exports$1) {
 		}
 	};
 }
-var command$4;
+var command$6;
 var init_migrate_workspace = __esmMin((() => {
 	init_src();
 	init_src$1();
-	command$4 = makeCommand$4();
+	command$6 = makeCommand$6();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/cleanup.ts
 var cleanup_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$3,
-	makeCommand: () => makeCommand$3
+	command: () => command$5,
+	makeCommand: () => makeCommand$5
 });
-function makeCommand$3(ops = cleanup_exports$1) {
+function makeCommand$5(ops = cleanup_exports$1) {
 	return {
 		name: "cleanup",
 		summary: "delete stale state, init leftovers, old logs, old backups, drained spool segments or old data (dry run unless --yes)",
@@ -90056,20 +91224,20 @@ function makeCommand$3(ops = cleanup_exports$1) {
 		}
 	};
 }
-var command$3;
+var command$5;
 var init_cleanup = __esmMin((() => {
 	init_src();
 	init_src$1();
-	command$3 = makeCommand$3();
+	command$5 = makeCommand$5();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/config-migrate.ts
 var config_migrate_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$2,
-	makeCommand: () => makeCommand$2
+	command: () => command$4,
+	makeCommand: () => makeCommand$4
 });
-function makeCommand$2(ops = config_exports) {
+function makeCommand$4(ops = config_exports) {
 	return {
 		name: "config migrate",
 		summary: "migrate config.json, runtime.json and instance.json to the newest schema version (dry run unless --yes)",
@@ -90104,19 +91272,19 @@ function makeCommand$2(ops = config_exports) {
 		}
 	};
 }
-var command$2;
+var command$4;
 var init_config_migrate = __esmMin((() => {
 	init_src();
-	command$2 = makeCommand$2();
+	command$4 = makeCommand$4();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/diagnostics.ts
 var diagnostics_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$1,
-	makeCommand: () => makeCommand$1
+	command: () => command$3,
+	makeCommand: () => makeCommand$3
 });
-function makeCommand$1(ops = diagnostics_exports$1) {
+function makeCommand$3(ops = diagnostics_exports$1) {
 	return {
 		name: "diagnostics",
 		summary: "write a diagnostics report (checks, status, health, redacted configuration, log tail) that is safe to share",
@@ -90152,17 +91320,17 @@ function makeCommand$1(ops = diagnostics_exports$1) {
 		}
 	};
 }
-var command$1;
+var command$3;
 var init_diagnostics = __esmMin((() => {
 	init_src();
-	command$1 = makeCommand$1();
+	command$3 = makeCommand$3();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/open.ts
 var open_exports = /* @__PURE__ */ __exportAll({
-	command: () => command,
-	makeCommand: () => makeCommand,
+	command: () => command$2,
+	makeCommand: () => makeCommand$2,
 	userOpenInputOf: () => userOpenInputOf,
 	userOpenResult: () => userOpenResult
 });
@@ -90194,7 +91362,7 @@ function userOpenResult(result, print) {
 		exitCode: result.exitCode
 	};
 }
-function makeCommand(app = app_exports) {
+function makeCommand$2(app = app_exports) {
 	return {
 		name: "open",
 		summary: "open the app in the browser (starting it when needed); --print gives a login URL instead",
@@ -90231,11 +91399,11 @@ function makeCommand(app = app_exports) {
 		}
 	};
 }
-var command;
+var command$2;
 var init_open = __esmMin((() => {
 	init_src();
 	init_start();
-	command = makeCommand();
+	command$2 = makeCommand$2();
 }));
 
 //#endregion
@@ -90432,6 +91600,218 @@ var init_config_user = __esmMin((() => {
 	OTHER_KEYS_HINT = "any other key: `caw configure --user --set KEY=JSON`";
 	getCommand = makeGetCommand();
 	setCommand = makeSetCommand();
+}));
+
+//#endregion
+//#region packages/cli/src/commands/events.ts
+var events_exports = /* @__PURE__ */ __exportAll({
+	command: () => command$1,
+	eventTextLine: () => eventTextLine,
+	kindsOf: () => kindsOf,
+	makeCommand: () => makeCommand$1
+});
+/** `--kind session,agent` or `--kind all` as the kinds to report (`null`: every kind). Throws `USAGE` for an unknown word. */
+function kindsOf(text) {
+	if (text === void 0) return DEFAULT_KINDS;
+	const words = text.split(",").map((word) => word.trim()).filter((word) => word !== "");
+	if (words.includes("all")) return null;
+	const kinds = CHANGE_KINDS.filter((kind) => words.includes(kind));
+	if (words.find((word) => !kinds.some((kind) => kind === word)) !== void 0 || kinds.length === 0) throw new McsError("USAGE", `--kind expects all or a comma-separated list of ${CHANGE_KINDS.join(", ")}`, {
+		hint: `usage: ${CLI_NAME} events --kind session,agent (${CLI_NAME} help events)`,
+		details: {
+			reason: "validation_failed",
+			flag: "--kind"
+		}
+	});
+	return kinds;
+}
+/** One line of text for a person: `2026-11-15T10:03:22Z #8841 session 3f2a9c1e waiting_input S-6a needs_you(permission)`. */
+function eventTextLine(event) {
+	if (event.type === "hello") return `${isoShort(event.serverTime)} hello instance ${short(event.instanceId)} epoch ${event.epoch} head #${String(event.headSeq)}`;
+	if (event.type === "reset") return `reset ${event.reason} head #${String(event.headSeq)}`;
+	if (event.type === "end") return `end head #${String(event.headSeq)} changes ${String(event.count)}`;
+	const head = `${isoShort(event.at)} #${String(event.seq)} ${event.kind} ${short(event.sessionId)}`;
+	if (event.session === null) return `${head} ${event.op}`;
+	const { state, rule, attention } = event.session;
+	const reason = attention.reason === null ? "" : `(${attention.reason})`;
+	return `${head} ${state} ${rule} ${attention.posture}${reason}`;
+}
+function makeCommand$1(ops = watch_exports) {
+	return {
+		name: "events",
+		summary: "print the changes of an instance as lines (NDJSON caw.event/1 with --json); read-only",
+		synopsis: "[--task SLUG] [--follow] [--since SEQ] [--kind session[,agent,...]|all]",
+		options: {
+			task: {
+				type: "string",
+				valueName: "SLUG",
+				required: true,
+				description: "the task to read (task scope)"
+			},
+			follow: {
+				type: "boolean",
+				description: "stay and print every change as it happens (Ctrl+C ends)"
+			},
+			since: {
+				type: "string",
+				valueName: "SEQ",
+				integer: [0, MAX_SEQ],
+				description: "replay the change log after this seq first (the headSeq of an earlier hello or end line)"
+			},
+			kind: {
+				type: "string",
+				valueName: "LIST",
+				description: `the kinds to print: all, or a comma-separated list of ${CHANGE_KINDS.join(", ")} (default: session)`
+			}
+		},
+		defaultScope: "user",
+		stream: "ndjson",
+		async run(ctx) {
+			const kinds = kindsOf(ctx.args.string("kind"));
+			const since = ctx.args.int("since");
+			const { emit } = ctx;
+			if (emit === void 0) throw new McsError("INTERNAL", "events needs the line output of the kernel");
+			const lines = ops.followEvents(ctx.op, {
+				task: ctx.args.string("task") ?? "",
+				follow: ctx.args.flag("follow"),
+				kinds,
+				...since === void 0 ? {} : { since },
+				...ctx.signal === void 0 ? {} : { signal: ctx.signal }
+			});
+			for await (const event of lines) if (!emit(ctx.json ? JSON.stringify(event) : eventTextLine(event))) break;
+			return {
+				data: null,
+				text: []
+			};
+		}
+	};
+}
+var DEFAULT_KINDS, MAX_SEQ, short, command$1;
+var init_events = __esmMin((() => {
+	init_src();
+	init_src$1();
+	init_sessions_list();
+	DEFAULT_KINDS = ["session"];
+	MAX_SEQ = 999999999999999;
+	short = (id) => id === null ? "-" : id.slice(0, 8);
+	command$1 = makeCommand$1();
+}));
+
+//#endregion
+//#region packages/cli/src/commands/wait.ts
+var wait_exports = /* @__PURE__ */ __exportAll({
+	NOT_TERMINAL_HINT: () => NOT_TERMINAL_HINT,
+	command: () => command,
+	makeCommand: () => makeCommand,
+	waitLines: () => waitLines
+});
+/** The result as text: one line, and the hint after a timeout that the completion check could not decide. */
+function waitLines(result) {
+	const subject = result.sessionId === null ? "session -" : `session ${result.sessionId.slice(0, 8)}`;
+	const parts = [{
+		met: `met: ${subject} reached ${result.until}`,
+		timeout: `timeout: ${subject} did not reach ${result.until}`,
+		ended: `ended: ${subject} is over and can no longer reach ${result.until}`,
+		missing: `missing: no such ${subject}`
+	}[result.outcome]];
+	if (result.state !== null) parts.push(`state ${result.state.state} (${result.state.rule})`);
+	if (result.attention !== null) {
+		const reason = result.attention.reason === null ? "" : `(${result.attention.reason})`;
+		parts.push(`attention ${result.attention.posture}${reason}`);
+	}
+	if (result.completion !== null) parts.push(`completion ${result.completion.outcome} (${result.completion.ruleId})`);
+	parts.push(result.alreadyTrue ? "already true" : `waited ${seconds(result.waitedMs)}`);
+	const lines = [parts.join(", ")];
+	if (result.outcome === "timeout" && result.until === "completed" && result.completion?.outcome === "not_terminal") lines.push(NOT_TERMINAL_HINT);
+	return lines;
+}
+function makeCommand(ops = watch_exports) {
+	return {
+		name: "wait",
+		summary: "wait until a session reaches a condition (exit 0 met, 4 timeout, 5 ended another way, 6 no such session)",
+		synopsis: `[--task SLUG] --session ID --until ${WAIT_UNTILS.join("|")} [--timeout DURATION] [--hold SECONDS] [--next] [--appear SECONDS]`,
+		options: {
+			task: {
+				type: "string",
+				valueName: "SLUG",
+				required: true,
+				description: "the task to read (task scope)"
+			},
+			session: {
+				type: "string",
+				valueName: "ID",
+				required: true,
+				description: "the full session id"
+			},
+			until: {
+				type: "string",
+				valueName: "CONDITION",
+				required: true,
+				choices: WAIT_UNTILS,
+				description: "needs_you, turn_ended, completed (proven by the completion check, never by a quiet transcript), failed or ended"
+			},
+			timeout: {
+				type: "string",
+				valueName: "DURATION",
+				description: "how long to wait: 45, 45s, 30m, 2h, up to 7d (default 30m); 0 checks once and does not wait"
+			},
+			hold: {
+				type: "string",
+				valueName: "SECONDS",
+				integer: [0, MAX_SECONDS],
+				description: "how long the condition must keep holding before it counts (default 3 for needs_you, else 0)"
+			},
+			next: {
+				type: "boolean",
+				description: "the condition must become true after the wait began; a condition that already holds does not count"
+			},
+			appear: {
+				type: "string",
+				valueName: "SECONDS",
+				integer: [0, MAX_SECONDS],
+				description: "how long the session may take to appear before the wait ends with exit code 6 (default 30)"
+			}
+		},
+		defaultScope: "user",
+		async run(ctx) {
+			const until = WAIT_UNTILS.find((value) => value === ctx.args.string("until"));
+			if (until === void 0) throw new McsError("INTERNAL", "wait was run without a condition");
+			const timeoutText = ctx.args.string("timeout");
+			const timeoutMs = timeoutText === void 0 ? WAIT_TIMEOUT_DEFAULT_MS : parseDuration(timeoutText);
+			if (timeoutMs === null) throw new McsError("USAGE", `--timeout expects a duration from 0 to 7d such as 45, 45s, 30m or 2h`, {
+				hint: `usage: ${CLI_NAME} wait --session ID --until ${until} --timeout 30m (${CLI_NAME} help wait)`,
+				details: {
+					reason: "validation_failed",
+					flag: "--timeout"
+				}
+			});
+			const hold = ctx.args.int("hold");
+			const appear = ctx.args.int("appear");
+			const result = await ops.waitFor(ctx.op, {
+				task: ctx.args.string("task") ?? "",
+				sessionId: ctx.args.string("session") ?? "",
+				until,
+				timeoutMs,
+				holdMs: hold === void 0 ? until === "needs_you" ? WAIT_HOLD_DEFAULT_MS : 0 : hold * 1e3,
+				next: ctx.args.flag("next"),
+				appearMs: appear === void 0 ? WAIT_APPEAR_DEFAULT_MS : appear * 1e3
+			});
+			return {
+				data: result,
+				text: waitLines(result),
+				exitCode: waitExitCode(result.outcome)
+			};
+		}
+	};
+}
+var MAX_SECONDS, NOT_TERMINAL_HINT, seconds, command;
+var init_wait = __esmMin((() => {
+	init_src();
+	init_src$1();
+	MAX_SECONDS = 86400;
+	NOT_TERMINAL_HINT = `hint: no SessionEnd hook, daemon job state or attempts row was observed, so the session is not proven complete; wait for --until turn_ended, or install the hooks (${CLI_NAME} help hooks install)`;
+	seconds = (ms) => `${String(Math.round(ms / 1e3))}s`;
+	command = makeCommand();
 }));
 
 //#endregion
@@ -90715,6 +92095,14 @@ const REGISTRY = [
 	{
 		names: ["config set"],
 		load: async () => ({ command: (await Promise.resolve().then(() => (init_config_user(), config_user_exports))).setCommand })
+	},
+	{
+		names: ["events"],
+		load: () => Promise.resolve().then(() => (init_events(), events_exports))
+	},
+	{
+		names: ["wait"],
+		load: () => Promise.resolve().then(() => (init_wait(), wait_exports))
 	}
 ];
 /** The options of every command (01 6.2). `--config FILE` is not here: it is the legacy flat-config flag, or `init`'s seed. */
@@ -90731,7 +92119,7 @@ const GLOBAL_OPTIONS = {
 	},
 	user: {
 		type: "boolean",
-		description: `act on the ${PRODUCT_NAME} app instance (the default of start, stop, restart, status, serve, verify, doctor and check)`
+		description: `act on the ${PRODUCT_NAME} app instance (the default of start, stop, restart, status, serve, verify, doctor, check, events and wait)`
 	},
 	json: {
 		type: "boolean",
@@ -90991,7 +92379,7 @@ function cliErrorOf(error) {
 function reportFailure(run, error) {
 	const raw = cliErrorOf(error);
 	const cli = run.scope === "user" ? appErrorOf(raw) : raw;
-	if (run.json) renderEnvelope(errorEnvelope(run.command === "" ? "mcs" : run.command, cli));
+	if (run.json) renderEnvelope(errorEnvelope(run.command === "" ? "mcs" : run.command, cli), run.stream);
 	else {
 		renderError$1(cli);
 		if (process.env["MCS_DEBUG"] === "1" && error instanceof Error && error.stack !== void 0) printErrorLine(error.stack);
@@ -91009,13 +92397,32 @@ function appResultOf(result) {
 	};
 }
 function renderResult(def, json, result) {
-	if (json) renderEnvelope(resultEnvelope(def.name, result));
-	else {
+	if (json) {
+		if (def.stream === void 0) renderEnvelope(resultEnvelope(def.name, result));
+	} else {
 		renderWarnings(result.warnings ?? []);
 		if (result.legacy !== void 0) renderLegacy(result.legacy);
 		else renderLines(result.text ?? []);
 	}
 	return result.exitCode ?? 0;
+}
+/**
+* The output of a stream command: `emit` writes one line at once, and the signal aborts when stdout fails (the reader of the
+* pipe went away), after which `emit` writes nothing and answers `false`.
+*/
+function streamOutput() {
+	const closed = new AbortController();
+	watchStdoutClosed(() => {
+		closed.abort();
+	});
+	return {
+		signal: closed.signal,
+		emit: (line) => {
+			if (closed.signal.aborted) return false;
+			printLine(line);
+			return !closed.signal.aborted;
+		}
+	};
 }
 function unknownCommand(words, argv) {
 	const typed = words[0] ?? argv[0] ?? "";
@@ -91030,9 +92437,12 @@ function helpHint() {
 * use in `withScopeNote` and its tests in `main.test.ts` in 4.3.0 (the removal date of ADR 0092).
 */
 const LEGACY_NAME_NOTE = `without --task, --repo or --root this command now acts on the ${PRODUCT_NAME} app (before it acted on the task 'default'); pass --task default to keep the old behaviour`;
+/** Commands that came with the app: they never acted on the task `default`, so the note would be untrue for them. */
+const NEW_WITH_THE_APP = /* @__PURE__ */ new Set(["events", "wait"]);
 /** The result with the note appended to its warnings, when the program is `mcs` and nobody chose the app: the default did. */
-function withScopeNote(result, resolution, paths) {
+function withScopeNote(def, result, resolution, paths) {
 	if ((paths.program ?? "mcs") !== "mcs" || resolution.scope !== "user" || !resolution.defaulted) return result;
+	if (NEW_WITH_THE_APP.has(def.name)) return result;
 	return {
 		...result,
 		warnings: [...result.warnings ?? [], LEGACY_NAME_NOTE]
@@ -91056,6 +92466,7 @@ async function dispatch(argv, paths, run) {
 	}
 	const def = await loadCommand(found.entry);
 	run.command = def.name;
+	run.stream = def.stream !== void 0;
 	if (def.interruptible === "command") run.releaseInterrupt();
 	const parsed = parseCommandArgs(def, argv.slice(found.consumed));
 	const { args } = parsed;
@@ -91069,6 +92480,7 @@ async function dispatch(argv, paths, run) {
 	run.scope = resolution.scope;
 	const op = opContextOf(args, paths, resolution.scope);
 	run.log = op.log;
+	const output = def.stream === void 0 ? null : streamOutput();
 	const result = await def.run({
 		op,
 		args,
@@ -91076,10 +92488,15 @@ async function dispatch(argv, paths, run) {
 		deps: depsOf(op),
 		json: run.json,
 		globalOptions: GLOBAL_OPTIONS,
-		catalog
+		catalog,
+		...output === null ? {} : {
+			emit: output.emit,
+			signal: output.signal
+		}
 	});
+	if (output?.signal.aborted === true) return result.exitCode ?? 0;
 	const worded = resolution.scope === "user" ? appResultOf(result) : result;
-	return renderResult(def, run.json, withScopeNote(worded, resolution, paths));
+	return renderResult(def, run.json, withScopeNote(def, worded, resolution, paths));
 }
 /**
 * Runs one CLI call and returns its exit code (the caller sets `process.exitCode`; nothing here calls `process.exit`
@@ -91092,6 +92509,7 @@ async function main(argv, paths) {
 	const run = {
 		command: leadingWords(argv)[0] ?? "",
 		json: wantsJson(argv),
+		stream: false,
 		log: null,
 		scope: null,
 		releaseInterrupt: () => {

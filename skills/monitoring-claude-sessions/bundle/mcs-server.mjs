@@ -15962,6 +15962,8 @@ var DbError = class extends Error {
 	constraint;
 	version;
 	sqliteCode;
+	table;
+	constraintTarget;
 	constructor(code, message, details = {}) {
 		super(message, details.cause === void 0 ? void 0 : { cause: details.cause });
 		this.name = "DbError";
@@ -15969,6 +15971,8 @@ var DbError = class extends Error {
 		this.constraint = details.constraint;
 		this.version = details.version;
 		this.sqliteCode = details.sqliteCode;
+		this.table = details.table;
+		this.constraintTarget = details.constraintTarget;
 	}
 };
 /** True for a `DbError`, and, when `code` is given, only for that code. */
@@ -16144,36 +16148,89 @@ function classify$1(errcode) {
 		};
 	}
 }
-function fromErrcode(errcode) {
+const IDENT = "[A-Za-z_][A-Za-z0-9_]*";
+const COLUMN = `${IDENT}[.]${IDENT}`;
+/** `t.a, t.b` (UNIQUE, PRIMARY KEY, NOT NULL) or `index 'name'` (a unique index over expressions). */
+const COLUMNS_OR_INDEX = new RegExp(`^(?:${COLUMN}(?:, ${COLUMN})*|index '${IDENT}')$`);
+const DATATYPE_COLUMN = new RegExp(`^cannot store [A-Z]+ value in [A-Z]+ column (${COLUMN})$`);
+/** The statements that write one table, with the name of the table right after their first keywords. */
+const WS = "[ 	\r\n]";
+const WRITTEN_TABLE = new RegExp(`^${WS}*(?:INSERT(?:${WS}+OR${WS}+[A-Za-z]+)?${WS}+INTO|REPLACE${WS}+INTO|UPDATE(?:${WS}+OR${WS}+[A-Za-z]+)?|DELETE${WS}+FROM)${WS}+(${IDENT})(?=${WS}|[(]|$)`, "i");
+/** One line of printable ASCII: the name or the expression of a CHECK as a migration writes it. */
+const CHECK_TEXT = /^[ -~]+$/;
+const CHECK_TEXT_MAX = 120;
+/**
+* What the message of a constraint failure names, kept only in the exact form SQLite builds it from the schema:
+* `UNIQUE constraint failed: t.a, t.b`, `NOT NULL constraint failed: t.c`, `CHECK constraint failed: <the name or the
+* expression of the CREATE TABLE>`, `cannot store TEXT value in INTEGER column t.c`. SQLite puts no value of the row into
+* these texts. A message of any other form gives nothing: the text a trigger raises, a foreign key failure (which names
+* nothing), or words that do not belong to the kind of the result code.
+*/
+function constraintTargetOf(kind, message) {
+	const after = (prefix) => message.startsWith(prefix) ? message.slice(prefix.length) : void 0;
+	switch (kind) {
+		case "unique": {
+			const rest = after("UNIQUE constraint failed: ");
+			return rest !== void 0 && COLUMNS_OR_INDEX.test(rest) ? rest : void 0;
+		}
+		case "notnull": {
+			const rest = after("NOT NULL constraint failed: ");
+			return rest !== void 0 && COLUMNS_OR_INDEX.test(rest) ? rest : void 0;
+		}
+		case "check": {
+			const rest = after("CHECK constraint failed: ");
+			return rest !== void 0 && CHECK_TEXT.test(rest) ? rest.slice(0, CHECK_TEXT_MAX) : void 0;
+		}
+		case "datatype": return DATATYPE_COLUMN.exec(message)?.[1];
+		case "foreignkey":
+		case "other": return;
+	}
+}
+/** The table a statement writes, from its first keywords; undefined for any other statement (a WITH, a script, a quoted name). */
+function writtenTableOf(statement) {
+	return statement === void 0 ? void 0 : WRITTEN_TABLE.exec(statement)?.[1];
+}
+function fromErrcode(errcode, message, statement) {
 	const sqliteCode = sqliteName(errcode);
 	const mapped = classify$1(errcode);
-	return new DbError(mapped.code, `${mapped.text} (${sqliteCode})`, {
+	const text = `${mapped.text} (${sqliteCode})`;
+	if (mapped.constraint === void 0) return new DbError(mapped.code, text, { sqliteCode });
+	const table = writtenTableOf(statement);
+	const constraintTarget = message === void 0 ? void 0 : constraintTargetOf(mapped.constraint, message);
+	return new DbError(mapped.code, text, {
 		sqliteCode,
-		...mapped.constraint === void 0 ? {} : { constraint: mapped.constraint }
+		constraint: mapped.constraint,
+		...table === void 0 ? {} : { table },
+		...constraintTarget === void 0 ? {} : { constraintTarget }
 	});
 }
 /**
 * Maps a `node:sqlite` error (`code: 'ERR_SQLITE_ERROR'`, numeric `errcode`) to a DbError. The message is built from the
 * code only: the SQLite message can name a column or echo a CHECK expression. A SQLite error without a usable `errcode`
 * becomes `db_io` without a cause (its message can still hold data); any other error becomes `db_io` and keeps the cause.
+* A constraint error also carries the table of `statement` (the text of the statement that failed, when the caller has it)
+* and what the SQLite message named, as names of the schema (`DbError.table`, `DbError.constraintTarget`).
 */
-function toDbError(error) {
+function toDbError(error, statement) {
 	if (error instanceof DbError) return error;
 	const errcode = errcodeOf(error);
-	if (errcode !== void 0) return fromErrcode(errcode);
+	if (errcode !== void 0) return fromErrcode(errcode, error instanceof Error ? error.message : void 0, statement);
 	if (isSqliteError(error)) return new DbError("db_io", "database operation failed");
 	return new DbError("db_io", "database operation failed", { cause: error });
 }
 /** A SQLite failure becomes a DbError; any other error (a programming error: closed database, out of range) is kept. */
-function mapError$1(error) {
-	return isSqliteError(error) ? toDbError(error) : error;
+function mapError$1(error, statement) {
+	return isSqliteError(error) ? toDbError(error, statement) : error;
 }
-/** Runs `fn`; a SQLite failure becomes a DbError, any other error (a programming error) passes through untouched. */
-function guard(fn) {
+/**
+* Runs `fn`; a SQLite failure becomes a DbError, any other error (a programming error) passes through untouched.
+* `statement` is the text of the prepared statement that `fn` runs: a constraint error then names its table.
+*/
+function guard(fn, statement) {
 	try {
 		return fn();
 	} catch (error) {
-		throw mapError$1(error);
+		throw mapError$1(error, statement);
 	}
 }
 function isPositional(params) {
@@ -16183,17 +16240,17 @@ function isThenable(value) {
 	return (typeof value === "object" || typeof value === "function") && value !== null && "then" in value && typeof value.then === "function";
 }
 function noop() {}
-function wrapStatement(raw) {
+function wrapStatement(raw, sql) {
 	return {
 		run: (params) => {
-			const result = guard(() => params === void 0 ? raw.run() : isPositional(params) ? raw.run(...params) : raw.run(params));
+			const result = guard(() => params === void 0 ? raw.run() : isPositional(params) ? raw.run(...params) : raw.run(params), sql);
 			return {
 				changes: Number(result.changes),
 				lastInsertRowid: Number(result.lastInsertRowid)
 			};
 		},
-		get: (params) => guard(() => params === void 0 ? raw.get() : isPositional(params) ? raw.get(...params) : raw.get(params)),
-		all: (params) => guard(() => params === void 0 ? raw.all() : isPositional(params) ? raw.all(...params) : raw.all(params))
+		get: (params) => guard(() => params === void 0 ? raw.get() : isPositional(params) ? raw.get(...params) : raw.get(params), sql),
+		all: (params) => guard(() => params === void 0 ? raw.all() : isPositional(params) ? raw.all(...params) : raw.all(params), sql)
 	};
 }
 /** Undoes a failed transaction step. A failing undo is dropped: the caller rethrows the original error (ADR 0064 5). */
@@ -16257,7 +16314,7 @@ function openSqlite(path, opts) {
 				cache.set(sql, cached);
 				return cached;
 			}
-			const statement = wrapStatement(guard(() => raw.prepare(sql)));
+			const statement = wrapStatement(guard(() => raw.prepare(sql)), sql);
 			if (cache.size >= 200) {
 				const oldest = cache.keys().next();
 				if (oldest.done !== true) cache.delete(oldest.value);
@@ -26518,6 +26575,14 @@ var EventsRepo = class {
 			to: query.receivedAt + query.windowMs
 		}) ?? null;
 	}
+	/**
+	* The time of the newest record or hook event stored for the session, of any of its agents; `null` when it has none
+	* (`idx_events_session_ts`). A note of the monitor (`sources` 4 alone) is not activity of the session and is skipped.
+	*/
+	newestActivityAt(ctx, sessionId) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare("SELECT ts FROM events WHERE session_id = ? AND (sources & 3) != 0 ORDER BY ts DESC, id DESC LIMIT 1").get([sessionId])?.ts ?? null;
+	}
 	/** Identity reset of a file (02 5.3): deletes the rows that only the transcript knew about, and returns how many. */
 	deleteTranscriptOnly(ctx, _tx, fileId) {
 		this.#db.assertScope(ctx);
@@ -26897,6 +26962,74 @@ var TurnsRepo = class {
 		if (this.#db.driver.prepare("SELECT id FROM agents WHERE id = ? AND session_id = ?").get([agentId, sessionId]) === void 0) throw new DbError("db_constraint", "the agent does not exist in this session", { constraint: "foreignkey" });
 	}
 };
+
+//#endregion
+//#region packages/engine/src/ingest/commit-failure.ts
+const ERROR_NAME = /^[A-Za-z][A-Za-z0-9]{0,39}$/;
+/** Reads the names out of `error`. The message of an error that is not a `DbError` is never read: it can carry data. */
+function describeFailure(error) {
+	if (isDbError(error)) {
+		const ownCheck = error.code === "db_constraint" && error.sqliteCode === void 0;
+		return {
+			code: error.code,
+			constraint: error.constraint ?? null,
+			sqliteCode: error.sqliteCode ?? null,
+			table: error.table ?? null,
+			target: error.constraintTarget ?? (ownCheck ? error.message : null)
+		};
+	}
+	return {
+		code: error instanceof Error && ERROR_NAME.test(error.name) ? error.name : "unknown",
+		constraint: null,
+		sqliteCode: null,
+		table: null,
+		target: null
+	};
+}
+const EVENTS_NAMED = 6;
+/** The event kinds of an item, each once, in order: `activity, tool.start`. */
+function eventKinds(item) {
+	const kinds = [...new Set(item.events.map((event) => event.k))];
+	return kinds.length > EVENTS_NAMED ? [...kinds.slice(0, EVENTS_NAMED), "more"] : kinds;
+}
+/** The value of a log field: the logger keeps only `[\w.:/@-]`, at most 128 characters (05 5.3 S-LOG-1). */
+function logSafe(text) {
+	return text.replace(/[^\w.:/@-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 128);
+}
+/**
+* The fields of `ingest_commit_failed`, within the closed field list of the logger: `code` (the error), `status` (the SQLite
+* result name, else the kind of the constraint), `phase` (`<table>/<what SQLite named>`), `kind` (`<batch source>/<item
+* kind>/<event kinds>` when one item failed, else the batch source) and `count` (the items of the failed transaction).
+*/
+function commitFailureLogFields(failure, attempt) {
+	const status = failure.sqliteCode ?? failure.constraint;
+	const where = [failure.table, failure.target].filter((part) => part !== null).join("/");
+	const [only] = attempt.items;
+	const what = attempt.items.length === 1 && only !== void 0 ? `${attempt.source}/${only.kind}/${eventKinds(only).join(":") || "none"}` : attempt.source;
+	return {
+		code: failure.code,
+		...status === null ? {} : { status: logSafe(status) },
+		...where === "" ? {} : { phase: logSafe(where) },
+		kind: logSafe(what),
+		count: attempt.items.length
+	};
+}
+/**
+* The detail of a `PERSIST_FAILED` record, at most 200 code points:
+* `item could not be stored (db_constraint check; tool_calls; summary IS NULL OR length(summary) <= 160; transcript record: tool.start)`.
+*/
+function persistFailedDetail(failure, source, item) {
+	const error = failure.constraint === null ? failure.code : `${failure.code} ${failure.constraint}`;
+	const kinds = item === void 0 ? [] : eventKinds(item);
+	const what = item === void 0 ? source : `${source} ${item.kind}${kinds.length === 0 ? "" : `: ${kinds.join(", ")}`}`;
+	const parts = [
+		error,
+		failure.table,
+		failure.target === null ? null : clipCodePoints$1(failure.target, 80),
+		what
+	];
+	return clipCodePoints$1(`item could not be stored (${parts.filter((part) => part !== null).join("; ")})`, 200);
+}
 
 //#endregion
 //#region packages/engine/src/ingest/dedupe.ts
@@ -27649,6 +27782,20 @@ function changedSessionPatch(row, wanted) {
 	if (wanted.projectId !== void 0 && wanted.projectId !== row.projectId) patch.projectId = wanted.projectId;
 	return patch;
 }
+/** Where a dropped item was read: the transcript file and the offset of its line, or the spool segment; and its session. */
+function referenceOf(item, origin) {
+	const row = item?.rows.find((r) => r.t === "event");
+	const eventRow = row?.t === "event" ? row.row : void 0;
+	const event = item?.events.find((e) => "sessionId" in e);
+	const sessionUid = eventRow?.sessionUid ?? item?.derive?.sessionId ?? (event === void 0 ? null : event.sessionId);
+	const fileId = origin?.kind === "transcript" ? origin.fileId : null;
+	return {
+		...fileId === null ? {} : { fileId },
+		...fileId !== null && eventRow?.fileId === fileId && eventRow.byteOffset !== null ? { byteOffset: eventRow.byteOffset } : {},
+		...origin?.kind === "spool" ? { segment: origin.segment } : {},
+		...typeof sessionUid === "string" && sessionUid.length === 36 ? { sessionUid } : {}
+	};
+}
 function createIngestWriter(options) {
 	const { db, scope } = options;
 	const cfg = options.lifecycle ?? DEFAULT_LIFECYCLE_CFG;
@@ -27958,7 +28105,7 @@ function createIngestWriter(options) {
 			toolUseId,
 			name: modelRow.name ?? nameRow?.toolName ?? "unknown",
 			mcpServer: null,
-			summary: event.k === "tool.start" ? event.summary ?? null : null,
+			summary: event.k === "tool.start" && event.summary !== void 0 ? clipCodePoints$1(event.summary, 160) : null,
 			inputHash: modelRow.inputHash,
 			inputBytes: null,
 			startedAt: modelRow.startedAt,
@@ -28353,6 +28500,25 @@ function createIngestWriter(options) {
 			since: first
 		};
 	}
+	/**
+	* `sessions.last_activity_at` (02 7.3; CAW-147, UI review R-36): the newest of the activity of the main agent, the hook
+	* events of the session, the activity of every agent of the session (a subagent or a workflow agent that still writes
+	* after the last record of its parent) and the newest record or hook event stored for the session (a record that closes
+	* a turn is no activity fact, but a timeline that shows it after the "last activity" contradicts itself). So no stored
+	* record or hook event of a session is later than its last activity, in whatever order its files arrive.
+	*
+	* The value is derived from this evidence every time and not accumulated: the time a row was created with is only a
+	* stand-in while nothing is known (the first thing seen of a session may carry no time of its own, as the meta file of a
+	* subagent, and then that time is the clock of the ingest), and a row that an earlier version stored too early or too
+	* late is put right the next time its session is derived. A note of the monitor, the mtime of a file and the time of a
+	* poll or of the ingest are bookkeeping and never count.
+	*/
+	function lastActivityOf(w, startedAt, stored) {
+		const facts = w.model.session;
+		let newest = maxOf(facts.lastActivity?.at, facts.lastHookAt, events.newestActivityAt(scope, w.rowId));
+		for (const agent of Object.values(w.model.agents)) newest = maxOf(newest, agent.lastActivity?.at);
+		return Math.max(startedAt, Number.isFinite(newest) ? newest : stored);
+	}
 	function finalizeSession(c, w) {
 		const now = c.tx.now;
 		const views = deriveModel(w.model, now, cfg, { costStateTrailing: costStates.sessionTrailing(scope, w.rowId) });
@@ -28401,7 +28567,7 @@ function createIngestWriter(options) {
 		if (row !== void 0) {
 			const startedAt = Math.min(row.startedAt, w.startedAt);
 			const pid = facts.claudePid?.value;
-			const lastActivityAt = Math.max(startedAt, maxOf(row.lastActivityAt, facts.lastActivity?.at, facts.lastHookAt));
+			const lastActivityAt = lastActivityOf(w, startedAt, row.lastActivityAt);
 			const projectId = row.projectId === null && w.project !== void 0 ? projects.ensure(scope, c.tx, {
 				projectKey: w.project.key,
 				dirName: w.project.dirName,
@@ -28607,9 +28773,13 @@ function createIngestWriter(options) {
 			throw error;
 		}
 	}
-	/** The one item that cannot be stored: recorded by reference, its cursor advances, the pipeline goes on (02 4.6 step 7). */
-	function dropPoison(batch, error) {
-		const code = isDbError(error) ? error.code : "unknown";
+	/**
+	* The one item that cannot be stored: recorded by reference, its cursor advances, the pipeline goes on (02 4.6 step 7). The
+	* record names what failed (the constraint and the table SQLite named, the kind of the item) and where the item was read
+	* (`origin` is the cursor of the batch it was split from), never a value of the item.
+	*/
+	function dropPoison(batch, error, origin) {
+		const [item] = batch.items;
 		try {
 			withWriteTx(db, scope, (tx) => {
 				const c = {
@@ -28633,26 +28803,36 @@ function createIngestWriter(options) {
 				recordError(c, {
 					code: "PERSIST_FAILED",
 					source: "writer",
-					...batch.cursor?.kind === "spool" ? { segment: batch.cursor.segment } : {},
-					...batch.cursor?.kind === "transcript" ? { fileId: batch.cursor.fileId } : {},
-					detail: `item could not be stored (${code})`
+					...referenceOf(item, batch.cursor ?? origin),
+					detail: persistFailedDetail(describeFailure(error), batch.source, item)
 				});
 				if (batch.cursor !== void 0) applyCursor(c, batch.cursor);
 				finalizeHealth(c, [batch.source]);
 			});
 		} catch (second) {
-			options.logger?.error("ingest_drop_failed", { code: isDbError(second) ? second.code : "unknown" });
+			options.logger?.error("ingest_drop_failed", commitFailureLogFields(describeFailure(second), {
+				source: batch.source,
+				items: batch.items
+			}));
 		}
 	}
-	function noteFailure(error) {
+	/**
+	* Counts the failure and logs what failed in names only (`commitFailureLogFields`): the error, the constraint and the table
+	* SQLite named, the source of the batches and, when the transaction held one item, the kind of that item.
+	*/
+	function noteFailure(error, group) {
 		stats.failures += 1;
-		const code = isDbError(error) ? error.code : error instanceof Error ? error.name : "unknown";
+		const failure = describeFailure(error);
 		stats.lastError = {
-			code,
+			code: failure.code,
 			at: db.clock.now()
 		};
 		const diskFull = isDbError(error) && error.code === "db_full" || error instanceof Error && error.message.includes("ENOSPC");
-		options.logger?.warn("ingest_commit_failed", { code });
+		const sources = [...new Set(group.map(({ batch }) => batch.source))];
+		options.logger?.warn("ingest_commit_failed", commitFailureLogFields(failure, {
+			source: sources.length === 1 && sources[0] !== void 0 ? sources[0] : "mixed",
+			items: group.flatMap(({ batch }) => batch.items)
+		}));
 		return { diskFull };
 	}
 	/** Commits `group`; on a failure retries with backoff, then splits, down to the single item (02 4.6 step 7). */
@@ -28667,7 +28847,7 @@ function createIngestWriter(options) {
 				stats.paused = false;
 				return true;
 			} catch (error) {
-				const { diskFull } = noteFailure(error);
+				const { diskFull } = noteFailure(error, group);
 				if (diskFull) {
 					stats.paused = true;
 					pausedUntil = Date.now() + dbErrorPauseMs;
@@ -28682,6 +28862,7 @@ function createIngestWriter(options) {
 				const [only] = group;
 				if (group.length === 1 && only !== void 0) {
 					const { batch } = only;
+					const origin = batch.cursor ?? only.origin;
 					if (batch.items.length > 1) {
 						const half = Math.ceil(batch.items.length / 2);
 						const first = {
@@ -28695,9 +28876,16 @@ function createIngestWriter(options) {
 							bytes: batch.bytes / 2,
 							...batch.cursor === void 0 ? {} : { cursor: batch.cursor }
 						};
-						return await process([{ batch: first }], 1) && await process([{ batch: second }], 1);
+						const from = origin === void 0 ? {} : { origin };
+						return await process([{
+							batch: first,
+							...from
+						}], 1) && await process([{
+							batch: second,
+							...from
+						}], 1);
 					}
-					dropPoison(batch, error);
+					dropPoison(batch, error, origin);
 					return true;
 				}
 				for (const part of group) if (!await process([part], 1)) return false;
@@ -47951,6 +48139,10 @@ const NODE_SEAMS = {
 	homeDirs: [],
 	tailLines
 };
+
+//#endregion
+//#region packages/engine/src/reader/change-feed.ts
+const IDLE_TIMEOUT_MS = STREAM_HEARTBEAT_MS * 2.5;
 
 //#endregion
 //#region packages/engine/src/platform/browser.ts
