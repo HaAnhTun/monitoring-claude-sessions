@@ -100,6 +100,9 @@ export function fakeAssessment(
   };
 }
 
+/** An entry of the fake transcript; `injected` marks the text of a record that the client wrote itself. */
+export type FakeEntry = DisplayEntry & { readonly injected?: boolean };
+
 export interface FakeMonitorSession {
   readonly state: Partial<StateAssessment> & Pick<StateAssessment, 'rule' | 'state'>;
   readonly lastActivityAt?: string | undefined;
@@ -116,7 +119,7 @@ export class FakeMonitor implements MonitorPort {
   /** True: `session` throws, as a query over a closed database does. */
   broken = false;
   readonly #sessions = new Map<string, MonitorSession>();
-  readonly #transcripts = new Map<string, { entries: DisplayEntry[]; from: number; partial: boolean }>();
+  readonly #transcripts = new Map<string, { entries: FakeEntry[]; from: number; partial: boolean }>();
   readonly #changes = new Set<() => void>();
 
   setSession(sessionId: string, row: FakeMonitorSession): void {
@@ -136,11 +139,7 @@ export class FakeMonitor implements MonitorPort {
   }
 
   /** The entries of the transcript from the index `from` on. */
-  setTranscript(
-    sessionId: string,
-    entries: readonly DisplayEntry[],
-    o: { from?: number; partial?: boolean } = {},
-  ): void {
+  setTranscript(sessionId: string, entries: readonly FakeEntry[], o: { from?: number; partial?: boolean } = {}): void {
     this.#transcripts.set(sessionId, { entries: [...entries], from: o.from ?? 0, partial: o.partial ?? false });
   }
 
@@ -160,7 +159,11 @@ export class FakeMonitor implements MonitorPort {
     const transcript = this.#transcripts.get(query.sessionId);
     if (transcript === undefined) return Promise.resolve(null);
     const { entries, from, partial } = transcript;
-    return Promise.resolve({ events: entries.map((entry, i) => ({ i: from + i, ...entry })), from, partial });
+    // as the window of the transcript does: a skipped entry keeps its index
+    const events = entries.flatMap(({ injected, ...entry }, i) =>
+      injected === true && query.skipInjected === true ? [] : [{ i: from + i, ...entry }],
+    );
+    return Promise.resolve({ events, from, partial });
   }
 
   onChange(listener: () => void): () => void {

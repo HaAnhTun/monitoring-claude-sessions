@@ -130,12 +130,17 @@ function startedBy(turn: Pick<SubmittedTurn, 'submittedAt' | 'baseline'>, seen: 
   return row.toolCallCount > baseline.toolCallCount || (total !== null && total > (baseline.usageTotal ?? 0));
 }
 
-/** The monitor saw the turn of the prompt end: what it says is newer than the prompt. */
+/**
+ * The monitor saw the turn of the prompt end: what it says is newer than the prompt. The `since` of S-8b does not say that:
+ * it is the time the registry was last observed, which every change and every repeat renews while the importer may still
+ * show the turn before. Only the records speak for that rule.
+ */
 function endedSince(turn: SubmittedTurn, seen: Seen): boolean {
   const { row, readiness } = seen;
   if (row === null || readiness.via !== 'turn_ended') return false;
-  const since = row.state.since;
-  return atOrAfter(row.lastActivityAt, turn.submittedAt) || (since !== null && atOrAfter(since, turn.submittedAt));
+  if (atOrAfter(row.lastActivityAt, turn.submittedAt)) return true;
+  const { rule, since } = row.state;
+  return rule !== 'S-8b' && since !== null && atOrAfter(since, turn.submittedAt);
 }
 
 export function createTurnWatcher(deps: TurnWatcherDeps): TurnWatcher {

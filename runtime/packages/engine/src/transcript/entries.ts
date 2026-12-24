@@ -156,6 +156,14 @@ export function recordTimestamp(record: unknown): string {
   return typeof stamp === 'string' ? stamp : '';
 }
 
+/**
+ * A record that the client wrote on its own: a loaded skill or a caveat (`isMeta`), the summary of a compaction
+ * (`isCompactSummary`). Its `user` text is shown as a `prompt` entry, but nobody asked it; the importer stores it as meta.
+ */
+export function isInjectedRecord(record: unknown): boolean {
+  return isPlain(record) && (record['isMeta'] === true || record['isCompactSummary'] === true);
+}
+
 /** The `message.content` of a record: undefined unless `message` is an object. */
 function contentOf(record: Plain): unknown {
   const message = record['message'];

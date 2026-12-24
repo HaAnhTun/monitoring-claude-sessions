@@ -186,7 +186,15 @@ export async function readResult(request: ResultRequest): Promise<ControlResultR
   for (;;) {
     const ended = request.turnEnded();
     const window = await monitor.window(
-      { sessionId, agent: 'main', after: -1, limit: WINDOW_ENTRIES, textChars: WINDOW_TEXT_CHARS },
+      {
+        sessionId,
+        agent: 'main',
+        after: -1,
+        limit: WINDOW_ENTRIES,
+        textChars: WINDOW_TEXT_CHARS,
+        // a skill or a compaction writes a `user` record in the middle of a turn: it does not end that turn
+        skipInjected: true,
+      },
       signal,
     );
     const found = window === null ? NOTHING : extract(window, request);

@@ -236,6 +236,27 @@ describe('window ranges (03 7.3 step 3)', () => {
     expect(head.next).toBe(all.length);
   });
 
+  it('leaves out the text of injected user records for a caller that reads prompts, keeping the indexes', async () => {
+    const user = (n: number, content: unknown, extra: Record<string, boolean> = {}): string =>
+      JSON.stringify({ type: 'user', timestamp: stamp(n), ...extra, message: { content } });
+    const turn = [
+      userLine(0),
+      assistantLine(1),
+      user(2, [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'FIXTURE' }]),
+      user(3, [{ type: 'text', text: 'FIXTURE skill body' }], { isMeta: true }),
+      user(4, 'FIXTURE compact summary', { isCompactSummary: true }),
+      assistantLine(5),
+    ];
+    const f = seeded(turn);
+    const all = allEntries(turn).entries;
+    const shown = await f.service.read(CTX, windowQuery({ thinking: true }), live());
+    expect(shown.events).toEqual(all);
+    const prompts = await f.service.read(CTX, windowQuery({ thinking: true, skipInjected: true }), live());
+    expect(prompts.events).toEqual(all.filter((e) => !(e.k === 'prompt' && e.t >= stamp(3))));
+    expect(prompts.events.map((e) => e.i)).toEqual([0, 1, 2, 3, 4, 7, 8, 9]);
+    expect(prompts).toMatchObject({ from: 0, next: all.length, total: all.length });
+  });
+
   it('leaves out thinking entries unless asked, keeping the absolute indexes', async () => {
     const f = seeded(lines);
     const without = await f.service.read(CTX, windowQuery({ after: 10, limit: 30 }), live());

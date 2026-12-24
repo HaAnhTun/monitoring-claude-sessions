@@ -245,6 +245,29 @@ describe('TC-CTL-47 the turn of a prompt', () => {
     expect(done.outcome?.outcome).toBe('ready');
   });
 
+  it('a registry stamp of S-8b after the prompt is not the end while the monitor still shows the old turn', async () => {
+    const r = await rig();
+    r.submit();
+    const done = r.wait({ after: TOKEN });
+    await r.advance(100);
+    r.link({ registryStatus: 'busy' });
+    await r.advance(200);
+    // `since` of S-8b is the time the registry was last observed: every change and every repeat stamps a new one
+    r.idle(r.iso(), r.iso(-60_000));
+    r.monitor.changed();
+    await r.advance(3000);
+    expect(done.outcome).toBeNull();
+    r.idle(r.iso(), r.iso(-63_000));
+    r.monitor.changed();
+    await r.advance(3000);
+    expect(done.outcome).toBeNull();
+    // the importer arrives with the records of the turn
+    r.idle(r.iso(), r.iso(-2000));
+    r.monitor.changed();
+    await r.advance(VERIFIED_PROMPT_PROFILE.readySettleMs + 1000);
+    expect(done.outcome?.outcome).toBe('ready');
+  });
+
   it('a turn shorter than every poll counts by the transcript: activity, a larger tool count or usage', async () => {
     for (const grown of [{ lastActivityAt: 'now' as const }, { toolCallCount: 1 }, { usageTotal: 120 }]) {
       const r = await rig();
