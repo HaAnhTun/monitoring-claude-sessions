@@ -9,6 +9,7 @@ export type HandlerLogCode =
   | 'ROUTE_INVALID'
   | 'SPOOL_WRITE_FAILED'
   | 'SPOOL_FULL'
+  | 'FOREIGN_CALLER'
   | 'UNCAUGHT';
 
 export interface HandlerLogEntry {

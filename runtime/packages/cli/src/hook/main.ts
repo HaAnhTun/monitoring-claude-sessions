@@ -51,6 +51,12 @@ const PREVIEW_SOURCE_MAX_UNITS = 8192;
 const EXIT_CODE_RE = /^Exit code ([0-9]{1,5})$/;
 const CLAUDE_PID_RE = /^[0-9]{1,10}$/;
 
+/**
+ * Payload keys that only another agent tool sends when it runs the hooks of Claude Code (ADR 0109). Its sessions never get
+ * the events that would end them here.
+ */
+const FOREIGN_CALLER_MARKERS = ['cursor_version'] as const;
+
 type Payload = Record<string, unknown>;
 type Data = Record<string, EnvelopeDataValue>;
 
@@ -417,6 +423,18 @@ export function sanitizeEventData(event: string, payload: Payload): { data: Data
   return { data, flags: [...flags] };
 }
 
+// ---- foreign callers ----------------------------------------------------------------------------------------------
+
+/**
+ * The marker of a payload to drop, else null. Both signs are needed, a marker and an event name that Claude Code does not
+ * send, so that a doubt keeps the event (fail open).
+ */
+function foreignCallerMarker(payload: Payload): string | null {
+  const named = payload['hook_event_name'];
+  if (typeof named !== 'string' || isInstalledHookEvent(named)) return null;
+  return FOREIGN_CALLER_MARKERS.find((key) => payload[key] !== undefined) ?? null;
+}
+
 // ---- envelope (02 2.3) --------------------------------------------------------------------------------------------
 
 /** What every routed copy of one event shares. */
@@ -536,6 +554,12 @@ export async function handleHook(argv: readonly string[], deps: HookDeps): Promi
   const named = payload['hook_event_name'];
   const event =
     typeof named === 'string' && EVENT_NAME_RE.test(named) ? named : args.event !== '' ? args.event : 'Unknown';
+  // after the route match, so that only an event that would have been stored is logged
+  const marker = foreignCallerMarker(payload);
+  if (marker !== null) {
+    log('FOREIGN_CALLER', marker, null, event);
+    return;
+  }
   const flags = [...(stdin.total > STDIN_MAX_BYTES ? ['stdin_truncated'] : []), ...idFlags];
   if (args.event !== '' && event !== args.event) flags.push('event_mismatch');
   // A hostile nesting depth can overflow the stack inside the summarizer; the lifecycle signal must still be spooled.

@@ -268,6 +268,28 @@ function resolvedAt(hash: string, facts: SessionFacts, tools: readonly ToolCallR
   return best;
 }
 
+/**
+ * The SessionEnd that a `resume` SessionStart followed by more than the tolerance, else null (ADR 0109): a new process
+ * holds the session, and nothing that was open in the closed one (turn, dialog, tool, background task) is open in it.
+ */
+function endBeforeResume(facts: SessionFacts, cfg: LifecycleCfg): Stamp | null {
+  const resume = facts.starts.resume;
+  if (facts.end === null || resume === undefined) return null;
+  return resume.at > facts.end.stamp.at + cfg.reopenToleranceMs ? facts.end.stamp : null;
+}
+
+/**
+ * Whether the registry shows that the permission dialog asked for at `askedAt` was answered (ADR 0109): the latest
+ * observation says `busy` for a live process and is later than the request by more than one poll. Never for `waiting` or
+ * `idle`. The observation is not required to be `registryLive`: an unchanged status is announced only once a minute, and
+ * a wait that came back in between would alert again and again.
+ */
+function answeredPerRegistry(askedAt: number, facts: SessionFacts, cfg: LifecycleCfg): boolean {
+  const seen = facts.registry;
+  if (seen === null || !seen.value.pidAlive || seen.value.status !== 'busy') return false;
+  return seen.stamp.at > askedAt + cfg.registryPollMs;
+}
+
 export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: number, cfg: LifecycleCfg): SessionSignals {
   const tol = cfg.crossSourceToleranceMs;
   const lastEvidence = maxOf([
@@ -293,7 +315,10 @@ export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: numb
   if (interrupt !== null && (endBoundary === null || compareStamp(interrupt.stamp, endBoundary.stamp) > 0)) {
     turnEnd = interrupt;
   }
-  const inTurn = prompt !== null && (turnEnd === null || compareStamp(prompt, turnEnd.stamp) > 0);
+  const closed = endBeforeResume(facts, cfg);
+  const ofClosedProcess = (stamp: Stamp): boolean => closed !== null && compareStamp(stamp, closed) <= 0;
+  const inTurn =
+    prompt !== null && !ofClosedProcess(prompt) && (turnEnd === null || compareStamp(prompt, turnEnd.stamp) > 0);
 
   const mainTools = rows.tools.filter((row) => row.agentId === null);
   const openTools = inTurn
@@ -312,6 +337,7 @@ export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: numb
       if (requested === null || requested.at < prompt.at - tol) continue;
       const resolved = resolvedAt(hash, facts, rows.tools);
       if (resolved !== null && resolved >= requested.at) continue;
+      if (answeredPerRegistry(requested.at, facts, cfg)) continue;
       if (openPermission === null || compareStamp(requested, openPermission.requested) > 0)
         openPermission = { requested };
     }
@@ -322,6 +348,9 @@ export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: numb
     const stamp = Object.hasOwn(facts.notifications, type) ? facts.notifications[type] : undefined;
     if (stamp === undefined) continue;
     if (facts.lastActivity !== null && compareStamp(stamp, facts.lastActivity) <= 0) continue;
+    if (ofClosedProcess(stamp)) continue;
+    // the notification of a permission dialog is the same dialog as the request: the same answer closes it
+    if (type === 'permission_prompt' && answeredPerRegistry(stamp.at, facts, cfg)) continue;
     if (blockingNotification === null || compareStamp(stamp, blockingNotification.stamp) > 0) {
       blockingNotification = { type, stamp };
     }
@@ -336,6 +365,7 @@ export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: numb
   for (const register of [facts.lastTurnEndHook, facts.lastTurnEndTx]) {
     if (register === null) continue;
     if (prompt !== null && compareStamp(register.stamp, prompt) < 0) continue;
+    if (ofClosedProcess(register.stamp)) continue;
     const info = register.value;
     pendingAtEnd = Math.max(
       pendingAtEnd,
@@ -367,7 +397,7 @@ export function sessionSignals(facts: SessionFacts, rows: SessionRows, now: numb
       facts.lastApiError !== null &&
       (facts.lastAssistantOk === null || compareStamp(facts.lastApiError, facts.lastAssistantOk) > 0),
     reopened,
-    ended: facts.end !== null && !reopened,
+    ended: facts.end !== null && !reopened && closed === null,
     jobSuperseded: isJobSuperseded(facts, cfg),
     costStateTrailing: rows.costStateTrailing === true,
   };
