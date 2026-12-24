@@ -150,6 +150,46 @@ describe('TC-CTL-50 the answer of a turn', () => {
     expect(await r.read()).toMatchObject({ text: 'the answer', matched: 'fingerprint' });
   });
 
+  it('answers an earlier turn with its own answer, also when a later prompt has the same text', async () => {
+    const r = rig([
+      ...BEFORE,
+      prompt('do it'),
+      say('first answer'),
+      prompt('do it', 10_000),
+      tool(10_100),
+      say('second answer', 11_000),
+    ]);
+    expect(await r.read()).toMatchObject({
+      text: 'first answer',
+      matched: 'fingerprint',
+      toolCalls: 0,
+      startedAt: at(100),
+    });
+    const second: SubmittedTurn = {
+      ...TURN,
+      token: 'pt_2_0123456789ab',
+      submittedAt: SUBMITTED + 9900,
+      baseline: { ...TURN.baseline, lastActivityAt: at(900) },
+    };
+    expect(await r.read({ turn: second })).toMatchObject({ text: 'second answer', toolCalls: 1 });
+  });
+
+  it('answers an earlier turn with its own answer when no text is the same', async () => {
+    const r = rig([
+      ...BEFORE,
+      prompt('rewritten by the client'),
+      say('first answer'),
+      prompt('by hand', 10_000),
+      say('second answer', 11_000),
+    ]);
+    expect(await r.read()).toMatchObject({ text: 'first answer', matched: 'time', startedAt: at(100) });
+  });
+
+  it('takes a record that is stamped a little before the submission when there is none after it', async () => {
+    const r = rig([...BEFORE, prompt('do it', -500), say('the answer', -400)]);
+    expect(await r.read()).toMatchObject({ text: 'the answer', matched: 'fingerprint', startedAt: at(-500) });
+  });
+
   it('matches by time when no text is the same, and never a prompt of before the submission', async () => {
     const r = rig([
       prompt('typed just before', -1000),

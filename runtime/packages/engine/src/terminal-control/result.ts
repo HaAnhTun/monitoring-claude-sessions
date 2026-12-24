@@ -103,11 +103,17 @@ function startOf(
   const floor = turn === null ? null : floorOf(turn);
   const inTime = (entry: TranscriptEntry): boolean => floor === null || epoch(entry.t) >= floor;
   const candidates = events.flatMap((entry, at) => (isPrompt(entry) && inTime(entry) ? [{ entry, at }] : []));
+  // Without a turn the last prompt is meant. A turn is the first prompt from its submission on, because a later one can have
+  // the same text; a record of the tolerance before the submission counts only when nothing follows it.
+  const pick = (list: typeof candidates): (typeof candidates)[number] | undefined =>
+    (turn === null ? undefined : list.find(({ entry }) => epoch(entry.t) >= turn.submittedAt)) ?? list.at(-1);
   const same =
-    turn === null ? undefined : candidates.findLast(({ entry }) => fingerprint(entry.text ?? '') === turn.fingerprint);
+    turn === null
+      ? undefined
+      : pick(candidates.filter(({ entry }) => fingerprint(entry.text ?? '') === turn.fingerprint));
   if (same !== undefined) return { at: same.at, matched: 'fingerprint' };
-  const last = candidates.at(-1);
-  if (last !== undefined) return { at: last.at, matched: turn === null ? null : 'time' };
+  const found = pick(candidates);
+  if (found !== undefined) return { at: found.at, matched: turn === null ? null : 'time' };
   const [first] = events;
   const inside = from > 0 && first !== undefined && inTime(first) && !events.some(isPrompt);
   return inside ? { at: -1, matched: turn === null ? null : 'time' } : null;

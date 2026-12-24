@@ -268,6 +268,12 @@ describe('TC-CTL-47 the turn of a prompt', () => {
     expect(done.outcome?.outcome).toBe('ready');
   });
 
+  it('a new registry stamp of S-8b does not put a ready session back to settling', async () => {
+    const r = await rig();
+    r.idle(r.iso(), r.iso(-60_000));
+    expect(r.watcher.evaluate(r.name).readiness).toMatchObject({ readiness: 'ready', via: 'turn_ended' });
+  });
+
   it('a turn shorter than every poll counts by the transcript: activity, a larger tool count or usage', async () => {
     for (const grown of [{ lastActivityAt: 'now' as const }, { toolCallCount: 1 }, { usageTotal: 120 }]) {
       const r = await rig();

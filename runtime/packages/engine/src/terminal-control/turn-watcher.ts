@@ -170,6 +170,7 @@ export function createTurnWatcher(deps: TurnWatcherDeps): TurnWatcher {
       live: info !== undefined,
       link,
       monitor: row?.state ?? null,
+      lastActivityAt: row?.lastActivityAt ?? null,
       nowMs: clock.now(),
       profile,
     });
