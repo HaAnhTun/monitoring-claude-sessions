@@ -18,7 +18,7 @@ import { cookieName } from './cookie.ts';
 
 // FIXTURE: invented data for tests
 const INSTANCE = '0b6f0f4e-6c1e-4a46-9d0a-0a5b3f7c9e11';
-const CONTROL_TOKEN = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+const CONTROL_TOKEN = 'a1b2c3d4'.repeat(8);
 const AUTH = { Authorization: `Bearer ${SAMPLE_BEARER}` };
 const WRITE = { 'Content-Type': 'application/json', 'X-MCS-Request': '1' };
 
