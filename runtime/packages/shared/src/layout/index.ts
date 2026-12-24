@@ -14,3 +14,8 @@ export * from './builtin.ts';
 export * from './canonical.ts';
 export * from './migrate.ts';
 export * from './parse.ts';
+export * from './ops.ts';
+export * from './apply-ops.ts';
+export * from './diff.ts';
+export * from './ops-catalogue.ts';
+export * from './files.ts';

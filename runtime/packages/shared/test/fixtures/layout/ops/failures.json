@@ -1,0 +1,281 @@
+[
+  {
+    "name": "an op name that does not exist",
+    "ops": [
+      {
+        "op": "fly",
+        "panel": "tokens"
+      }
+    ],
+    "code": "op_invalid",
+    "path": "/ops/0/op",
+    "failedAt": 0
+  },
+  {
+    "name": "a field of the wrong type",
+    "ops": [
+      {
+        "op": "remove",
+        "panel": 7
+      }
+    ],
+    "code": "op_invalid",
+    "path": "/ops/0/panel",
+    "failedAt": 0
+  },
+  {
+    "name": "a key the op does not have",
+    "ops": [
+      {
+        "op": "remove",
+        "panel": "tokens",
+        "force": true
+      }
+    ],
+    "code": "field_unknown",
+    "path": "/ops/0/force",
+    "failedAt": 0
+  },
+  {
+    "name": "a panel the layout does not hold",
+    "ops": [
+      {
+        "op": "hide",
+        "panel": "ghost"
+      }
+    ],
+    "code": "op_target_missing",
+    "path": "/ops/0/panel",
+    "failedAt": 0
+  },
+  {
+    "name": "a place beside a panel that is not there",
+    "ops": [
+      {
+        "op": "move",
+        "panel": "tokens",
+        "beside": "ghost",
+        "side": "left"
+      }
+    ],
+    "code": "op_target_missing",
+    "path": "/ops/0/beside",
+    "failedAt": 0
+  },
+  {
+    "name": "a move of a parked panel",
+    "ops": [
+      {
+        "op": "move",
+        "panel": "health",
+        "side": "left"
+      }
+    ],
+    "code": "op_target_parked",
+    "path": "/ops/0/panel",
+    "failedAt": 0
+  },
+  {
+    "name": "a place into a parked panel",
+    "ops": [
+      {
+        "op": "move",
+        "panel": "tokens",
+        "into": "health"
+      }
+    ],
+    "code": "op_target_parked",
+    "path": "/ops/0/into",
+    "failedAt": 0
+  },
+  {
+    "name": "a hide of a parked panel",
+    "ops": [
+      {
+        "op": "hide",
+        "panel": "health"
+      }
+    ],
+    "code": "op_target_parked",
+    "path": "/ops/0/panel",
+    "failedAt": 0
+  },
+  {
+    "name": "an add under a used id",
+    "ops": [
+      {
+        "op": "add",
+        "use": "caw.health",
+        "id": "terminal",
+        "side": "right"
+      }
+    ],
+    "code": "op_id_taken",
+    "path": "/ops/0/id",
+    "failedAt": 0
+  },
+  {
+    "name": "the last placed panel is hidden",
+    "ops": [
+      {
+        "op": "remove",
+        "panel": "tokens"
+      },
+      {
+        "op": "remove",
+        "panel": "projects"
+      },
+      {
+        "op": "hide",
+        "panel": "terminal"
+      }
+    ],
+    "code": "op_last_panel",
+    "path": "/ops/2/panel",
+    "failedAt": 2
+  },
+  {
+    "name": "the last placed panel is removed",
+    "ops": [
+      {
+        "op": "hide",
+        "panel": "tokens"
+      },
+      {
+        "op": "hide",
+        "panel": "projects"
+      },
+      {
+        "op": "remove",
+        "panel": "terminal"
+      }
+    ],
+    "code": "op_last_panel",
+    "path": "/ops/2/panel",
+    "failedAt": 2
+  },
+  {
+    "name": "beside without side",
+    "ops": [
+      {
+        "op": "add",
+        "use": "caw.health",
+        "beside": "terminal"
+      }
+    ],
+    "code": "op_position_invalid",
+    "path": "/ops/0/side",
+    "failedAt": 0
+  },
+  {
+    "name": "into together with side",
+    "ops": [
+      {
+        "op": "move",
+        "panel": "tokens",
+        "into": "terminal",
+        "side": "left"
+      }
+    ],
+    "code": "op_position_invalid",
+    "path": "/ops/0/into",
+    "failedAt": 0
+  },
+  {
+    "name": "an add without a place",
+    "ops": [
+      {
+        "op": "add",
+        "use": "caw.health"
+      }
+    ],
+    "code": "op_position_invalid",
+    "path": "/ops/0",
+    "failedAt": 0
+  },
+  {
+    "name": "a move beside itself",
+    "ops": [
+      {
+        "op": "move",
+        "panel": "tokens",
+        "beside": "tokens",
+        "side": "left"
+      }
+    ],
+    "code": "op_position_invalid",
+    "path": "/ops/0/beside",
+    "failedAt": 0
+  },
+  {
+    "name": "a show of a placed panel",
+    "ops": [
+      {
+        "op": "show",
+        "panel": "tokens"
+      }
+    ],
+    "code": "op_position_invalid",
+    "path": "/ops/0/panel",
+    "failedAt": 0
+  },
+  {
+    "name": "a resize above the root",
+    "ops": [
+      {
+        "op": "resize",
+        "panel": "terminal",
+        "size": {
+          "weight": 2
+        },
+        "up": 2
+      }
+    ],
+    "code": "op_size_no_slot",
+    "path": "/ops/0/up",
+    "failedAt": 0
+  },
+  {
+    "name": "a weight of zero",
+    "ops": [
+      {
+        "op": "resize",
+        "panel": "tokens",
+        "size": {
+          "weight": 0
+        }
+      }
+    ],
+    "code": "size_invalid",
+    "path": "/ops/0/size",
+    "failedAt": 0
+  },
+  {
+    "name": "a fixed size under the minimum of the child",
+    "ops": [
+      {
+        "op": "resize",
+        "panel": "tokens",
+        "size": {
+          "px": 100
+        }
+      }
+    ],
+    "code": "size_invalid",
+    "path": "/ops/0/size",
+    "failedAt": 0
+  },
+  {
+    "name": "a second single instance",
+    "ops": [
+      {
+        "op": "add",
+        "use": "caw.projects",
+        "side": "right"
+      }
+    ],
+    "code": "instances_single",
+    "path": "/ops/0/use",
+    "failedAt": 0
+  }
+]

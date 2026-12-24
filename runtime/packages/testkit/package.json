@@ -10,6 +10,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./layout-fuzz": {
+      "@mcs/source": "./src/layout-fuzz.ts",
+      "types": "./dist/layout-fuzz.d.ts",
+      "default": "./dist/layout-fuzz.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -1,0 +1,78 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": "Sample",
+  "narrow": "tabs",
+  "root": {
+    "type": "split",
+    "dir": "column",
+    "children": [
+      {
+        "size": {
+          "weight": 3
+        },
+        "node": {
+          "type": "split",
+          "dir": "row",
+          "children": [
+            {
+              "size": {
+                "px": 320
+              },
+              "min": {
+                "px": 240
+              },
+              "node": {
+                "type": "panel",
+                "id": "projects"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "terminal"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "size": {
+          "px": 220
+        },
+        "min": {
+          "px": 120
+        },
+        "node": {
+          "type": "panel",
+          "id": "tokens"
+        }
+      }
+    ]
+  },
+  "panels": {
+    "projects": {
+      "use": "caw.projects",
+      "config": {}
+    },
+    "terminal": {
+      "use": "caw.terminal",
+      "config": {
+        "bind": "selected"
+      }
+    },
+    "tokens": {
+      "use": "caw.tokens.usage",
+      "config": {
+        "range": "24h"
+      }
+    },
+    "health": {
+      "use": "caw.health",
+      "config": {}
+    }
+  }
+}
