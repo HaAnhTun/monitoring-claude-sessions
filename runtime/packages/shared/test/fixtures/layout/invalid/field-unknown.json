@@ -1,0 +1,16 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": "Sample",
+  "root": {
+    "type": "panel",
+    "id": "a"
+  },
+  "panels": {
+    "a": {
+      "use": "caw.health",
+      "config": {},
+      "titel": "Health"
+    }
+  }
+}

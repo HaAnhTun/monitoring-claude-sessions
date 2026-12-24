@@ -1,0 +1,11 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": "Sample",
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": []
+  },
+  "panels": {}
+}

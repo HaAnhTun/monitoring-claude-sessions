@@ -1,0 +1,20 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": "Sample",
+  "root": {
+    "type": "tabs",
+    "active": "gone",
+    "items": ["a", "b"]
+  },
+  "panels": {
+    "a": {
+      "use": "caw.health",
+      "config": {}
+    },
+    "b": {
+      "use": "caw.health",
+      "config": {}
+    }
+  }
+}

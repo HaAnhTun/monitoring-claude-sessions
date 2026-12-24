@@ -1,0 +1,87 @@
+{
+  "schema": "caw.layout/1",
+  "id": "parked",
+  "title": "Sample",
+  "root": {
+    "type": "split",
+    "dir": "column",
+    "children": [
+      {
+        "size": {
+          "weight": 2
+        },
+        "node": {
+          "type": "split",
+          "dir": "row",
+          "children": [
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "panel",
+                "id": "notes"
+              }
+            },
+            {
+              "size": {
+                "weight": 1
+              },
+              "node": {
+                "type": "tabs",
+                "active": "b",
+                "items": ["a", "b"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "size": {
+          "px": 200
+        },
+        "node": {
+          "type": "panel",
+          "id": "tokens"
+        }
+      }
+    ]
+  },
+  "panels": {
+    "notes": {
+      "use": "caw.health",
+      "title": {
+        "en": "Notes",
+        "vi": "Ghi chu"
+      },
+      "config": {}
+    },
+    "a": {
+      "use": "caw.health",
+      "title": "\u0110i\u1ec1uKhi\u1ec3n \u0111\u1eb9p",
+      "config": {}
+    },
+    "b": {
+      "use": "caw.health",
+      "title": "\u00dcn\u00efcode \u6f22\u5b57",
+      "config": {}
+    },
+    "tokens": {
+      "use": "caw.tokens.usage",
+      "title": "A title that is far too long to fit inside the box of a narrow panel at all",
+      "config": {}
+    },
+    "git": {
+      "use": "caw.health",
+      "config": {}
+    },
+    "health-status-panel-with-a-long1": {
+      "use": "caw.health",
+      "config": {}
+    },
+    "health-status-panel-with-a-long2": {
+      "use": "caw.health",
+      "config": {}
+    }
+  }
+}

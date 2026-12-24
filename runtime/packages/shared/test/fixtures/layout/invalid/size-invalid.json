@@ -1,0 +1,39 @@
+{
+  "schema": "caw.layout/1",
+  "id": "sample",
+  "title": "Sample",
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": [
+      {
+        "size": {
+          "px": 10
+        },
+        "node": {
+          "type": "panel",
+          "id": "a"
+        }
+      },
+      {
+        "size": {
+          "weight": 1
+        },
+        "node": {
+          "type": "panel",
+          "id": "b"
+        }
+      }
+    ]
+  },
+  "panels": {
+    "a": {
+      "use": "caw.health",
+      "config": {}
+    },
+    "b": {
+      "use": "caw.health",
+      "config": {}
+    }
+  }
+}

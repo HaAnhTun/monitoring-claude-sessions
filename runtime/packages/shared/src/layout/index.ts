@@ -19,3 +19,7 @@ export * from './apply-ops.ts';
 export * from './diff.ts';
 export * from './ops-catalogue.ts';
 export * from './files.ts';
+export * from './width.ts';
+export * from './fixes.ts';
+export * from './validate.ts';
+export * from './wireframe.ts';

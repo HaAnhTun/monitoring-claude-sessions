@@ -1,0 +1,20 @@
++----------------------------------+-----------------------------------+
+|Notes                             |[DieuKhien dep|Unicode ??*]        |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
++----------------------------------+-----------------------------------+
+|A title that is far too long to fit inside the box of a narrow panel..|
+|                                                                      |
+|                                                                      |
++----------------------------------------------------------------------+
+parked: git, health-status-panel-with-a-long1,
+  health-status-panel-with-a-long2

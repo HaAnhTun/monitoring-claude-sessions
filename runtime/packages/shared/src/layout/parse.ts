@@ -99,19 +99,22 @@ function editDistance(a: string, b: string): number {
   return row[b.length] ?? 0;
 }
 
+/** The known names a mistyped one may stand for. A fix is certain only when there is exactly one. */
+export function nearNames(given: string, known: readonly string[]): string[] {
+  if (given.length > PATH_SEGMENT_MAX) return [];
+  return known.filter((name) => {
+    const distance = editDistance(given, name);
+    return distance <= NEAR && distance < name.length;
+  });
+}
+
 function unknownKey(raw: unknown, objectPath: Path, key: string): Finding {
   const keyPath = [...objectPath, key];
   const path = safePointer(keyPath);
   // a cut path names the object or one of its ancestors: a `remove` of it would delete far more than the key
   const whole = path === jsonPointer(keyPath);
   const message = `unknown key "${sanitizeCellText(key, PATH_SEGMENT_MAX)}"`;
-  const near =
-    key.length > PATH_SEGMENT_MAX
-      ? []
-      : knownKeys(raw, objectPath).filter((known) => {
-          const distance = editDistance(key, known);
-          return distance <= NEAR && distance < known.length;
-        });
+  const near = nearNames(key, knownKeys(raw, objectPath));
   if (near.length === 0) return makeFinding('field_unknown', path, { message });
   const [only, more] = near;
   const holder = valueAt(raw, objectPath);

@@ -1,0 +1,15 @@
+{
+  "schema": "other/1",
+  "id": "sample",
+  "title": "Sample",
+  "root": {
+    "type": "panel",
+    "id": "a"
+  },
+  "panels": {
+    "a": {
+      "use": "caw.health",
+      "config": {}
+    }
+  }
+}
