@@ -29,6 +29,8 @@ export const TAG = {
   lastWords: 'LAST-WORDS:',
   hostileDone: 'HOSTILE-DONE',
   transcript: 'TRANSCRIPT:',
+  turnOpened: 'TURN-OPEN:',
+  turnEnded: 'TURN-END:',
   status: 'STATUS:',
   rewrote: 'REWROTE:',
   query: 'QUERY:',

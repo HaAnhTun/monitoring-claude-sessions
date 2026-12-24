@@ -542,6 +542,48 @@ describe('fake claude pipe mode', () => {
     expect(second.map((r) => r['uuid'])).toEqual(records.map((r) => r['uuid']));
   });
 
+  it('TC-FAKE-08 /open-turn writes a prompt with no turn end and /end-turn answers it, once each', async () => {
+    const root = tempDir('fake-open-turn').path;
+    const project = join(root, 'FIXTURE project');
+    mkdirSync(project, { recursive: true });
+    const id = fakeSessionId();
+    const fileOf = (run: Run): string => join(run.claudeHome, 'projects', projectDirName(run.root), `${id}.jsonl`);
+
+    const open = await runFake('/open-turn\n', { env: { FAKE_CLAUDE_KEEP_REGISTRY: '1' } });
+    expect(afterBanner(open.text)).toEqual([`${TAG.turnOpened}${id}`]);
+    const prompt = readJsonLines(fileOf(open));
+    expect(prompt.map((record) => record['type'])).toEqual(['user']);
+    const pid = parseReady(open.text)?.pid ?? 0;
+    expect(readJsonFile(join(open.claudeHome, 'sessions', `${String(pid)}.json`))['sessionId']).toBe(id);
+
+    const run = await runFake('/end-turn\n/open-turn\n/open-turn\n/end-turn\n/end-turn\n/open-turn x\n', {
+      root: project,
+    });
+    expect(afterBanner(run.text)).toEqual([
+      `${TAG.error}no-open-turn`,
+      `${TAG.turnOpened}${id}`,
+      `${TAG.error}turn-open`,
+      `${TAG.turnEnded}${id}`,
+      `${TAG.error}no-open-turn`,
+      `${TAG.error}open-turn`,
+    ]);
+    const records = readJsonLines(fileOf(run));
+    expect(records.map((record) => record['type'])).toEqual(['user', 'assistant']);
+    expect(records[1]?.['parentUuid']).toBe(records[0]?.['uuid']);
+    expect(asRecord(records[1]?.['message'])['stop_reason']).toBe('end_turn');
+    expect(sortedKeys(records[0])).toEqual(sortedKeys(prompt[0]));
+  });
+
+  it('TC-FAKE-08 an open turn belongs to its session id: after /rewrite-id there is none to end', async () => {
+    const next = detUuid('rewrite-target', 2);
+    const run = await runFake(`/open-turn\n/rewrite-id ${next}\n/end-turn\n`);
+    expect(afterBanner(run.text)).toEqual([
+      `${TAG.turnOpened}${fakeSessionId()}`,
+      `${TAG.rewrote}${next}`,
+      `${TAG.error}no-open-turn`,
+    ]);
+  });
+
   it('TC-FAKE-08 the transcript records have the key sets of the transcript builder', async () => {
     const root = tempDir('fake-shapes').path;
     const project = join(root, 'FIXTURE project');

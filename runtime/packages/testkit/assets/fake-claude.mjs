@@ -10,7 +10,8 @@
 // beginning of a line and every line ends with CRLF. Nothing depends on time or randomness unless a command asks for it.
 //
 // Commands: /size /colors /burst|/big /utf8 /exit /exit-now /last-words /crash /throw /echo /query /rewrite-id /pid /cwd /args /env
-// /envnames /envscan /ignore-signals /spawn-child|/spawn /transcript /status /hostile; a bracketed paste; any other text is echoed.
+// /envnames /envscan /ignore-signals /spawn-child|/spawn /transcript /open-turn /end-turn /status /hostile; a bracketed paste;
+// any other text is echoed. /open-turn writes a prompt and no answer (a turn that goes on until /end-turn answers it).
 // Environment: FAKE_CLAUDE_LOG (a JSON line per event), FAKE_CLAUDE_STARTUP (exit:<code> or hang), FAKE_CLAUDE_AUTOREGISTER=1,
 // FAKE_CLAUDE_KEEP_REGISTRY=1, FAKE_CLAUDE_SEED. The transcript and the registry go below CLAUDE_CONFIG_DIR, which must be an
 // absolute path: the fake never falls back to a real home.
@@ -81,6 +82,8 @@ const TAG = {
   lastWords: 'LAST-WORDS:',
   hostileDone: 'HOSTILE-DONE',
   transcript: 'TRANSCRIPT:',
+  turnOpened: 'TURN-OPEN:',
+  turnEnded: 'TURN-END:',
   status: 'STATUS:',
   rewrote: 'REWROTE:',
   query: 'QUERY:',
@@ -193,6 +196,8 @@ function main() {
     transcriptFor: null,
     recSeq: 0,
     turns: 0,
+    /** The turn of `/open-turn` that has no answer yet: `{ sessionId, turn }`. */
+    openTurn: null,
     lastUuid: null,
     lastTimestamp: 0,
     handled: 0,
@@ -308,8 +313,8 @@ function main() {
   const transcriptFile = (home) =>
     join(home, 'projects', state.cwd.replace(/[^A-Za-z0-9]/g, '-'), `${state.sessionId}.jsonl`);
 
-  /** Appends `count` turns (a prompt and an answer that ends the turn) to the transcript of the current session id. */
-  const writeTurns = (home, count) => {
+  /** The transcript file of the current session id, ready to be appended to. */
+  const openTranscript = (home) => {
     const file = transcriptFile(home);
     mkdirSync(dirname(file), { recursive: true });
     if (state.transcriptFor !== state.sessionId) {
@@ -319,39 +324,54 @@ function main() {
       state.lastUuid = null;
       state.transcriptFor = state.sessionId;
     }
+    return file;
+  };
+
+  /** The record of the prompt of turn `turn`. */
+  const promptRecord = (turn) =>
+    record('user', {
+      promptId: detUuid(state.sessionId, `prompt-${String(turn)}`),
+      message: { role: 'user', content: `FIXTURE prompt ${String(turn)}` },
+    });
+
+  /** The record of the answer of turn `turn`; it ends the turn. */
+  const answerRecord = (turn) => {
     const tag = detUuid(state.sessionId, 'tag').slice(0, 8);
+    const number = String(turn).padStart(3, '0');
+    return record('assistant', {
+      requestId: `req_fake_${tag}_${number}`,
+      message: {
+        id: `msg_fake_${tag}_${number}`,
+        type: 'message',
+        role: 'assistant',
+        model: 'claude-sonnet-5-5',
+        content: [{ type: 'text', text: `FIXTURE assistant reply ${String(turn)}` }],
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        stop_details: null,
+        usage: {
+          input_tokens: 100,
+          output_tokens: 20,
+          cache_read_input_tokens: 0,
+          cache_creation_input_tokens: 0,
+          service_tier: 'standard',
+        },
+        container: null,
+        context_management: null,
+        diagnostics: null,
+      },
+    });
+  };
+
+  /** Appends `count` turns (a prompt and an answer that ends the turn) to the transcript of the current session id. */
+  const writeTurns = (home, count) => {
+    const file = openTranscript(home);
     let text = '';
     for (let i = 0; i < count; i += 1) {
       const turn = state.turns;
       state.turns += 1;
-      const number = String(turn).padStart(3, '0');
-      text += record('user', {
-        promptId: detUuid(state.sessionId, `prompt-${String(turn)}`),
-        message: { role: 'user', content: `FIXTURE prompt ${String(turn)}` },
-      });
-      text += record('assistant', {
-        requestId: `req_fake_${tag}_${number}`,
-        message: {
-          id: `msg_fake_${tag}_${number}`,
-          type: 'message',
-          role: 'assistant',
-          model: 'claude-sonnet-5-5',
-          content: [{ type: 'text', text: `FIXTURE assistant reply ${String(turn)}` }],
-          stop_reason: 'end_turn',
-          stop_sequence: null,
-          stop_details: null,
-          usage: {
-            input_tokens: 100,
-            output_tokens: 20,
-            cache_read_input_tokens: 0,
-            cache_creation_input_tokens: 0,
-            service_tier: 'standard',
-          },
-          container: null,
-          context_management: null,
-          diagnostics: null,
-        },
-      });
+      text += promptRecord(turn);
+      text += answerRecord(turn);
     }
     appendFileSync(file, text);
   };
@@ -553,6 +573,45 @@ function main() {
       writeTurns(home, turns);
       writeRegistry();
       line(`${TAG.transcript}${state.sessionId}`);
+    },
+
+    '/open-turn': (arg) => {
+      const home = claudeHome();
+      if (home === null) {
+        noHome();
+        return;
+      }
+      if (arg !== '') {
+        line(`${TAG.error}open-turn`);
+        return;
+      }
+      if (state.openTurn?.sessionId === state.sessionId) {
+        line(`${TAG.error}turn-open`);
+        return;
+      }
+      const file = openTranscript(home);
+      const turn = state.turns;
+      state.turns += 1;
+      appendFileSync(file, promptRecord(turn));
+      writeRegistry();
+      state.openTurn = { sessionId: state.sessionId, turn };
+      line(`${TAG.turnOpened}${state.sessionId}`);
+    },
+
+    '/end-turn': () => {
+      const home = claudeHome();
+      if (home === null) {
+        noHome();
+        return;
+      }
+      if (state.openTurn?.sessionId !== state.sessionId) {
+        line(`${TAG.error}no-open-turn`);
+        return;
+      }
+      appendFileSync(openTranscript(home), answerRecord(state.openTurn.turn));
+      state.openTurn = null;
+      writeRegistry();
+      line(`${TAG.turnEnded}${state.sessionId}`);
     },
 
     '/status': (arg) => {

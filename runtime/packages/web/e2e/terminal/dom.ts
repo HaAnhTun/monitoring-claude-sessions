@@ -184,6 +184,11 @@ export async function selectWord(page: Page, rowStart: string, word: string): Pr
   await expect(page.locator(SELECTION).first(), 'the selection of the terminal').toBeAttached();
 }
 
+/** Waits until the terminal shows no selection: the app clears it once a copy has put the text on the clipboard. */
+export async function expectSelectionCleared(page: Page): Promise<void> {
+  await expect(page.locator(SELECTION), 'the selection is cleared after the copy').toHaveCount(0);
+}
+
 /**
  * Copies the selection of the terminal with Ctrl+C and waits until the app has cleared the selection, which it does only once the
  * text is on the clipboard (the copy is asynchronous: a paste that follows at once would read the clipboard too early).
@@ -191,7 +196,7 @@ export async function selectWord(page: Page, rowStart: string, word: string): Pr
 export async function copySelection(page: Page): Promise<void> {
   await expect(page.locator(SELECTION).first(), 'a selection to copy').toBeAttached();
   await page.keyboard.press('Control+C');
-  await expect(page.locator(SELECTION), 'the selection is cleared after the copy').toHaveCount(0);
+  await expectSelectionCleared(page);
 }
 
 /**
@@ -560,6 +565,44 @@ export function workspace(page: Page, locale: Locale = 'en') {
 }
 
 export type WorkspaceDom = ReturnType<typeof workspace>;
+
+// ---- the attention center ----------------------------------------------------------------------------------------------------------
+
+/** The Needs-you strip and the words of the attention center (ADR 0107) in one language. */
+export function attention(page: Page, locale: Locale = 'en') {
+  const t = translator(locale);
+  const strip = page.locator('.workspace-strip');
+  return {
+    strip,
+    heading: (count: number) =>
+      strip.getByRole('heading', { name: t('workspace.attention.heading', { count }), exact: true }),
+    /** The row of the strip that names this session. */
+    row: (name: string) =>
+      strip.locator('li.workspace-strip__row').filter({
+        has: page.locator('.workspace-strip__name', { hasText: new RegExp(`^${escapeRegExp(name)}$`) }),
+      }),
+    reason: (why: 'permission' | 'question') => t(`workspace.attention.reason.${why}`),
+    /** What the tab title starts with while `count` sessions need the person. */
+    titlePrefix: (count: number) => `${t('attention.title.needs_you', { count })} `,
+    /** The fixed text of the OS notification. */
+    notification: { title: t('shell.appTitle'), body: (count: number) => t('attention.os.needs_you', { count }) },
+    /** What the live region says when one session needs the person. */
+    announcement: (name: string) => t('attention.announce.needs_you', { name }),
+    noneNeeding: t('workspace.attention.none'),
+    /** A finished turn nobody has looked at: the strip, the tab title, the notification and the live region. */
+    done: {
+      reason: t('workspace.attention.reason.done'),
+      titlePrefix: (count: number) => `${t('attention.title.done', { count })} `,
+      notificationBody: (count: number) => t('attention.os.done', { count }),
+      announcement: (name: string) => t('attention.announce.done', { name }),
+    },
+  };
+}
+
+/** Where the icon link of the tab points now. */
+export function faviconHref(page: Page): Promise<string | null> {
+  return page.locator('link[rel~="icon"]').getAttribute('href');
+}
 
 // ---- two ways into the app ---------------------------------------------------------------------------------------------------------
 
