@@ -54,7 +54,15 @@ describe('serve command', () => {
   it('takes the options of 01 6.3 without --timeout-ms, with --state-file for the legacy flag, and serves the app by default', () => {
     expect(command.name).toBe('serve');
     expect(command.defaultScope).toBe('user');
-    expect(Object.keys(command.options)).toEqual(['task', 'port', 'log-level', 'open', 'no-open', 'state-file']);
+    expect(Object.keys(command.options)).toEqual([
+      'task',
+      'port',
+      'log-level',
+      'open',
+      'no-open',
+      'allow-elevated',
+      'state-file',
+    ]);
     expect(command.options['state-file']).toMatchObject({ type: 'string' });
     expect(command.options['state-file']?.description).toContain('ignored');
   });
@@ -143,6 +151,23 @@ describe('serve command: the app', () => {
     await cmd.run(contextOf({ task: 'user' }, 'user'));
     await cmd.run(contextOf({ task: 'user', port: '18003', 'log-level': 'debug', 'no-open': true }, 'user'));
     expect(seen).toEqual([{}, { port: 18003, logLevel: 'debug' }]);
+  });
+
+  it('passes --allow-elevated to the app; it is an option of the app, listed in the synopsis', async () => {
+    expect(command.options['allow-elevated']).toMatchObject({ type: 'boolean', scope: 'user' });
+    expect(command.synopsis).toContain('[--allow-elevated]');
+    const seen: UserServeInput[] = [];
+    const cmd = makeCommand(
+      { serveForeground: neverTask },
+      {
+        serveUser: (_ctx, input) => {
+          seen.push(input ?? {});
+          return Promise.resolve({ ...RESULT, slug: 'user', warnings: [] });
+        },
+      },
+    );
+    await cmd.run(contextOf({ task: 'user', 'allow-elevated': true }, 'user'));
+    expect(seen).toEqual([{ allowElevated: true }]);
   });
 
   it('sends the legacy --state-file nowhere and says that it is ignored: the app has one state file', async () => {

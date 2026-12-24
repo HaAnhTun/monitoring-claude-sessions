@@ -256,6 +256,136 @@ describe('CAW-145 buildNativeEnv: the environment of a window of a native termin
       COLORTERM: 'truecolor',
       TERM_PROGRAM,
       NoDefaultCurrentDirectoryInExePath: '1',
+      CAW_ENV: '1',
     });
+  });
+});
+
+// ---- CAW-80: the identity of the parent terminal and the session marker (ADR 0115) ---------------------------------------------
+
+/** What the terminal that started the server says about itself. A session of this app is not inside that terminal. */
+const PARENT_IDENTITY = [
+  'WT_SESSION',
+  'WT_PROFILE_ID',
+  'ITERM_SESSION_ID',
+  'TERM_SESSION_ID',
+  'KITTY_WINDOW_ID',
+  'WEZTERM_PANE',
+  'TMUX',
+  'TMUX_PANE',
+  'TERM_PROGRAM_VERSION',
+];
+
+describe('CAW-80 buildTerminalEnv: the identity of the parent terminal', () => {
+  it.each(PARENT_IDENTITY)('drops %s, on win32 in any case and elsewhere exactly', (name) => {
+    const lower = name.toLowerCase();
+    expect(build({ [name]: 'x' })).not.toHaveProperty(name);
+    expect(build({ [lower]: 'x' })).not.toHaveProperty(lower);
+    for (const platform of ['linux', 'darwin', 'other'] as const) {
+      expect(build({ [name]: 'x' }, platform)).not.toHaveProperty(name);
+      expect(build({ [lower]: 'x' }, platform)[lower]).toBe('x');
+    }
+  });
+
+  it.each(PARENT_IDENTITY)('keeps %s when terminal.envKeep lists it', (name) => {
+    expect(build({ [name]: 'x' }, 'win32', [name.toLowerCase()])[name]).toBe('x');
+    expect(build({ [name]: 'x' }, 'linux', [name])[name]).toBe('x');
+    expect(build({ [name]: 'x' }, 'linux', [name.toLowerCase()])).not.toHaveProperty(name);
+  });
+
+  it('keeps names that only look like them', () => {
+    const lookalikes = {
+      WT_SESSIONS: 'a',
+      MY_TMUX: 'b',
+      TMUX_PANES: 'c',
+      TMUX_TMPDIR: 'd',
+      KITTY_WINDOW: 'e',
+      WEZTERM_PANE_ID: 'f',
+      TERM_SESSION: 'g',
+    };
+    const out = build(lookalikes);
+    for (const [name, value] of Object.entries(lookalikes)) expect(out[name], name).toBe(value);
+  });
+
+  it('a native window keeps them: the terminal of the person sets its own', () => {
+    for (const name of PARENT_IDENTITY) {
+      expect(buildNativeEnv({ [name]: 'x' }, { keep: [], platform: 'win32' })[name]).toBe('x');
+    }
+  });
+});
+
+describe('CAW-80 buildTerminalEnv: the session marker', () => {
+  const named = (source: EnvSource, terminalName?: string, platform: HostPlatform = 'win32', keep: string[] = []) =>
+    buildTerminalEnv(source, { keep, platform, ...(terminalName === undefined ? {} : { terminalName }) });
+  const markers = (env: Record<string, string>) =>
+    Object.keys(env).filter((key) => ['CAW_ENV', 'CAW_TERMINAL'].includes(key.toUpperCase()));
+
+  it('sets CAW_ENV=1 and CAW_TERMINAL to the name of the session', () => {
+    const out = named({}, 'api-1');
+    expect(out['CAW_ENV']).toBe('1');
+    expect(out['CAW_TERMINAL']).toBe('api-1');
+  });
+
+  it('on win32 replaces an inherited marker of any case', () => {
+    const out = named({ caw_env: '0', Caw_Terminal: 'other' }, 'api-1');
+    expect(markers(out)).toEqual(['CAW_ENV', 'CAW_TERMINAL']);
+    expect(out['CAW_ENV']).toBe('1');
+    expect(out['CAW_TERMINAL']).toBe('api-1');
+  });
+
+  it('elsewhere replaces the exact name, and a name of another case is another variable', () => {
+    const out = named({ CAW_TERMINAL: 'other', caw_terminal: 'theirs' }, 'api-1', 'linux');
+    expect(out['CAW_TERMINAL']).toBe('api-1');
+    expect(out['caw_terminal']).toBe('theirs');
+  });
+
+  it.each([undefined, '', 'two words', 'a/b', 'a\n', 'x'.repeat(65)])(
+    'sets no CAW_TERMINAL for the name %j and drops the inherited one, whatever envKeep says',
+    (terminalName) => {
+      const out = named({ CAW_TERMINAL: 'other', CAW_ENV: '0' }, terminalName, 'win32', ['CAW_TERMINAL', 'CAW_ENV']);
+      expect(markers(out)).toEqual(['CAW_ENV']);
+      expect(out['CAW_ENV']).toBe('1');
+    },
+  );
+
+  it('accepts a name of 64 characters', () => {
+    expect(named({}, 'x'.repeat(64))['CAW_TERMINAL']).toBe('x'.repeat(64));
+  });
+
+  it('a native window carries no marker: it is not a terminal of the app', () => {
+    const out = buildNativeEnv(
+      { caw_env: '1', CAW_TERMINAL: 'other', KEEPME: 'k' },
+      { keep: ['CAW_TERMINAL'], platform: 'win32' },
+    );
+    expect(markers(out)).toEqual([]);
+    expect(out['KEEPME']).toBe('k');
+  });
+
+  it('the variables that differ between the server and the child are exactly the documented set', () => {
+    const stripped = [
+      ...PARENT_IDENTITY,
+      'CLAUDE_CODE_X',
+      'CLAUDECODE',
+      'CLAUDE_SESSION_ID',
+      'NO_COLOR',
+      'FORCE_COLOR',
+      'MCS_HOOK_DISABLE',
+    ];
+    const replaced = [
+      'TERM',
+      'COLORTERM',
+      'TERM_PROGRAM',
+      'NoDefaultCurrentDirectoryInExePath',
+      'CAW_ENV',
+      'CAW_TERMINAL',
+    ];
+    const source: Record<string, string> = { PATH: 'C:\\bin', LANG: 'en', ANTHROPIC_API_KEY: 'k', WT_SESSIONS: 's' };
+    for (const name of [...stripped, ...replaced]) source[name] = 'parent';
+    const before = { ...source };
+    const out = named(source, 'api-1');
+    const names = new Set([...Object.keys(source), ...Object.keys(out)]);
+    const differing = [...names].filter((name) => source[name] !== out[name]);
+    expect(differing.sort()).toEqual([...stripped, ...replaced].sort());
+    expect(source).toEqual(before);
   });
 });

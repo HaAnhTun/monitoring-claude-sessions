@@ -673,6 +673,7 @@ describe('createResolver on Windows', () => {
     'C:\\Windows\\System32\\taskkill.exe',
     'C:\\Windows\\System32\\icacls.exe',
     'C:\\Windows\\explorer.exe',
+    'C:\\Windows\\System32\\whoami.exe',
   ];
 
   it('uses the fixed system paths and process.execPath', async () => {
@@ -681,6 +682,7 @@ describe('createResolver on Windows', () => {
     expect(await resolve('taskkill')).toBe(system[1]);
     expect(await resolve('icacls')).toBe(system[2]);
     expect(await resolve('opener')).toBe(system[3]);
+    expect(await resolve('whoami')).toBe(system[4]);
     expect(await resolve('node')).toBe('C:\\node\\node.exe');
     expect(await resolve('ps')).toBeNull();
   });
@@ -764,11 +766,13 @@ describe('createResolver on POSIX', () => {
     expect(await resolve('node')).toBe('/usr/bin/node');
   });
 
-  it('has no powershell, taskkill or icacls', async () => {
-    const { resolve } = resolverRig('linux', ['/usr/bin/powershell', '/usr/bin/taskkill'], { PATH: '/usr/bin' });
+  it('has no powershell, taskkill, icacls or whoami', async () => {
+    const found = ['/usr/bin/powershell', '/usr/bin/taskkill', '/usr/bin/whoami'];
+    const { resolve } = resolverRig('linux', found, { PATH: '/usr/bin' });
     expect(await resolve('powershell')).toBeNull();
     expect(await resolve('taskkill')).toBeNull();
     expect(await resolve('icacls')).toBeNull();
+    expect(await resolve('whoami')).toBeNull();
   });
 
   it('resolves the opener: xdg-open on PATH for Linux, /usr/bin/open for macOS', async () => {
@@ -789,7 +793,7 @@ describe('resolveExecutable on this machine', () => {
   });
 
   it('resolves the Windows system programs to existing absolute .exe paths, and nothing on other systems', async () => {
-    for (const name of ['powershell', 'taskkill', 'icacls', 'opener'] as const) {
+    for (const name of ['powershell', 'taskkill', 'icacls', 'whoami', 'opener'] as const) {
       const found = await resolveExecutable(name);
       if (isWin) {
         expect(found).not.toBeNull();

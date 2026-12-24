@@ -192,6 +192,15 @@ describe('restart command: the app', () => {
     ]);
   });
 
+  it('passes --allow-elevated to the restart of the app and names it in the synopsis', async () => {
+    const seen: RestartInput[] = [];
+    const cmd = makeCommand({ restart: neverTask }, userOps(seen));
+    expect(cmd.synopsis).toContain('[--allow-elevated]');
+    expect(cmd.options['allow-elevated']).toMatchObject({ type: 'boolean', scope: 'user' });
+    await cmd.run(contextOf({ task: 'user', 'allow-elevated': true }, 'user'));
+    expect(seen).toEqual([{ open: true, allowElevated: true }]);
+  });
+
   it('renders the stop line, the start lines, the warnings, the exit code and the result as data', async () => {
     const result: UserRestartResult = { ...RESTARTED, warnings: ['could not refresh the autostart shortcut'] };
     const out = await makeCommand({ restart: neverTask }, userOps([], result)).run(contextOf({}, 'user'));

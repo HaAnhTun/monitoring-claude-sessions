@@ -2,7 +2,8 @@
 // `verifyUser`. The instance is an ordinary workspace (slug `user` in the user root), so the generic operations of `lifecycle.ts`
 // do the work; this module adds what only the app has: the workspace is made on demand, a stale runtime or database is upgraded
 // before a start (the person never runs `upgrade`), the autostart shortcut is healed, a busy port is reported, and the browser is
-// opened at a login URL with a one-time access code.
+// opened at a login URL with a one-time access code. No start of the app is made from an elevated (Administrator) shell unless the
+// person asked for it (ADR 0114): every terminal session of such a server would run as Administrator.
 //
 // The access code: it is minted over the control channel only when it is shown or opened (`open`, `print`), lives in memory, and
 // leaves this module in exactly two places: `login` of a result (`--print`, or a browser that could not be opened) and the
@@ -13,12 +14,13 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 
-import { McsError, type AutostartStatus, type UpgradeResult } from '@mcs/shared';
+import { CLI_NAME, McsError, type AutostartStatus, type UpgradeResult } from '@mcs/shared';
 import { CONTROL_CLIENT_TIMEOUT_MS, appBrowserUrl, buildLoginUrl, type ControlRequest } from '@mcs/shared/protocol';
 
 import { resolveConfig } from '../config/resolve.ts';
 import type { LogLevel } from '../log/logger.ts';
 import { openLoginUrl, type OpenOutcome } from '../platform/browser.ts';
+import { elevationProbeOf, type Elevation } from '../platform/elevation.ts';
 import { ensureUserInstance, type EnsureUserInstanceResult } from '../user-instance/ensure.ts';
 import {
   USER_DEFAULT_PORT,
@@ -83,6 +85,8 @@ export interface UserStartInput {
   readonly browser?: 'window' | 'tab';
   /** `--print`: mint a code and show the login URL instead of opening a browser. */
   readonly print?: boolean;
+  /** `--allow-elevated`: start from an elevated shell, with a warning, instead of refusing. */
+  readonly allowElevated?: boolean;
 }
 
 /** The login URL of a minted code. It holds the code, so it is only ever shown when asked for or when a browser could not be opened. */
@@ -177,6 +181,8 @@ export interface UserOpenResult {
 export interface UserServeInput {
   readonly port?: number;
   readonly logLevel?: LogLevel;
+  /** As for a start. */
+  readonly allowElevated?: boolean;
 }
 
 // ---- dependencies ---------------------------------------------------------------------------------------------------------------
@@ -215,6 +221,8 @@ export interface UserDeps extends LifecycleDeps {
   readonly stamp?: (runtimeDir: string) => Promise<string | null>;
   /** The `node.exe` that runs this process (the target of the autostart shortcut). Default: `process.execPath`. */
   readonly nodePath?: string;
+  /** Whether this shell is elevated. Default: the `whoami` probe, and `unknown` in test mode (`MCS_TEST=1`). */
+  readonly elevation?: () => Promise<Elevation>;
 }
 
 interface Effects {
@@ -229,6 +237,7 @@ interface Effects {
   readonly settings: NonNullable<UserDeps['settings']>;
   readonly stamp: (runtimeDir: string) => Promise<string | null>;
   readonly nodePath: string;
+  readonly elevation: (ctx: OpContext) => Promise<Elevation>;
 }
 
 async function realSettings(ctx: OpContext, ws: WorkspaceRef, cli: { readonly port?: number }): Promise<UserSettings> {
@@ -258,7 +267,29 @@ function effects(deps: UserDeps): Effects {
     settings: deps.settings ?? realSettings,
     stamp: deps.stamp ?? readCodeStamp,
     nodePath: deps.nodePath ?? process.execPath,
+    elevation: (ctx) => (deps.elevation ?? elevationProbeOf(ctx.env))(),
   };
+}
+
+// ---- an elevated shell (ADR 0114) -------------------------------------------------------------------------------------------------
+
+const ELEVATED_WARNING = 'the app runs elevated: every terminal session runs as Administrator (--allow-elevated)';
+
+/**
+ * The guard of a start of the server: an elevated shell is refused, or with `allow` gets the warning to show. Only a verdict of
+ * `elevated` blocks: a probe that cannot tell (`unknown`) lets the start go on.
+ */
+function elevationGate(verdict: Elevation, allow: boolean | undefined): readonly string[] {
+  if (verdict !== 'elevated') return [];
+  if (allow === true) return [ELEVATED_WARNING];
+  throw new McsError(
+    'START_FAILED',
+    'the app will not start from an elevated (Administrator) terminal: every Claude session would run as Administrator',
+    {
+      hint: `open a normal terminal and run \`${CLI_NAME} start\`; to accept that every session runs as Administrator run \`${CLI_NAME} start --allow-elevated\``,
+      details: { reason: 'elevated' },
+    },
+  );
 }
 
 // ---- small helpers ---------------------------------------------------------------------------------------------------------------
@@ -509,6 +540,8 @@ async function begin(ctx: OpContext, e: Effects, input: UserStartInput): Promise
       warnings.push(await outdatedWarning(e, ws, instanceId));
     }
   } else {
+    // only here can a server be started: a running app is just reported, whatever shell asks
+    warnings.push(...elevationGate(await e.elevation(ctx), input.allowElevated));
     // a monitor that is live but not running (starting, hung) is refused or followed by the generic start; upgrading under it would fail
     if (!isLiveState(probe.state)) upgraded = await upgradeIfNeeded(ctx, e);
     started = await e.lifecycle.start(ctx, {
@@ -664,7 +697,7 @@ export function stopUser(ctx: OpContext, input: UserStopInput = {}, deps: UserDe
 
 /**
  * `caw restart`: the guarded stop, and only when it succeeded the same start as `startUser`, which also upgrades: a restart that
- * applies an update migrates too.
+ * applies an update migrates too. An elevated shell is refused before the stop, so a refused restart leaves the app running.
  */
 export async function restartUser(
   ctx: OpContext,
@@ -672,7 +705,10 @@ export async function restartUser(
   deps: UserDeps = {},
 ): Promise<UserRestartResult> {
   const uctx = userContext(ctx);
-  const stopped = await stopFor(uctx, effects(deps), input.force === true ? { force: true } : {}, 'restart', deps);
+  const e = effects(deps);
+  const verdict = await e.elevation(uctx);
+  elevationGate(verdict, input.allowElevated);
+  const stopped = await stopFor(uctx, e, input.force === true ? { force: true } : {}, 'restart', deps);
   const started = await startUser(
     uctx,
     {
@@ -682,8 +718,10 @@ export async function restartUser(
       ...(input.open === undefined ? {} : { open: input.open }),
       ...(input.browser === undefined ? {} : { browser: input.browser }),
       ...(input.print === undefined ? {} : { print: input.print }),
+      ...(input.allowElevated === undefined ? {} : { allowElevated: input.allowElevated }),
     },
-    deps,
+    // the verdict that allowed the stop also allows the start: a second probe could not refuse an app that is already stopped
+    { ...deps, elevation: () => Promise.resolve(verdict) },
   );
   return {
     scope: 'user',
@@ -815,10 +853,11 @@ export async function openUser(
 export async function serveUser(ctx: OpContext, input: UserServeInput = {}, deps: UserDeps = {}): Promise<ServeResult> {
   const uctx = userContext(ctx);
   const e = effects(deps);
+  const elevated = elevationGate(await e.elevation(uctx), input.allowElevated);
   const { ws } = await e.ensure(uctx);
   const probe = await e.probe(ws, { runtimeDir: uctx.runtimeDir });
   if (!isLiveState(probe.state)) await upgradeIfNeeded(uctx, e);
-  return e.lifecycle.serveForeground(
+  const served = await e.lifecycle.serveForeground(
     uctx,
     {
       task: USER_INSTANCE_SLUG,
@@ -827,6 +866,7 @@ export async function serveUser(ctx: OpContext, input: UserServeInput = {}, deps
     },
     deps,
   );
+  return elevated.length === 0 ? served : { ...served, warnings: [...elevated, ...served.warnings] };
 }
 
 /** `caw verify`: the five endpoint checks against the user instance; an app that was never started is `INSTANCE_NOT_RUNNING`. */

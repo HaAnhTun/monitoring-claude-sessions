@@ -24,6 +24,7 @@ export interface DocumentedEnvVar {
 }
 
 const TEST_HOOKS = 'runtime/packages/engine/src/runtime/test-hooks.ts';
+const TERMINAL_ENV = 'runtime/packages/engine/src/terminal/env.ts';
 const AUTOSTART = 'runtime/packages/engine/src/ops/autostart.ts';
 const BATCH_FILES = ['start.bat', 'stop.bat', 'install-skill.bat'];
 const QA_CONFIG = 'runtime/packages/web/e2e/qa/global-setup.ts';
@@ -54,7 +55,11 @@ export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
   {
     name: 'MCS_TEST',
     scope: 'test',
-    readers: [TEST_HOOKS, 'runtime/packages/engine/src/hooks/installer/apply.ts'],
+    readers: [
+      TEST_HOOKS,
+      'runtime/packages/engine/src/hooks/installer/apply.ts',
+      'runtime/packages/engine/src/platform/elevation.ts',
+    ],
   },
   { name: 'MCS_TEST_IGNORE_CONTROL', scope: 'test', readers: [TEST_HOOKS] },
   { name: 'MCS_TEST_BOOT_HANG', scope: 'test', readers: [TEST_HOOKS] },
@@ -71,6 +76,10 @@ export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
   { name: 'CAW_LNK_ARGS', scope: 'runtime', readers: [AUTOSTART] },
   { name: 'CAW_LNK_WORKDIR', scope: 'runtime', readers: [AUTOSTART] },
   { name: 'CAW_LNK_DESC', scope: 'runtime', readers: [AUTOSTART] },
+  // Child-only too: the marker of a terminal session (ADR 0115). Set in the environment of every session, replacing an inherited
+  // one, for scripts and skills that want to know where they run. The app never reads it and it authorizes nothing.
+  { name: 'CAW_ENV', scope: 'runtime', readers: [TERMINAL_ENV] },
+  { name: 'CAW_TERMINAL', scope: 'runtime', readers: [TERMINAL_ENV] },
   // The batch files at the repository root (06 4): the Node to run instead of the one found on PATH, and no pause or prompt
   // (scripts and tests; stop.bat then exits 3 when terminals are live).
   { name: 'CAW_NODE_PATH', scope: 'runtime', readers: BATCH_FILES },

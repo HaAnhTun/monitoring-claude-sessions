@@ -37,7 +37,7 @@ export function makeCommand(
   return {
     name: 'serve',
     summary: 'run the app in the foreground (Ctrl+C stops it gracefully); with --task, run the monitor of a task',
-    synopsis: '[--task SLUG] [--port N] [--log-level LEVEL] [--open] [--state-file FILE]',
+    synopsis: '[--task SLUG] [--port N] [--log-level LEVEL] [--open] [--allow-elevated] [--state-file FILE]',
     options: SERVE_OPTIONS,
     defaultScope: 'user',
     // Ctrl+C is forwarded to the server as a graceful shutdown: on Windows a server that is a child of this process dies with it,
@@ -50,6 +50,7 @@ export function makeCommand(
         const input: UserServeInput = {
           ...(port === undefined ? {} : { port }),
           ...(logLevel === undefined ? {} : { logLevel }),
+          ...(ctx.args.flag('allow-elevated') ? { allowElevated: true } : {}),
         };
         const result = await app.serveUser(ctx.op, input);
         const warnings = stateFile === undefined ? result.warnings : [...result.warnings, STATE_FILE_IGNORED];

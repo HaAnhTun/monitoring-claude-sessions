@@ -6,16 +6,17 @@
 // `AppCheckDeps` with the real thing as its default, so the checks are tested with scripted answers.
 //
 // Every check starts nothing that lasts: the claude version is one short `--version` run, the shortcut is read by a constant
-// script, `icacls` lists one folder. A check that cannot tell is not a failure; only `app.claude`, `app.pty` and `app.windows`
+// script, `icacls` lists one folder, `whoami` lists the groups of this shell. A check that cannot tell is not a failure; only `app.claude`, `app.pty` and `app.windows`
 // can fail at error level (the exit code of `caw check`).
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { AutostartStatus, DoctorCheck, TerminalSection } from '@mcs/shared';
+import { CLI_NAME, type AutostartStatus, type DoctorCheck, type TerminalSection } from '@mcs/shared';
 
 import { resolveConfig } from '../config/resolve.ts';
 import { claudeHomeOf } from '../ingest/transcripts/discovery.ts';
 import { findAppBrowser, type AppBrowser } from '../platform/browser.ts';
+import { elevationProbeOf, type Elevation } from '../platform/elevation.ts';
 import { execFileText, firstLine, resolveExecutable, type ChildResult, type ChildSpec } from '../platform/exec.ts';
 import { hostPlatform, type HostPlatform } from '../platform/host.ts';
 import { buildLaunch, resolveClaudeCommand, type CommandFs } from '../terminal/command.ts';
@@ -42,6 +43,7 @@ export const APP_CHECK_IDS = [
   'app.browser',
   'app.autostart',
   'app.instance',
+  'app.elevated',
 ] as const;
 
 /**
@@ -95,6 +97,8 @@ export interface AppCheckDeps {
   readonly codeStamp?: (runtimeDir: string) => Promise<string | null>;
   /** `icacls <folder>`; `null` when icacls is not installed. */
   readonly icacls?: (folder: string) => Promise<ChildResult | null>;
+  /** Whether the shell that runs the check is elevated (`unknown` by default in test mode). */
+  readonly elevation?: () => Promise<Elevation>;
 }
 
 // ---- results -------------------------------------------------------------------------------------------------------------------
@@ -270,7 +274,7 @@ const REINSTALL_FIX = 'reinstall the skill (the bundle folder is incomplete)';
 const SET_COMMAND_FIX = 'install Claude Code, or: caw config set terminal.command <full path to claude>';
 
 /**
- * The eight providers, keyed by id, for `DoctorDeps.extraChecks`. Each answers `null` outside the user scope. Every provider names
+ * The nine providers, keyed by id, for `DoctorDeps.extraChecks`. Each answers `null` outside the user scope. Every provider names
  * a time budget of its own (`timeoutMs`), longer than the default of the doctor, because some of them start a program.
  */
 export function appCheckProviders(deps: AppCheckDeps = {}): Readonly<Record<string, DoctorCheckProvider>> {
@@ -492,6 +496,26 @@ export function appCheckProviders(deps: AppCheckDeps = {}): Readonly<Record<stri
         );
   });
 
+  // It reports the shell that runs the check, not the running server: the token of another process cannot be read from here.
+  const elevated = provider(async (ctx) => {
+    const id = 'app.elevated';
+    switch (await (deps.elevation ?? elevationProbeOf(ctx.env))()) {
+      case 'elevated':
+        return fail(
+          id,
+          'warn',
+          'this terminal is elevated (Administrator): the app refuses to start from here',
+          `open a normal terminal; ${CLI_NAME} start --allow-elevated accepts it`,
+        );
+      case 'standard':
+        return pass(id, 'warn', 'this terminal is not elevated');
+      case 'unknown':
+        return pass(id, 'warn', 'could not tell whether this terminal is elevated');
+      case 'not-windows':
+        return pass(id, 'warn', 'not Windows (not needed)');
+    }
+  });
+
   return {
     'app.claude': claude,
     'app.pty': pty,
@@ -501,5 +525,6 @@ export function appCheckProviders(deps: AppCheckDeps = {}): Readonly<Record<stri
     'app.browser': browser,
     'app.autostart': autostartCheck,
     'app.instance': instance,
+    'app.elevated': elevated,
   };
 }

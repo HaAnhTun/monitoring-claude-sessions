@@ -69,11 +69,16 @@ export const START_OPTIONS: OptionTable = {
     scope: 'user',
     description: 'print a login URL (single use, a password) instead of opening a browser',
   },
+  'allow-elevated': {
+    type: 'boolean',
+    scope: 'user',
+    description: 'start the app even from an Administrator terminal: every terminal session then runs as Administrator',
+  },
 };
 
 /** The synopsis of `start` and `restart` (the latter adds `--force`). */
 export const START_SYNOPSIS =
-  '[--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--timeout-ms MS]';
+  '[--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--allow-elevated] [--timeout-ms MS]';
 
 function logLevelOf(text: string | undefined): LogLevel | undefined {
   return LOG_LEVELS.find((level) => level === text);
@@ -107,6 +112,7 @@ export function userStartInputOf(args: ParsedArgs): UserStartInput {
     open: !args.flag('no-open'),
     ...(browser === undefined ? {} : { browser }),
     ...(args.flag('print') ? { print: true } : {}),
+    ...(args.flag('allow-elevated') ? { allowElevated: true } : {}),
   };
 }
 

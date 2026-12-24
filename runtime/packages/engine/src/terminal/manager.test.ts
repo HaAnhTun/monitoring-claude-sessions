@@ -285,6 +285,24 @@ describe('create (design 01 section 3.10, the 12 steps)', () => {
     expect(env['COLORTERM']).toBe('truecolor');
   });
 
+  it('CAW-80: every session gets its own name as CAW_TERMINAL, and nothing of the terminal of the server', async () => {
+    const r = rig();
+    Object.assign(r.env, { WT_SESSION: 'parent', CAW_TERMINAL: 'other', CAW_ENV: '0' });
+    const first = await create(r);
+    const second = await create(r);
+    expect(first.info.name).not.toBe(second.info.name);
+    expect(r.backend.spawns.map((s) => s.env['CAW_TERMINAL'])).toEqual([first.info.name, second.info.name]);
+    expect(r.backend.spawns.map((s) => s.env['CAW_ENV'])).toEqual(['1', '1']);
+    expect(r.backend.spawns.map((s) => s.env['WT_SESSION'])).toEqual([undefined, undefined]);
+  });
+
+  it('CAW-80: terminal.envKeep keeps a variable of the parent terminal', async () => {
+    const r = rig({ config: { envKeep: ['WT_SESSION'] } });
+    r.env['WT_SESSION'] = 'parent';
+    await create(r);
+    expect(r.backend.spawns[0]?.env['WT_SESSION']).toBe('parent');
+  });
+
   it('keeps the names that terminal.envKeep lists', async () => {
     const r = rig({ config: { envKeep: ['CLAUDE_CODE_ENTRYPOINT'] } });
     await create(r);

@@ -394,12 +394,12 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
       ...(req.resume === undefined ? {} : { resume: req.resume }),
       ...(req.fork === undefined ? {} : { fork: req.fork }),
     });
-    const childEnv = buildTerminalEnv(env, { keep: config.envKeep, platform });
     const size = clampSessionSize(
       req.cols !== undefined && Number.isFinite(req.cols) ? req.cols : DEFAULT_COLS,
       req.rows !== undefined && Number.isFinite(req.rows) ? req.rows : DEFAULT_ROWS,
     ) ?? { cols: DEFAULT_COLS, rows: DEFAULT_ROWS };
     const name = names.next(sessionBase(folder));
+    const childEnv = buildTerminalEnv(env, { keep: config.envKeep, platform, terminalName: name });
     const entry: Starting = { pty: null, abort: null };
     starting.set(name, entry);
 

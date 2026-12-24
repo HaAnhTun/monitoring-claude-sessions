@@ -69,6 +69,7 @@ describe('start command', () => {
       'window',
       'tab',
       'print',
+      'allow-elevated',
     ]);
     expect(command.options['port']).toMatchObject({ type: 'string', integer: [1, 65535] });
     expect(command.options['log-level']).toMatchObject({ type: 'string', choices: ['error', 'warn', 'info', 'debug'] });
@@ -86,6 +87,16 @@ describe('start command', () => {
     for (const name of ['window', 'tab', 'print']) expect(command.options[name]?.scope).toBe('user');
     expect(command.options['window']?.conflictsWith).toEqual(['tab']);
     expect(command.options['open']?.conflictsWith).toEqual(['no-open']);
+  });
+
+  it('--allow-elevated belongs to the app, is listed in the synopsis and reaches the start of the app only', () => {
+    expect(command.options['allow-elevated']).toMatchObject({ type: 'boolean', scope: 'user' });
+    expect(command.synopsis).toContain('[--allow-elevated]');
+    expect(userStartInputOf(contextOf({ 'allow-elevated': true }, 'user').args)).toEqual({
+      open: true,
+      allowElevated: true,
+    });
+    expect(startInputOf(contextOf({ 'allow-elevated': true }).args)).toEqual({});
   });
 
   it('passes only the options that were given', () => {

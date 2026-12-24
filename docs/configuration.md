@@ -77,7 +77,7 @@ evidence that completes a session, next to a finished daemon job.
 | `lifecycle.jobsPollMs` | 15000 | how often daemon job files are read |
 | `terminal.command` | `claude` | program of every terminal session: a name on PATH or an absolute path (no quotes, 1 to 260 characters) |
 | `terminal.args` | `[]` | extra arguments in front of `--resume` (at most 32), passed one by one and never through a shell |
-| `terminal.envKeep` | `[]` | names of the stripped child environment that are kept, for example `CLAUDE_CODE_USE_BEDROCK` (at most 32) |
+| `terminal.envKeep` | `[]` | names of the stripped child environment that are kept, for example `CLAUDE_CODE_USE_BEDROCK` (at most 32); see [Set in every terminal session](#set-in-every-terminal-session-not-read-by-the-app) |
 | `terminal.maxSessions` | 8 | terminal sessions at once (1 to 64); a new one over the limit is refused |
 | `terminal.replayBytes` | 1048576 | replay buffer of one session, 64 KiB to 16 MiB |
 | `terminal.maxInputBytes` | 262144 | largest single input to a terminal, 1 KiB to 256 KiB (the maximum is also the limit of the terminal socket) |
@@ -107,6 +107,8 @@ The `terminal`, `app` and `projects` sections belong to the user-wide workspace 
 `caw config get [KEY]` shows the effective value of a setting and where it comes from (`default`, `skill`, `runtime`, `env`, `cli`); without a key it shows all of them. `caw config set KEY VALUE` changes one. These two commands act on the app instance only (they refuse `--task`, `--repo` and `--root`) and know seven keys: `terminal.command`, `terminal.args`, `terminal.maxSessions`, `app.name`, `app.openAppWindow`, `server.port` and `server.portScan`. Any other key goes through `caw configure --user`.
 
 `VALUE` is read as JSON, and when it is not JSON it is taken as the plain text, so `caw config set terminal.command claude` and `caw config set app.openAppWindow true` need no quotes. A list needs JSON: `caw config set terminal.args '["--model","opus"]'`. The whole result is validated before anything is written, the write is atomic and audited, and a running app keeps the old value until `caw restart` (the command says so). `caw config get` and `caw config set` make the app's workspace on first use, so a setting can be changed before the first start.
+
+`caw start`, `restart` and `serve` refuse to start the app from an elevated (Administrator) terminal, because every terminal session would run as Administrator; `--allow-elevated` accepts it, and `caw doctor` reports it as `app.elevated` ([ADR 0114](decisions/0114-refuse-an-elevated-start.md)).
 
 `caw autostart enable|disable|status` manages the optional Windows Startup shortcut that runs `caw start --no-open` at sign-in (minimized, no browser, no login code). `start.bat`, `stop.bat` and `install-skill.bat` at the repository root run `caw start`, `caw stop` and `node install.mjs --force` for people who do not use a terminal.
 
@@ -179,6 +181,17 @@ in the repository's `.claude/` folder, which is normally git-ignored (`doctor --
 | `MCS_DEBUG` | `1` adds stacks to launcher and CLI errors |
 | `CAW_NODE_PATH` | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders |
 | `CAW_NO_PROMPT` | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live) |
+
+### Set in every terminal session (not read by the app)
+
+| Name | Value |
+|---|---|
+| `CAW_ENV` | `1`: the process runs inside a terminal of the app |
+| `CAW_TERMINAL` | the name of the terminal session |
+
+Both replace a value inherited from the server. They are a hint for scripts and skills, never an authorization signal: any process of the user can set them ([ADR 0115](decisions/0115-child-environment-and-the-session-marker.md)).
+
+A session does not get these variables of the server, unless `terminal.envKeep` names them: `CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, `MCS_HOOK_DISABLE`, `NO_COLOR`, `FORCE_COLOR`, and what the terminal that started the server says about itself (`WT_SESSION`, `WT_PROFILE_ID`, `ITERM_SESSION_ID`, `TERM_SESSION_ID`, `KITTY_WINDOW_ID`, `WEZTERM_PANE`, `TMUX`, `TMUX_PANE`, `TERM_PROGRAM_VERSION`). On Windows the names match in any case. `TERM`, `COLORTERM`, `TERM_PROGRAM` and `NoDefaultCurrentDirectoryInExePath` are set by the app.
 
 ## Safe change procedure (for an agent)
 

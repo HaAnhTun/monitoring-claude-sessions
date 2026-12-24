@@ -2,12 +2,12 @@
 // temp root, driven only through the built CLI and HTTP. It lives in the testkit because it imports no engine code: the stack,
 // browser and benchmark suites build on it.
 //
-//   const app = await startUserInstance();              // sandbox + `start --user --no-open --json`, health 200
+//   const app = await startUserInstance();              // sandbox + `start --user --no-open --allow-elevated --json`, health 200
 //   const cookie = await app.exchange();                // `open --print --json` -> a fresh single-use code -> the session cookie
 //   const session = await app.createSession(app.project('demo'));
 //   const { client } = await app.ws(session.name);      // RawWsClient after `ready` and `live`
 //   app.fakeLog().count('start');                       // what the fake claude saw (fake-log.ts)
-//   await app.restart();                                // `restart --user --force --no-open`, waits for health, new pid
+//   await app.restart();                                // `restart --user --force --no-open --allow-elevated`, new pid
 //   await app.stop();                                   // `stop --user`, then: port closed, no process of the root, temp tree gone
 //
 // `createUserSandbox()` is the same root without a start (`runCli`, `runJson`, `start()`): the lifecycle tests use it to look at an
@@ -330,7 +330,7 @@ export interface UserSandbox {
   statePid(): number | null;
   /** The processes that carry {@link marker} now: the server and every fake claude of this root. */
   processes(): Promise<FoundProcess[]>;
-  /** `start --user --no-open --json --port <port>` and a wait for health 200. `env` is added for this start (and so for the server). */
+  /** `start --user --no-open --allow-elevated --json --port <port>` and a wait for health 200. `env` is added for this start (and so for the server). */
   start(opts?: { readonly env?: Readonly<Record<string, string>> }): Promise<UserInstance>;
   /**
    * The cleanup: a forced stop when a state file or a process is left, the kill of what still carries the marker, the port
@@ -359,7 +359,7 @@ export interface UserInstance extends UserSandbox {
   /** The terminal socket of a session after `ready` and `live`. Default cookie: {@link cookie}. */
   ws(name: string, opts?: { readonly cookie?: string; readonly origin?: string }): Promise<OpenedTerminalSocket>;
   fakeLog(): FakeLog;
-  /** `restart --user --force --no-open --json`, then health 200 of the new process. */
+  /** `restart --user --force --no-open --allow-elevated --json`, then health 200 of the new process. */
   restart(): Promise<void>;
   /**
    * `stop --user` (`--force` ends live terminals) and the leak checks: the port is closed, no process carries the marker, and the
@@ -630,9 +630,9 @@ async function buildSandbox(temp: TempDir, options: UserInstanceOptions): Promis
   // ---- the running app -----------------------------------------------------------------------------------------------------------
 
   async function startApp(extraEnv: Readonly<Record<string, string>>): Promise<UserInstance> {
-    const started = await runJson(['start', '--user', '--no-open', '--json', '--port', String(port)], {
-      env: extraEnv,
-    });
+    // `--allow-elevated`: the integrity level of the machine that runs the tests decides nothing (ADR 0114).
+    const startArgs = ['start', '--user', '--no-open', '--allow-elevated', '--json', '--port', String(port)];
+    const started = await runJson(startArgs, { env: extraEnv });
     if (started.code !== 0) throw new Error(`startUserInstance: \`start\` failed (${failureText(started)})`);
     let current = runningOf(started.envelope.data, 'start');
     usedPorts.add(current.port);
@@ -723,7 +723,8 @@ async function buildSandbox(temp: TempDir, options: UserInstanceOptions): Promis
     };
 
     const restart = async (): Promise<void> => {
-      const restarted = await runJson(['restart', '--user', '--force', '--no-open', '--json', '--port', String(port)]);
+      const restartArgs = ['restart', '--user', '--force', '--no-open', '--allow-elevated', '--json'];
+      const restarted = await runJson([...restartArgs, '--port', String(port)]);
       if (restarted.code !== 0) throw new Error(`restart: \`restart --force\` failed (${failureText(restarted)})`);
       const data = restarted.envelope.data;
       current = runningOf(isRecord(data) ? data['start'] : undefined, 'restart');

@@ -5,7 +5,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { McsError, RUNTIME_VERSION, type AutostartStatus, type CliErrorCode, type UpgradeResult } from '@mcs/shared';
+import {
+  CLI_NAME,
+  McsError,
+  RUNTIME_VERSION,
+  type AutostartStatus,
+  type CliErrorCode,
+  type UpgradeResult,
+} from '@mcs/shared';
 import { ACCESS_CODE_TTL_SECONDS, appBrowserUrl, buildLoginUrl, type ControlRequest } from '@mcs/shared/protocol';
 import { FakeClock, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +20,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultSkillDir } from '../config/defaults.ts';
 import type { Logger } from '../log/logger.ts';
 import type { OpenOutcome } from '../platform/browser.ts';
+import type { Elevation } from '../platform/elevation.ts';
 import { userBrowserProfileDirOf, userInstanceDirOf, userOpContext, userRootOf } from '../user-instance/paths.ts';
 import { resolveWorkspace, type WorkspaceRef } from '../workspace/paths.ts';
 import {
@@ -95,6 +103,8 @@ interface World {
   autostartState: AutostartStatus;
   settings: { effectivePort: number; openAppWindow: boolean };
   stamp: string | null;
+  elevation: Elevation;
+  elevationAsked: number;
   stopFails: McsError | null;
   stopResult: StopResult | null;
   statusReport: StatusReport;
@@ -246,6 +256,8 @@ function world(): World {
     autostartState: AUTOSTART_OFF,
     settings: { effectivePort: PORT, openAppWindow: false },
     stamp: 'stamp-a',
+    elevation: 'standard',
+    elevationAsked: 0,
     stopFails: null,
     stopResult: null,
     statusReport: { running: false, state_file: '', engine: null, probe: 'stopped', instance_id: null },
@@ -360,6 +372,10 @@ function world(): World {
       return Promise.resolve(w.settings);
     },
     stamp: () => Promise.resolve(w.stamp),
+    elevation: () => {
+      w.elevationAsked += 1;
+      return Promise.resolve(w.elevation);
+    },
     nodePath: NODE_PATH,
   };
   return Object.assign(w, { deps });
@@ -1192,6 +1208,115 @@ describe('openUser (06 2.3, 2.4)', () => {
     expectCode(error, 'API_ERROR');
     expect(error.message).toBe('the app did not give a login code (UNSUPPORTED)');
     expect(w.calls.browser).toEqual([]);
+  });
+});
+
+// ---- an elevated shell (CAW-80, ADR 0114) ------------------------------------------------------------------------------------
+
+const ELEVATED_WARNING = 'the app runs elevated: every terminal session runs as Administrator (--allow-elevated)';
+
+function expectRefusal(error: McsError): void {
+  expectCode(error, 'START_FAILED');
+  expect(error.details).toEqual({ reason: 'elevated' });
+  expect(error.message).toContain('Administrator');
+  expect(error.hint).toBe(
+    `open a normal terminal and run \`${CLI_NAME} start\`; to accept that every session runs as Administrator run \`${CLI_NAME} start --allow-elevated\``,
+  );
+}
+
+function elevatedWorld(verdict: Elevation = 'elevated'): World {
+  const w = world();
+  w.elevation = verdict;
+  return w;
+}
+
+describe('an elevated shell: startUser', () => {
+  it('refuses before anything is upgraded, started, minted or opened', async () => {
+    const w = elevatedWorld();
+    w.upgradeAnswers = [dryRun(), upgraded('b')];
+    expectRefusal(await failure(startUser(w.ctx, { open: true }, w.deps)));
+    expect(w.calls.order).toEqual([]);
+    expect(w.calls.control).toEqual([]);
+  });
+
+  it('starts with allowElevated, and warns', async () => {
+    const w = elevatedWorld();
+    const result = await startUser(w.ctx, { allowElevated: true }, w.deps);
+    expect(w.calls.start).toHaveLength(1);
+    expect(result.warnings).toEqual([ELEVATED_WARNING]);
+  });
+
+  it('does not refuse, warn or ask when the app already runs', async () => {
+    const w = await runningWorld();
+    w.elevation = 'elevated';
+    w.elevationAsked = 0;
+    const result = await startUser(w.ctx, {}, w.deps);
+    expect(result.outcome).toBe('already-running');
+    expect(result.warnings).toEqual([]);
+    expect(w.elevationAsked).toBe(0);
+  });
+
+  it.each(['unknown', 'standard', 'not-windows'] as const)('%s starts without a warning', async (verdict) => {
+    const w = elevatedWorld(verdict);
+    const result = await startUser(w.ctx, {}, w.deps);
+    expect(w.calls.start).toHaveLength(1);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('without a scripted probe a test process (MCS_TEST=1) is unknown and starts', async () => {
+    const w = world();
+    const ctx: OpContext = { ...w.ctx, env: { ...w.ctx.env, MCS_TEST: '1' } };
+    const deps: UserDeps = { ...w.deps };
+    delete (deps as { elevation?: unknown }).elevation;
+    await startUser(ctx, {}, deps);
+    expect(w.calls.start).toHaveLength(1);
+  });
+});
+
+describe('an elevated shell: restartUser, openUser and serveUser', () => {
+  it('a restart is refused before the running app is stopped', async () => {
+    const w = await runningWorld();
+    w.elevation = 'elevated';
+    expectRefusal(await failure(restartUser(w.ctx, {}, w.deps)));
+    expect(w.calls.stop).toEqual([]);
+    expect(w.calls.order).toEqual([]);
+  });
+
+  it('a restart with allowElevated asks once, stops, starts and warns', async () => {
+    const w = await runningWorld();
+    w.elevation = 'elevated';
+    w.elevationAsked = 0;
+    const result = await restartUser(w.ctx, { allowElevated: true }, w.deps);
+    expect(w.calls.stop).toHaveLength(1);
+    expect(w.calls.start).toHaveLength(1);
+    expect(result.warnings).toEqual([ELEVATED_WARNING]);
+    expect(w.elevationAsked).toBe(1);
+  });
+
+  it('open refuses only when it would have to start the app', async () => {
+    const stopped = elevatedWorld();
+    expectRefusal(await failure(openUser(stopped.ctx, {}, stopped.deps)));
+    expect(stopped.calls.start).toEqual([]);
+    expect(stopped.calls.browser).toEqual([]);
+
+    const running = await runningWorld();
+    running.elevation = 'elevated';
+    await openUser(running.ctx, {}, running.deps);
+    expect(running.calls.browser).toHaveLength(1);
+  });
+
+  it('serve refuses before anything is made', async () => {
+    const w = elevatedWorld();
+    expectRefusal(await failure(serveUser(w.ctx, {}, w.deps)));
+    expect(w.calls.order).toEqual([]);
+    expect(existsSync(userInstanceDirOf(w.ctx.env))).toBe(false);
+  });
+
+  it('serve with allowElevated runs and warns', async () => {
+    const w = elevatedWorld();
+    const result = await serveUser(w.ctx, { allowElevated: true }, w.deps);
+    expect(w.calls.serve).toHaveLength(1);
+    expect(result.warnings).toEqual([ELEVATED_WARNING]);
   });
 });
 

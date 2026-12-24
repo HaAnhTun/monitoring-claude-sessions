@@ -509,7 +509,7 @@ export function firstLine(text: string, maxChars = 200): string {
 // ---------------------------------------------------------------------------------------------------------------------
 // executable resolution (rule 3)
 
-type Resolvable = 'git' | 'docker' | 'powershell' | 'ps' | 'taskkill' | 'icacls' | 'node' | 'opener';
+type Resolvable = 'git' | 'docker' | 'powershell' | 'ps' | 'taskkill' | 'icacls' | 'whoami' | 'node' | 'opener';
 
 export interface ResolverDeps {
   platform: HostPlatform;
@@ -527,11 +527,7 @@ const RESOLVE_TTL_MS = 10 * 60_000;
 const RESOLVE_MISS_TTL_MS = 5 * 60_000;
 
 /** Builds `resolveExecutable` over `deps`; results are cached for 10 minutes, misses for 5. */
-export function createResolver(
-  deps: ResolverDeps,
-): (
-  name: 'git' | 'docker' | 'powershell' | 'ps' | 'taskkill' | 'icacls' | 'node' | 'opener',
-) => Promise<string | null> {
+export function createResolver(deps: ResolverDeps): (name: Resolvable) => Promise<string | null> {
   const p = deps.platform === 'win32' ? path.win32 : path.posix;
   const exists = (file: string): Promise<boolean> => deps.exists(file);
   const isExecutable = (file: string): Promise<boolean> => deps.isExecutable(file);
@@ -567,6 +563,8 @@ export function createResolver(
         return systemFile('System32', 'taskkill.exe');
       case 'icacls':
         return systemFile('System32', 'icacls.exe');
+      case 'whoami':
+        return systemFile('System32', 'whoami.exe');
       case 'opener':
         return systemFile('explorer.exe');
       case 'git': {
@@ -600,6 +598,7 @@ export function createResolver(
       case 'powershell':
       case 'taskkill':
       case 'icacls':
+      case 'whoami':
       case 'node':
         return null;
     }
@@ -636,12 +635,10 @@ const realResolver = createResolver({
 
 /**
  * Absolute path of a program, or null. Windows: fixed `%SystemRoot%` paths for `powershell` (Windows PowerShell 5.1, never
- * pwsh 7), `taskkill`, `icacls`, `explorer.exe` as `opener`; `git` and `docker` from `PATH` (`.exe` only, relative entries
+ * pwsh 7), `taskkill`, `icacls`, `whoami`, `explorer.exe` as `opener`; `git` and `docker` from `PATH` (`.exe` only, relative entries
  * ignored, the Git shim swapped for `mingw64\bin\git.exe`). POSIX: the first executable on `PATH`; `opener` is
  * `/usr/bin/open` on macOS and `xdg-open` elsewhere. `node` is always `process.execPath`, never a `PATH` lookup.
  */
-export function resolveExecutable(
-  name: 'git' | 'docker' | 'powershell' | 'ps' | 'taskkill' | 'icacls' | 'node' | 'opener',
-): Promise<string | null> {
+export function resolveExecutable(name: Resolvable): Promise<string | null> {
   return realResolver(name);
 }

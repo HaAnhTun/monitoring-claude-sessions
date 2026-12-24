@@ -3,7 +3,7 @@
 // a program, binds a port or loads the terminal addon.
 import path from 'node:path';
 
-import type { AutostartStatus, DoctorCheck } from '@mcs/shared';
+import { CLI_NAME, type AutostartStatus, type DoctorCheck } from '@mcs/shared';
 import { FakeClock, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -103,6 +103,7 @@ function deps(over: AppCheckDeps = {}): AppCheckDeps {
     autostart: unscripted('autostart'),
     codeStamp: unscripted('codeStamp'),
     icacls: unscripted('icacls'),
+    elevation: unscripted('elevation'),
     ...over,
   };
 }
@@ -162,7 +163,7 @@ const runningProbe = (over: Partial<IdentifyResponse> = {}, port = 7690): ProbeR
 // ---- the registry ------------------------------------------------------------------------------------------------------------
 
 describe('the registry of app checks', () => {
-  it('has the eight ids of design 06 2.6 and a time budget for each, longer than the default of the doctor', () => {
+  it('has the nine ids of design 06 2.6 and a time budget for each, longer than the default of the doctor', () => {
     const providers = appCheckProviders(deps());
     expect(Object.keys(providers).sort()).toEqual([...APP_CHECK_IDS].sort());
     expect([...APP_CHECK_IDS]).toEqual([
@@ -174,6 +175,7 @@ describe('the registry of app checks', () => {
       'app.browser',
       'app.autostart',
       'app.instance',
+      'app.elevated',
     ]);
     for (const id of APP_CHECK_IDS) {
       expect(providers[id]?.timeoutMs, id).toBeGreaterThan(PROVIDER_TIMEOUT_MS);
@@ -863,6 +865,42 @@ describe('app.autostart', () => {
   });
 });
 
+// ---- app.elevated (CAW-80, ADR 0114) -----------------------------------------------------------------------------------------
+
+describe('app.elevated', () => {
+  const outcome = (verdict: 'elevated' | 'standard' | 'unknown' | 'not-windows') =>
+    must('app.elevated', deps({ elevation: () => Promise.resolve(verdict) }), scene());
+
+  it('an elevated terminal is a warning, never an error, with the way out', async () => {
+    expect(await outcome('elevated')).toEqual({
+      id: 'app.elevated',
+      ok: false,
+      level: 'warn',
+      detail: 'this terminal is elevated (Administrator): the app refuses to start from here',
+      fix: `open a normal terminal; ${CLI_NAME} start --allow-elevated accepts it`,
+    });
+  });
+
+  it.each([
+    ['standard', 'this terminal is not elevated'],
+    ['unknown', 'could not tell whether this terminal is elevated'],
+    ['not-windows', 'not Windows (not needed)'],
+  ] as const)('%s passes', async (verdict, detail) => {
+    expect(await outcome(verdict)).toEqual({ id: 'app.elevated', ok: true, level: 'warn', detail });
+  });
+
+  it('without a scripted probe a test process (MCS_TEST=1) is unknown', async () => {
+    const s = scene();
+    const ctx: OpContext = { ...s.ctx, env: { ...s.ctx.env, MCS_TEST: '1' } };
+    const d: AppCheckDeps = { ...deps() };
+    delete (d as { elevation?: unknown }).elevation;
+    expect(await appCheckProviders(d)['app.elevated']?.(ctx, null)).toMatchObject({
+      ok: true,
+      detail: 'could not tell whether this terminal is elevated',
+    });
+  });
+});
+
 // ---- app.instance ------------------------------------------------------------------------------------------------------------
 
 describe('app.instance', () => {
@@ -1130,6 +1168,7 @@ describe('together', () => {
         }),
       codeStamp: () => Promise.resolve(null),
       icacls: () => Promise.resolve(null),
+      elevation: () => Promise.resolve('standard'),
     });
     const providers = appCheckProviders(d);
     for (const id of APP_CHECK_IDS) {
