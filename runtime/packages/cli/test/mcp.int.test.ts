@@ -9,6 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { RUNTIME_MUTABLE_PATHS } from '@mcs/engine';
 import { McpConfigResultSchema, routes } from '@mcs/shared';
 import {
   TranscriptBuilder,
@@ -658,7 +659,10 @@ describe('mcs mcp over a real instance', { timeout: 120_000 }, () => {
 
   describe('--print-config', () => {
     it('prints a command and a .mcp.json entry that parse, and changes nothing', async () => {
-      const before = snapshotTree(live.repo);
+      // the running server writes its own state, database and logs at any moment: only those paths are left out
+      const folder = path.relative(live.repo, live.workspace).split(path.sep).join('/');
+      const exclude = RUNTIME_MUTABLE_PATHS.map((entry) => (entry.startsWith('*') ? entry : `${folder}/${entry}`));
+      const before = snapshotTree(live.repo, { exclude });
       const text = await live.mcs(['mcp', '--task', SLUG, '--print-config']);
       expect(text.code, text.stderr).toBe(0);
       expect(text.stdout).toContain('claude mcp add --transport stdio mcs-mcpint --');
@@ -676,7 +680,7 @@ describe('mcs mcp over a real instance', { timeout: 120_000 }, () => {
         '--repo',
         live.repo.split(path.sep).join('/'),
       ]);
-      expect(snapshotTree(live.repo)).toBe(before);
+      expect(snapshotTree(live.repo, { exclude })).toBe(before);
     });
 
     it('writes a command for a repository path with a space that survives a shell tokenizer', async () => {
