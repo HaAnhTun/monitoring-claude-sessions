@@ -171,6 +171,13 @@ describe('endpoints: names and routes', () => {
     });
   });
 
+  it('maps the two endpoints of the restore list (ADR 0113)', () => {
+    expect(ENDPOINT_ROUTE).toMatchObject({
+      terminalRestorable: 'terminalRestorable',
+      terminalRestorableForget: 'terminalRestorableForget',
+    });
+  });
+
   it('uses routes that exist; a route is a POST exactly when the registry lists it as a write', () => {
     for (const name of ENDPOINT_NAMES) {
       const id = ENDPOINT_ROUTE[name];
@@ -178,7 +185,8 @@ describe('endpoints: names and routes', () => {
     }
   });
 
-  it('calls exactly the eight write routes of the UI with a POST and keeps the rest GET', () => {
+  // nine since ADR 0113: the forget of rows of the restore list is a write of the UI
+  it('calls exactly the nine write routes of the UI with a POST and keeps the rest GET', () => {
     const posts = ENDPOINT_NAMES.filter((name) => routes[ENDPOINT_ROUTE[name]].method === 'POST');
     expect([...posts].sort()).toEqual(
       [
@@ -190,6 +198,7 @@ describe('endpoints: names and routes', () => {
         'terminalResume',
         'terminalOpenNative',
         'addFolder',
+        'terminalRestorableForget',
       ].sort(),
     );
   });
@@ -234,6 +243,7 @@ describe('qk: access, terminal, folder and resume keys (ADR 0099)', () => {
       qk.linkedSessions(IID_A, SID),
       qk.folderSessions(IID_A, 'folder-key'),
       qk.resumeEligibility(IID_A, SID),
+      qk.restorable(IID_A),
     ];
     for (const key of keys) expect(key.slice(0, 2)).toEqual(['mcs', IID_A]);
   });
@@ -281,6 +291,13 @@ describe('qk: access, terminal, folder and resume keys (ADR 0099)', () => {
     expect(hashKey(qk.terminalState(IID_A))).not.toBe(hashKey(qk.terminalState(IID_B)));
     expect(hashKey(qk.authSession(IID_A))).not.toBe(hashKey(qk.authSession(IID_B)));
     expect(hashKey(qk.resumeEligibility(IID_A, SID))).not.toBe(hashKey(qk.resumeEligibility(IID_A, 'other')));
+  });
+
+  it('keeps the restore list under the terminal prefix, so what refreshes the terminals refreshes it (ADR 0113)', () => {
+    expect(qk.restorable(IID_A)).toEqual(['mcs', IID_A, 'terminal', 'restorable']);
+    expect(qk.restorable(IID_A).slice(0, 3)).toEqual([...qk.terminalState(IID_A)]);
+    expect(hashKey(qk.restorable(IID_A))).not.toBe(hashKey(qk.terminalState(IID_A)));
+    expect(hashKey(qk.restorable(IID_A))).not.toBe(hashKey(qk.restorable(IID_B)));
   });
 
   it('the terminal prefix removes the terminal state and nothing else of the instance', () => {

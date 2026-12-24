@@ -473,3 +473,18 @@ describe('the attention preferences (ADR 0107, design attention-trust 3.9)', () 
     expect(again.get('attentionSeen')).toEqual({ 'fixture-session': TIME });
   });
 });
+
+describe('restoreDismissed: the run whose restore banner was dismissed (ADR 0113)', () => {
+  it('keeps a run id of at most 64 characters, or none', () => {
+    for (const value of ['', '0123456789ab', 'f'.repeat(64)]) {
+      expect(sanitize({ restoreDismissed: value })).toEqual({ restoreDismissed: value });
+    }
+    for (const value of ['f'.repeat(65), 'a b', '<i>', '../x', 7, null, ['a']]) {
+      expect(sanitize({ restoreDismissed: value })).toEqual({});
+    }
+  });
+
+  it('reads as not dismissed from a storage that cannot be read', () => {
+    expect(createPrefs(throwing).get('restoreDismissed', '')).toBe('');
+  });
+});

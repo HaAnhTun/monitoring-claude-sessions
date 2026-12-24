@@ -36,7 +36,10 @@ import { MQ_LIST_OVERLAY, useMediaQuery } from '../../state/use-media-query.ts';
 import { useShortcut } from '../../state/shortcuts-registry.tsx';
 import type { NewSessionTarget } from './ActionDialogs.tsx';
 import { FolderRow } from './FolderRow.tsx';
+import { GhostRows } from './GhostRows.tsx';
 import { NeedsYouStrip } from './NeedsYouStrip.tsx';
+import { RestoreBanner } from './RestoreBanner.tsx';
+import { useRestore } from './RestoreProvider.tsx';
 import { useRovingFocus } from './useRovingFocus.ts';
 
 /** The id of the column: the target of the skip link "Skip to project list". */
@@ -120,6 +123,16 @@ export function WorkspaceSidebar({
     [linked.data],
   );
   const foldersData = folders.data;
+  // a folder with a session to restore is open unless the person closed it
+  const restore = useRestore();
+  const { ghostsByFolder, unlisted } = restore.view;
+  const openState = useMemo(
+    () => ({
+      ...Object.fromEntries([...ghostsByFolder.keys()].map((key) => [folderPrefKey(key), true])),
+      ...(prefs.workspaceOpen ?? NO_OPEN),
+    }),
+    [ghostsByFolder, prefs.workspaceOpen],
+  );
   const view = useMemo(
     () =>
       buildWorkspaceView({
@@ -127,11 +140,11 @@ export function WorkspaceSidebar({
         sessions,
         monitor,
         filter,
-        open: prefs.workspaceOpen ?? NO_OPEN,
+        open: openState,
         selected,
         pinStartingFolders: true,
       }),
-    [foldersData, sessions, monitor, filter, prefs.workspaceOpen, selected],
+    [foldersData, sessions, monitor, filter, openState, selected],
   );
   const knownKeys = useMemo(() => new Set((foldersData?.folders ?? []).map((folder) => folder.key)), [foldersData]);
   // The attention center of the shell: what the strip shows and what a closed folder says. Outside the shell it is empty.
@@ -321,6 +334,24 @@ export function WorkspaceSidebar({
         tabIndex={-1}
       >
         <h2 className="workspace-sidebar__heading">{t('workspace.sidebar.heading')}</h2>
+        <div className="workspace-restore-area">
+          <RestoreBanner
+            banner={restore.view.banner}
+            actions={{
+              ...restore,
+              dismissBanner: () => {
+                restore.dismissBanner();
+                filterRef.current?.focus();
+              },
+            }}
+          />
+          {unlisted.length === 0 ? null : (
+            <>
+              <h3 className="workspace-restore__title">{t('workspace.restore.unlisted.title')}</h3>
+              <GhostRows rows={unlisted} actions={restore} label={t('workspace.restore.unlisted.title')} />
+            </>
+          )}
+        </div>
         <input
           ref={filterRef}
           type="search"

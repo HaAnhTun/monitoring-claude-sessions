@@ -58,6 +58,9 @@ export const ENDPOINT_NAMES = [
   'folders',
   'addFolder',
   'sessionResume',
+  // the restore list (ADR 0113)
+  'terminalRestorable',
+  'terminalRestorableForget',
 ] as const;
 
 export type EndpointName = (typeof ENDPOINT_NAMES)[number];
@@ -100,6 +103,8 @@ export const ENDPOINT_ROUTE = {
   folders: 'listFolders',
   addFolder: 'addFolder',
   sessionResume: 'sessionResume',
+  terminalRestorable: 'terminalRestorable',
+  terminalRestorableForget: 'terminalRestorableForget',
 } as const satisfies Record<EndpointName, RouteId>;
 
 export function panelEndpoint(key: PanelKey): EndpointName {

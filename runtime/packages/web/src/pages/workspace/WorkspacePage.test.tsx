@@ -32,6 +32,9 @@ import {
   makeTerminalSession,
   makeTerminalState,
   makeUnavailableTerminalState,
+  restorableEntryFixture,
+  restorableFixture,
+  makeResumeEligibility,
   sessionId,
 } from '../../test/fixtures/index.ts';
 import { msg } from '../../test/msg.ts';
@@ -758,4 +761,49 @@ describe('accessibility', () => {
       expect(await violations(rig.rendered.container)).toEqual([]);
     });
   }
+});
+
+describe('the restore list', () => {
+  const restoreName = [msg('workspace.restore.row.restore'), 'app-1'].join(' ');
+
+  it('restores one row: the new terminal is selected and takes the focus', async () => {
+    const rig = renderPage({
+      state: makeTerminalState([]),
+      handlers: {
+        terminalRestorable: () => restorableFixture([restorableEntryFixture(1)]),
+        terminalResume: () => {
+          const session = makeTerminalSession(7);
+          rig.server.state = makeTerminalState([session]);
+          return { session };
+        },
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: restoreName }));
+    await waitFor(() => {
+      expect(where()).toBe('/?session=fixture-term-7');
+    });
+    await regionOf('fixture-term-7');
+    expect(rig.api.callsTo('terminalResume').map((call) => call.body)).toEqual([
+      { sessionId: sessionId(1), fork: false },
+    ]);
+  });
+
+  it('opens the resume dialog for a copy of a session that is open elsewhere', async () => {
+    const rig = renderPage({
+      handlers: {
+        terminalRestorable: () =>
+          restorableFixture([restorableEntryFixture(1, { status: 'blocked', blocked: 'live_elsewhere' })]),
+        sessionResume: () =>
+          makeResumeEligibility(1, { allowed: false, reason: 'live_elsewhere', liveElsewhere: true }),
+      },
+    });
+    await userEvent.click(
+      await screen.findByRole('button', { name: [msg('workspace.dialog.resume.fork'), 'app-1'].join(' ') }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: msg('workspace.dialog.resume.title') });
+    expect(
+      await within(dialog).findByRole('button', { name: msg('workspace.dialog.resume.fork') }),
+    ).toBeInTheDocument();
+    expect(rig.api.callsTo('terminalResume')).toHaveLength(0);
+  });
 });

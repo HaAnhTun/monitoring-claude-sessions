@@ -392,6 +392,27 @@ export interface DialogDom {
   readonly error: Locator;
 }
 
+/** A session that is not running, by the name of its folder. */
+export interface GhostDom {
+  readonly root: Locator;
+  readonly restore: Locator;
+  readonly forget: Locator;
+  /** The title the monitor gave the session. */
+  readonly title: Locator;
+  /** The words of why it cannot come back. */
+  reason(code: 'transcript_gone' | 'folder_missing' | 'folder_unknown' | 'live_elsewhere'): Locator;
+}
+
+/** The restore list of the project column: the banner and the rows. */
+export interface RestoreDom {
+  readonly banner: Locator;
+  title(count: number): Locator;
+  reason(code: 'stop' | 'restart' | 'upgrade' | 'signal' | 'unclean'): Locator;
+  readonly all: Locator;
+  readonly ghosts: Locator;
+  ghost(name: string): GhostDom;
+}
+
 /** The Workspace in one language: every locator a spec needs, found by what a person reads. */
 export function workspace(page: Page, locale: Locale = 'en') {
   const t = translator(locale);
@@ -434,6 +455,31 @@ export function workspace(page: Page, locale: Locale = 'en') {
     };
   };
 
+  // ---- the restore list (ADR 0113)
+  const banner = sidebar.locator('section.workspace-restore');
+  const ghosts = sidebar.locator('li.workspace-ghost');
+  const ghost = (name: string): GhostDom => {
+    const root = ghosts.filter({
+      has: page.locator('.workspace-ghost__name', { hasText: new RegExp(`^${escapeRegExp(name)}$`) }),
+    });
+    const button = (verb: string): Locator => root.getByRole('button', { name: `${verb} ${name}`, exact: true });
+    return {
+      root,
+      restore: button(t('workspace.restore.row.restore')),
+      forget: button(t('workspace.restore.row.forget')),
+      title: root.locator('.workspace-ghost__title'),
+      reason: (code) => root.getByText(t(`workspace.resume.reason.${code}`), { exact: true }),
+    };
+  };
+  const restore: RestoreDom = {
+    banner,
+    title: (count) => banner.getByRole('heading', { name: t('workspace.restore.title', { count }), exact: true }),
+    reason: (code) => banner.getByText(t(`workspace.restore.reason.${code}`), { exact: true }),
+    all: banner.getByRole('button', { name: t('workspace.restore.all'), exact: true }),
+    ghosts,
+    ghost,
+  };
+
   const menuTrigger = page.getByRole('button', { name: t('menu.trigger'), exact: true });
   const menu = page.getByRole('menu', { name: t('menu.trigger') });
   const openMenu = async (): Promise<void> => {
@@ -456,6 +502,7 @@ export function workspace(page: Page, locale: Locale = 'en') {
     folders: sidebar.locator('li.workspace-folder'),
     /** The row of a live session, in whichever folder it is. */
     session: (name: string) => sidebar.locator(`a[data-nav-id="session:${name}"]`),
+    restore,
     otherFolder: sidebar.getByRole('button', { name: t('workspace.otherFolder'), exact: true }),
     filter: sidebar.getByRole('searchbox', { name: t('workspace.filter.label') }),
 

@@ -28,6 +28,8 @@ export interface PrefsData {
   workspaceOpen: Record<string, boolean>;
   /** The terminal session that was selected last (a terminal name), restored by a bare `/` while it still runs; '' once cleared. */
   lastTerminal: string;
+  /** The id of the previous run whose restore banner was dismissed (ADR 0113); '' for none. No secret: Lock keeps it. */
+  restoreDismissed: string;
   /** The project column of the Workspace is folded away from 1024 px (design 04 2.4). */
   workspaceCollapsed: boolean;
   /** Screen-reader mode of the terminal (design 04 6.5). */
@@ -159,6 +161,7 @@ const VALIDATORS: Validators = {
   tableColumns: isTableColumns,
   workspaceOpen: isWorkspaceOpen,
   lastTerminal: isTerminalName,
+  restoreDismissed: (v): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{0,64}$/.test(v),
   workspaceCollapsed: isBool,
   terminalScreenReader: isBool,
   terminalRenderer: (v): v is PrefsData['terminalRenderer'] => v === 'auto' || v === 'dom',

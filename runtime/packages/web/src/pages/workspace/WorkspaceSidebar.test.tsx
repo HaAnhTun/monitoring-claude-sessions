@@ -23,11 +23,14 @@ import {
   makeTerminalSession,
   makeTerminalState,
   makeUnavailableTerminalState,
+  restorableEntryFixture,
+  restorableFixture,
   sessionId,
 } from '../../test/fixtures/index.ts';
 import { msg } from '../../test/msg.ts';
 import { renderWithIntl } from '../../test/render.tsx';
 import type { NewSessionTarget } from './ActionDialogs.tsx';
+import { RestoreProvider } from './RestoreProvider.tsx';
 import { WorkspaceSidebar, type WorkspaceSidebarProps } from './WorkspaceSidebar.tsx';
 
 afterEach(() => {
@@ -707,5 +710,47 @@ describe('WorkspaceSidebar', () => {
         screen.getByRole('navigation', { name: msg('workspace.sidebar.label', undefined, 'vi') }),
       ).toBeInTheDocument();
     });
+  });
+});
+
+describe('WorkspaceSidebar: the restore list', () => {
+  function renderWithRestore(folders: Folder[], entries = [restorableEntryFixture(1), restorableEntryFixture(3)]) {
+    const api = fakeApi({ folders }, { terminalRestorable: () => restorableFixture(entries) });
+    const noop = (): void => undefined;
+    return renderWithIntl(
+      <RestoreProvider selected="" onSelect={noop} onResumeCopy={noop}>
+        <WorkspaceSidebar selected="" onNewSession={noop} onOtherFolder={noop} onResume={noop} />
+      </RestoreProvider>,
+      { api, wrap: (children) => <ShortcutRegistryProvider>{children}</ShortcutRegistryProvider> },
+    );
+  }
+  const restoreName = (n: number): string => [msg('workspace.restore.row.restore'), `app-${String(n)}`].join(' ');
+
+  it('puts the banner above the filter, opens the folder of a row and lists the rows of other folders apart', async () => {
+    renderWithRestore([makeFolder(1), makeFolder(2)]);
+    const banner = await screen.findByRole('status', { name: msg('workspace.restore.title', { count: 2 }) });
+    const filter = screen.getByRole('searchbox', { name: msg('workspace.filter.label') });
+    expect(banner.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    await loaded();
+    expect(headOf(1)).toHaveAttribute('aria-expanded', 'true');
+    expect(headOf(2)).toHaveAttribute('aria-expanded', 'false');
+    const inFolder = within(nav()).getByRole('button', { name: restoreName(1) });
+    expect(inFolder.closest('.workspace-folder')).not.toBeNull();
+    const apart = screen.getByRole('list', { name: msg('workspace.restore.unlisted.title') });
+    expect(within(apart).getByRole('button', { name: restoreName(3) })).toBeInTheDocument();
+  });
+
+  it('keeps a folder closed that the person closed, with its row in it', async () => {
+    renderWithRestore([makeFolder(1)], [restorableEntryFixture(1)]);
+    await screen.findByRole('button', { name: restoreName(1) });
+    await userEvent.click(headOf(1));
+    expect(headOf(1)).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: restoreName(1) })).toBeNull();
+  });
+
+  it('gives the focus to the filter when the banner is dismissed', async () => {
+    renderWithRestore([makeFolder(1)], [restorableEntryFixture(1)]);
+    await userEvent.click(await screen.findByRole('button', { name: msg('workspace.restore.dismiss') }));
+    expect(screen.getByRole('searchbox', { name: msg('workspace.filter.label') })).toHaveFocus();
   });
 });

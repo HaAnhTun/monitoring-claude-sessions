@@ -43,6 +43,7 @@ import {
   type NewSessionTarget,
 } from './ActionDialogs.tsx';
 import type { ListToggle } from './PaneHeader.tsx';
+import { RestoreProvider } from './RestoreProvider.tsx';
 import { preloadTerminalView, TerminalPane } from './TerminalPane.tsx';
 import { PROJECT_LIST_ID, WorkspaceSidebar } from './WorkspaceSidebar.tsx';
 
@@ -322,19 +323,33 @@ function WorkspaceScreen(): ReactNode {
     setEndedLocal(info);
   }, []);
 
+  // A restored terminal: the one the person asked for takes the focus and closes the overlay of the list.
+  const selectRestored = useCallback(
+    (session: LiveSession, { focus }: { focus: boolean }) => {
+      if (focus) setOverlayOpen(false);
+      void navigate(
+        { pathname: '/', search: sessionSearch(session.name) },
+        { state: focus ? { focusTerminal: true } : null },
+      );
+    },
+    [navigate],
+  );
+
   const hideColumn = !columnPresent || overlay || collapsed;
   return (
     <div className="workspace" data-list={listState}>
-      <WorkspaceSidebar
-        selected={selected}
-        eventsOpen={eventsOpen}
-        open={overlayOpen}
-        onClose={closeOverlay}
-        returnFocusRef={toggleRef}
-        onNewSession={setNewTarget}
-        onOtherFolder={otherFolder}
-        onResume={resume}
-      />
+      <RestoreProvider selected={selected} onSelect={selectRestored} onResumeCopy={setResumeId}>
+        <WorkspaceSidebar
+          selected={selected}
+          eventsOpen={eventsOpen}
+          open={overlayOpen}
+          onClose={closeOverlay}
+          returnFocusRef={toggleRef}
+          onNewSession={setNewTarget}
+          onOtherFolder={otherFolder}
+          onResume={resume}
+        />
+      </RestoreProvider>
       <TerminalPane
         state={pane}
         flow={flow}

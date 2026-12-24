@@ -193,6 +193,76 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- the restore list (ADR 0113): the banner and the rows of other folders above the filter, and the rows that are not running ---- */
+.workspace-restore-area {
+  flex: none;
+  max-height: 40%;
+  padding: 0 var(--sp-2);
+  overflow-y: auto;
+}
+.workspace-restore-area:empty {
+  display: none;
+}
+.workspace-restore {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-block-end: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--surface-2);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.workspace-restore__title {
+  margin: 0;
+  color: var(--strong);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-sm);
+}
+.workspace-restore__reason {
+  border: var(--border-w) solid var(--border-strong);
+  white-space: normal;
+}
+.workspace-restore__actions,
+.workspace-ghost__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.workspace-ghost {
+  min-height: var(--row-h-list);
+  padding: var(--sp-1) var(--sp-3);
+  border-inline-start: 2px dashed var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+.workspace-ghost__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-3);
+  overflow-wrap: anywhere;
+}
+.workspace-ghost__name {
+  flex: 1 1 100%;
+}
+.workspace-ghost__state {
+  color: var(--text);
+}
+@media (forced-colors: active) {
+  .workspace-ghost {
+    border-inline-start-color: CanvasText;
+  }
+  .workspace-restore .btn[aria-disabled='true'],
+  .workspace-ghost .btn[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
+
 /* ---- the activity mark ---- */
 .workspace-mark {
   flex: none;

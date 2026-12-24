@@ -4,9 +4,11 @@
 import type {
   Folder,
   FolderListResponse,
+  RestorableEntry,
   ResumeEligibility,
   TerminalCapabilities,
   TerminalLink,
+  TerminalRestorableResponse,
   TerminalSessionInfo,
   TerminalState,
 } from '@mcs/shared';
@@ -155,6 +157,41 @@ export function makeResumeEligibility(n = 1, overrides: Partial<ResumeEligibilit
     liveElsewhere: false,
     liveTerminal: null,
     redirectTo: null,
+    ...overrides,
+  };
+}
+
+/** One entry of the restore list (ADR 0113); `n` gives a distinct id, session, folder and time. */
+export function restorableEntryFixture(n = 1, overrides: Partial<RestorableEntry> = {}): RestorableEntry {
+  return {
+    id: `r_${String(n).padStart(12, '0')}`,
+    sessionId: sessionId(n),
+    name: `app-${String(n)}`,
+    path: `/fixture/projects/app-${String(n)}`,
+    folderKey: `fixture-app-${String(n)}`,
+    startedAt: iso(-3600),
+    lastSeenAt: iso(-600 * n),
+    origin: 'previous',
+    status: 'restorable',
+    blocked: null,
+    forkAllowed: true,
+    ...overrides,
+  };
+}
+
+/** `GET /terminal/restorable`: by default two restorable conversations of a run that ended uncleanly, without pacing. */
+export function restorableFixture(
+  entries: RestorableEntry[] = [restorableEntryFixture(1), restorableEntryFixture(2)],
+  overrides: Partial<TerminalRestorableResponse> = {},
+): TerminalRestorableResponse {
+  return {
+    available: true,
+    policy: 'ask',
+    lastRun: { id: '0123456789ab', endedAt: iso(-300), reason: 'unclean', forced: false, terminals: entries.length },
+    entries,
+    spacingMs: 0,
+    maxSessions: 8,
+    generatedAt: iso(0),
     ...overrides,
   };
 }

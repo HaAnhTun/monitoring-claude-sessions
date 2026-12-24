@@ -19,11 +19,17 @@ import {
   makeSession,
   makeSessionPage,
   makeTerminalSession,
+  makeAuthSession,
+  makeFolderList,
+  makeTerminalState,
+  restorableEntryFixture,
+  restorableFixture,
   sessionId,
 } from '../../test/fixtures/index.ts';
 import { msg } from '../../test/msg.ts';
 import { renderWithIntl } from '../../test/render.tsx';
 import { FolderRow, type FolderRowProps } from './FolderRow.tsx';
+import { RestoreProvider } from './RestoreProvider.tsx';
 
 const DA = { lastUpdatedAt: '2026-10-12T11:55:00.000Z', activity: 'full' as const, summary: '', brain: 3, action: 1 };
 
@@ -363,5 +369,42 @@ describe('FolderRow', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByText('FIXTURE recent 1')).toBeNull();
     });
+  });
+});
+
+describe('FolderRow: rows that are not running', () => {
+  it('draws the ghost rows of its folder after the live rows and before the recent sessions', async () => {
+    const api = createFakeApi({
+      instance: () => makeInstance(),
+      authSession: () => makeAuthSession(true),
+      listFolders: () => makeFolderList([makeFolder(1)]),
+      terminalState: () => makeTerminalState([]),
+      listSessions: () => makeSessionPage([]),
+      terminalRestorable: () => restorableFixture([restorableEntryFixture(1)]),
+    });
+    const noop = (): void => undefined;
+    renderWithIntl(
+      <RestoreProvider selected="" onSelect={noop} onResumeCopy={noop}>
+        <ul>
+          <FolderRow
+            model={rowOf({ live: [makeTerminalSession(2)] })}
+            liveAll={[]}
+            onToggle={noop}
+            onNewSession={noop}
+            onResume={noop}
+          />
+        </ul>
+      </RestoreProvider>,
+      { api },
+    );
+    const restore = await screen.findByRole('button', {
+      name: [msg('workspace.restore.row.restore'), 'app-1'].join(' '),
+    });
+    const after = (a: Element, b: Element): boolean =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const live = screen.getByRole('link', { name: /fixture-term-2/u });
+    const recent = screen.getByRole('button', { name: msg('workspace.recent.title') });
+    expect(after(live, restore)).toBe(true);
+    expect(after(restore, recent)).toBe(true);
   });
 });

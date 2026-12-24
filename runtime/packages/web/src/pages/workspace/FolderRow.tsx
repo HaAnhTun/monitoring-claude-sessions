@@ -9,8 +9,10 @@ import { RelativeTime } from '../../components/RelativeTime.tsx';
 import { useT } from '../../i18n/context.ts';
 import { isAttentionLevel, type FolderRollup, type TitleMode } from '../../lib/workspace-attention.ts';
 import type { FolderModel, FolderRowModel, LiveSession } from '../../lib/workspace-view.ts';
+import { GhostRows } from './GhostRows.tsx';
 import { AttentionBadge } from './NeedsYouStrip.tsx';
 import { RecentRows } from './RecentRows.tsx';
+import { useRestore } from './RestoreProvider.tsx';
 import { SessionRow } from './SessionRow.tsx';
 
 export interface FolderRowProps {
@@ -42,6 +44,7 @@ export function FolderRow({
   const t = useT();
   const bodyId = useId();
   const { folder, live, liveCount, open } = model;
+  const restore = useRestore();
   const canStart = folder.canStart && folder.path !== null;
   const hiddenLevel = !open && attention !== undefined && isAttentionLevel(attention.level) ? attention.level : null;
   return (
@@ -95,6 +98,7 @@ export function FolderRow({
               ))}
             </ul>
           )}
+          <GhostRows rows={restore.view.ghostsByFolder.get(folder.key)} actions={restore} />
           <RecentRows folderKey={folder.key} live={liveAll} onResume={onResume} />
           <button
             type="button"
