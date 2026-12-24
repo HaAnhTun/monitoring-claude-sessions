@@ -36,6 +36,10 @@ export const TAG = {
   query: 'QUERY:',
   unknown: 'UNKNOWN:',
   error: 'ERROR:',
+  autoturn: 'AUTOTURN:',
+  turnStart: 'TURN-START:',
+  turnDone: 'TURN-DONE:',
+  turnStop: 'TURN-STOP:',
 } as const;
 
 export type FakeTag = (typeof TAG)[keyof typeof TAG];
@@ -50,6 +54,8 @@ export const BRACKETED_PASTE_ON = '\x1b[?2004h';
 export const FAKE_DEFAULT_SEED = 'fake-claude';
 /** Exit code of `/crash` without an argument. */
 export const FAKE_CRASH_CODE = 3;
+/** What the registry says the fake waits for at the dialog of `/autoturn perm` without a text. */
+export const FAKE_WAITING_FOR = 'permission to use Bash';
 /** `/envscan` refuses a needle shorter than this (an empty or tiny needle would "find" itself everywhere). */
 export const ENVSCAN_MIN_NEEDLE = 8;
 /** Names whose value `/env` prints; any other name prints `set` or `UNSET`. */

@@ -9,9 +9,20 @@ import { useTempDirs } from './temp.ts';
 const tempDir = useTempDirs();
 
 describe('CANARY', () => {
-  it('has the seven kinds of 05 4.10, all distinct and labelled FIXTURE', () => {
+  it('has the seven kinds of 05 4.10 and the three of agent control, all distinct and labelled FIXTURE', () => {
     expect(Object.keys(CANARY).sort()).toEqual(
-      ['attachment', 'envToken', 'key', 'prompt', 'query', 'thinking', 'toolResult'].sort(),
+      [
+        'attachment',
+        'controlBearer',
+        'controlNote',
+        'controlPrompt',
+        'envToken',
+        'key',
+        'prompt',
+        'query',
+        'thinking',
+        'toolResult',
+      ].sort(),
     );
     const values = Object.values(CANARY);
     expect(new Set(values).size).toBe(values.length);
@@ -51,6 +62,16 @@ describe('scanForCanaries', () => {
       { file: join(dir, 'a.log'), canary: 'toolResult' },
     ]);
     expect(scanForCanaries([join(dir, 'a.log')], ['prompt', 'toolResult'])).toEqual([]);
+  });
+
+  it('TC-CTL-53 scans for the prompt, the note and the bearer of agent control', () => {
+    const dir = tempDir('canary-control').path;
+    writeFileSync(join(dir, 'a.log'), `${CANARY.controlPrompt} ${CANARY.controlNote} ${CANARY.controlBearer}`);
+    expect(scanForCanaries([dir], []).map((hit) => hit.canary)).toEqual([
+      'controlPrompt',
+      'controlNote',
+      'controlBearer',
+    ]);
   });
 
   it('walks folders recursively and finds canaries in binary files', () => {
