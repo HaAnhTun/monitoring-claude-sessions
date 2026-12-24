@@ -25,6 +25,9 @@ const uuid = z.string().regex(UUID_RE);
 const timestampMs = z.number().int().nonnegative();
 const count = z.number().int().nonnegative();
 const nullableTimestampMs = timestampMs.nullable();
+// The end of year 9999: a later time cannot be written as a date (the health projection would throw). The spool is a file, so
+// a damaged line can hold any number.
+const receivedAtMs = timestampMs.max(Date.UTC(9999, 11, 31, 23, 59, 59, 999));
 
 /** A short enum-like string: at most 64 chars and no control character (02 2.3.2). */
 const nameString = z
@@ -48,7 +51,7 @@ export const HookEnvelopeV1Schema = z.strictObject({
   kind: z.enum(['hook', 'probe']),
   instance_id: uuid,
   event_uid: uuid,
-  received_at: timestampMs,
+  received_at: receivedAtMs,
   event: z.string().min(1).max(NAME_MAX_CHARS),
   argv_event: z.string().max(NAME_MAX_CHARS),
   session_id: z.string().regex(SID_RE).nullable(),

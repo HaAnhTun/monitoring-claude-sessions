@@ -68,6 +68,14 @@ describe('HookEnvelopeV1Schema', () => {
     expect(JSON.stringify(parsed)).toBe(line);
   });
 
+  it('rejects a received_at that cannot be written as a date (after the end of year 9999)', () => {
+    const last = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+    expect(accepts(envelope({ received_at: last }))).toBe(true);
+    for (const received_at of [last + 1, 8.7e15, Number.MAX_SAFE_INTEGER]) {
+      expect(accepts(envelope({ received_at }))).toBe(false);
+    }
+  });
+
   it('accepts a probe and every nullable id as null', () => {
     expect(
       accepts(

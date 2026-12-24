@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openInstanceDb, type InstanceDb } from '../../db/open.ts';
 import { SpoolCursorsRepo } from '../../db/repos/spool-cursors.ts';
+import { createIngestHealthEvaluator } from '../../health/ingest-health.ts';
+import { projectIngestion } from '../../query/health.ts';
 import {
   FIXTURE_INSTANCE_ID,
   SEQUENCE_START,
@@ -190,6 +192,36 @@ describe('malformed input never crashes the drain (T-PL-07)', () => {
     // by reference only: no line text reaches the table
     const details = r.db.driver.prepare<{ detail: string | null }>('SELECT detail FROM ingest_errors').all();
     for (const row of details) expect(row.detail ?? '').not.toContain('not json');
+  });
+
+  it('refuses a received_at that cannot be written as a date, so the health projection still works', async () => {
+    const r = rig();
+    const [first, second] = labSequence();
+    if (first === undefined || second === undefined) throw new Error('fixture');
+    appendRaw(r.spool, SEGMENT_03, `${envelopeLine(first)}\n`);
+    appendRaw(r.spool, SEGMENT_03, `${envelopeLine({ ...second, received_at: 8.7e15 })}\n`);
+    await r.drainer.start();
+    const health = createIngestHealthEvaluator(
+      {
+        db: r.db,
+        scope: CTX,
+        clock: r.clock,
+        instanceId: FIXTURE_INSTANCE_ID,
+        mcsHome: join(r.spool, 'no-mcs-home'),
+        process: { startedAtMs: r.clock.now() },
+        logger: { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined },
+        thresholds: { activeSeconds: 120, staleAfterSeconds: 1800, importLagWarnMs: 30_000, backlogWarnMs: 10_000 },
+      },
+      () => null,
+    );
+    const projected = projectIngestion(await health.refresh(), {
+      nowMs: r.clock.now(),
+      hooksEnabled: true,
+      backlogWarnMs: 10_000,
+    });
+    expect(projected.hooks.lastReceivedAt).toBe(new Date(first.received_at).toISOString());
+    expect(count(r.db, 'events')).toBe(1);
+    expect(errorCodes(r.db)).toEqual({ ENVELOPE_SCHEMA: 1 });
   });
 
   it('counts a line over the cap and a line that is not UTF-8, and goes on', async () => {

@@ -273,7 +273,7 @@ export interface HookEnvelopeV1 {
   kind: EnvelopeKind;
   instance_id: string;              // route the line was written for (uuid v4); drainers reject other values
   event_uid: string;                // crypto.randomUUID(), generated once per handler run, same in every routed copy
-  received_at: number;              // T0 = Date.now() at handler start (the closest available "occurred at")
+  received_at: number;              // T0 = Date.now() at handler start (the closest available "occurred at"); a line past year 9999 is ENVELOPE_SCHEMA
   event: string;                    // payload.hook_event_name if /^[A-Za-z]{1,64}$/ else argv_event else 'Unknown' (the field is `event`; there is no `hook_event_name` key in an envelope)
   argv_event: string;               // event name from argv ('' if absent)
   session_id: string | null;        // lowercase UUID (2.3.2) or null
