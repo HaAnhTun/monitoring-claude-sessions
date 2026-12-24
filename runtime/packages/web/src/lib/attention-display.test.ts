@@ -6,7 +6,7 @@ import { enMessages } from '../i18n/messages/en.ts';
 import { viMessages } from '../i18n/messages/vi.ts';
 import { attentionDisplay } from './attention-display.ts';
 
-describe('attentionDisplay: the two words of waiting_input', () => {
+describe('TC-ATT-19 attentionDisplay: the two words of waiting_input', () => {
   it.each([
     ['S-6a', 'permission'],
     ['S-6b', 'user'],

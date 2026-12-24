@@ -716,7 +716,7 @@ describe('startUser: the autostart shortcut (06 2.7, amendment A5)', () => {
 const idOf = (w: World): string =>
   (JSON.parse(readFileSync(path.join(w.ws().dir, 'instance.json'), 'utf8')) as { instanceId: string }).instanceId;
 
-describe('startUser: the open flow (06 2.4, 2.5, 5.2)', () => {
+describe('TC-AUDREQ-02 startUser: the open flow (06 2.4, 2.5, 5.2)', () => {
   it('mints one code over the control channel with the token, builds the login URL and opens it in a tab; no code is shown', async () => {
     const w = world();
     const result = await startUser(w.ctx, { open: true }, w.deps);
@@ -1371,7 +1371,7 @@ function elevatedWorld(verdict: Elevation = 'elevated'): World {
   return w;
 }
 
-describe('an elevated shell: startUser', () => {
+describe('TC-SPN-04 an elevated shell: startUser', () => {
   it('refuses before anything is upgraded, started, minted or opened', async () => {
     const w = elevatedWorld();
     w.upgradeAnswers = [dryRun(), upgraded('b')];

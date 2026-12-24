@@ -5,7 +5,7 @@ import { hasDwelled, isSeenMap, isUnseen, markSeen, SEEN_DWELL_MS, SEEN_MAX, typ
 
 const at = (second: number): string => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
 
-describe('the seen model', () => {
+describe('TC-ATT-12 the seen model', () => {
   it.each<[string, SeenMap, string, string | null, boolean]>([
     ['an id that was never seen', {}, 'a', at(1), true],
     ['a state later than the mark', { a: at(1) }, 'a', at(2), true],

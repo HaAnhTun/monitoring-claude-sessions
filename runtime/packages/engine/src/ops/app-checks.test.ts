@@ -871,7 +871,7 @@ describe('app.autostart', () => {
 
 // ---- app.elevated (CAW-80, ADR 0114) -----------------------------------------------------------------------------------------
 
-describe('app.elevated', () => {
+describe('TC-SPN-04 app.elevated', () => {
   const outcome = (verdict: 'elevated' | 'standard' | 'unknown' | 'not-windows') =>
     must('app.elevated', deps({ elevation: () => Promise.resolve(verdict) }), scene());
 

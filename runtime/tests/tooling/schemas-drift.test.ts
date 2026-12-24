@@ -226,7 +226,7 @@ describe('generateAll', () => {
   });
 });
 
-describe('committed files (DA-T-API-2)', () => {
+describe('TC-AUDREQ-08 committed files (DA-T-API-2)', () => {
   it('are identical to the generated ones', () => {
     expect(generator.compareFiles(generated.files, SKILL)).toEqual([]);
   });

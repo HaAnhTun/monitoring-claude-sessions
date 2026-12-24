@@ -48,7 +48,7 @@ function fakeEnv(permission: string, answer: string | Error = 'granted') {
 
 const NOTE = { title: 'FIXTURE app', body: 'FIXTURE body', tag: 'caw-attention' };
 
-describe('the OS notification seam', () => {
+describe('TC-ATT-14 TC-ATT-16 the OS notification seam', () => {
   it.each([
     ['granted', 'granted'],
     ['denied', 'denied'],

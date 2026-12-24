@@ -90,7 +90,7 @@ describe('buildAttentionRows', () => {
     expect(after.map((row) => row.terminal)).toEqual(['fixture-term-2']);
   });
 
-  it('the scope is the preference on a user instance and always all on a task instance', () => {
+  it('TC-ATT-17 the scope is the preference on a user instance and always all on a task instance', () => {
     expect(effectiveScope(undefined, 'user')).toBe('here');
     expect(effectiveScope('all', 'user')).toBe('all');
     expect(effectiveScope('here', 'task')).toBe('all');

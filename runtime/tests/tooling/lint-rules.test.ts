@@ -985,7 +985,7 @@ afterAll(() => {
   removeProbeRoot();
 });
 
-describe('lint probes (05 section 2.6, E6/E7/E24)', () => {
+describe('TC-AUDREQ-10 lint probes (05 section 2.6, E6/E7/E24)', () => {
   it('lints every probe file without a parse error', () => {
     expect([...findings.keys()].sort()).toEqual(PROBES.map((probe) => probe.file).sort());
     for (const [file, messages] of findings) {

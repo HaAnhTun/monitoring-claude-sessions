@@ -6,7 +6,9 @@ import { useRef, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { qk } from '../../data/query-keys.ts';
+import type { AttentionItem } from '../../lib/attention-rows.ts';
 import { folderPrefKey } from '../../lib/workspace-view.ts';
+import { AttentionContext, EMPTY_ATTENTION } from '../../state/attention-context.ts';
 import { ShortcutRegistryProvider } from '../../state/shortcuts-registry.tsx';
 import { MQ_LIST_OVERLAY } from '../../state/use-media-query.ts';
 import { createFakeApi, errorResponse, type FakeApi, type FakeHandlers } from '../../test/fake-api.ts';
@@ -94,7 +96,12 @@ function Harness({ props, handlers }: { props: Partial<WorkspaceSidebarProps>; h
   );
 }
 
-function renderSidebar(data: Data = {}, props: Partial<WorkspaceSidebarProps> = {}, locale: 'en' | 'vi' = 'en') {
+function renderSidebar(
+  data: Data = {},
+  props: Partial<WorkspaceSidebarProps> = {},
+  locale: 'en' | 'vi' = 'en',
+  attention: readonly AttentionItem[] = [],
+) {
   const api = fakeApi(data);
   const handlers: Handlers = {
     onNewSession: vi.fn<(target: NewSessionTarget) => void>(),
@@ -105,7 +112,11 @@ function renderSidebar(data: Data = {}, props: Partial<WorkspaceSidebarProps> = 
   const rendered = renderWithIntl(<Harness props={props} handlers={handlers} />, {
     api,
     locale,
-    wrap: (children) => <ShortcutRegistryProvider>{children}</ShortcutRegistryProvider>,
+    wrap: (children) => (
+      <AttentionContext value={{ ...EMPTY_ATTENTION, items: attention }}>
+        <ShortcutRegistryProvider>{children}</ShortcutRegistryProvider>
+      </AttentionContext>
+    ),
   });
   return { ...rendered, api, ...handlers };
 }
@@ -277,6 +288,29 @@ describe('WorkspaceSidebar', () => {
   });
 
   describe('folders and live sessions', () => {
+    it('TC-ATT-21 a folder that needs the person stays where it was; the strip and the chip are added to it', async () => {
+      const blocked: AttentionItem = {
+        key: 't:fixture-term-9',
+        sessionId: null,
+        terminal: 'fixture-term-9',
+        folderKey: 'fixture-app-3',
+        cls: { posture: 'needs_you', reason: 'permission', family: 'link' },
+        since: null,
+        label: null,
+        labelSource: null,
+        level: 'needs_you',
+        unseen: true,
+      };
+      renderSidebar({ folders: [makeFolder(1), makeFolder(2), makeFolder(3)] }, {}, 'en', [blocked]);
+      await loaded();
+
+      expect(heads()).toEqual(['folder:fixture-app-1', 'folder:fixture-app-2', 'folder:fixture-app-3']);
+      expect(headOf(3)).toHaveTextContent(msg('workspace.attention.level.needs_you'));
+      expect(
+        screen.getByRole('region', { name: msg('workspace.attention.heading', { count: 1 }) }),
+      ).toBeInTheDocument();
+    });
+
     it('TC-UI-01 puts the folders with live sessions first and the live rows inside their folder', async () => {
       renderSidebar({
         folders: [makeFolder(1), makeFolder(2), makeFolder(3)],

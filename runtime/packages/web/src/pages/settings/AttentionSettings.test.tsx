@@ -30,7 +30,7 @@ function renderCard(env: NotificationPermissionEnv, kind: 'user' | 'task' = 'use
 }
 
 describe('AttentionSettings', () => {
-  it('shows the rows with their defaults and asks the browser only when the button is clicked', async () => {
+  it('TC-ATT-16 shows the rows with their defaults and asks the browser only when the button is clicked', async () => {
     const user = userEvent.setup();
     const env = fakeEnv('default');
     const { store } = renderCard(env);

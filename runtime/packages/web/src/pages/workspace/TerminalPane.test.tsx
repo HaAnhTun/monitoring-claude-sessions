@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AccessFlow, AccessOutcome } from '../../data/access-flow.ts';
 import { ApiError } from '../../data/api-errors.ts';
+import { createPrefs } from '../../lib/prefs.ts';
 import { liveSessionOf, type EndedInfo, type LiveSession, type PaneState } from '../../lib/workspace-view.ts';
 import { AnnouncerProvider } from '../../state/announcer.tsx';
+import { createPrefsStore, type PrefsStore } from '../../state/prefs-store.ts';
 import { fakeSeams, stubResizeObserver } from '../../test/fake-terminal.ts';
 import {
   accessCode,
@@ -85,6 +87,7 @@ function renderPane(
   state: PaneState<AccessOutcome>,
   over: Partial<TerminalPaneProps> = {},
   locale: 'en' | 'vi' = 'en',
+  prefsStore?: PrefsStore,
 ) {
   stubResizeObserver();
   const fake = fakeSeams();
@@ -97,7 +100,8 @@ function renderPane(
       </AnnouncerProvider>
     </TerminalSeamsContext>
   );
-  const rendered = renderWithIntl(<TerminalPane {...rig.props} />, { locale, wrap });
+  const options = prefsStore === undefined ? { locale, wrap } : { wrap, prefsStore };
+  const rendered = renderWithIntl(<TerminalPane {...rig.props} />, options);
   return {
     ...rig,
     ...rendered,
@@ -444,4 +448,24 @@ describe('accessibility', () => {
       expect(await violations(live.container)).toEqual([]);
     });
   }
+});
+
+describe('the pane header (ADR 0107)', () => {
+  const summary = makeSession({ id: sessionId(2), label: 'FIXTURE named title', labelSource: 'custom_title' });
+  const linked = terminalState(LINKED, { row: { kind: 'monitor', summary } });
+
+  it('TC-ATT-22 shows beside the name the title of the row, and none when the person turned titles off', async () => {
+    const shown = renderPane(linked);
+    await regionOf(LINKED);
+    const title = screen.getByText('FIXTURE named title');
+    expect(title.closest('.workspace-header__label')).toHaveAttribute('title', 'FIXTURE named title');
+    shown.unmount();
+
+    const store = createPrefsStore(createPrefs(null));
+    store.setPref('workspaceTitles', 'off');
+    renderPane(linked, {}, 'en', store);
+    await regionOf(LINKED);
+    expect(screen.queryByText('FIXTURE named title')).toBeNull();
+    expect(screen.getByRole('link', { name: msg('workspace.session.openMonitor') })).toBeInTheDocument();
+  });
 });

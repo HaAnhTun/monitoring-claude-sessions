@@ -202,7 +202,7 @@ const waitInput = (over: Partial<WaitInput>): WaitInput => ({
   ...over,
 });
 
-describe('waitFor', () => {
+describe('TC-EVW-06 waitFor', () => {
   it('reads the session, follows the stream from the seq of that read, and is met once needs_you has held', async () => {
     const h = harness({
       events: [hello(10), sessionChange(11, NEEDS_YOU, OTHER_SESSION), sessionChange(12, NEEDS_YOU)],

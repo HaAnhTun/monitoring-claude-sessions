@@ -171,7 +171,7 @@ function pinDir(dir: string, ms: number): void {
   utimesSync(dir, new Date(ms), new Date(ms));
 }
 
-describe('scope all over three projects', () => {
+describe('TC-AUDREQ-03 scope all over three projects', () => {
   it('tracks the sessions inside the window of every project, subagents included, and not the older one', async () => {
     const h = await harness({ scope: 'all', sessions: threeProjects });
     await h.service.start();

@@ -135,7 +135,7 @@ async function failure(feed: AsyncGenerator<ChangeFeedEvent, void, void>): Promi
   throw new Error('expected the feed to fail');
 }
 
-describe('openChangeFeed', () => {
+describe('TC-EVW-02 openChangeFeed', () => {
   it('reconnects after a drop with the last id and the epoch, and skips what the replay repeats', async () => {
     const s = script(
       'running',

@@ -192,7 +192,7 @@ describe('style guards (ADR 0100)', () => {
     }
   });
 
-  describe('fonts come from the tokens', () => {
+  describe('TC-AUDREQ-04 fonts come from the tokens', () => {
     for (const name of files) {
       it(`${name} names no font family except var(--mono) and var(--font)`, () => {
         expect(fontFamilyLiterals(sources.get(name) ?? '')).toEqual([]);

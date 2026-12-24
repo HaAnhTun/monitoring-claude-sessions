@@ -100,7 +100,7 @@ function harness(initial: Partial<NotifierConfig> = {}) {
 }
 
 describe('the attention notifier', () => {
-  it('the first snapshot is silent and settled: no announcement, and old failures and finished turns count as seen', () => {
+  it('TC-ATT-06 the first snapshot is silent and settled: no announcement, and old failures and finished turns count as seen', () => {
     const h = harness();
     h.ingest([row(1, CLS.needs), row(2, CLS.failed, at(-60)), row(3, CLS.done, at(-30))]);
     h.advance(60_000);
@@ -110,7 +110,7 @@ describe('the attention notifier', () => {
     expect(h.notifier.getSnapshot().items.map((item) => item.level)).toEqual(['needs_you', 'idle', 'idle']);
   });
 
-  it('a session that starts to need the person is announced once, after the delay, and then counts', () => {
+  it('TC-ATT-10 a session that starts to need the person is announced once, after the delay, and then counts', () => {
     const h = harness();
     h.ingest([row(1, CLS.working)]);
     h.ingest([row(1, CLS.needs, at(2))]);
@@ -128,7 +128,7 @@ describe('the attention notifier', () => {
     expect(h.out.announced).toHaveLength(1);
   });
 
-  it('a permission answered inside the delay says nothing', () => {
+  it('TC-ATT-10 a permission answered inside the delay says nothing', () => {
     const h = harness();
     h.ingest([row(1, CLS.working)]);
     h.ingest([row(1, CLS.needs, at(2))]);
@@ -174,7 +174,7 @@ describe('the attention notifier', () => {
       announced: 1,
       notified: 0,
     },
-  ])('$title', ({ selected, visible, focused, notify, announced, notified }) => {
+  ])('TC-ATT-11 $title', ({ selected, visible, focused, notify, announced, notified }) => {
     const h = harness({ notify: notify ?? true });
     const selectedKey = selected ? 's:id-1' : null;
     h.ingest([row(1, CLS.working)], selectedKey);
@@ -186,7 +186,7 @@ describe('the attention notifier', () => {
     expect(h.out.notified).toHaveLength(notified);
   });
 
-  it('everything due at the same moment is one announcement and one OS notification of the highest kind', () => {
+  it('TC-ATT-10 everything due at the same moment is one announcement and one OS notification of the highest kind', () => {
     const h = harness();
     h.ingest([row(1, CLS.working), row(2, CLS.working), row(3, CLS.working), row(4, CLS.working)]);
     h.page.focused = false;
@@ -200,7 +200,7 @@ describe('the attention notifier', () => {
     expect(h.notifier.summary()).toEqual({ needsYou: 2, failed: 1, done: 1 });
   });
 
-  it('a reconnect repeats nothing: the same state after an unknown one stays silent', () => {
+  it('TC-ATT-07 a reconnect repeats nothing: the same state after an unknown one stays silent', () => {
     const h = harness();
     h.ingest([row(1, CLS.working)]);
     h.ingest([row(1, CLS.needs, at(2))]);
@@ -249,7 +249,7 @@ describe('the attention notifier', () => {
     expect(h.notifier.summary().failed).toBe(1);
   });
 
-  it('finished turns count until they are marked as seen, and the mark is an id and a time', () => {
+  it('TC-ATT-12 finished turns count until they are marked as seen, and the mark is an id and a time', () => {
     const h = harness({ delayMs: 0 });
     h.ingest([row(1, CLS.working), row(2, CLS.working, null)]);
     h.ingest([row(1, CLS.done, at(2)), row(2, CLS.done, null)]);
@@ -267,7 +267,7 @@ describe('the attention notifier', () => {
     expect(h.notifier.getSnapshot()).toBe(snapshot);
   });
 
-  it('looking at a row for one second on an active page marks it as seen; an inactive page does not', () => {
+  it('TC-ATT-12 looking at a row for one second on an active page marks it as seen; an inactive page does not', () => {
     const h = harness({ delayMs: 0 });
     h.ingest([row(1, CLS.working)]);
     h.page.focused = false;

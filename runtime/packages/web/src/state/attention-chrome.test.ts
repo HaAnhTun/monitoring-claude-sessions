@@ -11,7 +11,7 @@ import {
 
 const ON = { title: true, favicon: true };
 
-describe('the attention chrome', () => {
+describe('TC-ATT-13 the attention chrome', () => {
   it.each([
     ['nothing settled', [0, 0, 0], ON, null, false],
     ['needs you wins', [2, 1, 3], ON, { kind: 'needs_you', count: 2 }, true],

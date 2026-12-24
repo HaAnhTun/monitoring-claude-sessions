@@ -196,7 +196,7 @@ describe('SKILL.md', () => {
     for (const command of taught) expect(CLI_COMMANDS, command).toContain(command);
   });
 
-  it('teaches to wait and never to poll, and links the reference of events and wait', () => {
+  it('TC-AUDREQ-11 teaches to wait and never to poll, and links the reference of events and wait', () => {
     expect(text).toContain('${CLAUDE_SKILL_DIR}/reference/events-and-wait.md');
     expect(text.toLowerCase()).toContain('wait, never poll');
     expect(text).toContain('$MCS wait ');
@@ -225,7 +225,7 @@ function prose(file: string): string[] {
     });
 }
 
-describe('public documents', () => {
+describe('TC-AUDREQ-06 public documents', () => {
   const documents = [
     ...['README.md', 'README.vi.md', 'CHANGELOG.md', 'CLAUDE.md'].map((name) => join(REPO, name)),
     ...markdownBelow(join(REPO, 'docs')),
@@ -237,6 +237,16 @@ describe('public documents', () => {
     const sections = (name: string): number => prose(join(REPO, name)).filter((line) => line.startsWith('## ')).length;
     expect(sections('README.md')).toBeGreaterThan(5);
     expect(sections('README.vi.md')).toBe(sections('README.md'));
+  });
+
+  it('TC-AUDREQ-07 records the stance change, the terminal addon, the bundled files, the new dependencies, the app and its access code', () => {
+    const records = readdirSync(join(REPO, 'docs', 'decisions'));
+    for (const number of ['0079', '0080', '0081', '0082', '0085', '0091', '0097']) {
+      expect(
+        records.filter((name) => name.startsWith(`${number}-`)),
+        number,
+      ).toHaveLength(1);
+    }
   });
 
   it('link only files that exist', () => {

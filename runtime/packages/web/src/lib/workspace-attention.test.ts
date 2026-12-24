@@ -47,7 +47,7 @@ const LIST: readonly AttentionItem[] = Object.freeze([
 
 const keys = (rows: readonly AttentionItem[]): string[] => rows.map((row) => row.sessionId ?? '');
 
-describe('stripOf', () => {
+describe('TC-ATT-20 stripOf', () => {
   it('draws needs you first (the longest blocked on top), then failed and done, the newest first', () => {
     const strip = stripOf(LIST);
     expect(keys(strip.rows)).toEqual(['f', 'c', 'i', 'd', 'g']);

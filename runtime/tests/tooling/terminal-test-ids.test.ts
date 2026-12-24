@@ -24,7 +24,6 @@ const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', 'coverage', 'test-resul
 const PENDING_FAMILIES: readonly { family: string; from?: number; to?: number }[] = [
   { family: 'AUDSEC' },
   { family: 'AUDUX' },
-  { family: 'AUDREQ' },
   { family: 'RST' },
   { family: 'CTL' },
   { family: 'SEC', from: 70, to: 99 },
@@ -202,7 +201,7 @@ describe('TC-GATE-13 the acceptance matrix of docs/testing.md and the test title
     const pending = ['TC-AUDSEC-99', 'TC-CTL-3', 'TC-SEC-70', 'TC-SEC-99', 'TC-UI-70', 'TC-UI-120', 'TC-PTY-73'];
     const required = ['TC-SEC-69', 'TC-SEC-100', 'TC-UI-69', 'TC-PTY-74', 'TC-E2E-71', 'TC-E2E-W2', 'TC-WS-70'];
     // the families of the first release: a new id of theirs needs its row at once
-    const released = ['TC-ATT-99', 'TC-EVW-99', 'TC-STALE-99', 'TC-ERGO-99', 'TC-SPN-99'];
+    const released = ['TC-ATT-99', 'TC-EVW-99', 'TC-STALE-99', 'TC-ERGO-99', 'TC-SPN-99', 'TC-AUDREQ-99'];
 
     expect(pending.filter((id) => !isPending(id))).toEqual([]);
     expect([...required, ...released].filter(isPending)).toEqual([]);

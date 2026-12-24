@@ -33,7 +33,7 @@ const quiet = (n: number, state: LifecycleState = 'working', over: Partial<Sessi
   row(n, state, { state: makeState(state, { basis: 'inferred', confidence: 'medium' }), ...over });
 
 describe('sessionsAttention (R-11)', () => {
-  it('counts working, quiet (inferred), with errors, needs you and ready for prompt', () => {
+  it('TC-ATT-19 counts working, quiet (inferred), with errors, needs you and ready for prompt', () => {
     const rows = [
       row(1, 'working'),
       quiet(2),

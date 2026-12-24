@@ -6,7 +6,7 @@ import { createSseParser, type SseFrame } from './sse.ts';
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-describe('createSseParser', () => {
+describe('TC-EVW-01 createSseParser', () => {
   it('reads id, event and data, joins data lines, and skips comments, retry and a frame without data', () => {
     const parser = createSseParser();
     const text = [

@@ -243,7 +243,7 @@ describe('useLogout', () => {
     });
   });
 
-  it('forgets what the person has seen in the attention center, and keeps it when the logout failed', async () => {
+  it('TC-ATT-12 forgets what the person has seen in the attention center, and keeps it when the logout failed', async () => {
     const seen = { 'fixture-session': '2026-01-01T00:00:00.000Z' };
     for (const [answer, expected] of [
       [() => makeLogoutResponse(), {}],

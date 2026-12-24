@@ -42,7 +42,7 @@ function renderStrip(items: readonly AttentionItem[]) {
   return { ...rendered, onMarkSeen };
 }
 
-describe('NeedsYouStrip', () => {
+describe('TC-ATT-20 NeedsYouStrip', () => {
   it('renders nothing while no session needs the person', () => {
     const { container } = renderStrip([terminalItem(1, 'working', WORKING), terminalItem(2, 'idle', DONE)]);
     expect(container).toBeEmptyDOMElement();

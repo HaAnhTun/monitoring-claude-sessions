@@ -1,9 +1,9 @@
-// TC-ATT-13, 14, 17, 18 (ADR 0107): the host turns a session that starts to need the person into a count in the tab title, a
+// TC-ATT-13, 14, 18 (ADR 0107): the host turns a session that starts to need the person into a count in the tab title, a
 // dot on the tab icon, one polite announcement and, when the person asked for it and is away, one OS notification with fixed text.
 import type { SessionSummary } from '@mcs/shared';
 import { act, screen, waitFor } from '@testing-library/react';
 import { useLocation } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { usePageChrome } from '../app/usePageChrome.ts';
 import { createPrefs } from '../lib/prefs.ts';
@@ -19,10 +19,18 @@ import { ATTENTION_TAG, type OsNotification } from '../state/attention-notifier.
 import { createPrefsStore } from '../state/prefs-store.ts';
 import { browserAttentionSeams, type AttentionSeams } from '../state/useAttention.ts';
 import { createFakeApi } from '../test/fake-api.ts';
-import { makeInstance, makeSession, makeSessionPage, makeState, sessionId } from '../test/fixtures/index.ts';
+import {
+  makeAuthSession,
+  makeInstance,
+  makeSession,
+  makeSessionPage,
+  makeState,
+  makeTerminalState,
+  sessionId,
+} from '../test/fixtures/index.ts';
 import { msg } from '../test/msg.ts';
 import { renderWithProviders } from '../test/render.tsx';
-import { AttentionHost } from './AttentionHost.tsx';
+import { AttentionHost, TERMINAL_REFRESH_MS } from './AttentionHost.tsx';
 
 const CANARY_LABEL = 'CANARY label of a fixture session';
 const CANARY_PROJECT = 'CANARY-project-folder';
@@ -112,7 +120,7 @@ afterEach(() => {
 });
 
 describe('AttentionHost', () => {
-  it('puts the count in front of the tab title, the dot on the tab icon and one sentence in the live region', async () => {
+  it('TC-ATT-13 puts the count in front of the tab title, the dot on the tab icon and one sentence in the live region', async () => {
     const host = renderHost();
     expect(screen.getByTestId('scope')).toHaveTextContent('all');
     await host.startWaiting();
@@ -136,7 +144,7 @@ describe('AttentionHost', () => {
     expect(iconHref()).toBe(FAVICON_PLAIN);
   });
 
-  it('sends one OS notification with fixed text to a person who is away, and a click opens the session', async () => {
+  it('TC-ATT-14 sends one OS notification with fixed text to a person who is away, and a click opens the session', async () => {
     const host = renderHost({ notify: true, away: true });
     await host.startWaiting();
 
@@ -157,5 +165,81 @@ describe('AttentionHost', () => {
     await waitFor(() => {
       expect(screen.getByTestId('location')).toHaveTextContent(`/sessions/${sessionId(1)}`);
     });
+  });
+});
+
+/** The host of a user instance, with the timers and the "page is active" listeners it registers in the test's hands. */
+function renderUserHost(authenticated: boolean) {
+  const active = new Set<() => void>();
+  const seams: AttentionSeams = {
+    ...browserAttentionSeams,
+    onPageActive: (listener) => {
+      active.add(listener);
+      return () => active.delete(listener);
+    },
+  };
+  const interval = vi.spyOn(window, 'setInterval');
+  const api = createFakeApi({
+    authSession: () => makeAuthSession(authenticated),
+    terminalState: () => makeTerminalState([]),
+    listSessions: () => makeSessionPage([]),
+  });
+  const rendered = renderWithProviders(
+    <AnnouncerProvider>
+      <AttentionChromeStoreContext value={createAttentionChromeStore()}>
+        <AttentionHost kind="user" seams={seams}>
+          <p>page</p>
+        </AttentionHost>
+      </AttentionChromeStoreContext>
+    </AnnouncerProvider>,
+    { route: '/overview', instance: makeInstance({ kind: 'user' }), api },
+  );
+  const refreshTimers = (): (() => unknown)[] =>
+    interval.mock.calls.flatMap(([callback, ms]) =>
+      ms === TERMINAL_REFRESH_MS && typeof callback === 'function' ? [callback] : [],
+    );
+  return { ...rendered, api, active, refreshTimers };
+}
+
+describe('TC-ATT-18 AttentionHost: the terminals of a hidden tab', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('asks for the terminals again every 30 s and when the page comes back', async () => {
+    const host = renderUserHost(true);
+    const asked = (): number => host.api.callsTo('terminalState').length;
+    await waitFor(() => {
+      expect(host.refreshTimers()).toHaveLength(1);
+      expect(asked()).toBeGreaterThan(0);
+    });
+    expect(TERMINAL_REFRESH_MS).toBe(30_000);
+
+    let before = asked();
+    act(() => {
+      host.refreshTimers()[0]?.();
+    });
+    await waitFor(() => {
+      expect(asked()).toBeGreaterThan(before);
+    });
+
+    before = asked();
+    act(() => {
+      for (const listener of host.active) listener();
+    });
+    await waitFor(() => {
+      expect(asked()).toBeGreaterThan(before);
+    });
+  });
+
+  it('asks for nothing while the browser holds no session', async () => {
+    const host = renderUserHost(false);
+    await waitFor(() => {
+      expect(host.api.callsTo('authSession').length).toBeGreaterThan(0);
+    });
+    await act(() => host.queryClient.invalidateQueries());
+
+    expect(host.refreshTimers()).toEqual([]);
+    expect(host.api.callsTo('terminalState')).toEqual([]);
   });
 });

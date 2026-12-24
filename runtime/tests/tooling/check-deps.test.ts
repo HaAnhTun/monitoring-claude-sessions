@@ -81,7 +81,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe('scripts/check-deps.mjs on a throw-away workspace', () => {
+describe('TC-AUDREQ-09 scripts/check-deps.mjs on a throw-away workspace', () => {
   it('accepts a clean workspace and prints "check-deps: ok"', () => {
     materialize(cleanWorkspace());
     const result = run();

@@ -205,7 +205,7 @@ async function checkDetailPage(page: Page, baseUrl: string, session: EnvSession)
   });
 }
 
-test('list page and detail page show the fixture sessions', async ({ page }) => {
+test('TC-AUDREQ-05 list page and detail page show the fixture sessions', async ({ page }) => {
   const consoleProblems = watchConsole(page);
 
   await test.step('list page: open /sessions', async () => {

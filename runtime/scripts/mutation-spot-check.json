@@ -1,0 +1,50 @@
+{
+  "schema": "caw.mutation-spot-check/1",
+  "spots": [
+    {
+      "id": "origin-refusal",
+      "invariant": "A write or a socket from a foreign origin is refused.",
+      "file": "runtime/packages/server/src/http/access-guard.ts",
+      "find": "if (options.requireOrigin && !isAllowedOrigin(headerText(req.headers.origin), portOf(options.port))) {",
+      "replace": "if (options.requireOrigin && req.headers.origin === undefined) {",
+      "test": "packages/server/src/http/access-guard.test.ts",
+      "expect": "TC-SEC-12"
+    },
+    {
+      "id": "needs-you-versus-ready",
+      "invariant": "An agent that is blocked (S-6) is told apart from a finished turn (S-8).",
+      "file": "runtime/packages/shared/src/attention.ts",
+      "find": "'S-8b': 'turn_done',",
+      "replace": "'S-8b': 'needs_you',",
+      "test": "packages/shared/src/attention.test.ts",
+      "expect": "TC-ATT-02"
+    },
+    {
+      "id": "wait-exit-codes",
+      "invariant": "Each outcome of wait has its own exit code.",
+      "file": "runtime/packages/shared/src/cli/watch.ts",
+      "find": "timeout: 4, ended: 5",
+      "replace": "timeout: 5, ended: 4",
+      "test": "packages/shared/src/cli/watch.test.ts",
+      "expect": "TC-EVW-05"
+    },
+    {
+      "id": "first-snapshot-silent",
+      "invariant": "The first snapshot a client sees fires nothing.",
+      "file": "runtime/packages/shared/src/attention.ts",
+      "find": "if (options.baseline) return null;",
+      "replace": "if (options.baseline) return next.posture === 'needs_you' ? next.posture : null;",
+      "test": "packages/shared/src/attention.test.ts",
+      "expect": "TC-ATT-06"
+    },
+    {
+      "id": "stop-guard",
+      "invariant": "A stop without --force refuses while terminals are live.",
+      "file": "runtime/packages/engine/src/ops/lifecycle.ts",
+      "find": "if (census.live > 0) throw terminalsRefusal(census, guard.purpose, 'counted');",
+      "replace": "if (census.live > 1000) throw terminalsRefusal(census, guard.purpose, 'counted');",
+      "test": "packages/engine/src/ops/lifecycle.test.ts",
+      "expect": "TC-UNIT-17"
+    }
+  ]
+}

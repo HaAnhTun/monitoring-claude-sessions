@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import type { HostPlatform } from '../platform/host.ts';
@@ -387,5 +390,27 @@ describe('CAW-80 buildTerminalEnv: the session marker', () => {
     const differing = [...names].filter((name) => source[name] !== out[name]);
     expect(differing.sort()).toEqual([...stripped, ...replaced].sort());
     expect(source).toEqual(before);
+  });
+});
+
+describe('TC-SPN-02 the session marker is a hint, never an authorization (ADR 0115)', () => {
+  const packages = resolve(import.meta.dirname, '..', '..', '..');
+
+  /** Production sources below a folder; tests, their helpers and the test-only package are not the product. */
+  const sources = (folder: string): string[] =>
+    readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) return entry.name === 'test' ? [] : sources(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+
+  it('is named by the list of variables and the code that sets it, and by no other code of the product', () => {
+    const naming = ['shared', 'engine', 'server', 'cli', 'web']
+      .flatMap((name) => sources(join(packages, name, 'src')))
+      .filter((file) => /\bCAW_(?:ENV|TERMINAL)\b/.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(packages, file).split(sep).join('/'));
+
+    // the list of documented variables, and the builder of the child environment: nothing reads the value
+    expect(naming).toEqual(['shared/src/env.ts', 'engine/src/terminal/env.ts']);
   });
 });
