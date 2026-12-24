@@ -636,6 +636,39 @@ describe('--blocklist', () => {
     }
   });
 
+  it('reads a UTF-16 list that has a byte order mark, in either byte order', () => {
+    const file = join(base, 'wide.txt');
+    const text = `\uFEFF# private terms\r\n${TERM}\r\n`;
+    write('a.txt', `${TERM}\n`);
+    for (const bytes of [Buffer.from(text, 'utf16le'), Buffer.from(text, 'utf16le').swap16()]) {
+      writeFileSync(file, bytes);
+      const run = scanJson(['--tree', '--blocklist', file]);
+      expect(run.status).toBe(1);
+      expect(only(run.doc, 'blocklist')).toMatchObject({ entry: 'blocklist#2' });
+      expectAbsent(run, TERM);
+    }
+  });
+
+  it('exits 2, naming only the line, for a list it cannot read as text', () => {
+    const file = join(base, 'encoded.txt');
+    write('a.txt', `${TERM}\n`);
+    const lists: [Buffer, number][] = [
+      // An ANSI (Latin-1) list with an accented name: not valid UTF-8.
+      [Buffer.from(`${TERM}\nJos\u00e9 ${TERM}\n`, 'latin1'), 2],
+      // UTF-16 without a byte order mark, also when the first line is a comment.
+      [Buffer.from(`# terms\r\n${TERM}\r\n`, 'utf16le'), 1],
+      [Buffer.from(TERM, 'utf16le').swap16(), 1],
+    ];
+    for (const [bytes, line] of lists) {
+      writeFileSync(file, bytes);
+      const run = scan(['--tree', '--blocklist', file]);
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain(`line ${line}`);
+      expect(run.stdout).toBe('');
+      expectAbsent(run, TERM, 'Nightshade', 'Jos');
+    }
+  });
+
   it.runIf(gitInstalled)('keeps the term out of the output when a later step fails', () => {
     init();
     commit();

@@ -5,6 +5,7 @@
 //        [--known-ids-from <dir>] [--allow-identity <regex>...] [--strict] [--json] [--show]
 // Default: --tree --history of the repository that holds this script.
 //   --blocklist       private terms, one literal (any case) or `/regex/i` per line, `#` comments. Never printed or logged.
+//                     UTF-8, or UTF-16 with a byte order mark; a line that does not decode as text is refused.
 //                     A line that looks like `/text/` plus JavaScript flag letters is an expression: flags i, m, s, u, v;
 //                     g changes nothing; d and y are refused. Any other line is a literal term.
 //   --known-ids-from  a Claude `projects` folder: the session ids in its file and folder NAMES count as findings. No file
@@ -91,19 +92,30 @@ function parseArgs(argv) {
 
 const escapeRegExp = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 
+/**
+ * UTF-16 by its byte order mark, else UTF-8; the decoder drops the mark. `>` and `Out-File` of Windows PowerShell 5.1 write
+ * UTF-16.
+ */
+function decodeList(bytes) {
+  const bom = bytes.length >= 2 ? bytes.readUInt16BE(0) : 0;
+  const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8';
+  return new TextDecoder(encoding).decode(bytes);
+}
+
 /** `[{ entry, expression }]`. The messages name a line number only, never the content or the path of the file. */
 function readBlocklist(file) {
   let text;
   try {
-    text = readFileSync(file, 'utf8');
+    text = decodeList(readFileSync(file));
   } catch {
     throw new UsageError('cannot read the blocklist file');
   }
   const terms = [];
-  for (const [index, raw] of text
-    .replace(/^\uFEFF/, '')
-    .split('\n')
-    .entries()) {
+  for (const [index, raw] of text.split('\n').entries()) {
+    // A term with NUL or U+FFFD matches nothing: the scan would report clean. Comments count too, they show it first.
+    if (/[\0\uFFFD]/.test(raw)) {
+      throw new UsageError(`the blocklist is not readable text on line ${index + 1}; save the file as UTF-8`);
+    }
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) continue;
     const entry = `blocklist#${index + 1}`;
