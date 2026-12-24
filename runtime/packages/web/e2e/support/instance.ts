@@ -40,6 +40,8 @@ export interface E2eOptions {
   readonly mcsHome?: string;
   /** Sessions written next to the demo ones before the first start. */
   readonly sessions?: (at: { repo: string; project: string; nowMs: number }) => SessionSpec[];
+  /** Changes the demo config before `init` (the safety spec of CAW-171 adds a session rule). */
+  readonly seed?: (config: Record<string, unknown>) => Record<string, unknown>;
 }
 
 export interface E2eInstance {
@@ -120,7 +122,7 @@ export async function startE2eInstance(options: E2eOptions): Promise<E2eInstance
     // accepts, so `limits` is left out of the seed; everything else, `poll.stale_after_ms` included, is used as written.
     const seed = Object.fromEntries(Object.entries(demo.configJson).filter(([key]) => key !== 'limits'));
     const seedFile = join(root, 'e2e.seed.config.json');
-    writeFileSync(seedFile, `${JSON.stringify(seed, null, 2)}\n`);
+    writeFileSync(seedFile, `${JSON.stringify(options.seed?.(seed) ?? seed, null, 2)}\n`);
 
     port = await allocatePort(E2E_PORT_RANGE);
     const task = ['--task', options.slug, '--repo', demo.repo];
