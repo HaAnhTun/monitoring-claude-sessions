@@ -20,6 +20,7 @@ export * from './native-terminal.ts';
 export * from './native-targets.ts';
 export * from './node-pty-backend.ts';
 export * from './node-pty-loader.ts';
+export * from './paste-mode.ts';
 export * from './registry.ts';
 export * from './replay.ts';
 export * from './restore-recorder.ts';

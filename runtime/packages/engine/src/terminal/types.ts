@@ -84,13 +84,35 @@ export interface SessionInfo {
   readonly viewers: number;
 }
 
+/** Who types: a person at a browser window, or the agent control plane under its lease. */
+export type InputOwner = 'human' | 'control';
+
+/** Bracketed paste as the program in the terminal last set it (`paste-mode.ts`). */
+export type PasteMode = 'on' | 'off' | 'unknown';
+
+/** The writer of one input lease: while it is held, what a person types waits and reaches the process afterwards, in order. */
+export interface ControlWriter {
+  /**
+   * Straight to the process, with the size limit of `write`. False, and nothing written, once this lease is over (`end` or the
+   * time limit): the keys of the person are in the input again, so a late CR would submit them. SESSION_ENDED after the exit.
+   */
+  write(data: Uint8Array | string): boolean;
+  /** Releases the lease and writes what waited. Idempotent, and never releases a later lease. */
+  end(): void;
+}
+
 export interface TerminalSession {
   info(): SessionInfo;
   /** Throws SESSION_ENDED once the session is over. */
   attach(viewer: Viewer, opts?: { replay?: boolean }): { replayedBytes: number; cols: number; rows: number };
   detach(viewer: Viewer): void;
-  /** MESSAGE_TOO_LARGE above `maxInputBytes`; ignored after the exit. */
-  write(data: Uint8Array | string): void;
+  /** MESSAGE_TOO_LARGE above `maxInputBytes`; ignored after the exit. `owner` is `human` unless said otherwise. */
+  write(data: Uint8Array | string, owner?: InputOwner): void;
+  /** When a person last typed, on the service clock; null when never. */
+  lastHumanInputAt(): number | null;
+  pasteMode(): PasteMode;
+  /** Null while another lease is held. SESSION_ENDED once the session is over. */
+  beginControlWrite(): ControlWriter | null;
   /** The last call wins; clamped and debounced. */
   resize(cols: number, rows: number): void;
   kill(): Promise<SessionExit>;
