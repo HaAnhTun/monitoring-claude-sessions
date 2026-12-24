@@ -34,6 +34,7 @@ const HARMLESS = [
   '!',
   '#',
   '&',
+  '\\',
   '\n',
   '\r\n',
   '\t',
@@ -101,6 +102,7 @@ describe('TC-CTL-12 encodePrompt properties', () => {
       const wire = result.bytes.toString('utf8');
       expect(result.mode === 'paste' ? wire.slice(START.length, -END.length) : wire).toBe(normalise(input));
       expect(result.text).toBe(normalise(input));
+      expect(result.text.endsWith('\\')).toBe(false);
     });
   });
 

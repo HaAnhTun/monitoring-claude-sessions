@@ -213,6 +213,30 @@ describe('TC-CTL-14 submitPrompt: never types outside idle', () => {
     expect(t.pty.writtenText).toBe(`${PASTED('prompt')}mine`);
   });
 
+  it('says that nothing was typed when the first look outlasts the lease', async () => {
+    const t = rig();
+    let answer: (status: string) => void = () => undefined;
+    const work = submitPrompt({
+      target: t.session,
+      text: 'prompt',
+      profile: VERIFIED_PROMPT_PROFILE,
+      clock: t.clock,
+      registryStatus: () =>
+        new Promise<string>((resolve) => {
+          answer = resolve;
+        }),
+      turnStarted: () => false,
+    });
+    const result = outcome(work, 0);
+    t.session.write('mine');
+    await vi.advanceTimersByTimeAsync(LEASE_MAX_MS + 1);
+    answer('idle');
+    expect(await result).toEqual(refusal('session_busy'));
+    // Only what the person typed reached the terminal: not the prompt and no CR.
+    expect(t.pty.writtenText).toBe('mine');
+    expect(t.session.beginControlWrite()).not.toBeNull();
+  });
+
   it('reads an asynchronous registry probe under the lease', async () => {
     const t = rig();
     const heldAtRead: boolean[] = [];
