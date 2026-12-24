@@ -102,7 +102,9 @@ function commandOf(file) {
   const real = realpathSync(file);
   if (/\.[cm]?js$/i.test(real)) return [process.execPath, real];
   if (/\.(?:cmd|bat)$/i.test(real)) {
-    const target = /"%(?:dp0%|~dp0)\\?([^"]+\.(?:exe|[cm]?js))"/i.exec(readFileSync(real, 'utf8'));
+    // A shim for a script also names the Node beside itself (`IF EXIST "%dp0%\node.exe"`), which is never the program. The
+    // lookahead takes in the separator: placed after the optional `\\?`, the match would backtrack into it.
+    const target = /"%(?:dp0%|~dp0)(?!\\?node\.exe")\\?([^"]+\.(?:exe|[cm]?js))"/i.exec(readFileSync(real, 'utf8'));
     if (target === null) throw new Error(`${real} is a shim of an unknown form: name the program with --claude`);
     return commandOf(join(dirname(real), target[1]));
   }

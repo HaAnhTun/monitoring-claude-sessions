@@ -98,13 +98,35 @@ function makeSource(): void {
   write(join(skill, 'runtime', 'defaults.json'), '{}\n');
 }
 
+/** The `.cmd` shim that npm writes for a script with a node shebang: it names `node.exe` before the script itself. */
+const NPM_CMD_SHIM = [
+  '@ECHO off',
+  'GOTO start',
+  ':find_dp0',
+  'SET dp0=%~dp0',
+  'EXIT /b',
+  ':start',
+  'SETLOCAL',
+  'CALL :find_dp0',
+  '',
+  'IF EXIST "%dp0%\\node.exe" (',
+  '  SET "_prog=%dp0%\\node.exe"',
+  ') ELSE (',
+  '  SET "_prog=node"',
+  '  SET PATHEXT=%PATHEXT:;.JS;=;%',
+  ')',
+  '',
+  'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\claude-fake.mjs" %*',
+  '',
+].join('\r\n');
+
 /** A `claude` on a PATH of its own: an npm-style `.cmd` shim on Windows, a link to the script elsewhere. */
 function makeClaude(): void {
   bin = join(root, 'bin');
   mkdirSync(bin);
   const script = join(bin, 'claude-fake.mjs');
   copyFileSync(FAKE, script);
-  if (windows) write(join(bin, 'claude.cmd'), '@ECHO off\r\nnode "%dp0%\\claude-fake.mjs" %*\r\n');
+  if (windows) write(join(bin, 'claude.cmd'), NPM_CMD_SHIM);
   else {
     write(script, `#!/usr/bin/env node\n${readFileSync(FAKE, 'utf8')}`);
     chmodSync(script, 0o755);
