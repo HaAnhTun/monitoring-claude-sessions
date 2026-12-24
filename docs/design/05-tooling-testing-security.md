@@ -534,8 +534,9 @@ export function useTempDirs(): (purpose: string) => TempDir;      // registers a
 // ports.ts  (ranges in 4.5; the only free-port helper, registry C32: 01 3.5 and 04 11.4 call it instead of a findFreePort)
 export type PortRange = readonly [min: number, max: number];
 export const VITEST_PORTS: PortRange;                             // [18000, 18499]
-export function allocatePort(range?: PortRange): Promise<number>; // default VITEST_PORTS: block of 50 per VITEST_POOL_ID; another range
-                                                                  // (Playwright: allocatePort([18500, 18599])) is scanned from its start;
+export function allocatePort(range?: PortRange): Promise<number>; // every scan starts at the checkout offset (a hash of the repository
+                                                                  // root, so parallel checkouts differ) and wraps; default VITEST_PORTS
+                                                                  // adds the block of 50 per VITEST_POOL_ID;
                                                                   // exclusive listen probe on 127.0.0.1; throws when the range is full
 export function assertPortClosed(port: number): Promise<void>;    // throws if something still listens
 
@@ -660,8 +661,8 @@ output for the same inputs (no `Math.random` except `makeTempDir` names; ids pas
 
 | Range | User | Rule |
 |---|---|---|
-| 18000-18499 | Vitest (integration, isolation, resilience, security, parity Node side) | `allocatePort()`: block of 50 per worker, `18000 + ((VITEST_POOL_ID - 1) * 50) % 500`, probe `listen({ host: '127.0.0.1', port, exclusive: true })` |
-| 18500-18599 | Playwright E2E (04 section 11.4) | `allocatePort([18500, 18599])` (registry C32); specs start instances with `$MCS start`, no Playwright `webServer` (04 W14 config); workers 1 |
+| 18000-18499 | Vitest (integration, isolation, resilience, security, parity Node side) | `allocatePort()`: block of 50 per worker, `18000 + (checkoutOffset + (VITEST_POOL_ID - 1) * 50) % 500`, probe `listen({ host: '127.0.0.1', port, exclusive: true })` |
+| 18500-18599 | Playwright E2E (04 section 11.4) | `allocatePort([18500, 18599])` (registry C32), scanned from the checkout offset; specs start instances with `$MCS start`, no Playwright `webServer` (04 W14 config); workers 1 |
 | 18760-18769 | `npm run dev` (default 18765 API, 18766 web) | never 8765/5173 by default |
 | 18800-18849 | `scripts/smoke.mjs` | |
 | 18850-18899 | parity: Python engine `serve --port`, Node engine | |
