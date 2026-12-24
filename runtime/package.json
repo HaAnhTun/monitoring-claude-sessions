@@ -64,7 +64,8 @@
     "scan:private": "node scripts/scan-private-data.mjs",
     "release-check": "node scripts/release-check.mjs",
     "docs:gen": "node scripts/gen-docs.mjs",
-    "docs:check": "node scripts/gen-docs.mjs --check && node scripts/doc-commands.mjs"
+    "docs:check": "node scripts/gen-docs.mjs --check && node scripts/doc-commands.mjs",
+    "plugin:test": "node scripts/plugin-flow.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
