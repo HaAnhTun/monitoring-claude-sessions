@@ -176,6 +176,14 @@ function compareSessions(a: SessionInfo, b: SessionInfo): number {
   return a.name < b.name ? -1 : 1;
 }
 
+/**
+ * The spawn time written to the child registry. The sweep takes a child that was created up to `SPAWN_WINDOW_BEFORE_MS` before
+ * that time, and the first output or the failure of a start may come later than that after the spawn.
+ */
+function recordedSpawnTime(spawnedAtMs: number, now: number): number {
+  return Math.min(now, spawnedAtMs + SPAWN_WINDOW_BEFORE_MS);
+}
+
 /** A spawned child that has no session: starting, or left over from a failed start. */
 interface Child {
   readonly pty: Pty;
@@ -345,7 +353,13 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
     stopWatchdogWhenIdle();
   }
 
-  function register(name: string, cwd: string, pty: Pty, size: { cols: number; rows: number }): SessionInfo {
+  function register(
+    name: string,
+    cwd: string,
+    pty: Pty,
+    size: { cols: number; rows: number },
+    spawnedAtMs: number,
+  ): SessionInfo {
     const startedAt = clock.now();
     const session = new Session({
       name,
@@ -369,7 +383,7 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
     });
     live.set(name, session);
     starting.delete(name);
-    deps.registry?.add(pty.pid, startedAt);
+    deps.registry?.add(pty.pid, recordedSpawnTime(spawnedAtMs, startedAt));
     ensureWatchdog();
     const info = session.info();
     emitSession('created', info);
@@ -414,8 +428,7 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
       const pid = child.pty.spawnedPid;
       if (recorded !== 0 || pid <= 0) return;
       recorded = pid;
-      // The sweep takes a child that was created up to this long before the recorded time; a failure may come later than that.
-      deps.registry?.add(pid, Math.min(clock.now(), child.spawnedAtMs + SPAWN_WINDOW_BEFORE_MS));
+      deps.registry?.add(pid, recordedSpawnTime(child.spawnedAtMs, clock.now()));
     };
     record();
     await settleWithin(child.exit, config.killTimeoutMs);
@@ -514,7 +527,7 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
 
     // Steps 11 and 12. The session listens for the exit itself.
     child.unwatch();
-    return register(name, folder, pty, size);
+    return register(name, folder, pty, size, spawnedAtMs);
   }
 
   function create(req: CreateSessionRequest): Promise<SessionInfo> {

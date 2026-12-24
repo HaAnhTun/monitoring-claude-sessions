@@ -88,10 +88,12 @@ reconnects, what happens to it when the host dies, and what the application says
      that answers for the pid afterwards is not taken for a lost child (the session is not counted and its registry entry is removed),
      `emergencyKillSync()` does not signal it and `claudePids()` lists nothing.
    - **Orphan sweep.** Each owner process writes one file `<mcsHome>/terminals/<ownerPid>-<ownerStartedAtMs>.json` with the roots it started, so no two
-     processes write the same file. `sweepOrphans()` runs once at start. For every other file: a damaged or oversized one is deleted; an owner that is alive
-     and whose creation time is within 5 s of the recorded one keeps its file; of the children of a dead owner, one that is alive is ended with the tree
-     kill only when its creation time is within [recorded spawn - 10 s, recorded spawn + 2 s] (a reused pid has a later creation time and is left alone).
-     The normal case, with no stale file or only dead pids, spawns no process. The result is logged as counts.
+     processes write the same file. The spawn time recorded for a root, of a session as of a failed start, is the moment it is recorded but at most 10 s
+     after the spawn, because a first output may come much later (up to `terminal.startTimeoutMs`). `sweepOrphans()` runs once at start. For every other
+     file: a damaged or oversized one is deleted; an owner that is alive and whose creation time is within 5 s of the recorded one keeps its file; of the
+     children of a dead owner, one that is alive is ended with the tree kill only when its creation time is within [recorded spawn - 10 s, recorded
+     spawn + 2 s] (a reused pid has a later creation time and is left alone). The normal case, with no stale file or only dead pids, spawns no process.
+     The result is logged as counts.
    - The evidence for keeping the sweep cheap: a host that is hard-killed (`taskkill /F`) takes the ConPTY root, its grandchild and the console host down
      within 3 s, in the inbox and in the dll mode (probes at 3 s and at 10 s). What can leak is a detached descendant, and, later, any child on a POSIX
      host where children outlive a dead master. The registry and the sweep are defence in depth.

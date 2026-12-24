@@ -1314,6 +1314,60 @@ describe('create: the child of a failed start is ended or recorded', () => {
   });
 });
 
+// ---- the record of a session whose first output is late (CAW-191) ------------------------------------------------------------
+
+describe('create: the registry record of a child with a late first output', () => {
+  const lateStart = { pty: { autoStart: false } };
+
+  for (const [label, firstOutputMs, recordedMs] of [
+    ['inside the sweep window: the time of the first output', 4000, 4000],
+    ['at the edge of the sweep window', 10_000, 10_000],
+    ['outside the sweep window: 10 s after the spawn', 45_000, 10_000],
+  ] as const) {
+    it(label, async () => {
+      const r = rig({ backendOptions: lateStart, config: { startTimeoutMs: 60_000 } });
+      const attempt = r.service.create({ folder: FOLDER });
+      r.clock.advance(firstOutputMs);
+      r.backend.last?.start();
+      const info = await attempt;
+      expect(r.registry?.added).toEqual([{ pid: 1000, at: FIXTURE_EPOCH_MS + recordedMs }]);
+      // Only the record moves: the session itself started when the child first printed.
+      expect(info.startedAt).toBe(FIXTURE_EPOCH_MS + firstOutputMs);
+    });
+  }
+
+  it('the next start sweeps a child that printed late and was left behind by a dead server', async () => {
+    const mcsHome = tempDir('terminal-late-output').path;
+    const r = rig({ backendOptions: lateStart, config: { startTimeoutMs: 60_000 } });
+    const owner = { pid: 5000, startedAtMs: FIXTURE_EPOCH_MS - 60_000 };
+    const swept: number[] = [];
+    // The scripted process table: the child was created when it was spawned.
+    const deps = {
+      pidAlive: (pid: number) => !r.dead.has(pid),
+      processStartTimes: (pids: readonly number[]) =>
+        Promise.resolve(new Map(pids.map((pid) => [pid, FIXTURE_EPOCH_MS]))),
+      killTree: (pid: number) => {
+        swept.push(pid);
+        return Promise.resolve();
+      },
+    };
+    const registry = createChildRegistry({ mcsHome, owner, deps });
+    const service = createTerminalService({ ...r.deps, registry });
+    const attempt = service.create({ folder: FOLDER });
+    r.clock.advance(45_000);
+    r.backend.last?.start();
+    const info = await attempt;
+    await registry.flush();
+
+    // The server process dies with no shutdown; the next one starts.
+    r.dead.add(owner.pid);
+    const next = createChildRegistry({ mcsHome, owner: { pid: 6000, startedAtMs: r.clock.now() }, deps });
+    await expect(next.sweep()).resolves.toEqual({ files: 1, killed: 1, skipped: 0 });
+    expect(swept).toEqual([info.pid]);
+    expect(existsSync(join(mcsHome, REGISTRY_DIR, registryFileName(owner)))).toBe(false);
+  });
+});
+
 // ---- emergencyKillSync -------------------------------------------------------------------------------------------------------
 
 describe('emergencyKillSync', () => {
