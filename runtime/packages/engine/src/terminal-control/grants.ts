@@ -104,7 +104,7 @@ export interface GrantStore {
   authorize(id: string, verb: ControlVerb, name?: string): void;
   /** A person takes a session back from every grant that holds it; answers how many did. */
   takeOver(name: string): number;
-  /** Sessions taken back from a live grant. */
+  /** Sessions taken back from a live grant that no live grant can use. */
   takenOver(): string[];
   /** The live sessions that grants control, without those a person took back. */
   controlled(): ControlledSession[];
@@ -358,7 +358,14 @@ export function createGrantStore(o: {
     },
     takenOver() {
       sweep();
-      return [...new Set([...grants.values()].flatMap((grant) => [...grant.excluded]))];
+      const live = [...grants.values()];
+      // A person may name a session again in a new grant: it is then usable, though the old grant stays excluded.
+      const held = (name: string): boolean =>
+        live.some((grant) => {
+          const role = roleIn(grant, name);
+          return role === 'child' || role === 'named';
+        });
+      return [...new Set(live.flatMap((grant) => [...grant.excluded]))].filter((name) => !held(name));
     },
     controlled() {
       sweep();
