@@ -167,6 +167,30 @@ async function expandTranscript(page: Page): Promise<void> {
   while ((await more.count()) > 0) await more.first().click();
 }
 
+// The fixture page exists before the guard: without this probe every "no dialog, popup, error" check below could be empty.
+test('the guard watches a page that existed before it: a dialog, a popup and errors are recorded', async ({
+  context,
+  page,
+}) => {
+  const guard = await guarded(context, page);
+  await page.evaluate(`(() => {
+    alert('FIXTURE probe');
+    console.error('FIXTURE probe');
+    setTimeout(() => {
+      throw new Error('FIXTURE probe');
+    }, 0);
+    window.open('about:blank');
+  })()`);
+  await expect
+    .poll(() => [...guard.problems].sort())
+    .toEqual([
+      'console.error: FIXTURE probe',
+      'dialog: a alert dialog opened',
+      'popup: a window opened',
+      'uncaught: FIXTURE probe',
+    ]);
+});
+
 test('the transcript of the demo session with hostile strings shows them as text', async ({ context, page }) => {
   const guard = await guarded(context, page);
   const id = running().demo.sessions.H.sessionId;

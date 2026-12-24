@@ -1,6 +1,6 @@
 // What a browser page did that no page of the app may do (CAW-171): a dialog, a popup, an uncaught error, a `console.error`, a
 // violation of the Content-Security-Policy, and a request or socket to another origin. The specs attach it to a context before
-// its first page, and read it after the walk. The one known violation of the product (the `eval` probe of zod, pinned by
+// its first navigation, and read it after the walk. The one known violation of the product (the `eval` probe of zod, pinned by
 // `KNOWN_EVAL_PROBE` of the terminal fixture) is accepted once per document, like there.
 import type { BrowserContext, Page } from '@playwright/test';
 
@@ -93,6 +93,8 @@ export async function guardContext(context: BrowserContext): Promise<PageGuard> 
     });
   };
   context.on('page', watch);
+  // the event is only for later pages; the `page` fixture of a test exists before the guard
+  for (const page of context.pages()) watch(page);
   context.on('request', (request) => {
     guard.requests.push(requestOf(request.url(), request.resourceType()));
   });

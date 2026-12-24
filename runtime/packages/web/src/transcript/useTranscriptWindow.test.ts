@@ -3,7 +3,7 @@ import { act, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { StreamProvider } from '../stream/StreamProvider.tsx';
+import { StreamProvider, useStreamControls } from '../stream/StreamProvider.tsx';
 import { createFakeApi, errorResponse, type FakeApi, type FakeHandler, type FakeHandlers } from '../test/fake-api.ts';
 import { createFakeEventSources } from '../test/fake-event-source.ts';
 import {
@@ -465,6 +465,70 @@ describe('useTranscriptWindow under the stream (04 5.4)', () => {
       expect(rendered.result.current.state.events).toHaveLength(5);
     });
     expect(server.state.calls.at(-1)?.get('after')).toBe('3');
+    rendered.unmount();
+  });
+
+  it('fetches again after the tail when the transcript grew while the tail was in flight', async () => {
+    const server = windowServer(3);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // the server reads the transcript when it is asked; only its answer to the tail request is late
+    const lateTail: FakeHandler = async (query, request) => {
+      const answer = server.handler(query, request);
+      if (query.get('after') === '-1') await held;
+      return answer;
+    };
+    const instance = makeInstance();
+    const api = createFakeApi({ instance: () => instance, transcriptWindow: lateTail });
+    const sources = createFakeEventSources();
+    const rendered = renderHookWithProviders(
+      () => ({ window: useTranscriptWindow(SID, null), controls: useStreamControls() }),
+      {
+        api,
+        instance,
+        live: true,
+        wrap: (children: ReactNode) =>
+          createElement(StreamProvider, { esFactory: sources.factory, windowTarget: new EventTarget(), children }),
+      },
+    );
+    await waitFor(() => {
+      expect(api.callsTo('transcriptWindow')).toHaveLength(1);
+      expect(sources.last()).toBeDefined();
+    });
+    // registered after the hook, so it is called after the hook was asked to refresh
+    const delivered = vi.fn();
+    rendered.result.current.controls?.transcripts.register(SID, 'main', delivered);
+    act(() => {
+      sources.last().open();
+      sources.last().emit('hello', {
+        instanceId: instance.instanceId,
+        epoch: FIXTURE_EPOCH,
+        headSeq: instance.headSeq,
+        heartbeatMs: 15_000,
+        serverTime: iso(0),
+        runtimeVersion: instance.runtimeVersion,
+        codeStamp: instance.codeStamp,
+      });
+    });
+    server.state.total = 5;
+    act(() => {
+      sources.last().emit('change', transcriptAppend(instance.instanceId, SID, 'main'));
+      sources.last().emit('change', { ...transcriptAppend(instance.instanceId, SID, 'main'), seq: 1001 });
+    });
+    await waitFor(() => {
+      expect(delivered).toHaveBeenCalled();
+    });
+    expect(rendered.result.current.window.state.status).toBe('loading');
+    expect(api.callsTo('transcriptWindow')).toHaveLength(1);
+    act(() => {
+      release();
+    });
+    await waitFor(() => {
+      expect(rendered.result.current.window.state.events).toHaveLength(5);
+    });
+    expect(api.callsTo('transcriptWindow').map((call) => call.query.get('after'))).toEqual(['-1', '3']);
     rendered.unmount();
   });
 });

@@ -28,7 +28,10 @@ export interface TranscriptWindowApi {
   jumpTo: (target: JumpTarget) => Promise<number | null>;
   /** The state right now, including changes React has not rendered yet (a handler reads it right after an await). */
   peek: () => TranscriptWindowState;
-  /** A coalesced `after=next` fetch (one in flight, one more when asked meanwhile, up to three while behind). */
+  /**
+   * A coalesced `after=next` fetch (one in flight, one more when asked meanwhile, up to three while behind). Asked while the
+   * tail is loading, it runs after the tail.
+   */
   refresh: () => void;
 }
 
@@ -130,17 +133,23 @@ export function useTranscriptWindow(
     [send, getControl],
   );
 
+  /** `refresh` for `loadTail`, which is declared before it. */
+  const refreshAfterTail = useRef<() => void>(() => undefined);
+
   const loadTail = useCallback(
     async (gen: number, signal: AbortSignal): Promise<void> => {
       try {
         const resp = await request({ after: -1, limit: Math.min(PAGE, latest.current.max) }, signal);
         if (signal.aborted) return;
         send({ type: 'loaded', gen, mode: 'tail', resp, at: Date.now() });
+        // asked while the tail was in flight: the server may have read it before those lines were written (04 5.4)
+        const c = getControl();
+        if (c.again && !c.inFlight) refreshAfterTail.current();
       } catch (error) {
         fail(error, gen, signal);
       }
     },
-    [request, send, fail],
+    [request, send, fail, getControl],
   );
 
   /** Aborts everything in flight, bumps the generation and fetches the tail again. */
@@ -208,6 +217,10 @@ export function useTranscriptWindow(
       startOver();
       return;
     }
+    if (status === 'loading') {
+      c.again = true;
+      return;
+    }
     if (status !== 'ready') return;
     if (c.inFlight) {
       c.again = true;
@@ -215,6 +228,10 @@ export function useTranscriptWindow(
     }
     void runRefresh();
   }, [runRefresh, startOver, getControl]);
+
+  useEffect(() => {
+    refreshAfterTail.current = refresh;
+  }, [refresh]);
 
   // while the stream is live nothing polls: its `transcript/append` changes ask for the refresh
   const transcripts = useStreamControls()?.transcripts;
