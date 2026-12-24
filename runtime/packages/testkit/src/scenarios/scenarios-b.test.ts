@@ -2,7 +2,7 @@
 // Two builds give the same bytes, every age sits far from every threshold that could decide a state (05 4.11.3), and the
 // files are what each row of the catalogue says, measured on the written files.
 import type * as Fs from 'node:fs';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 import { SID_RE } from '@mcs/shared/protocol';
@@ -458,6 +458,38 @@ describe('discovery, registry and hostile text', () => {
       background: 'working',
       dead: 'turn_ended',
     });
+  });
+
+  it('S25 built for another process names only processes the caller gave, never the builder', async () => {
+    // a number that stands for a second running process: the builder trusts its caller and probes nothing
+    const other = 424_242;
+    const root = join(makeTemp('scenario-b').path, 'root');
+    const result = await buildScenario('S25', root, { nowMs: NOW, pid: process.ppid, morePids: [other] });
+    const dir = join(result.claudeHome, 'sessions');
+    const entries = readdirSync(dir)
+      .filter((n) => n.endsWith('.json'))
+      .map((n) => JSON.parse(readFileSync(join(dir, n), 'utf8')) as Json);
+    expect(entries).toHaveLength(4);
+    const dead = sessionOf(result, 'dead').sessionId;
+    const live = entries.filter((entry) => entry['sessionId'] !== dead).map((entry) => entry['pid']);
+    expect(new Set(live).size).toBe(3);
+    expect(live).toEqual(expect.arrayContaining([process.ppid, other]));
+    expect(live).not.toContain(process.pid);
+    expect(live).not.toContain(DEAD_PID);
+  });
+
+  it('S25 refuses to build without three processes for its live rows, and writes nothing', async () => {
+    const root = join(makeTemp('scenario-b').path, 'root');
+    for (const options of [
+      { pid: process.ppid },
+      { pid: process.ppid, morePids: [] },
+      { pid: process.ppid, morePids: [process.ppid] },
+    ]) {
+      await expect(buildScenario('S25', root, { nowMs: NOW, ...options })).rejects.toThrow(
+        /3 distinct running processes/,
+      );
+    }
+    expect(existsSync(root)).toBe(false);
   });
 
   it('S26 has cwds with dots and spaces, both drive letter cases and a move into a subfolder', async () => {

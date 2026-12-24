@@ -25,6 +25,7 @@ export interface TestkitCliIo {
 const USAGE = `usage: cli.js list
        cli.js demo --out <dir> [--now <ISO|epochMs>] [--letters A,B,C] [--with-hooks] [--with-workspace] [--port 18900-18999] [--force]
        cli.js scenario --id <id> --out <dir> [--now <ISO|epochMs>] [--with-hooks] [--with-workspace] [--port 18900-18999] [--force]
+                       [--live-pids <pid,pid>]
        cli.js big --out <file.jsonl> [--mb 70] [--seed 1] [--huge-line-kb 1285] [--force]
 `;
 
@@ -53,7 +54,7 @@ const FOLDER_OPTIONS = {
 const OPTIONS = {
   list: {},
   demo: { ...FOLDER_OPTIONS, letters: STRING },
-  scenario: { ...FOLDER_OPTIONS, id: STRING },
+  scenario: { ...FOLDER_OPTIONS, id: STRING, 'live-pids': STRING },
   big: { out: STRING, mb: STRING, seed: STRING, 'huge-line-kb': STRING, force: FLAG },
 } as const;
 
@@ -156,6 +157,29 @@ function positive(values: Values, name: string, fallback: number, max: number): 
   return n;
 }
 
+/** True when a process with this id runs; one of another user counts. Signal 0 delivers nothing. */
+function runs(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'EPERM';
+  }
+}
+
+/** `--live-pids`: processes the caller keeps running, for the registry entries. */
+function livePidsOf(values: Values): number[] {
+  const value = text(values, 'live-pids');
+  if (value === undefined) return [];
+  return value.split(',').map((item) => {
+    const pid = /^[1-9][0-9]*$/.test(item) ? Number(item) : Number.NaN;
+    if (!Number.isSafeInteger(pid)) throw new Refusal('--live-pids must be process ids separated by commas');
+    if (pid === process.pid || !runs(pid))
+      throw new Refusal(`--live-pids: ${item} is not a process that keeps running after this command`);
+    return pid;
+  });
+}
+
 // ---- commands -------------------------------------------------------------------------------------------------------------
 
 interface Written {
@@ -241,9 +265,12 @@ async function scenario(values: Values, env: TestkitCliIo['env']): Promise<Recor
   const nowMs = nowOf(values);
   const id: ScenarioId | undefined = SCENARIO_IDS.find((known) => known === wanted);
   if (id === undefined) throw new Refusal(`--id: '${wanted}' is not one of ${SCENARIO_IDS.join(', ')}`);
+  const [first, ...morePids] = livePidsOf(values);
   const out = outFolder(values, env);
-  // a registry entry names the shell that ran the command: this process is gone when somebody looks at the files
-  const result = await buildScenario(id, out, { nowMs, pid: process.ppid });
+  // This process is gone when somebody looks at the files. Without --live-pids an entry names the parent, which is the
+  // shell in PowerShell, cmd and a POSIX shell, but not under Git Bash or `npm run`, where it ends with the command. A
+  // row that needs several processes (S25) does not rely on it: it refuses without --live-pids.
+  const result = await buildScenario(id, out, { nowMs, pid: first ?? process.ppid, morePids });
   if (values['with-hooks'] === true) {
     writeHooks(
       out,

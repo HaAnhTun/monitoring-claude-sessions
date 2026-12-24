@@ -174,6 +174,8 @@ export interface ScenarioPlan {
   cwd?: string;
   /** The folder below `projects/` (default `FIXTURE-<id>`). */
   project?: string;
+  /** Distinct running processes `finish` needs for registry entries; with fewer the build refuses and writes nothing. */
+  liveProcesses?: number;
   /** What a row needs beyond a Claude home, or changes in it, once the home is written. */
   finish?: (built: BuiltScenario) => ScenarioResult;
 }
@@ -184,8 +186,8 @@ export interface BuiltScenario {
   /** The folder the scenario is written into. */
   readonly root: string;
   readonly nowMs: number;
-  /** The process a registry entry names as alive (`BuildScenarioOptions.pid`). */
-  readonly pid: number;
+  /** The distinct processes a registry entry may name as alive (`BuildScenarioOptions.pid` and `morePids`). */
+  readonly livePids: readonly number[];
   /** The builder that wrote the main file of a session. */
   readonly builder: (key: string) => TranscriptBuilder;
   /** The expectations computed from the builders as they are now. */

@@ -45,6 +45,18 @@ const DEAD_PID = 2_000_000_000;
 /** A process that lives as long as the machine does: `System` on Windows, `init` elsewhere. */
 const SYSTEM_PID = process.platform === 'win32' ? 4 : 1;
 
+/**
+ * The distinct processes a live registry row may name, the caller's first: `pid` (default this process), `morePids`, the
+ * system process and, only when the caller gave no `morePids`, the parent of this process. A caller that does not outlive
+ * the files (the command line) gives `morePids`, so that no row names a parent that may be as short-lived as itself. The
+ * builder probes none of them.
+ */
+export function livePidsOf({ pid, morePids }: { pid?: number; morePids?: readonly number[] }): number[] {
+  return [
+    ...new Set([pid ?? process.pid, ...(morePids ?? []), SYSTEM_PID, ...(morePids ? [] : [process.ppid])]),
+  ].filter((candidate) => candidate > 0);
+}
+
 type RegistryRow = Pick<RegistryEntryFixture, 'status' | 'kind' | 'waitingFor'>;
 
 const S25_ENTRIES: Readonly<Record<string, RegistryRow & { live: boolean }>> = {
@@ -56,11 +68,10 @@ const S25_ENTRIES: Readonly<Record<string, RegistryRow & { live: boolean }>> = {
 };
 
 /**
- * One entry per session, each in its own `<pid>.json` with a `<pid>.key` decoy. A live entry names a process that runs:
- * the given one, its parent and the system process (in that order; this process when two of them are the same).
+ * One entry per session, each in its own `<pid>.json` with a `<pid>.key` decoy. Every live entry names its own process of
+ * `livePidsOf`; the plan states how many it needs, so the build has refused before a file is written when there are fewer.
  */
-function registry({ result, nowMs, pid }: BuiltScenario): ScenarioResult {
-  const live = [...new Set([pid, process.ppid, SYSTEM_PID, process.pid])].filter((candidate) => candidate > 0);
+function registry({ result, nowMs, livePids }: BuiltScenario): ScenarioResult {
   let taken = 0;
   for (const { key, sessionId } of result.sessions) {
     const row = S25_ENTRIES[key];
@@ -68,7 +79,9 @@ function registry({ result, nowMs, pid }: BuiltScenario): ScenarioResult {
     const { live: alive, ...fields } = row;
     let entryPid = DEAD_PID;
     if (alive) {
-      entryPid = live[taken] ?? DEAD_PID;
+      const own = livePids[taken];
+      if (own === undefined) throw new Error(`S25: no running process left for session ${key}`);
+      entryPid = own;
       taken += 1;
     }
     writeRegistryEntry(
@@ -141,6 +154,7 @@ export const DISCOVERY_PLANS: readonly ScenarioPlan[] = [
   {
     id: 'S25',
     title: 'registry entries',
+    liveProcesses: Object.values(S25_ENTRIES).filter((row) => row.live).length,
     sessions: [
       session('S25', 'waiting', 300, 'waiting_input', true), // S-6b
       session('S25', 'idle', 600, 'waiting_input', true), // S-8b

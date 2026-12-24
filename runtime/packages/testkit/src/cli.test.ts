@@ -5,14 +5,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { InstanceFileSchema } from '@mcs/shared';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { runTestkitCli } from './cli.ts';
-import { skillRoot } from './processes.ts';
+import { killAllTracked, skillRoot, spawnTracked } from './processes.ts';
 import { SCENARIO_IDS } from './scenarios/index.ts';
 import { useTempDirs } from './temp.ts';
 
 const makeTemp = useTempDirs();
+
+afterAll(async () => {
+  await killAllTracked();
+});
+
+/** A process that runs until the file is done, for `--live-pids`. */
+const runningPid = (): number => spawnTracked(process.execPath, ['-e', 'setInterval(() => {}, 60000)']).pid;
 
 interface Run {
   readonly code: number;
@@ -291,6 +298,57 @@ describe('scenario', () => {
     expect(session?.key).toBe('main');
     const payloads = JSON.parse(readFileSync(join(out, 'hooks', 'main.json'), 'utf8')) as { event: string }[];
     expect(payloads.map((p) => p.event)).toEqual(['Stop', 'SessionEnd']);
+  });
+});
+
+describe('scenario S25: the live rows need processes that outlive the command', () => {
+  const s25 = (out: string, ...rest: string[]): string[] => ['scenario', '--id', 'S25', '--out', out, ...rest];
+
+  const entriesOf = (out: string): { pid: number; status: string }[] => {
+    const dir = join(out, 'claude-home', 'sessions');
+    return readdirSync(dir)
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as { pid: number; status: string });
+  };
+
+  it('names the two processes of --live-pids, neither itself nor its parent', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const pids = [runningPid(), runningPid()];
+    const result = await s.run(s25(out, '--live-pids', pids.join(',')));
+    expect(result.code, result.stderr).toBe(0);
+    const named = entriesOf(out).map((entry) => entry.pid);
+    expect(named).toHaveLength(4);
+    expect(named).toEqual(expect.arrayContaining(pids));
+    expect(named).not.toContain(process.pid);
+    expect(named).not.toContain(process.ppid);
+  });
+
+  it('refuses without two processes of its own, and writes nothing', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const one = String(runningPid());
+    for (const rest of [[], ['--live-pids', one], ['--live-pids', `${one},${one}`]]) {
+      const result = await s.run(s25(out, ...rest));
+      expect(result.code, rest.join(' ')).toBe(1);
+      expect(result.stderr).toContain('--live-pids');
+    }
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it.each([
+    ['text', 'abc'],
+    ['zero', '0'],
+    ['an empty item', '1,'],
+    ['a process that does not run', '2000000000'],
+    ['the command itself', String(process.pid)],
+  ])('refuses --live-pids with %s', async (_what, value) => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const result = await s.run(s25(out, '--live-pids', value));
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('--live-pids');
+    expect(existsSync(out)).toBe(false);
   });
 });
 

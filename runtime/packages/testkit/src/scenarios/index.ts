@@ -12,7 +12,7 @@ import { detUuid, TranscriptBuilder, type TranscriptOptions } from '../transcrip
 import { buildRepo } from '../workspace.ts';
 import { AGENT_PLANS } from './agents.ts';
 import { ATTEMPTS_PLANS } from './attempts.ts';
-import { DISCOVERY_PLANS } from './discovery.ts';
+import { DISCOVERY_PLANS, livePidsOf } from './discovery.ts';
 import { expectationsOf, type BuiltSession } from './expectations.ts';
 import { HOOK_PLANS } from './hooks.ts';
 import { IMPORTER_PLANS } from './importer.ts';
@@ -59,6 +59,11 @@ export interface BuildScenarioOptions {
   seed?: number;
   /** The process a registry entry names as alive (default: this process). */
   pid?: number;
+  /**
+   * Further running processes for the rows that need several (S25 needs three in all). Without them the system process and
+   * the parent of this process fill in; with them (also an empty list) the parent is never named.
+   */
+  morePids?: readonly number[];
 }
 
 /** The rule every scenario configuration has: the label of a session comes from its first prompt. */
@@ -103,6 +108,13 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
   if (plan === undefined) throw new RangeError(`buildScenario: scenario '${id}' is not built`);
   if (!Number.isFinite(o.nowMs))
     throw new RangeError(`buildScenario: nowMs must be a finite number, got ${String(o.nowMs)}`);
+  const livePids = livePidsOf(o);
+  const needed = plan.liveProcesses ?? 0;
+  if (livePids.length < needed)
+    throw new RangeError(
+      `buildScenario: ${id} needs ${String(needed)} distinct running processes for its live registry entries, got ` +
+        `${String(livePids.length)}: give morePids (command line: --live-pids <pid,pid>)`,
+    );
   const root = resolve(rootFolder);
   writeFixtureMarker(root);
   const { repo } = buildRepo(join(root, 'repo'));
@@ -283,7 +295,7 @@ function build(id: ScenarioId, rootFolder: string, o: BuildScenarioOptions): Sce
     result,
     root,
     nowMs: o.nowMs,
-    pid: o.pid ?? process.pid,
+    livePids,
     builder: (key) => {
       const found = built.find((session) => session.key === key);
       if (found === undefined) throw new Error(`buildScenario: ${id} has no session ${key}`);
