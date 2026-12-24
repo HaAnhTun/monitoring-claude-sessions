@@ -175,6 +175,9 @@ describe('the last activity of a session whose subagent writes after its parent 
     expect(times.mainLast).toBe(times.last);
     // ten minutes old, not the time of this ingest
     expect(Date.now() - times.last).toBeGreaterThan(8 * MIN);
+    // the row of the subagent holds the times of its own records (CAW-152)
+    expect(h.one(`SELECT started_at AS n FROM agents WHERE agent_uid = '${HELPER}'`) - times.started).toBe(MIN);
+    expect(h.one(`SELECT last_activity_at AS n FROM agents WHERE agent_uid = '${HELPER}'`)).toBe(times.last);
   }
 
   it('the parent file first, the subagent file at a later tick of the same service', async () => {
@@ -226,6 +229,28 @@ describe('the last activity of a session whose subagent writes after its parent 
     await h.service.untilIdle({ timeoutMs: 30_000 });
     await h.service.stop(Date.now() + 2000);
     h.deliver(SUBAGENTS);
+    const second = h.another();
+    await second.start();
+    await second.untilIdle({ timeoutMs: 30_000 });
+    expectNewestIsTheHelper(h);
+    await second.stop(Date.now() + 2000);
+  });
+
+  it('rows that an earlier version stored with the time of the ingest heal at the next start (CAW-152)', async () => {
+    const h = await harness(sessionWithLateHelper);
+    h.deliver(MAIN_FILE);
+    h.deliver(SUBAGENTS);
+    await h.service.start();
+    await h.service.untilIdle({ timeoutMs: 30_000 });
+    await h.service.stop(Date.now() + 2000);
+    // what an earlier version left behind: nothing is due and no file grows, so nothing derives the session again
+    const db = h.ctx.db.driver;
+    db.prepare('UPDATE sessions SET last_activity_at = :now, next_check_at = NULL').run({ now: Date.now() });
+    db.prepare(
+      "UPDATE agents SET started_at = :now, last_activity_at = :now, first_seen_at = :now WHERE agent_uid != 'main'",
+    ).run({ now: Date.now() });
+    db.prepare('UPDATE agents SET last_activity_at = :now, next_check_at = NULL').run({ now: Date.now() });
+    db.prepare("DELETE FROM meta WHERE key = 'activity_times_repaired'").run();
     const second = h.another();
     await second.start();
     await second.untilIdle({ timeoutMs: 30_000 });

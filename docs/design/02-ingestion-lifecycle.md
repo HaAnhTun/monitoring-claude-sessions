@@ -1764,6 +1764,16 @@ time its session is finalized (a new event, or the sweeper), and the value never
 4 alone), file mtimes and the times of a poll or of the ingest never count. The decision tables (7.4 to 7.6) keep reading the
 facts (`lastActivity` stays the main agent's; `lastEvidence` of 7.4 adds the agents), never this column.
 
+`agents.started_at`, `last_activity_at` and `ended_at` of a non-main agent (CAW-152) are derived the same way at every
+finalization that touches the agent: from its own stored record and hook events and the stamps of its facts. The link record
+and the task notification of the parent are records of the parent and never count. The time a row was created with is a
+stand-in (a row created from a usage record takes the time of that record; one created from a meta file has only the clock of
+the ingest, recognised by `started_at = first_seen_at`) and gives way to the first evidence; after that the start only moves
+earlier. The `main` row mirrors its session. Rows that an earlier version stored and that nothing derives again are repaired
+once per database at ingest start, by the same rule and before the producers start: a batch of sessions per transaction, each
+changed row announced, the pass recorded in `meta` (`activity_times_repaired`). A row without any evidence (events removed by
+retention) keeps what it has.
+
 ### 7.4 Session decision table (`derive-session.ts`; first matching rule wins)
 
 Derived inputs (cfg values in 7.8; `tol = crossSourceToleranceMs`):

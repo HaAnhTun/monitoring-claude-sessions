@@ -68,6 +68,7 @@ import { agentFactsOf, applyEvent, emptyModel, workflowFactsOf, type LifecycleMo
 import type { Logger } from '../log/logger.ts';
 import { clipCodePoints } from '../platform/fsx.ts';
 import { projectOfSeen, type SeenProject } from '../projects/folder-key.ts';
+import { agentEvidence, agentTimes, sessionLastActivity, widenSpan, type EventSpan } from './activity-times.ts';
 import { commitFailureLogFields, describeFailure, persistFailedDetail } from './commit-failure.ts';
 import {
   CONTENT_WINDOW_MS,
@@ -375,6 +376,11 @@ interface Working {
    * record timestamps only: the stand-in time of `session.seen` (a file mtime or the clock) is no record.
    */
   transcriptAt?: number;
+  /**
+   * Per non-main agent, the times of the record and hook rows this transaction read for it: what the facts do not hold (a
+   * record that is no activity, no prompt and no turn end) still counts for the times of the agent row (CAW-152).
+   */
+  readonly agentSpans: Map<string, EventSpan>;
   /** The total of the cost-state record this transaction stored (the newest record of its file): mirrored into the session. */
   reportedCost?: { readonly usd: number; readonly at: number };
 }
@@ -625,6 +631,7 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
       agentIds: new Map([['main', ensured.agentId]]),
       agentUids: new Map([[ensured.agentId, 'main']]),
       runIds: new Map(),
+      agentSpans: new Map(),
       touchedAgents: new Set(),
       touchedRuns: new Set(),
       turnPrompts: new Set(),
@@ -657,8 +664,11 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
   }
 
   function upsertAgent(c: TxState, w: Working, a: Omit<NewAgent, 'sessionId' | 'parentAgentId' | 'depth'>): number {
-    const spec: NewAgent = { ...a, sessionId: w.rowId, parentAgentId: w.mainAgentId, depth: 1 };
     const before = agents.byUid(scope, w.rowId, a.agentUid);
+    // the upsert takes the start as an activity of the row: for a row that exists it must not be later than the start it has, so
+    // that a link of the parent or a meta file read again (with the clock as its time) never moves the last activity (CAW-152)
+    const startedAt = before === undefined ? a.startedAt : Math.min(before.startedAt, a.startedAt);
+    const spec: NewAgent = { ...a, startedAt, sessionId: w.rowId, parentAgentId: w.mainAgentId, depth: 1 };
     const first = agents.upsert(scope, c.tx, spec, null);
     // announce only what changed: the same event delivered again changes nothing and announces nothing
     if (before === undefined || rowKey(before) !== rowKey(agents.byUid(scope, w.rowId, a.agentUid))) {
@@ -1022,6 +1032,9 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
         const r = row.row;
         const w = openWorking(c, r.sessionUid, r.stamp.at);
         if (r.agentUid !== null) agentRowOf(c, w, r.agentUid, r.stamp.at);
+        if (r.agentUid !== null && r.agentUid !== 'main' && (r.sources & 3) !== 0) {
+          w.agentSpans.set(r.agentUid, widenSpan(w.agentSpans.get(r.agentUid), r.stamp.at));
+        }
         // before the dedupe: a record read again tells a session stored without this time that it has a transcript
         if ((r.sources & 2) !== 0) noteTranscriptRecord(w, r.stamp.at);
         if (r.eventUid !== null) {
@@ -1100,9 +1113,11 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
     if (!c.linkedFiles.has(row.fileId)) {
       const file = transcriptFiles.get(scope, row.fileId);
       if (file === undefined) throw new RangeError('usage of a transcript file that has no row');
-      const w = openWorking(c, file.sessionUid, c.tx.now);
+      // the time of the record is what a row created here starts with; the clock only stands in for a record without one
+      const at = row.values.ts ?? c.tx.now;
+      const w = openWorking(c, file.sessionUid, at);
       // an agent file whose agent is not known yet: created through the working copy, so it is finalized and announced
-      if (file.agentUid !== null) agentRowOf(c, w, file.agentUid, c.tx.now);
+      if (file.agentUid !== null) agentRowOf(c, w, file.agentUid, at);
       if (linkTranscriptFile(scope, c.tx, linkRepos, file) === null) {
         throw new RangeError('usage of a transcript file without a session');
       }
@@ -1235,24 +1250,15 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
     };
   }
 
-  /**
-   * `sessions.last_activity_at` (02 7.3; CAW-147, UI review R-36): the newest of the activity of the main agent, the hook
-   * events of the session, the activity of every agent of the session (a subagent or a workflow agent that still writes
-   * after the last record of its parent) and the newest record or hook event stored for the session (a record that closes
-   * a turn is no activity fact, but a timeline that shows it after the "last activity" contradicts itself). So no stored
-   * record or hook event of a session is later than its last activity, in whatever order its files arrive.
-   *
-   * The value is derived from this evidence every time and not accumulated: the time a row was created with is only a
-   * stand-in while nothing is known (the first thing seen of a session may carry no time of its own, as the meta file of a
-   * subagent, and then that time is the clock of the ingest), and a row that an earlier version stored too early or too
-   * late is put right the next time its session is derived. A note of the monitor, the mtime of a file and the time of a
-   * poll or of the ingest are bookkeeping and never count.
-   */
+  /** `sessions.last_activity_at` from the facts of the working copy and the stored events (`activity-times.ts`). */
   function lastActivityOf(w: Working, startedAt: number, stored: number): number {
-    const facts = w.model.session;
-    let newest = maxOf(facts.lastActivity?.at, facts.lastHookAt, events.newestActivityAt(scope, w.rowId));
-    for (const agent of Object.values(w.model.agents)) newest = maxOf(newest, agent.lastActivity?.at);
-    return Math.max(startedAt, Number.isFinite(newest) ? newest : stored);
+    return sessionLastActivity({
+      session: w.model.session,
+      agents: Object.values(w.model.agents),
+      newestEventAt: events.newestActivityAt(scope, w.rowId),
+      startedAt,
+      stored,
+    });
   }
 
   function finalizeSession(c: TxState, w: Working): void {
@@ -1261,6 +1267,13 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
     // the records and the rows that follow them (CR-WP-28-2)
     const views = deriveModel(w.model, now, cfg, { costStateTrailing: costStates.sessionTrailing(scope, w.rowId) });
     const facts = w.model.session;
+
+    // the stored events of the session by agent, read only when the rows of this transaction and the facts fall short
+    let storedSpans: Map<number | null, EventSpan> | undefined;
+    const storedSpanOf = (agentId: number): EventSpan | undefined => {
+      storedSpans ??= new Map(events.activitySpans(scope, w.rowId).map((span) => [span.agentId, span]));
+      return storedSpans.get(agentId);
+    };
 
     // agents first: the session row reads their count
     for (const agentUid of w.touchedAgents) {
@@ -1275,11 +1288,20 @@ export function createIngestWriter(options: IngestWriterOptions): IngestWriterHa
       if (result?.changed === true)
         c.viewAnnouncements.push({ entity: 'agent', key: `${String(id)}:${w.uid}`, at: now });
       if (row === undefined) continue;
-      const wanted = {
-        lastActivityAt: Math.max(row.startedAt, maxOf(row.lastActivityAt, facts_.lastActivity?.at)),
-        endedAt: facts_.stopped === null ? row.endedAt : Math.max(row.startedAt, facts_.stopped.at),
-      };
-      if (wanted.lastActivityAt !== row.lastActivityAt || wanted.endedAt !== row.endedAt) {
+      let span = w.agentSpans.get(agentUid);
+      // a row that says it was active later than this transaction can show (an earlier record that is in no fact, or a time
+      // a later read of the meta file or the link of the parent put there) is checked against the stored events
+      const newest = agentEvidence(facts_, span)?.newest ?? Number.NEGATIVE_INFINITY;
+      if (row.lastActivityAt !== row.firstSeenAt && row.lastActivityAt > newest) {
+        const stored = storedSpanOf(id);
+        if (stored !== undefined) span = widenSpan(widenSpan(span, stored.oldest), stored.newest);
+      }
+      const wanted = agentTimes(facts_, span, row);
+      if (
+        wanted.startedAt !== row.startedAt ||
+        wanted.lastActivityAt !== row.lastActivityAt ||
+        wanted.endedAt !== row.endedAt
+      ) {
         const seq = result?.seq ?? c.sink.record('agent', `${String(id)}:${w.uid}`, 'update');
         agents.update(scope, c.tx, id, wanted, seq);
       }

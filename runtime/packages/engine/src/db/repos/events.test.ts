@@ -522,6 +522,7 @@ describe('EventsRepo: references and scope', () => {
       () => repo.findByNaturalKey(FOREIGN, 'tool.call:x'),
       () => repo.findByContent(FOREIGN, content),
       () => repo.newestActivityAt(FOREIGN, 1),
+      () => repo.activitySpans(FOREIGN, 1),
       () => withWriteTx(db, CTX, (tx) => repo.deleteTranscriptOnly(FOREIGN, tx, 1)),
       () => withWriteTx(db, CTX, (tx) => repo.detachTranscript(FOREIGN, tx, 1)),
       () => withWriteTx(db, CTX, (tx) => repo.deleteOccurrences(FOREIGN, tx, 1)),
@@ -628,6 +629,28 @@ describe('EventsRepo.newestActivityAt (CAW-147)', () => {
       )
       .run([sessionId, T0 + 99_000, T0 + 99_000]);
     expect(repo.newestActivityAt(CTX, sessionId)).toBe(T0 + 10);
+  });
+
+  it('answers the oldest and the newest row of every agent, without the notes of the monitor (CAW-152)', () => {
+    const { db, repo, sessionId, files } = fixture();
+    const file = files[0] ?? 0;
+    expect(repo.activitySpans(CTX, sessionId)).toEqual([]);
+    withWriteTx(db, CTX, (tx) => {
+      repo.insert(CTX, tx, recordRow(900, file, 0, { agentUid: 'agent-a1b2c3' }));
+      repo.insert(CTX, tx, recordRow(300, file, 100, { agentUid: 'agent-a1b2c3' }));
+      repo.insert(CTX, tx, recordRow(100, file, 200, { agentUid: null }));
+      repo.insert(CTX, tx, hookRow(5000, { sessionUid: S2 }));
+    });
+    db.driver
+      .prepare(
+        "INSERT INTO events (session_id, kind, severity, sources, ts, ts_source, received_at, natural_key) VALUES (?, 'monitor.gap', 1, 4, ?, 'derived', ?, 'recon:2')",
+      )
+      .run([sessionId, T0 + 99_000, T0 + 99_000]);
+    const spans = repo.activitySpans(CTX, sessionId).map(({ oldest, newest }) => [oldest - T0, newest - T0]);
+    expect(spans.sort(([a = 0], [b = 0]) => a - b)).toEqual([
+      [100, 100],
+      [300, 900],
+    ]);
   });
 
   it('reads the newest row through the index of the session timeline', () => {

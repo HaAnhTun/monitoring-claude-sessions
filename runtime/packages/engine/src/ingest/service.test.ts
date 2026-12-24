@@ -25,6 +25,7 @@ import { nodeExternalFs } from '../external/fs.ts';
 import { DEFAULT_LIFECYCLE_CFG } from '../lifecycle/facts.ts';
 import type { Logger } from '../log/logger.ts';
 import { createDbSchedulerWith } from '../maintenance/schedule.ts';
+import { emptySessionFacts } from '../lifecycle/facts.ts';
 import { backfillProjects as realBackfill } from '../projects/backfill.ts';
 import { buildInstanceContext, type InstanceContext } from '../runtime/context.ts';
 import { initWorkspace } from '../workspace/init.ts';
@@ -291,6 +292,59 @@ describe('start gives the sessions that have no project their project', () => {
     seedOldSession(ctx, 'D--Work-App');
     await expect(service.start()).resolves.toBeUndefined();
     expect(projectOf(ctx)).toBeNull();
+  });
+});
+
+// ---- start repairs the activity times of an older database (CAW-152) ----------------------------------------------------------
+
+describe('start repairs the activity times of an older database', () => {
+  /** A session that an earlier version left with the clock of the ingest as its last activity, and nothing that derives it. */
+  function seedStaleSession(ctx: InstanceContext): void {
+    const sessions = new SessionsRepo(ctx.db);
+    withWriteTx(ctx.db, ctx.scope, (tx) => {
+      const { id } = sessions.ensure(ctx.scope, tx, { sessionUid: SESSION, projectId: null, startedAt: NOW - 60_000 });
+      sessions.writeView(
+        ctx.scope,
+        tx,
+        id,
+        {
+          state: 'turn_ended',
+          presence: 'unknown',
+          waitReason: null,
+          staleKind: null,
+          endReason: null,
+          turnOutcome: 'ok',
+          basis: 'inferred',
+          confidence: 'medium',
+          ruleId: 'fixture',
+          evidence: [],
+          since: NOW - 30_000,
+          evaluatedAt: NOW - 30_000,
+          nextCheckAt: null,
+        },
+        JSON.stringify({ ...emptySessionFacts(), lastActivity: { at: NOW - 30_000, rank: 20, tie: 'fixture' } }),
+      );
+      sessions.update(ctx.scope, tx, id, { lastActivityAt: NOW }, null);
+    });
+  }
+
+  const lastActivityOf = (ctx: InstanceContext): number | undefined =>
+    ctx.db.driver
+      .prepare<{ at: number }>('SELECT last_activity_at AS at FROM sessions WHERE session_uid = ?')
+      .get([SESSION])?.at;
+
+  it('runs the repair before anything is read, and the session then has the time of its last record', async () => {
+    const { ctx, service } = await instance();
+    seedStaleSession(ctx);
+    await service.start();
+    expect(lastActivityOf(ctx)).toBe(NOW - 30_000);
+  });
+
+  it('starts anyway when the repair fails', async () => {
+    const { ctx, service } = await instance({ repairActivityTimes: () => Promise.reject(new Error('disk full')) });
+    seedStaleSession(ctx);
+    await expect(service.start()).resolves.toBeUndefined();
+    expect(lastActivityOf(ctx)).toBe(NOW);
   });
 });
 

@@ -240,6 +240,20 @@ export class EventsRepo {
     );
   }
 
+  /**
+   * The times of the oldest and of the newest record or hook event stored for every agent of the session (`idx_events_session_ts`;
+   * `agentId` null for rows that name no agent). Notes of the monitor are skipped. It reads every event of the session once.
+   */
+  activitySpans(ctx: RepoContext, sessionId: number): { agentId: number | null; oldest: number; newest: number }[] {
+    this.#db.assertScope(ctx);
+    return this.#db.driver
+      .prepare<{ agentId: number | null; oldest: number; newest: number }>(
+        `SELECT agent_id AS agentId, min(ts) AS oldest, max(ts) AS newest FROM events
+          WHERE session_id = ? AND (sources & 3) != 0 GROUP BY agent_id`,
+      )
+      .all([sessionId]);
+  }
+
   /** Identity reset of a file (02 5.3): deletes the rows that only the transcript knew about, and returns how many. */
   deleteTranscriptOnly(ctx: RepoContext, _tx: WriteTx, fileId: number): number {
     this.#db.assertScope(ctx);

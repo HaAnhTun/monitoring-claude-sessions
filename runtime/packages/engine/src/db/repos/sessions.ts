@@ -85,6 +85,14 @@ export interface CompletionCandidate {
   view: StoredView;
 }
 
+/** The stored times of a session, for the repair of the activity times of an older database (CAW-152). */
+export interface SessionActivityRow {
+  id: number;
+  sessionUid: string;
+  startedAt: number;
+  lastActivityAt: number;
+}
+
 /** A session that has no project yet and the path of its main transcript file (the project backfill, CAW design 03 2.5). */
 export interface ProjectCandidate {
   id: number;
@@ -422,6 +430,17 @@ export class SessionsRepo {
                       ORDER BY f.id LIMIT 1)) AS transcriptPath
              FROM sessions s WHERE s.project_id IS NULL AND s.id > :afterId)
          WHERE transcriptPath IS NOT NULL ORDER BY id LIMIT :limit`,
+      )
+      .all({ afterId, limit: rowLimit(limit) });
+  }
+
+  /** The next sessions after `afterId`, in row id order, with their stored times. */
+  activityRows(ctx: RepoContext, afterId: number, limit: number): SessionActivityRow[] {
+    this.db.assertScope(ctx);
+    return this.db.driver
+      .prepare<SessionActivityRow>(
+        `SELECT id, session_uid AS sessionUid, started_at AS startedAt, last_activity_at AS lastActivityAt
+           FROM sessions WHERE id > :afterId ORDER BY id LIMIT :limit`,
       )
       .all({ afterId, limit: rowLimit(limit) });
   }
