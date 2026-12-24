@@ -8,13 +8,17 @@ import {
   BOOTSTRAP_PANEL_FACTS,
   DEFAULT_LAYOUT,
   HISTORY_KEEP,
+  JSON_MAX_DEPTH,
+  JSON_MAX_NODES,
   LAYOUT_MAX_BYTES,
   RESIZE_COALESCE_MS,
   TRASH_KEEP,
   createStaticCatalogue,
   formatLayout,
+  type JsonValue,
   type LayoutDocument,
   type LayoutOp,
+  type PanelTypeFacts,
 } from '@mcs/shared/layout';
 import { describe, expect, it } from 'vitest';
 
@@ -442,6 +446,90 @@ describe('LAY-L2a: reset', () => {
     }
     const titles = names(at(r, 'trash')).map((name) => json(at(r, 'trash', name))['title']);
     expect(titles).toEqual(kept.slice(-TRASH_KEEP));
+  });
+});
+
+// A panel type that takes any config (`checkConfig` is optional in the port), so a document can hold many values.
+const FREE_PANEL: PanelTypeFacts = {
+  id: 'test.free',
+  available: true,
+  single: false,
+  sessionClass: false,
+  sessionEntry: false,
+  minWidthPx: null,
+  permissions: [],
+  bindingOf: () => null,
+  defaultConfig: () => ({}),
+};
+const freeCatalogue = createStaticCatalogue([...BOOTSTRAP_PANEL_FACTS, FREE_PANEL]);
+
+/** `levels` arrays, one inside the other: under a key of the document the innermost one is at depth `levels + 1`. */
+const nested = (levels: number): JsonValue => (levels === 1 ? [] : [nested(levels - 1)]);
+
+const valuesOf = (value: unknown): number =>
+  typeof value === 'object' && value !== null
+    ? Object.values(value).reduce<number>((sum, inner) => sum + valuesOf(inner), 1)
+    : 1;
+
+/** A valid document of exactly `values` JSON values: two parked panels share them, each within its config size. */
+function sized(id: string, values: number): LayoutDocument {
+  const doc = layout(id);
+  const rows = (length: number): JsonValue => Array.from({ length }, () => 0);
+  doc.panels['first'] = { use: FREE_PANEL.id, config: { rows: [] } };
+  doc.panels['second'] = { use: FREE_PANEL.id, config: { rows: [] } };
+  const missing = values - valuesOf(doc);
+  doc.panels['first'] = { use: FREE_PANEL.id, config: { rows: rows(Math.floor(missing / 2)) } };
+  doc.panels['second'] = { use: FREE_PANEL.id, config: { rows: rows(Math.ceil(missing / 2)) } };
+  expect(valuesOf(doc)).toBe(values);
+  return doc;
+}
+
+describe('LAY-L2a: a document at a JSON limit reads back after the commit', () => {
+  const edges: [string, () => LayoutDocument][] = [
+    ['the deepest document', () => ({ ...layout('edge'), 'x-note': nested(JSON_MAX_DEPTH - 1) })],
+    ['the largest number of values', () => sized('edge', JSON_MAX_NODES)],
+  ];
+
+  it.each(edges)('LAY-L2a: %s', async (_name, make) => {
+    const r = rig();
+    putLayout(r, make());
+    const store = r.open({ catalogue: () => freeCatalogue });
+    await store.load();
+    const result = await store.switchTo('edge');
+    expect(result).toMatchObject({ applied: true, snapshot: { seq: 1, source: 'revision' } });
+
+    const second = r.open({ catalogue: () => freeCatalogue });
+    await second.load();
+    expect(second.snapshot()).toMatchObject({
+      layout: 'edge',
+      hash: result.snapshot.hash,
+      seq: 1,
+      source: 'revision',
+      status: { state: 'ok', code: null },
+    });
+    await expect(second.history()).resolves.toMatchObject([{ seq: 1, hash: result.snapshot.hash }]);
+  });
+
+  const over: [string, () => string][] = [
+    ['one level too deep', () => formatLayout({ ...layout('edge'), 'x-note': nested(JSON_MAX_DEPTH) })],
+    ['one value too many', () => formatLayout(sized('edge', JSON_MAX_NODES + 1))],
+    [
+      // the schema adds `narrow`: the file is at the limit and the document that would be committed is not
+      'too many values once the defaults are in place',
+      () => JSON.stringify({ ...sized('edge', JSON_MAX_NODES + 1), narrow: undefined }),
+    ],
+  ];
+
+  it.each(over)('LAY-L2a: refuses %s and writes nothing', async (_name, text) => {
+    const r = rig();
+    putText(r, 'layouts/edge.json', text());
+    const store = r.open({ catalogue: () => freeCatalogue });
+    await store.load();
+    const before = snapshotTree(r.ws.dir);
+    const error = await rejection(store.switchTo('edge'));
+    expect(error.code).toBe('layout_invalid');
+    expect(error.findings?.map((f) => f.code)).toContain('json_too_deep');
+    expect(snapshotTree(r.ws.dir)).toBe(before);
   });
 });
 

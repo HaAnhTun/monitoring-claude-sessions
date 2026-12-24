@@ -5,6 +5,7 @@ import {
   BUILTIN_LAYOUTS,
   LAYOUT_MAX_BYTES,
   formatLayout,
+  jsonShapeFindings,
   makeFinding,
   normalizeLayout,
   utf8ByteLength,
@@ -123,6 +124,9 @@ export async function commitRevision(env: CommitEnv, input: CommitInput): Promis
   if (utf8ByteLength(formatLayout(doc)) > LAYOUT_MAX_BYTES) {
     throw new CustomizeError('layout_invalid', [makeFinding('layout_too_large', '')]);
   }
+  // the schema adds its defaults to a file, so a file within the limits can give a document that could not be read back
+  const shape = jsonShapeFindings(doc);
+  if (shape.length > 0) throw new CustomizeError('layout_invalid', shape);
   const revision: Revision = {
     schema: 'caw.revision/1',
     seq: Math.max(input.state.topSeq, input.state.served.seq) + 1,

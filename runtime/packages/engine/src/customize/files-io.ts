@@ -102,6 +102,23 @@ function textOf(bytes: Buffer): string | null {
   }
 }
 
+/**
+ * The shape guard of an engine file. A layout document inside it is scanned on its own and the record around it without it,
+ * so the document has the limits it had when it was accepted, not one level and a few values less.
+ */
+function shapeOf(raw: unknown, layoutAt: string | undefined): Finding[] {
+  if (layoutAt === undefined || typeof raw !== 'object' || raw === null || !Object.hasOwn(raw, layoutAt)) {
+    return jsonShapeFindings(raw);
+  }
+  return [
+    ...jsonShapeFindings({ ...raw, [layoutAt]: null }),
+    ...jsonShapeFindings(property(raw, layoutAt)).map((finding) => ({
+      ...finding,
+      path: `/${layoutAt}${finding.path}`,
+    })),
+  ];
+}
+
 /** One engine file: strict JSON of a known schema. `layoutAt` names where a layout document sits inside it. */
 function parseRecord<T>(
   bytes: Buffer,
@@ -113,7 +130,7 @@ function parseRecord<T>(
     const text = textOf(bytes);
     if (text === null) return broken('corrupt', makeFinding('layout_syntax', ''));
     const raw: unknown = JSON.parse(text);
-    const shape = jsonShapeFindings(raw);
+    const shape = shapeOf(raw, layoutAt);
     if (shape.length > 0) return broken('corrupt', ...shape);
     const inner = layoutAt === undefined ? undefined : property(property(raw, layoutAt), 'schema');
     if (isNewer(property(raw, 'schema'), family) || isNewer(inner, 'caw\\.layout')) {
