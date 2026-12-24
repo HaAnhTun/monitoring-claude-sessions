@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { RuntimeComponent } from '../runtime/instance-runtime.ts';
 import { resolveWorkspace } from '../workspace/paths.ts';
-import { openCustomizeStore, type CustomizeStore, type CustomizeStoreOptions } from './index.ts';
+import { createNodeCustomizeFs, openCustomizeStore, type CustomizeStore, type CustomizeStoreOptions } from './index.ts';
 
 const temp = useTempDirs();
 const catalogue = createStaticCatalogue(BOOTSTRAP_PANEL_FACTS);
@@ -122,6 +122,31 @@ describe('LAY-L2b: the running store', () => {
     await store.tickNow();
     expect(ran).toEqual(['first', 'second', 'first', 'second', 'first', 'second']);
     expect(r.codes).toEqual(['layout_tick_job_failed', 'layout_tick_job_failed', 'layout_tick_job_failed']);
+  });
+
+  it.each([
+    ['tick', (store: CustomizeStore) => store.tickNow()],
+    ['load', (store: CustomizeStore) => store.load()],
+  ])('clears the report of a %s that could not read its folder once it can again', async (_name, look) => {
+    const r = rig();
+    const node = createNodeCustomizeFs();
+    let fail = false;
+    const store = await r.started({
+      fs: {
+        dirState: (dir) => {
+          if (!fail) return node.dirState(dir);
+          fail = false;
+          return Promise.reject(Object.assign(new Error('refused'), { code: 'EACCES', syscall: 'lstat' }));
+        },
+      },
+    });
+    await apply(store, resize(400));
+    await store.tickNow();
+    fail = true;
+    await look(store);
+    expect(store.snapshot().status).toEqual({ state: 'degraded', code: 'active_unreadable' });
+    await store.tickNow();
+    expect(store.snapshot().status).toEqual({ state: 'ok', code: null });
   });
 
   it('reads the enabled switch while it runs', async () => {

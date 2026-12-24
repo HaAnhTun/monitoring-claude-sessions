@@ -264,7 +264,8 @@ class Store implements CustomizeStore {
         await this.#adopt(state);
       } catch (error) {
         if (!isSystemError(error)) throw error;
-        // a folder that cannot be read: what is served stays
+        // a folder that cannot be read: what is served stays, and the next tick reads again although no file changed
+        this.#signature = null;
         this.#report('active_unreadable');
         this.#view = { ...this.#view, code: 'active_unreadable' };
         this.#snapshot = this.#snapshotOf();
@@ -457,6 +458,8 @@ class Store implements CustomizeStore {
       await this.#queued(() => this.#look());
       this.#failing.delete('layout_tick_failed');
     } catch (error) {
+      // the next tick reads again although no file changed, so the report ends with its cause
+      this.#signature = null;
       this.#reportOnce('layout_tick_failed');
       if (isSystemError(error)) {
         this.#view = { ...this.#view, code: 'active_unreadable' };
@@ -591,7 +594,7 @@ class Store implements CustomizeStore {
   }
 
   async #restoreWorkingCopy(proposal: Proposal, served: ServedLayout): Promise<void> {
-    if (proposal.source !== 'disk' || proposal.file === null || proposal.base.id !== served.layout) return;
+    if (proposal.source !== 'disk' || proposal.base.id !== served.layout) return;
     const copy = await this.#io.readLayout(served.layout);
     // a newer edit stays, and a file of a newer version is never written over
     if (copy.state === 'newer' || !holdsProposal(copy, proposal)) return;

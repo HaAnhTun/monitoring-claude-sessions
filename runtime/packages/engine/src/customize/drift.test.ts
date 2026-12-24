@@ -279,6 +279,25 @@ describe('LAY-L2b: the tamper rule', () => {
     expect(result.snapshot).toMatchObject({ hash: foreignHash, seq: 2, status: { state: 'ok', code: null } });
   });
 
+  it('gives the working copy the applied layout when a foreign commit is rejected with restoreFile', async () => {
+    const { r, store, hash } = await committed();
+    const foreign = await r.loaded();
+    await apply(foreign, resize(700));
+    const file = at(r, 'layouts', 'default.json');
+    const foreignText = read(file);
+    await store.tickNow();
+    await store.tickNow();
+    expect(store.proposals()).toHaveLength(1);
+    const p = store.proposals()[0];
+    expect(p).toMatchObject({ source: 'disk', file: null });
+    await store.rejectProposal(p?.id ?? '', { restoreFile: true });
+    expect(read(file)).toBe(formatLayout(store.snapshot().doc));
+    expect(names(at(r, 'trash')).map((name) => read(at(r, 'trash', name)))).toContain(foreignText);
+    await store.tickNow();
+    expect(store.proposals()).toEqual([]);
+    expect(store.snapshot()).toMatchObject({ hash, status: { state: 'ok', code: null } });
+  });
+
   it('restores a revision file that was edited and proposes what it held', async () => {
     const { r, store, hash, revision, revisionText } = await committed();
     writeFileSync(revision, revisionText.replace('"px":400', '"px":750'));
