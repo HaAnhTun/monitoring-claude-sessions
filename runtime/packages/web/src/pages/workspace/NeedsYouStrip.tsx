@@ -6,8 +6,12 @@
 //
 // Props only. With nothing to show the component renders nothing at all (no empty box), so a column where no session needs
 // the person keeps its measurements. The list is never reordered: the strip is a separate, sorted copy.
+//
+// The keyboard: the strip is one Tab stop of its own (design 4.2), on its most urgent row; Up, Down, Home and End move over
+// its rows and buttons. A control that leaves with its row hands the focus to the one that takes its place, and when the whole
+// strip leaves while it had the focus, the owner is told (`onEmptied`), so that the focus never falls to the document.
 import type { AttentionLevel } from '@mcs/shared';
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { Button } from '../../components/Button.tsx';
@@ -16,6 +20,7 @@ import { ServerText } from '../../i18n/ServerText.tsx';
 import type { MessageKey } from '../../i18n/types.ts';
 import type { AttentionItem } from '../../lib/attention-rows.ts';
 import { isAttentionLevel, titleOf, type StripModel, type TitleMode } from '../../lib/workspace-attention.ts';
+import { useRovingFocus } from './useRovingFocus.ts';
 
 type StripLevel = Extract<AttentionLevel, 'needs_you' | 'failed' | 'done'>;
 
@@ -85,6 +90,8 @@ function StripRow({ item, level, titles, onMarkSeen, onNavigate }: RowProps) {
           to={{ pathname: '/', search: `?session=${encodeURIComponent(item.terminal)}` }}
           state={{ focusTerminal: true }}
           className="workspace-strip__link"
+          data-strip-item=""
+          data-nav-id={`row:${item.key}`}
           onClick={onNavigate}
         >
           {content}
@@ -93,6 +100,8 @@ function StripRow({ item, level, titles, onMarkSeen, onNavigate }: RowProps) {
         <Link
           to={`/sessions/${encodeURIComponent(item.sessionId ?? '')}`}
           className="workspace-strip__link"
+          data-strip-item=""
+          data-nav-id={`row:${item.key}`}
           onClick={onNavigate}
         >
           {content}
@@ -101,6 +110,8 @@ function StripRow({ item, level, titles, onMarkSeen, onNavigate }: RowProps) {
       {level === 'needs_you' ? null : (
         <Button
           variant="quiet"
+          data-strip-item=""
+          data-nav-id={`seen:${item.key}`}
           aria-label={t('workspace.attention.markSeen.name', { name: plainName })}
           onClick={() => {
             onMarkSeen([item.key]);
@@ -122,14 +133,31 @@ export interface NeedsYouStripProps {
   onMarkSeen: (keys: readonly string[]) => void;
   /** Called after a click on a row (the overlay of the list closes on a selection). */
   onNavigate?: (() => void) | undefined;
+  /** Called when the last row left while the focus was in the strip: the owner puts the focus somewhere. */
+  onEmptied?: (() => void) | undefined;
 }
 
-export function NeedsYouStrip({ model, titles, onMarkSeen, onNavigate }: NeedsYouStripProps) {
+export function NeedsYouStrip({ model, titles, onMarkSeen, onNavigate, onEmptied }: NeedsYouStripProps) {
   const t = useT();
   const headingId = useId();
-  if (model.total === 0) return null;
+  const first = model.rows[0];
+  const { containerRef, releaseFocus } = useRovingFocus({
+    itemSelector: '[data-strip-item]',
+    preferredId: first === undefined ? null : `row:${first.key}`,
+    restoreNearest: true,
+  });
+  const empty = model.total === 0;
+  const emptied = useRef(onEmptied);
+  useEffect(() => {
+    emptied.current = onEmptied;
+  }, [onEmptied]);
+  useLayoutEffect(() => {
+    if (!empty || !releaseFocus()) return;
+    if (document.activeElement === null || document.activeElement === document.body) emptied.current?.();
+  }, [empty, releaseFocus]);
+  if (empty) return null;
   return (
-    <section className="workspace-strip" aria-labelledby={headingId}>
+    <section ref={containerRef} className="workspace-strip" aria-labelledby={headingId}>
       <div className="workspace-strip__head">
         <h3 id={headingId} className="workspace-strip__heading">
           {t('workspace.attention.heading', { count: model.total })}
@@ -137,6 +165,8 @@ export function NeedsYouStrip({ model, titles, onMarkSeen, onNavigate }: NeedsYo
         {model.dismissable.length === 0 ? null : (
           <Button
             variant="quiet"
+            data-strip-item=""
+            data-nav-id="dismiss"
             onClick={() => {
               onMarkSeen(model.dismissable);
             }}

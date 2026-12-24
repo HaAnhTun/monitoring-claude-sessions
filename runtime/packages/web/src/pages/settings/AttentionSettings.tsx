@@ -5,7 +5,7 @@
 //
 // The card is loaded lazily by `PreferencesForm`, and the code that touches `Notification` behind another dynamic import, so
 // the first chunk of the page carries neither.
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/Button.tsx';
 import { useInstance } from '../../data/hooks/useInstance.ts';
@@ -77,6 +77,12 @@ export function AttentionSettings({ env = browserPermissionEnv }: AttentionSetti
   const task = useInstance().data?.kind === 'task';
   const current = attentionPrefsOf(prefs);
   const [permission, setPermission] = useState<NotificationPermissionState | null>(null);
+  // The person answered the question of the browser: the button that asked is gone, so the focus moves to the answer.
+  const [answered, setAnswered] = useState(false);
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    if (answered) statusRef.current?.focus();
+  }, [answered]);
   // What the person is typing into the delay field; `null` while the field shows the stored value.
   const [delayDraft, setDelayDraft] = useState<string | null>(null);
 
@@ -141,14 +147,20 @@ export function AttentionSettings({ env = browserPermissionEnv }: AttentionSetti
         </span>
       </label>
       {permission === null ? null : (
-        <p className="muted small" data-permission={permission}>
+        <p ref={statusRef} tabIndex={-1} className="muted small" data-permission={permission}>
           {t(PERMISSION_KEYS[permission])}
         </p>
       )}
       {permission === 'default' ? (
         <Button
           onClick={() => {
-            void env.request().then(setPermission, () => undefined);
+            void env.request().then(
+              (state) => {
+                setPermission(state);
+                setAnswered(state !== 'default');
+              },
+              () => undefined,
+            );
           }}
         >
           {t('settings.attention.permission.allow')}

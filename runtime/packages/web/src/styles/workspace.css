@@ -263,6 +263,26 @@
   }
 }
 
+/* A short window (a laptop at 200 percent zoom): the parts around the list would take its whole height, so the column scrolls
+   as one and nothing in it is squeezed away. */
+@media (max-height: 600px) {
+  .workspace-sidebar__nav {
+    overflow-y: auto;
+  }
+  .workspace-sidebar__nav > * {
+    flex-shrink: 0;
+  }
+  .workspace-sidebar__list {
+    flex-basis: auto;
+    overflow-y: visible;
+  }
+  .workspace-strip,
+  .workspace-restore-area {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
 /* ---- the activity mark ---- */
 .workspace-mark {
   flex: none;
@@ -521,6 +541,10 @@
 .workspace-pane:first-child {
   grid-column: 1 / -1;
 }
+/* the skip link focuses the pane while no terminal is open; the ring belongs to the controls inside it */
+.workspace-pane:focus {
+  outline: none;
+}
 /* a notice (loading, nothing selected, locked, failed) sits at the top of the pane and scrolls on its own when it must */
 .workspace-pane > .state,
 .workspace-pane > .workspace-locked {
@@ -564,6 +588,8 @@
   min-width: 0;
 }
 .workspace-header__name {
+  flex: none;
+  max-width: 100%;
   margin: 0;
   font-family: var(--mono);
   font-size: var(--fs-lg);
@@ -578,7 +604,7 @@
   min-width: 0;
 }
 .workspace-header__label {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   color: var(--text-muted);

@@ -386,7 +386,15 @@ export function WorkspaceSidebar({
         </div>
         {/* nothing while the terminals are still loading: the strip never flashes beside an unknown list */}
         {terminal.data === undefined ? null : (
-          <NeedsYouStrip model={strip} titles={titles} onMarkSeen={attention.markSeen} onNavigate={onNavigate} />
+          <NeedsYouStrip
+            model={strip}
+            titles={titles}
+            onMarkSeen={attention.markSeen}
+            onNavigate={onNavigate}
+            onEmptied={() => {
+              if (!focusTabStop()) filterRef.current?.focus();
+            }}
+          />
         )}
         <div className="workspace-sidebar__foot">
           {empty ? null : (

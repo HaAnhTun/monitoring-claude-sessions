@@ -65,6 +65,24 @@ describe('AttentionSettings', () => {
     expect(store.getSnapshot().attentionDelaySeconds).toBe(12);
   });
 
+  it.each(['granted', 'denied'] as const)(
+    'TC-AUDUX-08 moves the focus to the answer of the browser (%s): the button that was pressed is gone',
+    async (answer) => {
+      const user = userEvent.setup();
+      renderCard(fakeEnv('default', answer));
+      const card = screen.getByRole('region', { name: msg('settings.attention.title') });
+      const allow = await within(card).findByRole('button', { name: msg('settings.attention.permission.allow') });
+      // reading the permission moves no focus
+      expect(document.activeElement).toBe(document.body);
+      allow.focus();
+      await user.keyboard('{Enter}');
+      const status = await within(card).findByText(msg(`settings.attention.permission.${answer}`));
+      await waitFor(() => {
+        expect(status).toHaveFocus();
+      });
+    },
+  );
+
   it('disables the notification while the browser blocks it, and has no scope choice on a task instance', async () => {
     const env = fakeEnv('denied');
     const { store } = renderCard(env, 'task');

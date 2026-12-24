@@ -13,6 +13,8 @@ export interface RovingFocusOptions {
   preferredId?: string | null;
   /** The elements that take part. Default: `[data-nav-item]`. */
   itemSelector?: string;
+  /** When the focused item is gone for good, give the focus to the item that now stands where it stood. */
+  restoreNearest?: boolean;
 }
 
 export interface RovingFocus<E extends HTMLElement> {
@@ -20,6 +22,11 @@ export interface RovingFocus<E extends HTMLElement> {
   containerRef: (element: E | null) => void;
   /** Puts the focus on the tab stop (the item that Tab would reach); false when the list has no item. */
   focusTabStop: () => boolean;
+  /**
+   * For an owner whose list is gone as a whole: whether the person had the focus in it and did not leave. The list forgets it, so
+   * that rows which arrive later never take the focus.
+   */
+  releaseFocus: () => boolean;
 }
 
 const idOf = (item: HTMLElement): string => item.dataset['navId'] ?? '';
@@ -53,11 +60,13 @@ function tabStopOf(
  * focus that the person moved out of the list is never taken back.
  */
 export function useRovingFocus<E extends HTMLElement = HTMLElement>(options: RovingFocusOptions = {}): RovingFocus<E> {
-  const { preferredId = null, itemSelector = ITEM_SELECTOR } = options;
+  const { preferredId = null, itemSelector = ITEM_SELECTOR, restoreNearest = false } = options;
   const [container, setContainer] = useState<E | null>(null);
   const activeId = useRef<string | null>(null);
   /** The id of the item that has the focus, kept so that a replaced element can be found again; null once the person left. */
   const focusId = useRef<string | null>(null);
+  /** The place of that item among the others. */
+  const focusAt = useRef(0);
 
   const sync = useCallback(() => {
     if (container === null) return;
@@ -72,9 +81,10 @@ export function useRovingFocus<E extends HTMLElement = HTMLElement>(options: Rov
     const id = focusId.current;
     if (id === null || container.contains(document.activeElement)) return;
     if (document.activeElement !== null && document.activeElement !== document.body) return;
-    const again = items.find((item) => idOf(item) === id);
+    const same = items.find((item) => idOf(item) === id);
+    const again = same ?? (restoreNearest ? items[Math.min(focusAt.current, items.length - 1)] : undefined);
     if (again !== undefined) again.focus({ preventScroll: true });
-  }, [container, itemSelector, preferredId]);
+  }, [container, itemSelector, preferredId, restoreNearest]);
 
   // After every render of the owner, and when the preferred item changes.
   useLayoutEffect(() => {
@@ -101,6 +111,7 @@ export function useRovingFocus<E extends HTMLElement = HTMLElement>(options: Rov
       if (item === null) return;
       focusId.current = idOf(item);
       activeId.current = idOf(item);
+      if (container !== null) focusAt.current = itemsOf(container, itemSelector).indexOf(item);
       sync();
     }
 
@@ -160,5 +171,11 @@ export function useRovingFocus<E extends HTMLElement = HTMLElement>(options: Rov
     return true;
   }, [container, itemSelector, preferredId]);
 
-  return { containerRef: setContainer, focusTabStop };
+  const releaseFocus = useCallback((): boolean => {
+    const held = focusId.current !== null;
+    focusId.current = null;
+    return held;
+  }, []);
+
+  return { containerRef: setContainer, focusTabStop, releaseFocus };
 }

@@ -1452,7 +1452,7 @@ export const viMessages: Record<MessageKey, string> = {
   'workspace.attention.more': 'và {count} phiên khác',
   'workspace.attention.dismissAll': 'Bỏ qua tất cả',
   'workspace.attention.markSeen': 'Đánh dấu đã xem',
-  'workspace.attention.markSeen.name': 'Đánh dấu {name} là đã xem',
+  'workspace.attention.markSeen.name': 'Đánh dấu đã xem: {name}',
   'workspace.attention.none': 'Không có phiên nào cần bạn',
   'workspace.folder.attention.needs_you': 'Cần bạn {count}',
   'workspace.folder.attention.failed': 'Thất bại {count}',

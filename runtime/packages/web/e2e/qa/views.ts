@@ -28,9 +28,13 @@ import {
   makeWorkItemBoard,
   toolUseId,
 } from '../../src/test/fixtures/index.ts';
+import { msg } from '../../src/test/msg.ts';
 import {
   FIXTURE_RECENT_FOLDER,
   FIXTURE_TERMINALS,
+  arrangeAttention,
+  arrangeAttentionWords,
+  finishAttention,
   fixtureId,
   type FixtureApi,
   type FixtureState,
@@ -450,6 +454,20 @@ async function terminalDrawn({ page, fixture }: ViewContext, name: string): Prom
   const terminal = fixture?.terminal ?? null;
   if (terminal === null) throw new Error('this view needs the terminal side of the fixture API');
   await terminal.socket.settle(page, name);
+}
+
+/** The attention surfaces of the fixture: the strip is drawn and the live rows carry their titles. */
+async function drawAttention({ page, fixture }: ViewContext): Promise<void> {
+  if (fixture === null) return;
+  arrangeAttention(fixture);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator(NONE_SELECTED).waitFor({ state: 'visible', timeout: 20_000 });
+  await openProjectList(page);
+  await page.locator('.workspace-strip').waitFor({ state: 'visible', timeout: 20_000 });
+  await page.locator('.workspace-session__title').first().waitFor({ state: 'visible', timeout: 20_000 });
+  finishAttention(fixture);
+  // the page polls without a stream: the failed and the finished rows arrive by themselves
+  await page.locator('.workspace-strip__more').waitFor({ state: 'visible', timeout: 30_000 });
 }
 
 /** An open terminal of the fixture: the address selects it and the shot waits for its screen. */
@@ -1899,6 +1917,91 @@ export const VIEWS: readonly ViewSpec[] = [
   // The address names a session that is not running.
   { ...noticeView('workspace-not-found', 'ok', 'not-found'), query: sessionQuery('gone-1') },
   // @wp-end CAW-49
+  // ---- the attention surfaces (ADR 0107), added by the UX audit (CAW-89) ----
+  // The "Needs you" strip below a list whose live rows carry titles, one of them too long for its row.
+  { id: 'workspace-attention', path: '/', mode: 'fixture', terminal: 'ok', wait: NONE_SELECTED, setup: drawAttention },
+  {
+    // The same list with every folder closed: a head says in a word chip what it hides.
+    id: 'workspace-attention-collapsed',
+    path: '/',
+    mode: 'fixture',
+    terminal: 'ok',
+    wait: NONE_SELECTED,
+    setup: async (context) => {
+      await drawAttention(context);
+      const open = context.page.locator('.workspace-folder[data-open="true"] > .workspace-folder__head');
+      for (let left = await open.count(); left > 0; left -= 1) await open.first().click();
+      await context.page.locator('.workspace-folder__attention').first().waitFor({ state: 'visible', timeout: 20_000 });
+    },
+  },
+  // An open session with a long title and a monitor row: the title beside the name and the link to its session page.
+  terminalView('workspace-attention-header', FIXTURE_TERMINALS.waiting, {
+    setup: async (context) => {
+      const { page, fixture } = context;
+      if (fixture === null) return;
+      arrangeAttention(fixture);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator(TERMINAL_HOST).waitFor({ state: 'visible', timeout: 20_000 });
+      await page.locator('.workspace-header__label').waitFor({ state: 'visible', timeout: 20_000 });
+      await terminalDrawn(context, FIXTURE_TERMINALS.waiting);
+    },
+  }),
+  {
+    // The shortcuts dialog over the Workspace: the keys of the Workspace and of the terminal.
+    id: 'workspace-shortcuts',
+    path: '/',
+    mode: 'fixture',
+    terminal: 'ok',
+    wait: NONE_SELECTED,
+    setup: async ({ page }) => {
+      await page.locator('.workspace-pane h1').click();
+      await page.keyboard.press('Shift+Slash');
+      await page.locator('dialog.shortcuts-dialog[open]').waitFor({ state: 'visible', timeout: 20_000 });
+    },
+  },
+  {
+    // The Attention card of the display preferences on a user instance (with the choice of scope).
+    id: 'settings-attention',
+    path: '/settings',
+    mode: 'fixture',
+    terminal: 'ok',
+    query: 'section=preferences',
+    wait: 'main .settings-prefs',
+    setup: async ({ page }) => {
+      const card = page.locator('main section', { has: page.locator('input[type="number"]') }).last();
+      await card.waitFor({ state: 'visible', timeout: 20_000 });
+      await card.scrollIntoViewIfNeeded();
+    },
+  },
+  // The two words of `waiting_input` in the tiles and the lists (a task instance: no terminal is needed).
+  {
+    id: 'overview-attention-words',
+    path: '/overview',
+    mode: 'fixture',
+    wait: HEADING,
+    setup: async ({ page, fixture }) => {
+      if (fixture === null) return;
+      arrangeAttentionWords(fixture);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('main .attention-item').first().waitFor({ state: 'visible', timeout: 20_000 });
+    },
+  },
+  {
+    id: 'sessions-attention-words',
+    path: '/sessions',
+    mode: 'fixture',
+    wait: HEADING,
+    setup: async ({ page, fixture, locale }) => {
+      if (fixture === null) return;
+      arrangeAttentionWords(fixture);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      // a table from 900 px, a list of cards below it
+      await page
+        .locator('main .badge__word', { hasText: msg('state.waiting_input.ready.label', undefined, locale) })
+        .first()
+        .waitFor({ state: 'visible', timeout: 20_000 });
+    },
+  },
 ];
 
 /** `/sessions/:sessionId` and `{ sessionId }` give `/sessions/<id>`; the id is encoded; a missing value is an error. */

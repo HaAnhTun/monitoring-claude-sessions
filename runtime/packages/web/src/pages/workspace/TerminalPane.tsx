@@ -89,7 +89,7 @@ function EndedBanner({
 function LoadingView() {
   const t = useT();
   return (
-    <p className="workspace-pane__loading" role="status">
+    <p id="terminal" tabIndex={-1} className="workspace-pane__loading" role="status">
       {t('terminal.status.loadingEngine')}
     </p>
   );
@@ -174,7 +174,12 @@ export function TerminalPane({
       );
   }
   return (
-    <div className="workspace-pane" data-pane={state.kind}>
+    // "Skip to terminal" always has its target: the terminal view (or its loading line) where a session is open, else the pane
+    <div
+      className="workspace-pane"
+      data-pane={state.kind}
+      {...(state.kind === 'terminal' ? {} : { id: 'terminal', tabIndex: -1 })}
+    >
       {body}
     </div>
   );

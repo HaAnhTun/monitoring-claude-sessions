@@ -10,11 +10,32 @@ const PROJECT_LIST_TARGET = 'project-list';
 const TERMINAL_TARGET = 'terminal';
 export { SESSION_LIST_ID };
 
+/** Whether a focus can land on the element: nothing above it is hidden, by the attribute or by the style sheet. */
+function isShown(element: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node !== null; node = node.parentElement) {
+    if (node.hidden || window.getComputedStyle(node).display === 'none') return false;
+  }
+  return true;
+}
+
+/**
+ * Where a skip link puts the focus: the target; else, while the target is closed or folded away, the control that opens it (the
+ * toggle of the pane header, or the button of a notice, marked `data-opens`); else the main region (a locked Workspace has no
+ * project list at all).
+ */
+function skipTarget(id: string): HTMLElement | null {
+  const target = document.getElementById(id);
+  if (target !== null && isShown(target)) return target;
+  const opens = `button[aria-controls="${id}"], button[data-opens="${id}"]`;
+  const opener = target === null ? null : document.querySelector<HTMLElement>(opens);
+  return opener ?? document.getElementById(MAIN_ID);
+}
+
 /**
  * "Skip to main content", on the session page "Skip to session switcher" while the switcher is on screen (04-ui.md 6.6 rule 2), and
  * on a bleed route (the Workspace) "Skip to project list" and "Skip to terminal" (design 04 2.3). The handler focuses the target
- * (the main region when the target is not on the page: a locked or empty Workspace) and prevents the default navigation, so the
- * URL and the router state stay as they are.
+ * (see `skipTarget` for a target that is not on the screen) and prevents the default navigation, so the URL and the router state
+ * stay as they are.
  */
 export function SkipLinks() {
   const t = useT();
@@ -24,7 +45,7 @@ export function SkipLinks() {
   function skipTo(id: string) {
     return (event: MouseEvent<HTMLAnchorElement>): void => {
       event.preventDefault();
-      (document.getElementById(id) ?? document.getElementById(MAIN_ID))?.focus();
+      skipTarget(id)?.focus();
     };
   }
 

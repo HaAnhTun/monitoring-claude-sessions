@@ -899,6 +899,92 @@ export async function fixtureApi(
   return api;
 }
 
+// ---- the attention surfaces (ADR 0107; the UX audit, CAW-89) ------------------------------------------------------------------------
+
+/** A title that no row, header or strip has room for, with stacked Vietnamese marks: each must cut it and push nothing aside. */
+export const FIXTURE_LONG_TITLE = 'Kiểm thử hồi quy toàn bộ dịch vụ thanh toán trước khi phát hành phiên bản mới';
+
+/** Replaces what one monitor row says, in every answer of the session list from now on. */
+function patchSessions(api: FixtureApi, patches: Readonly<Record<string, Partial<SessionSummary>>>): void {
+  const listSessions = api.fake.handlers.listSessions;
+  if (listSessions === undefined) throw new Error('the fixture API has no session list');
+  api.fake.handlers.listSessions = async (query, request) => {
+    const body = (await listSessions(query, request)) as { items: SessionSummary[] };
+    return { ...body, items: body.items.map((item) => ({ ...item, ...patches[item.id] })) };
+  };
+}
+
+/** The monitor rows behind the three terminals that fail or finish: the failed one, the ended one and the finished turn. */
+const ATTENTION_ENDINGS = {
+  [fixtureId(8)]: makeState('failed', { rule: 'S-3a', turnOutcome: 'error', since: iso(0) }),
+  [fixtureId(7)]: makeState('completed', { rule: 'S-3b', since: iso(0) }),
+  [fixtureId(3)]: makeState('turn_ended', { rule: 'S-8e', turnOutcome: 'ok', since: iso(0) }),
+} as const;
+
+/**
+ * The attention center before anything happens: three terminals need the person (the permission of a monitor row, one that
+ * never linked, one that waits by its registry) and three more work, each with a monitor row. The rows carry a title somebody
+ * gave them, one of them far too long. Load the page again afterwards: the list of terminals is read only now and then.
+ */
+export function arrangeAttention(api: FixtureApi): void {
+  const terminal = api.terminal;
+  if (terminal === null) throw new Error('arrangeAttention needs the terminal side of the fixture API');
+  const tracked = (session: number, claudePid: number) =>
+    makeTerminalLink({
+      status: 'linked',
+      sessionId: fixtureId(session),
+      basis: 'registry-pid',
+      confidence: 'high',
+      since: iso(-8 * MINUTE),
+      claudePid,
+      transcript: 'tracked',
+      registryStatus: 'busy',
+    });
+  const relinked: Readonly<Record<string, TerminalSessionInfo['link']>> = {
+    [FIXTURE_TERMINALS.colors]: tracked(8, 42_001),
+    [FIXTURE_TERMINALS.vietnamese]: tracked(7, 42_002),
+    [FIXTURE_TERMINALS.ambiguous]: tracked(3, 42_003),
+  };
+  terminal.sessions = terminal.sessions.map((session) => {
+    const link = relinked[session.name];
+    return link === undefined ? session : { ...session, link };
+  });
+  const titled = (label: string): Partial<SessionSummary> => ({ label, labelSource: 'custom_title' });
+  const working = { state: makeState('working', { rule: 'S-7b' }) };
+  patchSessions(api, {
+    [fixtureId(1)]: titled('Parser refactor'),
+    [fixtureId(6)]: titled(FIXTURE_LONG_TITLE),
+    [fixtureId(3)]: working,
+    [fixtureId(7)]: working,
+    [fixtureId(8)]: { ...titled('Run the integration tests against staging'), ...working },
+  });
+}
+
+/**
+ * What happens while the page is open: one of the three working terminals fails and two finish. Only now do they belong in
+ * the strip (what had ended before the page was opened is old news), so that it is full, says "and 1 more" and has rows that
+ * can be marked as seen.
+ */
+export function finishAttention(api: FixtureApi): void {
+  patchSessions(
+    api,
+    Object.fromEntries(Object.entries(ATTENTION_ENDINGS).map(([id, state]) => [id, { state, lastActivityAt: iso(0) }])),
+  );
+}
+
+/**
+ * Both words of `waiting_input` in one list: the permission row of the default list reads "Needs you", and the finished turn of
+ * the detail session becomes "Ready for prompt" (rule S-8b).
+ */
+export function arrangeAttentionWords(api: FixtureApi): void {
+  patchSessions(api, {
+    [fixtureId(3)]: {
+      state: makeState('waiting_input', { waitReason: 'user', rule: 'S-8b' }),
+      lastActivityAt: iso(-20),
+    },
+  });
+}
+
 /** The count of distinct lifecycle states the default fixture list shows. */
 export function fixtureStates(): LifecycleState[] {
   return [...new Set(fixtureSessions().map((session) => session.state.state))];

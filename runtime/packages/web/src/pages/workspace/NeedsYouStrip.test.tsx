@@ -1,8 +1,9 @@
 // TC-ATT-20 (ADR 0107): the "Needs you" strip. Nothing at all while no session needs the person; else the blocked sessions
 // first, five rows at most, the rest as a count; a failed or finished row can be marked as seen.
 import type { AttentionClass } from '@mcs/shared';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AttentionItem } from '../../lib/attention-rows.ts';
@@ -97,5 +98,105 @@ describe('NeedsYouStrip', () => {
     expect(onMarkSeen).toHaveBeenLastCalledWith([`s:${sessionId(2)}`]);
     await user.click(within(strip).getByRole('button', { name: msg('workspace.attention.dismissAll') }));
     expect(onMarkSeen.mock.lastCall?.[0]).toHaveLength(4);
+  });
+});
+
+/** The strip as the sidebar drives it: a row that was marked as seen is at level `idle` in the next model. */
+function LiveStrip({ start, onEmptied }: { start: readonly AttentionItem[]; onEmptied?: () => void }) {
+  const [items, setItems] = useState(start);
+  return (
+    <>
+      <NeedsYouStrip
+        model={stripOf(items)}
+        titles="named"
+        onEmptied={onEmptied}
+        onMarkSeen={(keys) => {
+          setItems((now) => now.map((item) => (keys.includes(item.key) ? { ...item, level: 'idle' } : item)));
+        }}
+      />
+      <button type="button">outside</button>
+    </>
+  );
+}
+
+const inStrip = (): HTMLElement[] => [...screen.getByRole('region').querySelectorAll<HTMLElement>('a[href], button')];
+
+describe('NeedsYouStrip: keyboard and focus (the UX audit)', () => {
+  const rows = [terminalItem(1, 'needs_you', NEEDS), terminalItem(2, 'failed', FAILED), terminalItem(3, 'done', DONE)];
+
+  it('TC-AUDUX-02 is one Tab stop; Up, Down, Home and End move over its rows and buttons', async () => {
+    const user = userEvent.setup();
+    renderWithIntl(<LiveStrip start={rows} />);
+    const items = inStrip();
+    // Dismiss all, the row that needs the person, and two rows with their "Mark as seen"
+    expect(items).toHaveLength(6);
+    // the stop is the most urgent row, not "Dismiss all" above it
+    expect(items.map((item) => item.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+    await user.tab();
+    expect(items[1]).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(items[0]).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(items[1]).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(items[5]).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(items[4]).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(items[0]).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'outside' })).toHaveFocus();
+  });
+
+  it('TC-AUDUX-03 keeps the focus in the strip when the focused control goes with its row', async () => {
+    const user = userEvent.setup();
+    renderWithIntl(<LiveStrip start={rows} />);
+    screen.getByRole('button', { name: msg('workspace.attention.markSeen.name', { name: 'fixture-term-2' }) }).focus();
+    await user.keyboard('{Enter}');
+    // the control that stands where the focused one stood: the row below moved up into its place
+    await waitFor(() => {
+      expect(screen.getByRole('region')).toContainElement(document.activeElement as HTMLElement);
+    });
+    expect(inStrip()).toContain(document.activeElement);
+    await user.keyboard('{Home}{Enter}');
+    await waitFor(() => {
+      expect(inStrip()).toEqual([document.activeElement]);
+    });
+  });
+
+  it('TC-AUDUX-03 says when the last row left while it had the focus, so that the list can take it', async () => {
+    const user = userEvent.setup();
+    const onEmptied = vi.fn();
+    renderWithIntl(<LiveStrip start={[terminalItem(2, 'failed', FAILED)]} onEmptied={onEmptied} />);
+    screen.getByRole('button', { name: msg('workspace.attention.dismissAll') }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('region')).toBeNull();
+    await waitFor(() => {
+      expect(onEmptied).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('TC-AUDUX-03 leaves a focus that is elsewhere alone when the rows go', () => {
+    const onEmptied = vi.fn();
+    const view = renderWithIntl(
+      <NeedsYouStrip model={stripOf(rows)} titles="named" onMarkSeen={vi.fn()} onEmptied={onEmptied} />,
+    );
+    view.rerender(<NeedsYouStrip model={stripOf([])} titles="named" onMarkSeen={vi.fn()} onEmptied={onEmptied} />);
+    expect(document.activeElement).toBe(document.body);
+    expect(onEmptied).not.toHaveBeenCalled();
+  });
+
+  it('TC-AUDUX-14 names "Mark as seen" with its visible words first (WCAG 2.5.3, both languages)', () => {
+    for (const locale of ['en', 'vi'] as const) {
+      const view = renderWithIntl(<NeedsYouStrip model={stripOf(rows)} titles="named" onMarkSeen={vi.fn()} />, {
+        locale,
+      });
+      for (const button of screen.getAllByRole('button', { name: /fixture-term/ })) {
+        const words = button.textContent;
+        expect(words).toBe(msg('workspace.attention.markSeen', undefined, locale));
+        expect(button.getAttribute('aria-label')?.startsWith(words)).toBe(true);
+      }
+      view.unmount();
+    }
   });
 });

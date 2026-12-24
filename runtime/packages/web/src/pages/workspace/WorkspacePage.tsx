@@ -205,6 +205,13 @@ function WorkspaceScreen(): ReactNode {
   // ---- the page chrome and the keys --------------------------------------------------------------------------------------
   const headingRef = usePageChrome(pane.kind === 'terminal' ? pane.session.name : t('route.workspace.title'));
   const viewRef = useRef<TerminalViewHandle | null>(null);
+  // A focus asked for the session that is already open (a row of the strip, the key `n`): its view does not go live again, so
+  // the focus is given here. A newly selected session takes it when it is live.
+  const shownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusAsked && shownFor.current === selected) viewRef.current?.focus();
+    shownFor.current = selected;
+  }, [focusAsked, selected]);
   useShortcut(
     't',
     () => {
@@ -237,6 +244,20 @@ function WorkspaceScreen(): ReactNode {
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const columnPresent = authenticated && terminal.data?.capabilities.available !== false;
   const collapsed = prefs.workspaceCollapsed;
+  // what opened the overlay gets the focus back: the toggle of the header, or the button of a notice
+  const openerRef = useRef<HTMLElement | null>(null);
+  const openOverlay = useCallback(() => {
+    const active = document.activeElement;
+    openerRef.current = toggleRef.current ?? (active instanceof HTMLElement ? active : null);
+    setOverlayOpen(true);
+  }, []);
+  // the button of a notice goes away with the folded column: the focus moves into the list it brought back
+  const focusList = useRef(false);
+  useEffect(() => {
+    if (!focusList.current || collapsed) return;
+    focusList.current = false;
+    document.getElementById(PROJECT_LIST_ID)?.focus();
+  }, [collapsed]);
   const closeOverlay = useCallback(() => {
     setOverlayOpen(false);
   }, []);
@@ -245,8 +266,9 @@ function WorkspaceScreen(): ReactNode {
         expanded: overlay ? overlayOpen : !collapsed,
         controlsId: PROJECT_LIST_ID,
         onToggle: () => {
-          if (overlay) setOverlayOpen((open) => !open);
-          else setPref('workspaceCollapsed', !collapsed);
+          if (!overlay) setPref('workspaceCollapsed', !collapsed);
+          else if (overlayOpen) setOverlayOpen(false);
+          else openOverlay();
         },
       }
     : null;
@@ -347,7 +369,7 @@ function WorkspaceScreen(): ReactNode {
           eventsOpen={eventsOpen}
           open={overlayOpen}
           onClose={closeOverlay}
-          returnFocusRef={toggleRef}
+          returnFocusRef={openerRef}
           onNewSession={setNewTarget}
           onOtherFolder={otherFolder}
           onResume={resume}
@@ -373,9 +395,13 @@ function WorkspaceScreen(): ReactNode {
         }}
         onOtherFolder={hideColumn ? otherFolder : undefined}
         onOpenList={
-          overlay && columnPresent
+          columnPresent && (overlay || collapsed)
             ? () => {
-                setOverlayOpen(true);
+                if (overlay) openOverlay();
+                else {
+                  focusList.current = true;
+                  setPref('workspaceCollapsed', false);
+                }
               }
             : undefined
         }

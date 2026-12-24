@@ -152,6 +152,17 @@ describe('every state has exactly one h1', () => {
     expect(rig.props.headingRef).toHaveProperty('current', screen.getByRole('heading', { level: 1 }));
     expect(rig.container.querySelector('.workspace-pane')).toHaveAttribute('data-pane', state.kind);
   });
+
+  it.each(states)('TC-AUDUX-01 %s: "Skip to terminal" has one target that takes the focus', async (_name, state) => {
+    const rig = renderPane(state);
+    const targets = (): NodeListOf<HTMLElement> => rig.container.querySelectorAll<HTMLElement>('#terminal');
+    // before the lazy terminal view is there, and after
+    expect(targets()).toHaveLength(1);
+    expect(targets()[0]).toHaveAttribute('tabindex', '-1');
+    if (state.kind === 'terminal') await regionOf(state.session);
+    expect(targets()).toHaveLength(1);
+    expect(targets()[0]).toHaveAttribute('tabindex', '-1');
+  });
 });
 
 describe('the session (TC-UI-12 and design 6.3)', () => {

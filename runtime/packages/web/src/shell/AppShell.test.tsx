@@ -1206,6 +1206,36 @@ describe('AppShell: skip links of the Workspace (design 04 2.3)', () => {
     }
   });
 
+  it('TC-AUDUX-04 gives the focus to the list toggle while the list is closed or folded away', async () => {
+    const user = userEvent.setup();
+    renderUserShell({ route: '/' });
+    await screen.findByRole('complementary');
+    const toggle = document.createElement('button');
+    toggle.setAttribute('aria-controls', 'project-list');
+    const column = document.createElement('div');
+    column.hidden = true;
+    const list = document.createElement('nav');
+    list.id = 'project-list';
+    list.tabIndex = -1;
+    column.append(list);
+    document.body.append(toggle, column);
+    try {
+      await user.click(screen.getByRole('link', { name: msg('shell.skip.projects') }));
+      expect(toggle).toHaveFocus();
+      column.hidden = false;
+      // folded away by the style sheet, not by the attribute
+      column.style.display = 'none';
+      await user.click(screen.getByRole('link', { name: msg('shell.skip.projects') }));
+      expect(toggle).toHaveFocus();
+      column.style.display = '';
+      await user.click(screen.getByRole('link', { name: msg('shell.skip.projects') }));
+      expect(list).toHaveFocus();
+    } finally {
+      toggle.remove();
+      column.remove();
+    }
+  });
+
   it('falls back to the main region when the target is not on the page (a locked or empty Workspace)', async () => {
     const user = userEvent.setup();
     renderUserShell({ route: '/' });

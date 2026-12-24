@@ -2,7 +2,7 @@ import type { Folder, TerminalState } from '@mcs/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,6 +68,8 @@ interface Options {
   monitor?: ReturnType<typeof makeSession>[];
   /** The rows of the attention center (the host of the shell is not mounted here). Default: none. */
   attention?: readonly AttentionItem[];
+  /** What the route `/` draws. Default: the page itself. */
+  page?: ReactNode;
 }
 
 function Probe() {
@@ -118,7 +120,7 @@ function renderPage(options: Options = {}): Rig {
     <>
       <Probe />
       <Routes>
-        <Route path="/" element={<WorkspacePage />} />
+        <Route path="/" element={options.page ?? <WorkspacePage />} />
         <Route path="/overview" element={<h1>Overview page</h1>} />
       </Routes>
     </>,
@@ -365,6 +367,87 @@ describe('TC-UI-12 focus', () => {
     expect(row).toHaveFocus();
     fireEvent.keyDown(row, { key: 't' });
     expect(document.activeElement).toBe(terminal.textarea);
+  });
+
+  it('TC-AUDUX-05 gives the terminal the focus for a strip row of the session that is already open', async () => {
+    const user = userEvent.setup();
+    const open: AttentionItem = {
+      key: 't:fixture-term-1',
+      sessionId: null,
+      terminal: 'fixture-term-1',
+      folderKey: null,
+      cls: { posture: 'needs_you', reason: 'permission', family: 'S-6' },
+      since: null,
+      label: null,
+      labelSource: null,
+      level: 'needs_you',
+      unseen: true,
+    };
+    const rig = renderPage({ route: '/?session=fixture-term-1', attention: [open] });
+    await regionOf('fixture-term-1');
+    await goLive(rig);
+    const terminal = rig.fake.engine.last().terminal;
+    expect(terminal.focusCount).toBe(0);
+    const nav = await sidebar();
+    await user.click(within(nav).getByRole('link', { name: new RegExp(msg('workspace.attention.level.needs_you')) }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(terminal.textarea);
+    });
+    expect(rig.fake.engine.instances).toHaveLength(1);
+    await waitFor(() => {
+      expect(screen.getByTestId('location').dataset['state']).toBe('null');
+    });
+    // `n` with nothing else that needs the person goes back to the same terminal from anywhere outside it
+    const filter = within(nav).getByRole('searchbox');
+    filter.focus();
+    act(() => {
+      filter.blur();
+    });
+    fireEvent.keyDown(document.body, { key: 'n' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(terminal.textarea);
+    });
+  });
+
+  it('TC-AUDUX-03 gives the list the focus when "Dismiss all" removed the last row of the strip', async () => {
+    const user = userEvent.setup();
+    const failed: AttentionItem = {
+      key: 't:fixture-term-2',
+      sessionId: null,
+      terminal: 'fixture-term-2',
+      folderKey: null,
+      cls: { posture: 'failed', reason: 'session_failed', family: 'S-3' },
+      since: null,
+      label: null,
+      labelSource: null,
+      level: 'failed',
+      unseen: true,
+    };
+    function Dismissable() {
+      const [items, setItems] = useState<readonly AttentionItem[]>([failed]);
+      return (
+        <AttentionContext
+          value={{
+            ...EMPTY_ATTENTION,
+            items,
+            markSeen: () => {
+              setItems([]);
+            },
+          }}
+        >
+          <WorkspacePage />
+        </AttentionContext>
+      );
+    }
+    renderPage({ page: <Dismissable /> });
+    const nav = await sidebar();
+    const dismiss = await within(nav).findByRole('button', { name: msg('workspace.attention.dismissAll') });
+    dismiss.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(document.activeElement).toHaveAttribute('data-nav-item');
+    });
+    expect(nav).toContainElement(document.activeElement as HTMLElement);
   });
 
   it('does not register "t" while no session is open', async () => {
@@ -736,6 +819,32 @@ describe('the project list toggle (design 2.4)', () => {
     renderPage();
     expect(await screen.findByRole('button', { name: msg('workspace.otherFolder') })).toHaveClass('btn-primary');
     expect(screen.getByRole('button', { name: msg('workspace.pane.toggleList') })).toBeInTheDocument();
+  });
+
+  it('TC-AUDUX-15 brings a folded column back from the notice of nothing selected, with the focus in it', async () => {
+    const user = userEvent.setup();
+    const prefsStore = createPrefsStore(createPrefs(null));
+    prefsStore.setPref('workspaceCollapsed', true);
+    const rig = renderPage({ prefsStore });
+    const opener = await screen.findByRole('button', { name: msg('workspace.pane.toggleList') });
+    // the mark the skip link finds while the column is folded away
+    expect(opener).toHaveAttribute('data-opens', 'project-list');
+    await user.click(opener);
+    expect(rig.rendered.container.querySelector('.workspace')).toHaveAttribute('data-list', 'open');
+    expect(await sidebar()).toHaveFocus();
+    expect(screen.queryByRole('button', { name: msg('workspace.pane.toggleList') })).toBeNull();
+  });
+
+  it('TC-AUDUX-09 gives the focus back to the button of the notice that opened the list', async () => {
+    stubOverlay(true);
+    const user = userEvent.setup();
+    renderPage();
+    const opener = await screen.findByRole('button', { name: msg('workspace.pane.toggleList') });
+    await user.click(opener);
+    await screen.findByRole('dialog', { name: msg('workspace.sidebar.label') });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: msg('workspace.sidebar.label') })).toBeNull();
+    expect(opener).toHaveFocus();
   });
 });
 

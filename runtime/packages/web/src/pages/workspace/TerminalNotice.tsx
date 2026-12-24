@@ -77,7 +77,7 @@ export function TerminalNotice({ state, headingRef, onRetry, onOtherFolder, onOp
           }
           secondary={
             onOpenList === undefined ? undefined : (
-              <Button variant="quiet" icon="panel-left" onClick={onOpenList}>
+              <Button variant="quiet" icon="panel-left" data-opens="project-list" onClick={onOpenList}>
                 {t('workspace.pane.toggleList')}
               </Button>
             )

@@ -1436,7 +1436,7 @@ export const enMessages = {
   'workspace.attention.more': 'and {count} more',
   'workspace.attention.dismissAll': 'Dismiss all',
   'workspace.attention.markSeen': 'Mark as seen',
-  'workspace.attention.markSeen.name': 'Mark {name} as seen',
+  'workspace.attention.markSeen.name': 'Mark as seen: {name}',
   'workspace.attention.none': 'No session needs you',
   'workspace.folder.attention.needs_you': 'Needs you {count}',
   'workspace.folder.attention.failed': 'Failed {count}',
