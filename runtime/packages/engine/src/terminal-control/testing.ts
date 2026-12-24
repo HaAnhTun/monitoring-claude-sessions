@@ -100,8 +100,11 @@ export function fakeAssessment(
   };
 }
 
-/** An entry of the fake transcript; `injected` marks the text of a record that the client wrote itself. */
-export type FakeEntry = DisplayEntry & { readonly injected?: boolean };
+/**
+ * An entry of the fake transcript; `injected` marks the text of a record that the client wrote itself, `relayed` that of a
+ * record whose turn something else than the input box started.
+ */
+export type FakeEntry = DisplayEntry & { readonly injected?: boolean; readonly relayed?: boolean };
 
 export interface FakeMonitorSession {
   readonly state: Partial<StateAssessment> & Pick<StateAssessment, 'rule' | 'state'>;
@@ -160,8 +163,10 @@ export class FakeMonitor implements MonitorPort {
     if (transcript === undefined) return Promise.resolve(null);
     const { entries, from, partial } = transcript;
     // as the window of the transcript does: a skipped entry keeps its index
-    const events = entries.flatMap(({ injected, ...entry }, i) =>
-      injected === true && query.skipInjected === true ? [] : [{ i: from + i, ...entry }],
+    const events = entries.flatMap(({ injected, relayed, ...entry }, i) =>
+      (injected === true && query.skipInjected === true) || (relayed === true && query.skipRelayed === true)
+        ? []
+        : [{ i: from + i, ...entry }],
     );
     return Promise.resolve({ events, from, partial });
   }
