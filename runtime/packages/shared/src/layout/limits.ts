@@ -36,6 +36,8 @@ export const JSON_MAX_NODES = 4_000;
 /** Findings one parse returns at most. */
 export const FINDINGS_MAX = 64;
 export const FINDING_MESSAGE_MAX = 400;
+/** Longest key of a document that a finding repeats in its path. */
+export const PATH_SEGMENT_MAX = 64;
 export const FIX_MAX_OPS = 8;
 
 export const MAX_OPS_PER_BATCH = 64;

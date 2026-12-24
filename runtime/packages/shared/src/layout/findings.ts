@@ -1,8 +1,9 @@
 // The one error shape of the layout system and its closed code table (ADR 0120).
 import { z } from 'zod';
 
-import { FINDING_MESSAGE_MAX, FIX_MAX_OPS } from './limits.ts';
+import { FINDING_MESSAGE_MAX, FIX_MAX_OPS, PATH_SEGMENT_MAX } from './limits.ts';
 import { JsonValueSchema, type JsonValue } from './json.ts';
+import { isSafeText } from './safe-text.ts';
 
 export const FINDING_SEVERITIES = ['error', 'warning', 'info'] as const;
 export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
@@ -161,4 +162,16 @@ export function sortFindings(findings: readonly Finding[]): Finding[] {
 
 export function jsonPointer(segments: readonly PropertyKey[]): string {
   return segments.map((segment) => `/${String(segment).replaceAll('~', '~0').replaceAll('/', '~1')}`).join('');
+}
+
+/**
+ * The pointer for a path that holds keys of an untrusted document: a key that is long or holds unsafe code points never
+ * reaches a path, which ends at its object. A cut path names another value, so no fix may use one.
+ */
+export function safePointer(segments: readonly PropertyKey[]): string {
+  const bad = segments.findIndex((segment) => {
+    const text = String(segment);
+    return text.length > PATH_SEGMENT_MAX || !isSafeText(text);
+  });
+  return jsonPointer(bad === -1 ? segments : segments.slice(0, bad));
 }

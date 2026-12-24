@@ -3,12 +3,12 @@
 import type { z } from 'zod';
 
 import { LayoutDocumentSchema, type LayoutDocument } from './document.ts';
-import { jsonPointer, makeFinding, sortFindings, type Finding, type JsonPatchOp } from './findings.ts';
+import { jsonPointer, makeFinding, safePointer, sortFindings, type Finding, type JsonPatchOp } from './findings.ts';
 import { jsonShapeFindings } from './json-shape.ts';
 import { JsonValueSchema, isPlainObject, utf8ByteLength, type JsonValue } from './json.ts';
-import { FINDINGS_MAX, LAYOUT_MAX_BYTES } from './limits.ts';
+import { FINDINGS_MAX, LAYOUT_MAX_BYTES, PATH_SEGMENT_MAX } from './limits.ts';
 import { migrateLayout } from './migrate.ts';
-import { UNSAFE_TEXT_ISSUE, isSafeText, sanitizeCellText } from './safe-text.ts';
+import { UNSAFE_TEXT_ISSUE, sanitizeCellText } from './safe-text.ts';
 
 export type ParseLayoutResult = { ok: true; doc: LayoutDocument } | { ok: false; findings: Finding[] };
 
@@ -19,16 +19,6 @@ const fail = (...findings: Finding[]): ParseLayoutResult => ({
   ok: false,
   findings: sortFindings(findings).slice(0, FINDINGS_MAX),
 });
-
-/** A key that is long or holds unsafe code points never reaches a path: the path ends at its object. */
-const SEGMENT_MAX = 64;
-function pointerTo(path: Path): string {
-  const bad = path.findIndex((part) => {
-    const text = String(part);
-    return text.length > SEGMENT_MAX || !isSafeText(text);
-  });
-  return jsonPointer(bad === -1 ? path : path.slice(0, bad));
-}
 
 function valueAt(raw: unknown, path: Path): unknown {
   let at = raw;
@@ -110,10 +100,13 @@ function editDistance(a: string, b: string): number {
 }
 
 function unknownKey(raw: unknown, objectPath: Path, key: string): Finding {
-  const path = pointerTo([...objectPath, key]);
-  const message = `unknown key "${sanitizeCellText(key, SEGMENT_MAX)}"`;
+  const keyPath = [...objectPath, key];
+  const path = safePointer(keyPath);
+  // a cut path names the object or one of its ancestors: a `remove` of it would delete far more than the key
+  const whole = path === jsonPointer(keyPath);
+  const message = `unknown key "${sanitizeCellText(key, PATH_SEGMENT_MAX)}"`;
   const near =
-    key.length > SEGMENT_MAX
+    key.length > PATH_SEGMENT_MAX
       ? []
       : knownKeys(raw, objectPath).filter((known) => {
           const distance = editDistance(key, known);
@@ -123,11 +116,11 @@ function unknownKey(raw: unknown, objectPath: Path, key: string): Finding {
   const [only, more] = near;
   const holder = valueAt(raw, objectPath);
   let fix: JsonPatchOp[] | undefined;
-  if (only !== undefined && more === undefined && isPlainObject(holder) && !Object.hasOwn(holder, only)) {
+  if (whole && only !== undefined && more === undefined && isPlainObject(holder) && !Object.hasOwn(holder, only)) {
     const value = JsonValueSchema.safeParse(holder[key]);
     if (value.success) {
       fix = [
-        { op: 'add', path: pointerTo([...objectPath, only]), value: value.data },
+        { op: 'add', path: safePointer([...objectPath, only]), value: value.data },
         { op: 'remove', path },
       ];
     }
@@ -148,13 +141,13 @@ const customKind = (issue: Issue, name: string): unknown =>
 
 function findingsOf(raw: unknown, issue: Issue, base: Path): Finding[] {
   const path = [...base, ...issue.path];
-  const at = pointerTo(path);
+  const at = safePointer(path);
   const place = placeOf(path);
   const message = sanitizeCellText(issue.message);
   if (isEmptyRoot(raw, path)) return [makeFinding('root_empty', at)];
   if (place === 'size') {
     const size = path.findIndex((part, i) => i > 0 && (part === 'size' || part === 'min'));
-    return [makeFinding('size_invalid', pointerTo(path.slice(0, size + 1)))];
+    return [makeFinding('size_invalid', safePointer(path.slice(0, size + 1)))];
   }
   if (issue.code === 'unrecognized_keys') return issue.keys.map((key) => unknownKey(raw, path, key));
   if (issue.code === 'invalid_key') {

@@ -86,6 +86,31 @@ describe('layout document', () => {
     ]);
   });
 
+  it('LAY-L1a gives no fix when the path of the key or of its object had to be cut', () => {
+    const hidden = chr(0x200b);
+    for (const value of [
+      sample({ title: undefined, [`titl${hidden}e`]: 'x' }),
+      sample({}, { [`confg${hidden}`]: {} }),
+    ]) {
+      const found = parse(value);
+      const unknown = found.ok ? [] : found.findings.filter((f) => f.code === 'field_unknown');
+      expect(unknown).toHaveLength(1);
+      expect(unknown[0]?.hint?.['didYouMean']).toBeDefined();
+      expect(unknown[0]?.fix).toBeUndefined();
+    }
+  });
+
+  it('LAY-L1a refuses an x- note that is not a JSON value, which the file could not keep', () => {
+    const text = JSON.stringify(sample({ 'x-a': 'DOC' }, { 'x-b': { deep: ['PANEL'] } }))
+      .replace('"DOC"', '1e999')
+      .replace('"PANEL"', '-1e999');
+    const found = parseLayoutText(text);
+    expect(found.ok ? [] : found.findings.map((f) => [f.code, f.path])).toEqual([
+      ['layout_schema', '/panels/health/x-b'],
+      ['layout_schema', '/x-a'],
+    ]);
+  });
+
   it('LAY-L1a keeps a hostile key out of the path and the message', () => {
     const bidi = chr(0x202e);
     const found = parse(sample({ [`a${bidi}b`]: 1, ['k'.repeat(500)]: 1 }));

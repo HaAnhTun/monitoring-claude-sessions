@@ -1,6 +1,6 @@
 // The pre-scan that runs before any schema (ADR 0120): `JSON.parse` accepts 100,000 levels, zod overflows the stack near
 // 2,000, and a throw in the engine would end every terminal. The walk uses its own stack, never recursion.
-import { makeFinding, jsonPointer, type Finding } from './findings.ts';
+import { makeFinding, safePointer, type Finding } from './findings.ts';
 import { JSON_MAX_DEPTH, JSON_MAX_NODES } from './limits.ts';
 
 interface Frame {
@@ -13,7 +13,7 @@ interface Frame {
 function pathOf(frame: Frame, last: string): string {
   const segments = [last];
   for (let at: Frame = frame; at.parent !== null; at = at.parent) segments.push(at.key);
-  return jsonPointer(segments.reverse());
+  return safePointer(segments.reverse());
 }
 
 /**

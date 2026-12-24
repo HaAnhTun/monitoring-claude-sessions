@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { jsonShapeFindings } from './json-shape.ts';
 import { JsonValueSchema, cloneJson, utf8ByteLength, type JsonValue } from './json.ts';
-import { JSON_MAX_DEPTH, JSON_MAX_NODES, MAX_DEPTH } from './limits.ts';
+import { JSON_MAX_DEPTH, JSON_MAX_NODES, MAX_DEPTH, PATH_SEGMENT_MAX } from './limits.ts';
 
 const nestedArrays = (depth: number): unknown => JSON.parse('['.repeat(depth) + ']'.repeat(depth));
 const codes = (value: unknown): string[] => jsonShapeFindings(value).map((f) => f.code);
@@ -36,6 +36,16 @@ describe('JSON shape guard', () => {
   it('LAY-L1a reports a __proto__ key, which the schemas would drop silently', () => {
     const found = jsonShapeFindings(JSON.parse('{"a":[{"__proto__":{"x":1}}]}'));
     expect(found.map((f) => [f.code, f.path])).toEqual([['field_unknown', '/a/0/__proto__']]);
+  });
+
+  it('LAY-L1a cuts the path of a __proto__ key before an ancestor key that is unsafe or long', () => {
+    const paths = (key: string): string[] => {
+      const text = `{"ok":{${JSON.stringify(key)}:{"__proto__":1}}}`;
+      return jsonShapeFindings(JSON.parse(text)).map((f) => f.path);
+    };
+    expect(paths(`a${String.fromCodePoint(0x202e)}b`)).toEqual(['/ok']);
+    expect(paths('k'.repeat(5_000))).toEqual(['/ok']);
+    expect(paths('k'.repeat(PATH_SEGMENT_MAX))).toEqual([`/ok/${'k'.repeat(PATH_SEGMENT_MAX)}/__proto__`]);
   });
 
   it('LAY-L1a accepts primitives', () => {

@@ -40,9 +40,10 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
 export const NOTE_KEY_PREFIX = 'x-';
 
 /**
- * A strict object that also keeps keys starting with `x-`: agents may leave notes. The unknown keys are reported even when
- * another field is wrong. The `x-caw-notes` marker reaches the JSON Schema, where the generator turns it into
- * `patternProperties`.
+ * A strict object that also keeps keys starting with `x-`: agents may leave notes. A note must be a JSON value, or the file
+ * would not keep it (`JSON.parse` reads `1e999` as `Infinity`, which is written back as `null`). The unknown keys are
+ * reported even when another field is wrong. The `x-caw-notes` marker reaches the JSON Schema, where the generator turns
+ * it into `patternProperties`.
  */
 export function withNotes<S extends z.ZodRawShape>(
   shape: S,
@@ -56,6 +57,10 @@ export function withNotes<S extends z.ZodRawShape>(
         if (!isPlainObject(value)) return;
         const keys = Object.keys(value).filter((key) => !Object.hasOwn(shape, key) && !key.startsWith(NOTE_KEY_PREFIX));
         if (keys.length > 0) ctx.addIssue({ code: 'unrecognized_keys', keys, input: value });
+        for (const [key, note] of Object.entries(value)) {
+          if (!key.startsWith(NOTE_KEY_PREFIX) || JsonValueSchema.safeParse(note).success) continue;
+          ctx.addIssue({ code: 'custom', path: [key], message: 'the note is not a JSON value' });
+        }
         check?.(value, ctx);
       },
       { when: () => true },
