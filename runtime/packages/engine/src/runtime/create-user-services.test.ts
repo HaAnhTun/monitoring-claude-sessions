@@ -374,7 +374,8 @@ describe('the terminal component: start', () => {
 describe('the terminal component: stop', () => {
   it('shuts the terminal service down once, takes the exit hook off and closes the host', async () => {
     const env = await makeEnv();
-    const service = scripted();
+    // after a clean shutdown the service counts no process
+    const service = scripted({ liveCount: () => 0 });
     const proc = new FakeProcess();
     const services = build(env, { terminalService: service, exitHook: proc });
     await component(services, 'terminal').start();
@@ -385,6 +386,49 @@ describe('the terminal component: stop', () => {
     expect(proc.listeners.size).toBe(0);
     proc.exit();
     expect(service.calls).not.toContain('emergencyKillSync');
+  });
+
+  it('CAW-156 keeps the exit hook while the shutdown runs: an exit in the middle of it still ends every process', async () => {
+    const env = await makeEnv();
+    let finish: () => void = () => undefined;
+    // one promise for every call, as the real shutdown is idempotent
+    const ended = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let left = 1;
+    const service = scripted({
+      shutdown: () =>
+        ended.then(() => {
+          left = 0;
+        }),
+      liveCount: () => left,
+    });
+    const proc = new FakeProcess();
+    const services = build(env, { terminalService: service, exitHook: proc });
+    await component(services, 'terminal').start();
+    const stopping = component(services, 'terminal').stop(NOW + 5000);
+    proc.exit();
+    finish();
+    await stopping;
+    expect(service.calls).toContain('emergencyKillSync');
+    expect(proc.listeners.size).toBe(0);
+  });
+
+  it.each([
+    ['the shutdown left a process it could not end (a lost session)', () => Promise.resolve()],
+    ['the shutdown failed', () => Promise.reject(new Error('stuck'))],
+  ] as const)('CAW-156 leaves the exit hook on when %s', async (_label, outcome) => {
+    const env = await makeEnv();
+    // only the first call has the outcome: the stop of the clean-up afterwards resolves
+    const shutdown = vi.fn<TerminalService['shutdown']>(() => Promise.resolve()).mockImplementationOnce(outcome);
+    const service = scripted({ shutdown, liveCount: () => 1 });
+    const proc = new FakeProcess();
+    const services = build(env, { terminalService: service, exitHook: proc });
+    await component(services, 'terminal').start();
+    await Promise.resolve(component(services, 'terminal').stop(NOW + 5000)).catch(() => undefined);
+    expect(proc.listeners.size).toBe(1);
+    proc.exit();
+    expect(service.calls).toContain('emergencyKillSync');
   });
 });
 

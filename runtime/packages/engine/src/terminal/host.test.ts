@@ -513,6 +513,96 @@ describe('resume: the plan of the folder service, then a terminal', () => {
   });
 });
 
+describe('CAW-156 resume: two calls that overlap before the linker knows the terminal', () => {
+  const held = { name: 'TerminalError', code: 'resume_unavailable' };
+  const inTerminal = { ...held, details: [{ path: 'sessionId', issue: 'live_in_terminal' }] };
+  const elsewhere = { ...held, details: [{ path: 'sessionId', issue: 'live_elsewhere' }] };
+
+  it('starts one claude --resume for two calls of the same session and refuses the second as live_in_terminal', async () => {
+    const r = rig();
+    const first = r.host.resume({ sessionId: SESSION_ID, fork: false });
+    const second = failure(r.host.resume({ sessionId: SESSION_ID, fork: false }));
+    expect(await second).toMatchObject(inTerminal);
+    await expect(first).resolves.toMatchObject({ path: FOLDER });
+    expect(r.backend.spawns).toHaveLength(1);
+    expect(r.linker.tracked).toHaveLength(1);
+  });
+
+  it('still refuses between the spawn and the link, and refuses a copy then as well', async () => {
+    const r = rig({ backendOptions: { pty: { autoStart: false } } });
+    const first = r.host.resume({ sessionId: SESSION_ID, fork: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(r.backend.spawns).toHaveLength(1);
+    expect(r.linker.tracked).toHaveLength(0);
+    expect(await failure(r.host.resume({ sessionId: SESSION_ID, fork: false }))).toMatchObject(inTerminal);
+    expect(await failure(r.host.resume({ sessionId: SESSION_ID, fork: true }))).toMatchObject(inTerminal);
+    expect(r.planResume).toHaveBeenCalledTimes(1);
+    r.backend.spawns[0]?.pty.start();
+    await first;
+    expect(r.backend.spawns).toHaveLength(1);
+  });
+
+  it('holds only its own session, and lets go once the terminal is tracked: the plan decides again', async () => {
+    const r = rig();
+    const first = r.host.resume({ sessionId: SESSION_ID, fork: false });
+    const other = r.host.resume({ sessionId: 'f0f0f0f0-aaaa-bbbb-cccc-111122223333', fork: false });
+    await Promise.all([first, other]);
+    await r.host.resume({ sessionId: SESSION_ID, fork: false });
+    expect(r.planResume).toHaveBeenCalledTimes(3);
+    expect(r.backend.spawns).toHaveLength(3);
+  });
+
+  it.each([
+    ['a refused plan', () => new ResumeRefusal('folder_missing'), held],
+    ['a failed plan', () => new Error('disk'), { message: 'disk' }],
+  ] as const)('lets go after %s', async (_label, error, expected) => {
+    const r = rig();
+    r.planResume.mockRejectedValueOnce(error());
+    expect(await failure(r.host.resume({ sessionId: SESSION_ID, fork: false }))).toMatchObject(expected);
+    await expect(r.host.resume({ sessionId: SESSION_ID, fork: false })).resolves.toMatchObject({ path: FOLDER });
+  });
+
+  it('lets go after a terminal that did not start', async () => {
+    const r = rig();
+    r.planResume.mockResolvedValueOnce(plan({ folderPath: 'D:\\work\\vanished' }));
+    expect(await failure(r.host.resume({ sessionId: SESSION_ID, fork: false }))).toMatchObject({
+      code: 'FOLDER_NOT_FOUND',
+    });
+    await expect(r.host.resume({ sessionId: SESSION_ID, fork: false })).resolves.toMatchObject({ path: FOLDER });
+  });
+
+  it('a copy holds nothing: two copies run, and a resume beside a copy runs', async () => {
+    const r = rig();
+    await Promise.all([
+      r.host.resume({ sessionId: SESSION_ID, fork: true }),
+      r.host.resume({ sessionId: SESSION_ID, fork: true }),
+      r.host.resume({ sessionId: SESSION_ID, fork: false }),
+    ]);
+    expect(r.backend.spawns).toHaveLength(3);
+  });
+
+  it('opens no window of the own terminal for a session that is being resumed here', async () => {
+    const r = rig({ native: { available: true } });
+    const first = r.host.resume({ sessionId: SESSION_ID, fork: false });
+    expect(await failure(r.host.openNative({ sessionId: SESSION_ID, fork: false }))).toMatchObject(inTerminal);
+    await first;
+    expect(r.nativeOpen).not.toHaveBeenCalled();
+  });
+
+  it('while a window is being opened it is live elsewhere: no second resume, a copy may run', async () => {
+    const r = rig({ native: { available: true } });
+    const first = r.host.openNative({ sessionId: SESSION_ID, fork: false });
+    expect(await failure(r.host.resume({ sessionId: SESSION_ID, fork: false }))).toMatchObject(elsewhere);
+    expect(await failure(r.host.openNative({ sessionId: SESSION_ID, fork: false }))).toMatchObject(elsewhere);
+    await r.host.resume({ sessionId: SESSION_ID, fork: true });
+    await first;
+    expect(r.nativeOpen).toHaveBeenCalledTimes(1);
+    expect(r.backend.spawns).toHaveLength(1);
+    // the window is open: what holds the session now is for the plan to tell
+    await expect(r.host.resume({ sessionId: SESSION_ID, fork: false })).resolves.toMatchObject({ path: FOLDER });
+  });
+});
+
 describe('CAW-145 openNative: the plan of the folder service, then a window of the own terminal', () => {
   it('plans first with the fork flag and opens the window in the planned folder with the planned id, never an input', async () => {
     const r = rig({ native: { available: true } });

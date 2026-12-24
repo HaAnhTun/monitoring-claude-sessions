@@ -9,6 +9,8 @@
 //   - `resume` asks the folder service for the plan, then creates `claude --resume <id>` (`--fork-session` for a copy) and tracks it;
 //   - `openNative` plans the same way, then asks the native launcher (CAW-145) to open a window of the person's own terminal; no
 //     terminal of the application is created, so nothing is tracked or linked;
+//   - the linker learns of a resume only at `track`, so until then the host itself refuses a second one of the same session
+//     (CAW-156), with the reason the plan would give afterwards;
 //   - `capabilities` says what this host can do, with the shared reasons; `census` is what a stop must not drop.
 // The engine never imports the server: the types below mirror `server/src/terminal/ports.ts` member for member, and the host is
 // assignable to its `TerminalPorts` (the server adapts nothing but names). A failure that the server shows is an `Error` named
@@ -242,6 +244,8 @@ export function createTerminalHost(deps: TerminalHostDeps): TerminalHost {
   /** The viewers of each live session, for the size changes. */
   const attached = new Map<string, Set<Attached>>();
   const listeners = new Set<() => void>();
+  /** The resumes (not the copies) under way, by session id: the reason another call for that session is refused for. */
+  const underWay = new Map<string, 'live_in_terminal' | 'live_elsewhere'>();
   let closed = false;
 
   function notify(): void {
@@ -393,6 +397,30 @@ export function createTerminalHost(deps: TerminalHostDeps): TerminalHost {
     }
   }
 
+  /**
+   * Runs a resume or a copy unless a resume of the same session is under way: that one is not in the linker or the registry yet, so
+   * the plan would allow a second writer on one transcript. As in the plan, a copy is refused beside a terminal of this app and
+   * allowed beside another program. The check and the entry come before the first await, so that of two calls one passes.
+   */
+  async function oneResumeAtATime<T>(
+    sessionId: string,
+    fork: boolean,
+    holder: 'live_in_terminal' | 'live_elsewhere',
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const held = underWay.get(sessionId);
+    if (held !== undefined && !(fork && held === 'live_elsewhere')) {
+      throw new TerminalApiError('resume_unavailable', [{ path: 'sessionId', issue: held }]);
+    }
+    if (fork) return run();
+    underWay.set(sessionId, holder);
+    try {
+      return await run();
+    } finally {
+      underWay.delete(sessionId);
+    }
+  }
+
   const census: TerminalCensus = {
     count: () => service.liveCount(),
     sessions: (limit) =>
@@ -416,15 +444,18 @@ export function createTerminalHost(deps: TerminalHostDeps): TerminalHost {
     },
     sessions,
     picker,
-    resume: async ({ sessionId, fork }) => {
-      const plan = await planOf(sessionId, fork);
-      return createTracked({ folder: plan.folderPath, resume: plan.sessionId, ...(fork ? { fork: true } : {}) });
-    },
+    resume: ({ sessionId, fork }) =>
+      oneResumeAtATime(sessionId, fork, 'live_in_terminal', async () => {
+        const plan = await planOf(sessionId, fork);
+        return createTracked({ folder: plan.folderPath, resume: plan.sessionId, ...(fork ? { fork: true } : {}) });
+      }),
     openNative: async ({ sessionId, fork }) => {
       if (native?.capabilities().available !== true) throw new TerminalApiError('terminal_unavailable');
-      const plan = await planOf(sessionId, fork);
-      const via = await native.open({ folder: plan.folderPath, sessionId: plan.sessionId, fork });
-      return { via, fork };
+      return oneResumeAtATime(sessionId, fork, 'live_elsewhere', async () => {
+        const plan = await planOf(sessionId, fork);
+        const via = await native.open({ folder: plan.folderPath, sessionId: plan.sessionId, fork });
+        return { via, fork };
+      });
     },
     census,
     close: () => {

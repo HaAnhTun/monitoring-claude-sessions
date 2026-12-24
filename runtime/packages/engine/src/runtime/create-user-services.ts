@@ -12,7 +12,8 @@
 //     after the runtime was created, so it is read at each check).
 // Three components start in this order and stop in the reverse order: `folders`, `terminal-link`, `terminal`. The terminal one
 // sweeps the registry of a dead run first (at most 10 s; a failing or slow sweep never keeps the app down), registers the
-// synchronous kill of every process at `process.on('exit')`, and at stop kills every session (`shutdown`), takes the hook off and
+// synchronous kill of every process at `process.on('exit')`, and at stop kills every session (`shutdown`), then takes the hook off
+// when no process is left (CAW-156: an exit during the shutdown, or after a session that could not be ended, still kills) and
 // closes the host. The fake-terminals test hook is NOT applied here: the server wraps the census of `runtime.user` once.
 // Nothing here logs a name, a path, a code or a token: events carry a count or a code word at most.
 import { readFileSync, statSync } from 'node:fs';
@@ -231,11 +232,13 @@ export function createUserServices(
         await sweepWithinBudget();
       },
       stop: async () => {
-        exitHook.off('exit', onExit);
         try {
           // the sessions end here, so their links are forgotten and their viewers told before the host lets go
           await terminal.shutdown();
         } finally {
+          // The hook stays on while a process may still run (a lost session, a shutdown that gave up): the shutdown removed the
+          // registry of orphans, so the exit of this process is the last thing that can end it.
+          if (terminal.liveCount() === 0) exitHook.off('exit', onExit);
           host.close();
         }
       },
