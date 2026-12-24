@@ -31,7 +31,7 @@ import {
   type RouteAccess,
   type RouteId,
 } from '@mcs/shared';
-import { CANARY, RawWsClient } from '@mcs/testkit';
+import { CANARY, RawWsClient, waitFor } from '@mcs/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { COOKIE_MAX_AGE_SECONDS } from '../../src/http/cookie.ts';
@@ -172,6 +172,8 @@ async function startStack(): Promise<Stack> {
   const expired = h.cookie;
   h.clock.advance(COOKIE_MAX_AGE_SECONDS * 1000 + 1000);
   const valid = await mintAndExchange(h.port, h.access);
+  // the stack is handed out at rest: two snapshots of it differ only by what a request did
+  await linkSettled(h);
   return { h, valid, expired, revoked, live: { name, pty }, handKey, extraFolder, file };
 }
 
@@ -309,6 +311,18 @@ async function snapshot(s: Stack): Promise<unknown> {
   };
 }
 
+/**
+ * Waits for the one field of a snapshot that moves without a request. The linker looks for the session of a terminal on a real
+ * timer, and once the terminal is older than `projects.linkFastWindowMs` on the clock of the harness it says why there is none:
+ * the link `reason` goes from null to `no_registry`, and stays. `startStack` moves the clock past that window, so without this
+ * wait the pass lands between two snapshots whenever the requests between them are slow.
+ */
+async function linkSettled(h: TerminalHarness): Promise<void> {
+  await waitFor(() => h.ports.sessions.list()[0]?.link.reason === 'no_registry', {
+    what: 'the link of the live terminal to say no_registry',
+  });
+}
+
 function expectRefused(reply: Reply, code: ErrorCode, label: string): void {
   expect(reply.status, label).toBe(ERROR_HTTP_STATUS[code]);
   expect(codeOf(reply), label).toBe(code);
@@ -336,6 +350,33 @@ describe('every route of ACCESS_POLICY, by what it asks for', () => {
     // and every route of the session kind is either a GET or a known write
     for (const id of SESSION_ROUTES) {
       if (methodOf(id) === 'POST') expect(WRITE_ROUTE_IDS, id).toContain(id);
+    }
+  });
+
+  it('the snapshot does not change with time alone: a pass of the linker between two looks is not a change', async () => {
+    const s = await startStack();
+    const before = await snapshot(s);
+    await linkSettled(s.h);
+    expect(await snapshot(s)).toEqual(before);
+  });
+
+  it('the snapshot is not blind: every write that the harness can carry out changes it', async () => {
+    const s = await startStack();
+    let before = await snapshot(s);
+    // not here: the folder dialog and the native window (the harness has neither), and the logout (no snapshot can be taken
+    // with a revoked credential)
+    for (const id of [
+      'terminalCreateSession',
+      'terminalResume',
+      'terminalKillSession',
+      'addFolder',
+      'removeFolder',
+    ] as const) {
+      const reply = await call(s, id, { cookie: s.valid });
+      expect(reply.status, `${id}: ${reply.body}`).toBe(routes[id].successStatus);
+      const after = await snapshot(s);
+      expect(after, id).not.toEqual(before);
+      before = after;
     }
   });
 
