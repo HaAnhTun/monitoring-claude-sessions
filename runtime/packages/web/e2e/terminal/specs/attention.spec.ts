@@ -129,7 +129,7 @@ test('TC-ATT-30 title, favicon, strip and one notification after the delay; sile
     expect((notification?.at ?? 0) - asked, 'not before the delay').toBeGreaterThanOrEqual(DELAY_MS);
     await expect.poll(title).toContain(att.titlePrefix(1));
     await expect.poll(() => faviconHref(page)).toBe('/favicon-attention.svg');
-    expect(await said()).toContain(att.announcement(b.name));
+    await expect.poll(() => said()).toContain(att.announcement(b.name));
     expect(await said(), 'what waited at the first load was never announced').not.toContain(att.announcement(a.name));
     await view.setView(AWAY);
   });
@@ -210,7 +210,7 @@ test('TC-ATT-30 title, favicon, strip and one notification after the delay; sile
     await expect.poll(shown, DUE).toBe(3);
     expect((await view.notifications())[2]).toMatchObject({ body: att.done.notificationBody(1), tag: 'caw-attention' });
     await expect.poll(title).toContain(att.done.titlePrefix(1));
-    expect(await said()).toContain(att.done.announcement(b.name));
+    await expect.poll(() => said()).toContain(att.done.announcement(b.name));
     // a finished turn puts no dot on the icon: the title says it
     expect(await faviconHref(page)).toBe('/favicon.svg');
   });

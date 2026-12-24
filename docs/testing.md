@@ -50,12 +50,13 @@ only. `node fake-claude.mjs --install <dir>` writes `claude` launchers into `<di
 
 - Every answer starts with a marker at the start of a line: `READY`, `ECHO:`, `SIZE:`, `RESIZE:`, `PID:`, `CWD:`, `ARGS:`,
   `ENV:`, `ENVNAMES:`, `ENVSCAN:`, `COLORS-DONE`, `BURST-DONE:`, `UTF8-DONE:`, `BYE:`, `CRASH`, `CHILD:`, `PASTE:`,
-  `INTERRUPT`, `TAB`, `SIGNAL:`, `IGNORING`, `LAST-WORDS:`, `HOSTILE-DONE`, `TRANSCRIPT:`, `STATUS:`, `REWROTE:`, `QUERY:`,
-  `UNKNOWN:`, `ERROR:`. The constants are in `packages/testkit/src/fake-claude/protocol.ts`; a test fails when the two
-  drift apart.
+  `INTERRUPT`, `TAB`, `SIGNAL:`, `IGNORING`, `LAST-WORDS:`, `HOSTILE-DONE`, `TRANSCRIPT:`, `TURN-OPEN:`, `TURN-END:`,
+  `STATUS:`, `REWROTE:`, `QUERY:`, `UNKNOWN:`, `ERROR:`. The constants are in
+  `packages/testkit/src/fake-claude/protocol.ts`; a test fails when the two drift apart.
 - Commands: `/size /colors /burst /utf8 /exit /exit-now /last-words /crash /throw /echo /query /rewrite-id /pid /cwd /args
-/env /envnames /envscan /ignore-signals /spawn-child /transcript /status /hostile`, a bracketed paste; any other text is
-  echoed.
+/env /envnames /envscan /ignore-signals /spawn-child /transcript /open-turn /end-turn /status /hostile`, a bracketed
+  paste; any other text is echoed. `/open-turn` writes a prompt with no answer to the transcript, so the session stays in a
+  turn until `/end-turn` answers it.
 - Environment: `FAKE_CLAUDE_LOG` (a JSON line per event), `FAKE_CLAUDE_STARTUP` (`exit:<code>` or `hang`),
   `FAKE_CLAUDE_AUTOREGISTER`, `FAKE_CLAUDE_KEEP_REGISTRY`, `FAKE_CLAUDE_SEED`.
 
