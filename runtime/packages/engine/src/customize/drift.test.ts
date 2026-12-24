@@ -339,13 +339,18 @@ describe('LAY-L2b: the tamper rule', () => {
 
   it('proposes a foreign switch to another layout so that Apply can do it', async () => {
     const { r, store, hash } = await committed();
-    edit(r, layout('dev'));
+    edit(r, { ...wide(700), id: 'dev', title: 'Layout dev' });
     const foreign = await r.loaded();
     await foreign.switchTo('dev');
     await store.tickNow();
     expect(store.snapshot()).toMatchObject({ layout: 'default', hash });
     const p = store.proposals().find((one) => one.doc?.id === 'dev');
-    expect(p).toBeDefined();
+    // the foreign writer's own file of that layout says the same: the list is against what is served
+    expect(p).toMatchObject({
+      source: 'disk',
+      base: { id: 'dev' },
+      changes: [{ kind: 'resized', panel: 'projects' }],
+    });
     const result = await store.applyProposal(p?.id ?? '', { candidateHash: p?.candidateHash ?? '' });
     expect(result.snapshot).toMatchObject({ layout: 'dev', seq: 2 });
   });

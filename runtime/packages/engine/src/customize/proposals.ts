@@ -322,8 +322,9 @@ export async function draftOf(
     candidateHash,
     request: request.data,
     assumptions: assumptions.data,
-    changes: changesOf(base.doc, doc),
-    permissions: addedPermissions(base.doc, doc, catalogue),
+    // Apply replaces what is served, whatever `base` the candidate was made from
+    changes: changesOf(view.served.doc, doc),
+    permissions: addedPermissions(view.served.doc, doc, catalogue),
     findings,
     file: null,
   };

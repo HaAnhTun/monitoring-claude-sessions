@@ -14,6 +14,8 @@ import {
   formatLayout,
   type LayoutDocument,
   type LayoutOp,
+  type PanelCatalogue,
+  type PanelTypeFacts,
   type Proposal,
 } from '@mcs/shared/layout';
 import { describe, expect, it } from 'vitest';
@@ -24,6 +26,18 @@ import { CustomizeError, openCustomizeStore, type CustomizeStore, type ProposeRe
 const temp = useTempDirs();
 const catalogue = createStaticCatalogue(BOOTSTRAP_PANEL_FACTS);
 const CANARY = 'CANARY-title-and-request-text';
+/** A panel type that asks for a permission, which the two of the default layout do not. */
+const NOTES: PanelTypeFacts = {
+  id: 'test.notes',
+  available: true,
+  single: false,
+  sessionClass: false,
+  sessionEntry: false,
+  minWidthPx: null,
+  permissions: ['test.read'],
+  bindingOf: () => null,
+  defaultConfig: () => ({}),
+};
 
 function rig() {
   const root = path.join(temp('customize-proposals').path, 'instances');
@@ -34,8 +48,8 @@ function rig() {
     ws,
     clock,
     dir: path.join(ws.dir, 'customize'),
-    async open(): Promise<CustomizeStore> {
-      const store = openCustomizeStore({ ws, clock, catalogue: () => catalogue });
+    async open(panels: PanelCatalogue = catalogue): Promise<CustomizeStore> {
+      const store = openCustomizeStore({ ws, clock, catalogue: () => panels });
       await store.load();
       return store;
     },
@@ -144,6 +158,21 @@ describe('LAY-L2b: propose', () => {
     const store = await r.open();
     const p = staged(await store.propose({ source: 'agent', as: 'wide', ops: [resize(500)] }));
     expect(p).toMatchObject({ as: 'wide', doc: { id: 'wide' } });
+  });
+
+  it('lists what a document of another layout changes against the served one, not against its own file', async () => {
+    const r = rig();
+    const doc = layout('dev', { panels: { ...DEFAULT_LAYOUT.panels, notes: { use: NOTES.id, config: {} } } });
+    // the file of that layout already says the same, as after an agent wrote it before it proposed
+    putLayout(r, doc);
+    const store = await r.open(createStaticCatalogue([...BOOTSTRAP_PANEL_FACTS, NOTES]));
+    const p = staged(await store.propose({ source: 'agent', doc }));
+    expect(p).toMatchObject({
+      base: { id: 'dev' },
+      changes: [{ kind: 'added', panel: 'notes' }],
+      permissions: ['test.read'],
+    });
+    await expect(apply(store, p)).resolves.toMatchObject({ applied: true, snapshot: { layout: 'dev' } });
   });
 
   it('says unchanged and stages nothing for the served layout as it is', async () => {

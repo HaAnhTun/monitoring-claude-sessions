@@ -209,7 +209,7 @@ class Store implements CustomizeStore {
   #unsettled = false;
   /** The files as the last tick saw them. */
   #signature: string | null = null;
-  /** The codes of the running store that were reported and have not passed since. */
+  /** The failures of the running store that were reported and have not passed since: a code, for a tick job with its index. */
   readonly #failing = new Set<string>();
   /** What the snapshot is made of. */
   #view: { served: ServedLayout; canUndo: boolean; code: CustomizeStatusCode | null };
@@ -466,11 +466,14 @@ class Store implements CustomizeStore {
         this.#snapshot = this.#snapshotOf();
       }
     }
-    for (const job of this.#options.tickJobs ?? []) {
+    for (const [index, job] of (this.#options.tickJobs ?? []).entries()) {
+      // said once until this job works again: the ring of errors is short, and every job runs every second
+      const key = `layout_tick_job_failed:${String(index)}`;
       try {
         await job();
+        this.#failing.delete(key);
       } catch {
-        this.#report('layout_tick_job_failed');
+        this.#reportOnce('layout_tick_job_failed', key);
       }
     }
   }
@@ -829,9 +832,9 @@ class Store implements CustomizeStore {
   }
 
   /** For a failure that repeats every second: said once, until it passed. */
-  #reportOnce(code: string): void {
-    if (!this.#failing.has(code)) this.#report(code);
-    this.#failing.add(code);
+  #reportOnce(code: string, key = code): void {
+    if (!this.#failing.has(key)) this.#report(code);
+    this.#failing.add(key);
   }
 
   // ---- ordering ----------------------------------------------------------------------------------------------------------

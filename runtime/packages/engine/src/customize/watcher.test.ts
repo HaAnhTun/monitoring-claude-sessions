@@ -121,6 +121,30 @@ describe('LAY-L2b: the running store', () => {
     await store.tickNow();
     await store.tickNow();
     expect(ran).toEqual(['first', 'second', 'first', 'second', 'first', 'second']);
+    // once, although it failed on every tick: the ring of errors keeps room for others
+    expect(r.codes).toEqual(['layout_tick_job_failed']);
+  });
+
+  it('reports a tick job that fails again after it recovered, and each failing job for itself', async () => {
+    const r = rig();
+    let fail = true;
+    const store = await r.started({
+      tickJobs: [
+        () => {
+          if (fail) throw new Error('a job that fails for a while');
+        },
+        () => {
+          throw new Error('a job that always fails');
+        },
+      ],
+    });
+    await store.tickNow();
+    expect(r.codes).toEqual(['layout_tick_job_failed', 'layout_tick_job_failed']);
+    fail = false;
+    await store.tickNow();
+    fail = true;
+    await store.tickNow();
+    await store.tickNow();
     expect(r.codes).toEqual(['layout_tick_job_failed', 'layout_tick_job_failed', 'layout_tick_job_failed']);
   });
 
