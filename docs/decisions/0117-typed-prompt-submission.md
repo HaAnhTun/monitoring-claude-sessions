@@ -24,7 +24,8 @@ startup dialog that offers a new default mode the registry says `waiting` and th
    Nothing is typed unless the registry says `idle`; no CR follows when it stops saying so; nothing is typed when a person typed in the last 8 s; a second prompt for the
    same terminal is refused until the first is settled. `prompt_stalled` is the one refusal after which text may stand in the input box: a lease that ran out before
    the paste (a slow first read of the registry) is `session_busy`, with nothing typed.
-4. **Three hooks in `Session`.** The time of the last human write; an input lease of at most 2000 ms behind which a person's input waits (65536 bytes, the rest of that
+4. **Three hooks in `Session`.** The time of the last human write (a chunk that is only a report that the viewer's terminal sends by itself, such as focus in and out,
+   device attributes, the cursor position or a colour, reaches the process and does not count); an input lease of at most 2000 ms behind which a person's input waits (65536 bytes, the rest of that
    lease is dropped and counted) and is then written in order; the paste mode read from the output from the first byte (`terminal/paste-mode.ts`). A writer whose lease ended
    writes nothing, so a late CR cannot submit what the person typed.
 5. **Launch safety reads flags and settings.** `launchSafety(args)` (`terminal/command.ts`) names `--dangerously-skip-permissions`,
