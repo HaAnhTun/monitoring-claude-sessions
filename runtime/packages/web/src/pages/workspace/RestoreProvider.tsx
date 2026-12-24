@@ -247,9 +247,11 @@ export function RestoreProvider({ selected, onSelect, onResumeCopy, children }: 
     },
     retryFailed: () => {
       const failed = view.banner?.kind === 'finished' ? view.banner.failed : [];
-      // the server says again why when one cannot come back any more
+      // the server says again why when one cannot come back any more; one that is on its way already gets no second resume
       void start(
-        rowsNow().filter((row) => failed.includes(row.entry.id)),
+        rowsNow().filter(
+          (row) => failed.includes(row.entry.id) && row.state.kind !== 'starting' && row.state.kind !== 'queued',
+        ),
         true,
       );
     },

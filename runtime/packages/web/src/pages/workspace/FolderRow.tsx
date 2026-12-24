@@ -9,7 +9,7 @@ import { RelativeTime } from '../../components/RelativeTime.tsx';
 import { useT } from '../../i18n/context.ts';
 import { isAttentionLevel, type FolderRollup, type TitleMode } from '../../lib/workspace-attention.ts';
 import type { FolderModel, FolderRowModel, LiveSession } from '../../lib/workspace-view.ts';
-import { GhostRows } from './GhostRows.tsx';
+import { GhostRows, type GhostActions } from './GhostRows.tsx';
 import { AttentionBadge } from './NeedsYouStrip.tsx';
 import { RecentRows } from './RecentRows.tsx';
 import { useRestore } from './RestoreProvider.tsx';
@@ -29,6 +29,8 @@ export interface FolderRowProps {
   attention?: FolderRollup | undefined;
   /** Which titles the live rows show (the preference `workspaceTitles`). Default: none. */
   titles?: TitleMode | undefined;
+  /** What the buttons of the rows that are not running do. Default: the restore list's own actions. */
+  ghostActions?: GhostActions | undefined;
 }
 
 export function FolderRow({
@@ -40,6 +42,7 @@ export function FolderRow({
   onNavigate,
   attention,
   titles,
+  ghostActions,
 }: FolderRowProps) {
   const t = useT();
   const bodyId = useId();
@@ -98,7 +101,7 @@ export function FolderRow({
               ))}
             </ul>
           )}
-          <GhostRows rows={restore.view.ghostsByFolder.get(folder.key)} actions={restore} />
+          <GhostRows rows={restore.view.ghostsByFolder.get(folder.key)} actions={ghostActions ?? restore} />
           <RecentRows folderKey={folder.key} live={liveAll} onResume={onResume} />
           <button
             type="button"

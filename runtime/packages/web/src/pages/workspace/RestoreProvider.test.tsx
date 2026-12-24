@@ -179,6 +179,41 @@ describe('RestoreProvider', () => {
     expect(resumed(api)).toHaveLength(3);
   });
 
+  it('retries the failed ones without a second resume for a row that is starting already', async () => {
+    let refuse = true;
+    const finish: (() => void)[] = [];
+    const { api } = fakeServer(undefined, {
+      terminalResume: () => {
+        if (refuse) return errorResponse('resume_unavailable');
+        return new Promise((resolve) => {
+          finish.push(() => {
+            resolve({ session: makeTerminalSession(finish.length) });
+          });
+        });
+      },
+    });
+    renderProvider(api);
+    await userEvent.click(await restoreAllButton());
+    const retry = await screen.findByRole('button', { name: msg('workspace.restore.retryFailed') });
+    refuse = false;
+    await userEvent.click(screen.getByRole('button', { name: [msg('common.retry'), 'app-1'].join(' ') }));
+    await waitFor(() => {
+      expect(resumed(api)).toHaveLength(3);
+    });
+    await userEvent.click(retry);
+    await waitFor(() => {
+      expect(resumed(api).length).toBeGreaterThan(3);
+    });
+    expect(resumed(api).slice(2)).toEqual([
+      { sessionId: sessionId(1), fork: false },
+      { sessionId: sessionId(2), fork: false },
+    ]);
+    await act(async () => {
+      for (const done of finish) done();
+      await Promise.resolve();
+    });
+  });
+
   it('stops at the limit of sessions and says so', async () => {
     const { api } = fakeServer(undefined, { terminalResume: () => errorResponse('terminal_limit') });
     renderProvider(api);

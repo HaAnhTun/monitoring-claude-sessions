@@ -268,6 +268,16 @@ export function WorkspaceSidebar({
   const degraded = foldersData === undefined ? [] : degradedSources(foldersData.sources);
   const hasFolderList = !loading && failure === null && !empty && view.rows.length > 0;
   const onNavigate = dialog ? onClose : undefined;
+  // Forget removes the pressed button, and the overlay hears Escape and Tab only while the focus is inside. The item before the
+  // row (two back: Restore stands before Forget) takes it first, else the filter; one after may leave with a folder that closes.
+  const ghostActions = {
+    ...restore,
+    forget: (ids: readonly string[]): void => {
+      const items = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-nav-item]') ?? [])];
+      (items[items.findIndex((item) => item === document.activeElement) - 2] ?? filterRef.current)?.focus();
+      restore.forget(ids);
+    },
+  };
 
   let list;
   if (loading) {
@@ -305,6 +315,7 @@ export function WorkspaceSidebar({
             liveAll={sessions}
             attention={rollup.get(row.folder.key)}
             titles={titles}
+            ghostActions={ghostActions}
             onToggle={(next) => {
               toggleFolder(row.folder, next);
             }}
@@ -348,7 +359,7 @@ export function WorkspaceSidebar({
           {unlisted.length === 0 ? null : (
             <>
               <h3 className="workspace-restore__title">{t('workspace.restore.unlisted.title')}</h3>
-              <GhostRows rows={unlisted} actions={restore} label={t('workspace.restore.unlisted.title')} />
+              <GhostRows rows={unlisted} actions={ghostActions} label={t('workspace.restore.unlisted.title')} />
             </>
           )}
         </div>

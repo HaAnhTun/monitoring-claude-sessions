@@ -714,12 +714,27 @@ describe('WorkspaceSidebar', () => {
 });
 
 describe('WorkspaceSidebar: the restore list', () => {
-  function renderWithRestore(folders: Folder[], entries = [restorableEntryFixture(1), restorableEntryFixture(3)]) {
-    const api = fakeApi({ folders }, { terminalRestorable: () => restorableFixture(entries) });
+  function renderWithRestore(
+    folders: Folder[],
+    entries = [restorableEntryFixture(1), restorableEntryFixture(3)],
+    props: Partial<WorkspaceSidebarProps> = {},
+  ) {
+    let left = entries;
+    const api = fakeApi(
+      { folders },
+      {
+        terminalRestorable: () => restorableFixture(left),
+        terminalRestorableForget: (_query, request) => {
+          const { ids } = request.body as { ids: string[] };
+          left = left.filter((entry) => !ids.includes(entry.id));
+          return { forgotten: ids.length };
+        },
+      },
+    );
     const noop = (): void => undefined;
     return renderWithIntl(
       <RestoreProvider selected="" onSelect={noop} onResumeCopy={noop}>
-        <WorkspaceSidebar selected="" onNewSession={noop} onOtherFolder={noop} onResume={noop} />
+        <WorkspaceSidebar selected="" onNewSession={noop} onOtherFolder={noop} onResume={noop} {...props} />
       </RestoreProvider>,
       { api, wrap: (children) => <ShortcutRegistryProvider>{children}</ShortcutRegistryProvider> },
     );
@@ -753,4 +768,29 @@ describe('WorkspaceSidebar: the restore list', () => {
     await userEvent.click(await screen.findByRole('button', { name: msg('workspace.restore.dismiss') }));
     expect(screen.getByRole('searchbox', { name: msg('workspace.filter.label') })).toHaveFocus();
   });
+
+  // The pressed button leaves with its row; the overlay hears Escape and Tab only while the focus is inside it.
+  for (const [group, n, target] of [
+    ['a folder', 1, () => headOf(1)],
+    ['the other folders', 3, () => screen.getByRole('searchbox')],
+  ] as const) {
+    it(`keeps the focus in the overlay when Forget is pressed by keyboard on a row of ${group}`, async () => {
+      stubOverlay(true);
+      const onClose = vi.fn<() => void>();
+      renderWithRestore([makeFolder(1)], [restorableEntryFixture(n)], { open: true, onClose });
+      const forget = await screen.findByRole('button', {
+        name: [msg('workspace.restore.row.forget'), `app-${String(n)}`].join(' '),
+      });
+      await loaded();
+      forget.focus();
+      const user = userEvent.setup();
+      await user.keyboard('{Enter}');
+      await waitFor(() => {
+        expect(forget).not.toBeInTheDocument();
+      });
+      expect(target()).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  }
 });
