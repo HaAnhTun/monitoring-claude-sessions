@@ -1,14 +1,17 @@
 // The accessibility run over every page in happy-dom (CAW-172, ADR 0077 decision 2): each page of the page matrix, with the other
 // tabs of the session page and the other sections of Settings, in English and Vietnamese, and each menu, popover and dialog that a
-// static scan misses, has no axe violation of WCAG 2.0 A and AA, 2.1 AA and 2.2 AA. Colour contrast is off here, because happy-dom
+// static scan misses (those of the Workspace and of a narrow window too), has no axe violation of WCAG 2.0 A and AA, 2.1 AA and
+// 2.2 AA. Colour contrast is off here, because happy-dom
 // computes no styles: `lib/tokens-contrast.test.ts` holds the token pairs and `e2e/specs/a11y.spec.ts` runs it in the real browser.
 // The last tests prove that the scan is not idle and that a report holds no page text.
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from './app/routes.tsx';
+import { MQ_LIST_OVERLAY, MQ_SHEET } from './state/use-media-query.ts';
+import { TerminalSeamsContext } from './terminal/seams.ts';
 import {
   AXE_EXCLUSIONS,
   AXE_TAGS,
@@ -17,9 +20,10 @@ import {
   type AxeViolation,
   type RawViolation,
 } from './test/axe-rules.ts';
-import { createFakeApi } from './test/fake-api.ts';
+import { createFakeApi, errorResponse, type FakeHandlers } from './test/fake-api.ts';
 import { createFakeEventSources } from './test/fake-event-source.ts';
-import { stubResizeObserver } from './test/fake-terminal.ts';
+import { fakeSeams, stubResizeObserver } from './test/fake-terminal.ts';
+import { makeResumeEligibility } from './test/fixtures/index.ts';
 import { msg } from './test/msg.ts';
 import { CONTRACT_PAGES, PAGE_MATRIX, matrixInstance, type ContractPageSpec } from './test/page-matrix.ts';
 import { renderWithIntl } from './test/render.tsx';
@@ -42,13 +46,21 @@ async function scan(context: Element = document.documentElement): Promise<AxeVio
 }
 
 /** Renders the real shell around the real page and waits until its data is drawn. */
-async function openPage(spec: ContractPageSpec, locale: Locale): Promise<void> {
+async function openPage(spec: ContractPageSpec, locale: Locale, handlers: FakeHandlers = {}): Promise<void> {
   const entry = PAGE_MATRIX.find((candidate) => candidate.id === spec.route);
   if (entry === undefined) throw new Error(`no case of the page matrix for ${spec.route}`);
   const path = spec.query === undefined ? entry.path : `${entry.path.split('?')[0] ?? ''}?${spec.query}`;
   const instance = matrixInstance();
-  const api = createFakeApi({ ...entry.handlers(), instance: () => instance });
-  renderWithIntl(<AppRoutes />, { route: path, api, instance, locale });
+  const api = createFakeApi({ ...entry.handlers(), instance: () => instance, ...handlers });
+  // happy-dom cannot run xterm: a selected terminal is drawn with the fake engine
+  const { seams } = fakeSeams();
+  renderWithIntl(<AppRoutes />, {
+    route: path,
+    api,
+    instance,
+    locale,
+    wrap: (children) => <TerminalSeamsContext value={seams}>{children}</TerminalSeamsContext>,
+  });
   await screen.findByRole('heading', { level: 1, name: entry.heading(locale) });
   await waitFor(() => {
     expect(document.querySelector(spec.content), spec.content).not.toBeNull();
@@ -68,6 +80,10 @@ function contractPage(id: string): ContractPageSpec {
 interface OpenState {
   readonly id: string;
   readonly page: string;
+  /** Answers that replace those of the page matrix. */
+  readonly handlers?: FakeHandlers;
+  /** The media query that holds, for what only a narrow window shows: happy-dom has no window size. */
+  readonly media?: string;
   readonly open: (user: ReturnType<typeof userEvent.setup>, locale: Locale) => Promise<HTMLElement>;
 }
 
@@ -83,6 +99,31 @@ const popover = async (user: ReturnType<typeof userEvent.setup>, trigger: HTMLEl
   if (panel === null) throw new Error('the popover has no panel');
   return panel;
 };
+
+/** The element of a selector once the page has drawn it. */
+async function drawn(selector: string): Promise<HTMLElement> {
+  return waitFor(() => {
+    const found = document.querySelector<HTMLElement>(selector);
+    if (found === null) throw new Error(`nothing matches ${selector}`);
+    return found;
+  });
+}
+
+const popoverAt = async (user: ReturnType<typeof userEvent.setup>, selector: string): Promise<HTMLElement> =>
+  popover(user, await drawn(selector));
+
+const clickAt = async (user: ReturnType<typeof userEvent.setup>, selector: string): Promise<void> => {
+  await user.click(await drawn(selector));
+};
+
+function stubMedia(matching: string): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    media: query,
+    matches: query === matching,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
 
 const OPEN_STATES: readonly OpenState[] = [
   {
@@ -122,6 +163,104 @@ const OPEN_STATES: readonly OpenState[] = [
     open: async (user, locale) =>
       popover(user, await screen.findByRole('button', { name: msg('sessions.columns.button', undefined, locale) })),
   },
+  {
+    id: 'state filter of Sessions',
+    page: 'sessions',
+    open: (user) => popoverAt(user, 'main .filter-bar__row > .popover > button'),
+  },
+  {
+    id: 'info tip of a token tile',
+    page: 'overview',
+    open: (user) => popoverAt(user, 'main [data-metric="tokens.output"] .info-tip button'),
+  },
+  {
+    id: 'Show popover of the transcript',
+    page: 'session-detail-transcript',
+    open: (user) => popoverAt(user, '.tv-menus > .popover:first-child > button'),
+  },
+  {
+    id: 'More popover of the transcript',
+    page: 'session-detail-transcript',
+    open: (user) => popoverAt(user, '.tv-menus > .popover:last-child > button'),
+  },
+  {
+    id: 'evidence popover of a session',
+    page: 'session-detail-transcript',
+    open: (user) => popoverAt(user, '.session-header__state .popover > button'),
+  },
+  {
+    id: 'token breakdown of a session',
+    page: 'session-detail-transcript',
+    open: (user) => popoverAt(user, '.session-stat--tokens .popover > button'),
+  },
+  {
+    id: 'details of a session',
+    page: 'session-detail-transcript',
+    open: async (user) => {
+      await clickAt(user, 'main .session-frame__row .disclosure__toggle');
+      return drawn('main .session-details');
+    },
+  },
+  {
+    id: 'navigation sheet',
+    page: 'sessions',
+    media: MQ_SHEET,
+    open: async (user, locale) => {
+      await user.click(screen.getByRole('button', { name: msg('shell.menu.open', undefined, locale) }));
+      return screen.findByRole('dialog', { name: msg('shell.menu.title', undefined, locale) });
+    },
+  },
+  {
+    id: 'project list over the Workspace',
+    page: 'workspace',
+    media: MQ_LIST_OVERLAY,
+    open: async (user, locale) => {
+      await clickAt(user, '.workspace-pane [aria-controls="project-list"], .workspace-pane .state__actions .btn-quiet');
+      const list = await screen.findByRole('dialog', { name: msg('workspace.sidebar.label', undefined, locale) });
+      await drawn('.workspace-recent__row');
+      return list;
+    },
+  },
+  {
+    id: 'dialog of a new session',
+    page: 'workspace',
+    open: async (user, locale) => {
+      await clickAt(user, '.workspace-folder [data-nav-id^="new:"]');
+      return screen.findByRole('dialog', { name: msg('workspace.dialog.new.title', undefined, locale) });
+    },
+  },
+  {
+    id: 'dialog of a folder path',
+    page: 'workspace',
+    handlers: { terminalPickFolder: () => errorResponse('terminal_unavailable') },
+    open: async (user, locale) => {
+      await clickAt(user, '.workspace-sidebar [data-nav-id="other-folder"]');
+      return screen.findByRole('dialog', { name: msg('workspace.dialog.folder.title', undefined, locale) });
+    },
+  },
+  {
+    id: 'dialog that stops a session',
+    page: 'workspace',
+    open: async (user, locale) => {
+      await clickAt(user, '.workspace-sidebar .workspace-session a');
+      await user.click(await screen.findByRole('button', { name: msg('workspace.pane.stop', undefined, locale) }));
+      return screen.findByRole('dialog', { name: msg('workspace.dialog.stop.title', undefined, locale) });
+    },
+  },
+  {
+    id: 'dialog that resumes a session',
+    page: 'workspace',
+    handlers: { sessionResume: () => makeResumeEligibility(1) },
+    open: async (user, locale) => {
+      await clickAt(user, '.workspace-recent__row [data-nav-id^="resume:"]');
+      const dialog = await screen.findByRole('dialog', {
+        name: msg('workspace.dialog.resume.title', undefined, locale),
+      });
+      // the answer of the server is drawn, not only the question to it
+      await within(dialog).findByRole('button', { name: msg('workspace.dialog.resume.confirm', undefined, locale) });
+      return dialog;
+    },
+  },
 ];
 
 beforeEach(() => {
@@ -155,7 +294,8 @@ describe.each(LOCALES)('accessibility in %s', (locale) => {
     'has no axe violation with the $id open',
     async (state) => {
       const user = userEvent.setup();
-      await openPage(contractPage(state.page), locale);
+      if (state.media !== undefined) stubMedia(state.media);
+      await openPage(contractPage(state.page), locale, state.handlers);
       const opened = await state.open(user, locale);
       expect(opened).toBeInTheDocument();
       expect(await scan()).toEqual([]);

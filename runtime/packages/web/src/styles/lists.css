@@ -45,6 +45,10 @@
   color: var(--text);
   font-size: var(--fs-sm);
 }
+/* The rows of a list of checkboxes keep their centres 24 px apart in both densities (WCAG 2.5.8, target size). */
+.filter-bar__group > .filter-bar__check {
+  min-height: 24px;
+}
 .filter-bar__ignored {
   display: flex;
   flex-basis: 100%;
