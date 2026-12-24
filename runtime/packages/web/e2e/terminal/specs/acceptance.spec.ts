@@ -387,7 +387,7 @@ test('TC-E2E-01..13 the terminal from the login link to the forced stop, in one 
     expect(isAlive(serverPid)).toBe(false);
   });
 
-  await test.step('TC-E2E-13 no console error, no CSP violation beyond the pinned one, every request on the instance origin', () => {
+  await test.step('TC-E2E-13 no console error, no CSP violation, every request on the instance origin', () => {
     expect(watch.problems()).toEqual([]);
     const requests = watch.requests();
     expect(requests.length).toBeGreaterThan(50);
