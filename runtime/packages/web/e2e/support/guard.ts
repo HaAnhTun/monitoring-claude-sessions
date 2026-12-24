@@ -1,10 +1,8 @@
 // What a browser page did that no page of the app may do (CAW-171): a dialog, a popup, an uncaught error, a `console.error`, a
 // violation of the Content-Security-Policy, and a request or socket to another origin. The specs attach it to a context before
-// its first navigation, and read it after the walk. The one known violation of the product (the `eval` probe of zod, pinned by
-// `KNOWN_EVAL_PROBE` of the terminal fixture) is accepted once per document, like there.
+// its first navigation, and read it after the walk. Every violation is a problem: the app's zod runs
+// jitless, so no page probes `eval` any more.
 import type { BrowserContext, Page } from '@playwright/test';
-
-import { KNOWN_EVAL_PROBE } from '../terminal/fixture.ts';
 
 export interface GuardedRequest {
   /** `http://host:port` of the request; the origin of a socket is written with `http` too. `null` for a `data:` URL. */
@@ -55,22 +53,12 @@ function field(value: unknown, name: string): string {
 
 export async function guardContext(context: BrowserContext): Promise<PageGuard> {
   const guard: PageGuard = { problems: [], violations: [], requests: [] };
-  const probed = new Set<string>();
 
   await context.exposeBinding(BINDING, (_source, detail: unknown) => {
     const event: unknown = typeof detail === 'string' ? JSON.parse(detail) : null;
     const violation = { directive: field(event, 'directive'), blocked: field(event, 'blocked') };
     guard.violations.push(violation);
-    const source = field(event, 'source');
-    const document = field(event, 'document');
-    const pinned =
-      violation.directive === KNOWN_EVAL_PROBE.directive &&
-      violation.blocked === KNOWN_EVAL_PROBE.blocked &&
-      source !== '' &&
-      new URL(source).pathname.startsWith(KNOWN_EVAL_PROBE.sourcePrefix) &&
-      !probed.has(document);
-    if (pinned) probed.add(document);
-    else guard.problems.push(`securitypolicyviolation: ${violation.directive} blocked ${violation.blocked}`);
+    guard.problems.push(`securitypolicyviolation: ${violation.directive} blocked ${violation.blocked}`);
   });
   await context.addInitScript(REPORT_VIOLATIONS);
 
