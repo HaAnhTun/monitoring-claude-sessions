@@ -21,6 +21,9 @@ The old names work through every 5.x release.
 
 ## Order of an update
 
+`caw` in this guide is short for `node "<skill folder>/scripts/caw.mjs"`, the folder being, for example,
+`~/.claude/skills/claude-agent-workspace`: a `caw` command is on PATH only if `install-skill.bat` wrote `caw.cmd` for you.
+
 **Stop, install, start.** A running app or monitor keeps executing the old code, and on Windows a running app holds files of its
 skill folder.
 
@@ -47,13 +50,13 @@ The installer copies the new folder, checks that it runs, and only then looks at
 | The old folder | What happens by default |
 |---|---|
 | was installed by this script | it becomes a forwarding folder without `SKILL.md`: old hook entries, MCP registrations and scripts keep working |
-| anything else (your own copy, a link, a checkout) | it is left alone with a warning; two skills may load until you remove it |
+| anything else (your own copy, a link, a checkout) | it is left alone with a warning, whatever `--legacy` says; two skills may load until you remove it by hand |
 
-`--legacy remove` deletes the old folder instead, `--legacy keep` leaves it (two skills load). When `config/defaults.json` or
-`runtime/defaults.json` of the old install was edited, its backup is kept (without `SKILL.md`) and the installer says where. A
-backup that cannot be removed because a running app holds its files is a warning: stop the app and delete it, or let a later
-install do it. `--project <dir>` migrates the folder in a project's `.claude/skills`. `install-skill.bat` runs
-`node install.mjs --force` on Windows.
+For a folder this script made, `--legacy remove` deletes it instead and `--legacy keep` leaves it (an old install that stays
+loads as a second skill). When `config/defaults.json` or `runtime/defaults.json` of the old install was edited, its backup
+is kept (without `SKILL.md`) and the installer says where. A backup that cannot be removed because a running app holds its
+files is a warning: stop the app and delete it, or let a later install do it. `--project <dir>` migrates the folder in a
+project's `.claude/skills`. `install-skill.bat` runs `node install.mjs --force` on Windows.
 
 ## Installed as a plugin
 
@@ -122,8 +125,11 @@ argument per element.
 
 ## Going back
 
-1. `caw stop` and `stop --task <slug>` for what runs.
-2. `node install.mjs --uninstall` from the new checkout: it removes the new install and the forwarding folder.
+1. `caw stop` and `stop --task <slug>` for what runs, then `caw autostart disable`: the Startup shortcut names the
+   launcher that the next step removes.
+2. `node install.mjs --uninstall` from the new checkout: it removes the new install and the forwarding folder. If
+   `install-skill.bat` wrote `%LOCALAPPDATA%\Microsoft\WindowsApps\caw.cmd`, delete that file too: it names the same
+   launcher.
 3. Check out the release you had before and run its installer. The session monitor before this program is commit `12005cf`.
 
 Task workspaces need no change in either direction. The old release reads `MCS_HOME` only.
@@ -132,7 +138,7 @@ Task workspaces need no change in either direction. The old release reads `MCS_H
 
 | Symptom | Fix |
 |---|---|
-| Two skills are listed | remove the old folder, or `node install.mjs --force --legacy remove` |
+| Two skills are listed | a folder the installer did not make (your own copy, a link, a checkout): remove it by hand; after `--legacy keep`: `node install.mjs --force --legacy remove` |
 | The old plugin shows deprecated or failed to load | the three `/plugin` commands above |
 | Hook errors after removing the old folder | `caw hooks install --yes` |
 | `doctor` warns `env.legacy-names` | set the `CAW_` name |

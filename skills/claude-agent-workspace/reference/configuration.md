@@ -3,14 +3,14 @@
 The configuration of a task lives in its workspace, `<repo>/.claude/monitor/tasks/<slug>/`. Change it with
 `configure --task <slug> --set KEY=JSON [--unset KEY] --reason TEXT` (validated as a whole, written atomically, audited;
 `--dry-run` writes nothing) and read it with `inspect --task <slug>`. The configuration is read when the monitor starts:
-run `restart` after a change.
+run `restart --task <slug>` after a change.
 
 ## Layers (lowest to highest)
 
 1. The shared defaults in the skill folder (`config/defaults.json`, `runtime/defaults.json`).
 2. The task: `config.json` (monitor keys, below) and `runtime.json` (runtime sections, below). Both hold overrides only.
 3. The environment: `CAW_LOG_LEVEL` (log level; the old name `MCS_LOG_LEVEL` is still read).
-4. The command line: `start --port N`, `start --log-level LEVEL`.
+4. The command line: `start --task <slug> --port N`, `start --task <slug> --log-level LEVEL`.
 
 Merge rule: the dictionaries `panels`, `ui`, `poll` and `limits` merge key by key; every other key (scalars, lists such as
 `session_rules`) is replaced as a whole. Keys that start with `_` are comments and are ignored. `inspect` shows, for each key,

@@ -346,6 +346,12 @@ describe('SKILL.md', () => {
       expect(flat).toContain('without `--force` unless the person agrees');
     });
 
+    it('gives the person the full open line, because caw and start.bat may not be there', () => {
+      // `caw` is on PATH only through install-skill.bat (ADR 0095); `start.bat` exists only in a checkout
+      expect(flat).toContain('tell the person to run `node "${CLAUDE_SKILL_DIR}/scripts/caw.mjs" open`');
+      expect(flat).not.toContain('`caw open` makes a new one');
+    });
+
     it('treats the access link as a secret that stays out of task files, decisions and audit reasons', () => {
       expect(flat).toContain('access link is a password');
       expect(flat).toContain('never write it into a task file, a decision or an audit reason');
@@ -378,6 +384,16 @@ describe('the reference of the skill and its twin in docs/', () => {
     const rows = tableRows(reference('troubleshooting.md'));
     expect(rows.length).toBeGreaterThan(20);
     expect(rows).toEqual(tableRows(join(REPO, 'docs', 'troubleshooting.md')));
+  });
+
+  it('names the task in the advice to start or restart a task monitor (ADR 0092)', () => {
+    for (const file of [reference('configuration.md'), join(REPO, 'docs', 'configuration.md')]) {
+      expect(readFileSync(file, 'utf8'), file).toContain('run `restart --task <slug>` after a change');
+    }
+    for (const file of [reference('troubleshooting.md'), join(REPO, 'docs', 'troubleshooting.md')]) {
+      const row = tableRows(file).find((line) => line.includes('PERSIST_FAILED')) ?? '';
+      expect(row, file).toContain('then `start --task <slug>` (for the app `start`)');
+    }
   });
 
   it('states no configuration fact that docs/configuration.md does not state', () => {
@@ -492,6 +508,27 @@ describe('TC-AUDREQ-06 public documents', () => {
       '--legacy',
     ];
     for (const name of names) expect(guide, name).toContain(name);
+  });
+
+  it('says that a skill folder the installer did not make is removed by hand', () => {
+    // install.mjs leaves such a folder alone whatever `--legacy` says (ADR 0106)
+    const pages = [
+      join(SKILLDIR, 'reference', 'troubleshooting.md'),
+      join(REPO, 'docs', 'troubleshooting.md'),
+      join(REPO, 'docs', 'migrating-from-session-monitor.md'),
+    ];
+    for (const page of pages) {
+      const row = tableRows(page).find((line) => line.startsWith('|Two skills are listed')) ?? '';
+      expect(row, page).toContain('remove it by hand');
+    }
+  });
+
+  it('turns autostart off before the migration guide removes the install on the way back', () => {
+    const guide = readFileSync(join(REPO, 'docs', 'migrating-from-session-monitor.md'), 'utf8');
+    const back = guide.split('## Going back')[1]?.split('\n## ')[0] ?? '';
+    expect(back).toContain('caw autostart disable');
+    expect(back.indexOf('caw autostart disable')).toBeLessThan(back.indexOf('install.mjs --uninstall'));
+    expect(back).toContain('caw.cmd');
   });
 
   it('link only files that exist', () => {

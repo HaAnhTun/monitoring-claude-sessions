@@ -53,8 +53,10 @@ Reference (read when needed):
 | stop it | `$CAW stop --user` |
 | it does not work | `$CAW doctor --user` (each failed check prints a `fix:` line) |
 
-- Start with `--no-open` always: an agent does not open a browser and needs no login code. Tell the person to run
-  `caw open` (or `start.bat`) to get to the page.
+- Start with `--no-open` always: an agent does not open a browser and needs no login code. To get to the page, tell the
+  person to run `node "${CLAUDE_SKILL_DIR}/scripts/caw.mjs" open`: give them that whole line, with the real path.
+  `caw open` works only when `caw` is on their PATH (`install-skill.bat` can add it), and `start.bat` exists only at the
+  root of a checkout: name them only where they exist.
 - Run `open --print` only when the person asks for the link. The access link is a password for the terminals (single use,
   valid for two minutes): give it to them and to nobody else, never use it yourself, and never write it into a task file, a
   decision or an audit reason. What you print stays in your transcript.
@@ -152,6 +154,6 @@ a session returns as data. Inside one task, Claude Code's own subagents are the 
 | `[a-z-]` in a pattern | Invalid under the `v` flag: write `[a-z\-]` (in JSON `[a-z\\-]`) or keep `-` outside the class. |
 | `start`, `stop` or `status` without `--task` | That is the app, not the task: add `--task <slug>`. |
 | Starting a second monitor on a new port | `start --task <slug>` reports the running one; use `status --task <slug>` or `instances list`. |
-| Pasting the access link into a note, a log or a file | It is a password. Give it to the person only; `caw open` makes a new one. |
+| Pasting the access link into a note, a log or a file | It is a password. Give it to the person only; they make a new one with the `open` line under "The app". |
 | Killing a monitor by guessing its pid | Use `stop --task <slug>`; it checks the process. |
 | Editing `config.json` by hand | Use `configure` (validated, audited), then `restart --task <slug>`. |
