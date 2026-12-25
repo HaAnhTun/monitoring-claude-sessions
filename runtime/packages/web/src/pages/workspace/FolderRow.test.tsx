@@ -13,7 +13,10 @@ import {
 } from '../../lib/workspace-view.ts';
 import { createFakeApi, errorResponse, type FakeApi } from '../../test/fake-api.ts';
 import {
+  makeControlled,
+  makeControlView,
   makeFolder,
+  makeGrant,
   makeInstance,
   makeLinkedTerminalSession,
   makeSession,
@@ -84,6 +87,39 @@ const head = (): HTMLElement => {
 };
 
 describe('FolderRow', () => {
+  it('TC-UI-77 gives the rows of its live sessions the mark and the note of agent control', async () => {
+    const user = makeInstance({ kind: 'user' });
+    const api = createFakeApi({
+      instance: () => user,
+      authSession: () => makeAuthSession(true),
+      listSessions: () => makeSessionPage([]),
+      controlState: () =>
+        makeControlView({
+          mode: 'on',
+          grants: [makeGrant(1)],
+          controlled: [makeControlled()],
+          notes: [{ name: 'fixture-term-1', text: 'FIXTURE note', expiresAt: makeGrant(1).expiresAt }],
+        }),
+    });
+    const model = rowOf({ live: [makeTerminalSession(1), makeTerminalSession(2)] });
+    renderWithIntl(
+      <ul>
+        <FolderRow
+          model={model}
+          liveAll={model.live.map((entry) => entry.session)}
+          onToggle={vi.fn()}
+          onNewSession={vi.fn()}
+          onResume={vi.fn()}
+        />
+      </ul>,
+      { api, instance: user },
+    );
+    const row = (name: string): HTMLElement => screen.getByRole('link', { name: new RegExp(name) });
+    expect(await within(row('fixture-term-1')).findByText(msg('control.row.delegated'))).toBeInTheDocument();
+    expect(within(row('fixture-term-1')).getByText('FIXTURE note')).toBeInTheDocument();
+    expect(row('fixture-term-2').textContent).not.toContain(msg('control.row.delegated'));
+  });
+
   describe('the head', () => {
     it('TC-UI-01 is a button with aria-expanded that toggles the body and names the folder', async () => {
       const { onToggle } = renderRow(rowOf({ open: false }));

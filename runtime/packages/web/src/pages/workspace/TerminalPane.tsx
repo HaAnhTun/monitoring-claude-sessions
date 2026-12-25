@@ -10,6 +10,7 @@ import { useIid } from '../../data/hooks/useInstance.ts';
 import { useT } from '../../i18n/context.ts';
 import type { EndedInfo, LiveSession, PaneState } from '../../lib/workspace-view.ts';
 import type { TerminalViewHandle } from '../../terminal/TerminalView.tsx';
+import { ConnectedControlStrip } from './ControlStrip.tsx';
 import { LockedNotice } from './LockedNotice.tsx';
 import { PaneHeader, type ListToggle } from './PaneHeader.tsx';
 import { TerminalNotice } from './TerminalNotice.tsx';
@@ -135,7 +136,9 @@ export function TerminalPane({
               onStop(session);
             }}
           />
-          {ended === null ? null : (
+          {ended === null ? (
+            <ConnectedControlStrip key={session.name} name={session.name} />
+          ) : (
             <EndedBanner
               info={ended}
               onStartAgain={() => {

@@ -97,6 +97,73 @@ export function zodWithoutJsonSchema(): Plugin {
   };
 }
 
+const ENGLISH_MESSAGES = /[\\/]zod[\\/]v4[\\/]locales[\\/]en\.js$/;
+
+/**
+ * Leaves zod's English messages out of the web build (All JS budget, ADR 0101). The page words every failure from its own
+ * catalogue and logs only the paths of a contract failure, so no message of zod is ever read; an issue still says `Invalid input`.
+ * About 0.8 kB gzip. Build only: tests and the dev server keep the messages.
+ */
+export function zodWithoutMessages(): Plugin {
+  let replaced = false;
+  return {
+    name: 'mcs-zod-without-messages',
+    apply: 'build',
+    enforce: 'pre',
+    buildStart() {
+      replaced = false;
+    },
+    load(id) {
+      if (!ENGLISH_MESSAGES.test(id)) return null;
+      replaced = true;
+      return 'export default () => ({ localeError: () => undefined });';
+    },
+    buildEnd(error) {
+      if (error === undefined && !replaced) this.error("zod's English messages were not found");
+    },
+  };
+}
+
+const ROUTE_REGISTRY = /[\\/]shared[\\/]src[\\/]api[\\/]routes\.ts$/;
+/** The words of a route in the registry: one string literal (on the line of the key or the next) and a list of error codes. */
+const ROUTE_SUMMARY = /\bsummary:\s*(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.)*`),/g;
+const ROUTE_ERRORS = /\berrors:\s*\[[^\]]*\],/g;
+
+/**
+ * Leaves what only the server and the generators read of the route registry out of the web build (All JS budget, ADR 0101): the
+ * sentence that describes each route (`docs/api/reference.md` and `schemas/**` are generated in Node, from the unchanged
+ * source) and the list of its error codes (`routeErrors`, the server's). The browser needs the method, the path and the schemas.
+ * About 2.9 kB gzip. Build only: tests and the dev server keep the whole registry.
+ */
+export function routesWithoutDocs(): Plugin {
+  let stripped = false;
+  return {
+    name: 'mcs-routes-without-docs',
+    apply: 'build',
+    enforce: 'pre',
+    buildStart() {
+      stripped = false;
+    },
+    transform(code, id) {
+      if (!ROUTE_REGISTRY.test(id)) return null;
+      // a definition opens its object at the end of a line (a comment that names the call does not)
+      const routes = code.match(/defineRoute\(\{\r?$/gm)?.length ?? 0;
+      const summaries = code.match(ROUTE_SUMMARY)?.length ?? 0;
+      // A summary written in a form the pattern does not know would ship without a word: stop the build instead.
+      if (routes === 0 || summaries !== routes) {
+        this.error(
+          `the route registry has ${String(routes)} routes and ${String(summaries)} summaries that can be left out`,
+        );
+      }
+      stripped = true;
+      return { code: code.replace(ROUTE_SUMMARY, "summary: '',").replace(ROUTE_ERRORS, 'errors: [],'), map: null };
+    },
+    buildEnd(error) {
+      if (error === undefined && !stripped) this.error('the route registry was not found');
+    },
+  };
+}
+
 /**
  * The modules of one chunk: zod and the module that makes it jitless (`@mcs/shared/runtime`, CAW-153). A chunk that declares a
  * schema imports zod from it, so the switch runs first however the bundler splits the rest. The import order of main.tsx alone
@@ -109,7 +176,7 @@ export default defineConfig(({ mode }) => {
   // Server started by `npm run dev` (05 3.1, port range 18760-18769). Never 8765: that is the owner's live legacy monitor.
   const api = env['MCS_DEV_API'] ?? 'http://127.0.0.1:18765';
   return {
-    plugins: [react(), zodWithoutJsonSchema(), bundleBudget()],
+    plugins: [react(), zodWithoutJsonSchema(), zodWithoutMessages(), routesWithoutDocs(), bundleBudget()],
     base: '/',
     // Workspace packages resolve to their TypeScript sources: no prior `tsc -b` for dev or build (05 2.8, ADR 0040).
     resolve: { conditions: ['@mcs/source', ...defaultClientConditions] },

@@ -668,6 +668,28 @@
     display: none;
   }
 }
+/* agent control over a terminal (ADR 0116): the grant, what it has used and the ways to stop it, on one wrapping line */
+.workspace-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: var(--border-w) solid var(--border-strong);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}
+.workspace-control__facts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  min-width: 0;
+}
+.workspace-control__label {
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
 .workspace-ended {
   display: flex;
   flex-wrap: wrap;

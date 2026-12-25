@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 
 import { RelativeTime } from '../../components/RelativeTime.tsx';
 import { StateBadge, type StateBadgeProps } from '../../components/StateBadge.tsx';
+import { TagBadge } from '../../components/TagBadge.tsx';
 import { TokenFigures } from '../../components/TokenFigures.tsx';
 import { useT } from '../../i18n/context.ts';
 import { ServerText } from '../../i18n/ServerText.tsx';
@@ -114,10 +115,14 @@ export interface SessionRowProps {
   onNavigate?: () => void;
   /** Which titles a row shows (the preference `workspaceTitles`). Default: none. */
   titles?: TitleMode | undefined;
+  /** A grant of agent control started this session (ADR 0116). */
+  delegated?: boolean | undefined;
+  /** The note a script or an agent put on this session: its text, untrusted. */
+  note?: string | null | undefined;
 }
 
 /** A live session of a folder: `Link` to `/?session=<name>`, which asks the page to focus the terminal. */
-export function SessionRow({ model, onNavigate, titles = 'off' }: SessionRowProps) {
+export function SessionRow({ model, onNavigate, titles = 'off', delegated = false, note = null }: SessionRowProps) {
   const t = useT();
   const { session, row, selected } = model;
   const label = rowTitleOf(row, titles);
@@ -139,6 +144,7 @@ export function SessionRow({ model, onNavigate, titles = 'off' }: SessionRowProp
         <span className="workspace-session__head">
           <span className="workspace-session__name">{session.name}</span>
           <RowBadge row={row} />
+          {delegated ? <TagBadge tone="neutral">{t('control.row.delegated')}</TagBadge> : null}
         </span>
         <span className="workspace-session__detail">
           <RowDetail row={row} />
@@ -146,6 +152,11 @@ export function SessionRow({ model, onNavigate, titles = 'off' }: SessionRowProp
         {label === null ? null : (
           <span className="workspace-session__title" title={label}>
             <ServerText>{label}</ServerText>
+          </span>
+        )}
+        {note === null ? null : (
+          <span className="workspace-session__title" title={note} data-note="">
+            <ServerText>{note}</ServerText>
           </span>
         )}
       </Link>

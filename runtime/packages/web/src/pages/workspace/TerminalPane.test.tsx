@@ -11,9 +11,15 @@ import { liveSessionOf, type EndedInfo, type LiveSession, type PaneState } from 
 import { AnnouncerProvider } from '../../state/announcer.tsx';
 import { createPrefsStore, type PrefsStore } from '../../state/prefs-store.ts';
 import { fakeSeams, stubResizeObserver } from '../../test/fake-terminal.ts';
+import { createFakeApi } from '../../test/fake-api.ts';
 import {
   accessCode,
   accessHash,
+  makeAuthSession,
+  makeControlled,
+  makeControlView,
+  makeGrant,
+  makeInstance,
   makeLinkedTerminalSession,
   makeSession,
   makeTerminalSession,
@@ -166,6 +172,51 @@ describe('every state has exactly one h1', () => {
     if (state.kind === 'terminal') await regionOf(state.session);
     expect(targets()).toHaveLength(1);
     expect(targets()[0]).toHaveAttribute('tabindex', '-1');
+  });
+});
+
+describe('agent control over the pane (TC-UI-76)', () => {
+  const user = makeInstance({ kind: 'user' });
+  const view = makeControlView({
+    mode: 'on',
+    grants: [makeGrant(1)],
+    controlled: [makeControlled({ name: PLAIN.name })],
+  });
+
+  function render(state: PaneState<AccessOutcome>) {
+    stubResizeObserver();
+    const api = createFakeApi({
+      instance: () => user,
+      authSession: () => makeAuthSession(true),
+      controlState: () => view,
+    });
+    const rig = rigFor(state);
+    const fake = fakeSeams();
+    return renderWithIntl(<TerminalPane {...rig.props} />, {
+      api,
+      instance: user,
+      wrap: (children) => (
+        <TerminalSeamsContext value={fake.seams}>
+          <AnnouncerProvider>{children}</AnnouncerProvider>
+        </TerminalSeamsContext>
+      ),
+    });
+  }
+
+  it('shows the strip of the controlling grant in the pane', async () => {
+    render(terminalState(PLAIN));
+    const strip = await screen.findByRole('region', { name: msg('control.drawer.title') });
+    expect(within(strip).getByText('fixture-grant-1')).toBeInTheDocument();
+    expect(strip.closest('.workspace-pane')).not.toBeNull();
+  });
+
+  it('has no strip over a session that ended', async () => {
+    const { api } = render(
+      terminalState(PLAIN, { ended: { name: PLAIN.name, session: PLAIN, exitCode: 0, killed: false } }),
+    );
+    await regionOf(PLAIN);
+    expect(screen.queryByRole('region', { name: msg('control.drawer.title') })).toBeNull();
+    expect(api.callsTo('controlState')).toHaveLength(0);
   });
 });
 

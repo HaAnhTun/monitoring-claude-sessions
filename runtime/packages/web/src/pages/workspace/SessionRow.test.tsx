@@ -231,6 +231,34 @@ describe('SessionRow', () => {
     expect(within(link()).queryByText('FIXTURE named title')).toBeNull();
   });
 
+  it('TC-UI-77 marks a session that a grant started and shows its note, in en and vi', () => {
+    for (const locale of ['en', 'vi'] as const) {
+      const view = renderWithIntl(
+        <ul>
+          <SessionRow model={modelOf(makeTerminalSession(1))} delegated note="FIXTURE note" />
+        </ul>,
+        { locale },
+      );
+      expect(within(link()).getByText(msg('control.row.delegated', undefined, locale))).toBeInTheDocument();
+      // the whole note is in the tooltip; the line cuts it
+      expect(within(link()).getByTitle('FIXTURE note')).toHaveTextContent('FIXTURE note');
+      view.unmount();
+    }
+    renderRow(modelOf(makeTerminalSession(1)));
+    expect(link().textContent).not.toContain(msg('control.row.delegated'));
+  });
+
+  it('TC-UI-72 draws a hostile note as text', () => {
+    const hostile = `<img src=x onerror=alert(1)>\u202E${'a'.repeat(1000)}`;
+    renderWithIntl(
+      <ul>
+        <SessionRow model={modelOf(makeTerminalSession(1))} note={hostile} />
+      </ul>,
+    );
+    expect(link().querySelector('[data-note]')?.textContent).toBe(hostile);
+    expect(link().querySelector('img')).toBeNull();
+  });
+
   it('writes its words in Vietnamese through the catalogue', () => {
     const summary = makeSession({ id: sessionId(1), state: makeState('waiting_input') });
     renderRow(modelOf(makeLinkedTerminalSession(1), [summary]), 'vi');

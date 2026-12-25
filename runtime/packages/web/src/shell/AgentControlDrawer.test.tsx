@@ -7,10 +7,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { enMessages } from '../i18n/messages/en.ts';
 import { viMessages } from '../i18n/messages/vi.ts';
 import { createCatalogues, createT } from '../i18n/translate.ts';
-import { iso, makeControlView, makeGrant } from '../test/fixtures/index.ts';
+import { createFakeApi } from '../test/fake-api.ts';
+import {
+  iso,
+  makeAuthSession,
+  makeControlView,
+  makeFolderList,
+  makeGrant,
+  makeInstance,
+  makeTerminalState,
+} from '../test/fixtures/index.ts';
 import { msg } from '../test/msg.ts';
 import { renderWithIntl } from '../test/render.tsx';
-import { AgentControlDrawer, type AgentControlDrawerProps } from './AgentControlDrawer.tsx';
+import {
+  AgentControlDrawer,
+  ConnectedAgentControlDrawer,
+  type AgentControlDrawerProps,
+} from './AgentControlDrawer.tsx';
 
 function props(view: ControlView, over: Partial<AgentControlDrawerProps> = {}): AgentControlDrawerProps {
   return {
@@ -22,6 +35,8 @@ function props(view: ControlView, over: Partial<AgentControlDrawerProps> = {}): 
     onResume: vi.fn(),
     onRevoke: vi.fn(),
     onClose: vi.fn(),
+    onCreate: vi.fn(),
+    activity: <p>FIXTURE activity</p>,
     ...over,
   };
 }
@@ -96,6 +111,46 @@ describe('AgentControlDrawer', () => {
     );
     expect(onRevoke).toHaveBeenCalledExactlyOnceWith(makeGrant(1).id);
     expect(screen.getByRole('alert').textContent).toBe('FIXTURE failure');
+  });
+
+  it('TC-UI-74b offers a new grant only while the switch is on, and keeps the activity in every mode', async () => {
+    const onCreate = vi.fn();
+    for (const mode of ['off', 'paused'] as const) {
+      const view = makeControlView({ mode, pausedReason: mode === 'paused' ? 'human' : null });
+      const rendered = renderWithIntl(<AgentControlDrawer {...props(view)} />);
+      expect(screen.queryByRole('button', { name: msg('control.create') })).toBeNull();
+      expect(screen.getByText('FIXTURE activity')).toBeTruthy();
+      rendered.unmount();
+    }
+    renderWithIntl(<AgentControlDrawer {...props(makeControlView({ mode: 'on' }), { onCreate })} />);
+    await userEvent.click(screen.getByRole('button', { name: msg('control.create') }));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('TC-UI-74b opens the dialog beside the drawer, so that Escape in it leaves the drawer open', async () => {
+    const onClose = vi.fn();
+    const user = makeInstance({ kind: 'user' });
+    const api = createFakeApi({
+      instance: () => user,
+      authSession: () => makeAuthSession(true),
+      listFolders: () => makeFolderList([]),
+      terminalState: () => makeTerminalState([]),
+      controlAudit: () => ({ lines: [], total: 0 }),
+    });
+    renderWithIntl(<ConnectedAgentControlDrawer view={makeControlView({ mode: 'on' })} onClose={onClose} />, {
+      api,
+      instance: user,
+    });
+    expect(api.callsTo('controlAudit')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: msg('control.activity') }));
+    expect(await screen.findByText(msg('control.activity.empty'))).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: msg('control.create') }));
+    const field = await screen.findByRole('textbox', { name: msg('control.create.label') });
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    await userEvent.type(field, '{Escape}');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('TC-UI-73 closes with its button and with Escape, and offers nothing that allows always', async () => {

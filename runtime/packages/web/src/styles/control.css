@@ -40,3 +40,15 @@
   font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);
 }
+.control-choices {
+  border: var(--border-w) solid var(--border);
+}
+.control-choices .control-switch {
+  font-weight: var(--fw-regular);
+  overflow-wrap: anywhere;
+}
+.control-secret {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

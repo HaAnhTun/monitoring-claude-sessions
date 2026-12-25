@@ -1,11 +1,18 @@
 import type { ControlView } from '@mcs/shared';
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react';
 
 import { Button } from '../components/Button.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
+import { Disclosure } from '../components/Disclosure.tsx';
 import { describeControlError, useControlActions } from '../data/hooks/useControlActions.ts';
 import { useFormat, useT } from '../i18n/context.ts';
 import { grantRows } from '../lib/control-view.ts';
 import { GrantTable } from './GrantTable.tsx';
+
+const CreateGrantDialog = lazy(() =>
+  import('./CreateGrantDialog.tsx').then((m) => ({ default: m.ConnectedCreateGrantDialog })),
+);
+const ActivityTable = lazy(() => import('./ActivityTable.tsx').then((m) => ({ default: m.ConnectedActivityTable })));
 
 export interface AgentControlDrawerProps {
   view: ControlView;
@@ -18,6 +25,10 @@ export interface AgentControlDrawerProps {
   onResume: () => void;
   onRevoke: (id: string) => void;
   onClose: () => void;
+  /** Asks for the dialog that creates a grant. */
+  onCreate: () => void;
+  /** What happened, at the end of the drawer. */
+  activity: ReactNode;
 }
 
 /**
@@ -34,6 +45,8 @@ export function AgentControlDrawer({
   onResume,
   onRevoke,
   onClose,
+  onCreate,
+  activity,
 }: AgentControlDrawerProps) {
   const t = useT();
   const format = useFormat();
@@ -79,12 +92,33 @@ export function AgentControlDrawer({
         <h3 className="control-heading">{t('control.grants.heading')}</h3>
         <GrantTable rows={grantRows(view)} busy={busy} onRevoke={onRevoke} />
         {mode === 'on' ? (
-          <Button disabled={busy} onClick={onPause}>
-            {t('control.pause')}
-          </Button>
+          <>
+            {/* a grant is created only while the switch is on */}
+            <Button onClick={onCreate}>{t('control.create')}</Button>{' '}
+            <Button disabled={busy} onClick={onPause}>
+              {t('control.pause')}
+            </Button>
+          </>
         ) : null}
+        {activity}
       </ConfirmDialog>
     </div>
+  );
+}
+
+/** The audit of agent control behind a button: its code and its lines come when it is opened. */
+function Activity() {
+  const t = useT();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <Disclosure id={id} label={t('control.activity')} open={open} onToggle={setOpen}>
+      {open ? (
+        <Suspense fallback={null}>
+          <ActivityTable />
+        </Suspense>
+      ) : null}
+    </Disclosure>
   );
 }
 
@@ -92,16 +126,34 @@ export function AgentControlDrawer({
 export function ConnectedAgentControlDrawer({ view, onClose }: { view: ControlView; onClose: () => void }) {
   const t = useT();
   const actions = useControlActions();
+  const [creating, setCreating] = useState(false);
   return (
-    <AgentControlDrawer
-      view={view}
-      busy={actions.isPending}
-      error={actions.error === null ? null : describeControlError(actions.error, t)}
-      onSetMode={actions.setMode}
-      onPause={actions.pause}
-      onResume={actions.resume}
-      onRevoke={actions.revoke}
-      onClose={onClose}
-    />
+    <>
+      <AgentControlDrawer
+        view={view}
+        busy={actions.isPending}
+        error={actions.error === null ? null : describeControlError(actions.error, t)}
+        onSetMode={actions.setMode}
+        onPause={actions.pause}
+        onResume={actions.resume}
+        onRevoke={actions.revoke}
+        onClose={onClose}
+        onCreate={() => {
+          setCreating(true);
+        }}
+        activity={<Activity />}
+      />
+      {/* beside the drawer, not inside it: a dialog within a dialog would hand its Escape to the outer one */}
+      {creating ? (
+        <Suspense fallback={null}>
+          <CreateGrantDialog
+            launchUnprompted={view.launchUnprompted}
+            onClose={() => {
+              setCreating(false);
+            }}
+          />
+        </Suspense>
+      ) : null}
+    </>
   );
 }
