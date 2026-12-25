@@ -1,0 +1,2 @@
+proposal p-00000002  stale: the active layout changed after it was staged (exit 1)
+It cannot be applied any more; propose the change again.

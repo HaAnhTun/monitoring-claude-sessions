@@ -1,0 +1,28 @@
+proposal p-00000001  pending (expires in 24 h)  layout "dev" base sha256:f2dd1fd126ae
+request:     Create a panel showing all active agents and their current status.
+assumed:     caw.monitor lists sessions, not agents
+changes:     added monitor (caw.monitor); resized tokens
+permissions: adds monitor.read.sessions (granted by applying it)
+findings:    0 errors, 0 warnings
+  info    i18n_missing             /title  A title has no text for one of the languages.
+wireframe 1440x900:
++--------------+-------------------------------------------------------+
+|projects      |terminal                                               |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
++--------------+-------------------+-----------------------------------+
+|tokens                            |monitor                            |
+|                                  |                                   |
+|                                  |                                   |
+|                                  |                                   |
++----------------------------------+-----------------------------------+
+preview: none while the app is not running (mcs start --no-open)
+next:    mcs layout wait p-00000001 --timeout 90   (the person applies or rejects it in the browser)

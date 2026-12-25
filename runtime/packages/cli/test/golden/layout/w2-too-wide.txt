@@ -1,0 +1,5 @@
+proposal: 1 error, 0 warnings, 1 info
+  error   min_width_overflow       /root  The minimum widths of a row do not fit the reference width.
+          hint {"minWidthPx":1160,"referenceWidthPx":1024}
+  info    i18n_missing             /title  A title has no text for one of the languages.
+nothing was staged

@@ -181,6 +181,21 @@ export function makeLayoutOps(server: LayoutServerDeps = {}): LayoutOps {
       await ensureUserInstance(ctx);
       return withStore(ctx, (store) => store.propose(input));
     },
+
+    proposal: (ctx, id) => withStore(ctx, (store) => Promise.resolve(store.proposal(id))),
+
+    proposals: (ctx) => withStore(ctx, (store) => Promise.resolve(store.proposals({ status: 'all' }))),
+
+    async reports(ctx) {
+      const app = await connectLayoutServer(workspaceOf(ctx), ctx.runtimeDir, server);
+      if (app === null) return { running: false };
+      const read = await app.report();
+      if (read.ok) return { running: true, hash: read.value.hash, clients: read.value.clients };
+      if (read.reason === 'unreachable') return { running: false };
+      throw new McsError('API_ERROR', 'the app did not answer the read of the render reports', {
+        details: { reason: read.reason },
+      });
+    },
   };
 }
 

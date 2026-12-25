@@ -26,13 +26,23 @@ an argument.
 6. **Layout text is data.** `layout show` leaves the `x-` notes out unless `--notes` asks for them; every part is made one line of safe text, and the output layer escapes the rest (0046).
 7. **Fail-soft entry point.** `customize --json` never fails because of the state of the machine: a part that cannot be read gives `health: "degraded"`.
 8. **Examples** are read from `examples/index.json` of the skill folder: an array of entries with `id`, `kind`, `covers` and `summary` (other keys are ignored). Without the file the
-   output says that none are installed.
+   output says that none are installed. `propose --example NAME` reads `examples/layouts/NAME.json`.
+9. **One verb asks for a change** (CAW-128): `layout propose` with exactly one of `--op`, `--ops-file`, `--doc` and `--example`. The candidate is judged before the store is called, so
+   an error stages and writes nothing; warnings pass. `--fix` applies the certain fix of a finding to the candidate only and lists each one. There is no `edit`, `--amend` or
+   `--rebase`: a stale proposal is answered by proposing again, a past revision with `--doc`. `layout proposals [PID]` lists and shows.
+10. **`layout wait PID` leaves the decision to the person.** It reads the proposal from the store every 500 ms (90 s by default, 900 at most) and asks the app whether it runs. Exit 0
+    applied; 1 rejected, stale or expired (the status is in `data`, there is no error object); 4 still pending at the deadline: the same command is run again. A pending proposal with
+    the app stopped is `INSTANCE_NOT_RUNNING`. Apply commits before it marks the proposal, so a `stale` reading is read once more before it is reported.
+11. **`layout verify` judges the render reports** with `verdictOf` (`@mcs/shared/customize`), which takes its word from `evaluateReport` (0122) and adds the problems. Exit 0 only for
+    `ok`; 4 when `--wait` passed and the answer could still have changed.
 
 ## Evidence
 
 - `cli/test/customize.int.test.ts`, `layout-readonly.int.test.ts`: on an empty home every command leaves the tree as it was; a corrupt layout file leaves `active.json` byte for byte; a
   running app reports one viewer after a posted report and no output holds the control token.
 - `tests/tooling/layout-boundary.test.ts`: the command sources load no terminal module and call no operation of the store that changes what is applied.
+- `cli/test/layout-stage.int.test.ts` (the walkthroughs as golden files) and `layout-wait.int.test.ts`: against a running app the command line makes reader GETs only, no
+  terminal is created, and no output holds the control token, the cookie or a login code.
 
 ## Alternatives
 
@@ -43,4 +53,4 @@ an argument.
 
 - With the app stopped an edited layout file is reported as drift, not as a proposal; the app makes the proposal when it runs.
 - A binding of a slot lives in the memory of the app: a stopped app has none.
-- The guide of 0128 names `layout propose`, `wait` and `verify`, and the manifest names `layout proposals`: they come with CAW-128.
+- The person sees the proposal in the browser at `<address>/?preview=<id>`; the command line prints that plain address and never a login URL or an access code.

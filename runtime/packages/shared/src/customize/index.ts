@@ -16,3 +16,4 @@ export * from './registry-port.ts';
 export * from './schemas.ts';
 export * from './sources-port.ts';
 export * from './template.ts';
+export * from './verdict.ts';

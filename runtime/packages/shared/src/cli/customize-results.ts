@@ -2,8 +2,12 @@
 // of `@mcs/shared` stays as it is. All strict: an unknown key is an error of the program that wrote it.
 import { z } from 'zod';
 
+import { VERIFY_PROBLEM_CODES } from '../customize/verdict.ts';
+import { LayoutChangeSchema } from '../layout/diff.ts';
 import { LayoutDocumentSchema } from '../layout/document.ts';
+import { ProposalSchema } from '../layout/files.ts';
 import { FindingSchema } from '../layout/findings.ts';
+import { ClientReportSchema } from '../layout/report.ts';
 
 const Count = z.int().min(0);
 const Json = z.json();
@@ -216,3 +220,88 @@ export const LayoutStatusDataSchema = z.strictObject({
   slots: z.array(z.strictObject({ slot: z.string(), state: SlotStateSchema })),
 });
 export type LayoutStatusData = z.infer<typeof LayoutStatusDataSchema>;
+
+// ---- proposals, wait and verify ----------------------------------------------------------------------------------------
+
+export const ProposalViewSchema = z.strictObject({
+  id: z.string(),
+  status: ProposalSchema.shape.status,
+  source: ProposalSchema.shape.source,
+  base: z.strictObject({ id: z.string(), hash: LayoutHashText }),
+  /** The layout the change is for: the id of a new one, else the base. */
+  layout: z.string(),
+  /** `null` for an edited file that cannot be used. */
+  candidateHash: LayoutHashText.nullable(),
+  request: z.string(),
+  assumptions: z.array(z.string()),
+  changes: z.array(LayoutChangeSchema),
+  /** The permissions that applying adds. */
+  permissions: z.array(z.string()),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+});
+export type ProposalView = z.infer<typeof ProposalViewSchema>;
+
+/** How a wait ended. `waiting`: the deadline passed and the person has not decided. */
+export const LayoutWaitDataSchema = z.strictObject({
+  proposal: z.string(),
+  status: z.enum(['applied', 'rejected', 'expired', 'stale', 'waiting']),
+  /** Only a browser applies or rejects. */
+  by: z.enum(['browser']).nullable(),
+  layout: z.strictObject({ id: z.string(), hash: LayoutHashText, previousHash: LayoutHashText }).nullable(),
+  /** The entry of the history that the apply made. */
+  history: Count.nullable(),
+  waitedMs: Count,
+});
+export type LayoutWaitData = z.infer<typeof LayoutWaitDataSchema>;
+
+const PreviewSchema = z.strictObject({
+  /** The plain loopback address, never one with a code; `null` while the app is stopped. */
+  url: z.string().nullable(),
+});
+
+export const LayoutStageDataSchema = z.strictObject({
+  /** False when a finding refused the change, or when there is nothing to change. */
+  staged: z.boolean(),
+  unchanged: z.boolean(),
+  proposal: ProposalViewSchema.nullable(),
+  findings: z.array(FindingSchema),
+  /** The findings whose certain fix `--fix` applied to the candidate. */
+  autofixed: z.array(FindingSchema),
+  viewport: z.enum(LAYOUT_VIEWPORTS),
+  wireframe: z.string().nullable(),
+  preview: PreviewSchema,
+  /** The command to run now. */
+  next: z.string().nullable(),
+  /** With `--wait`. */
+  wait: LayoutWaitDataSchema.nullable(),
+});
+export type LayoutStageData = z.infer<typeof LayoutStageDataSchema>;
+
+export const LayoutProposalsDataSchema = z.strictObject({
+  proposals: z.array(ProposalViewSchema),
+  /** With an id: what that one proposal looks like. */
+  detail: z
+    .strictObject({
+      findings: z.array(FindingSchema),
+      viewport: z.enum(LAYOUT_VIEWPORTS),
+      wireframe: z.string().nullable(),
+      preview: PreviewSchema,
+    })
+    .nullable(),
+});
+export type LayoutProposalsData = z.infer<typeof LayoutProposalsDataSchema>;
+
+export const LayoutVerifyDataSchema = z.strictObject({
+  verdict: z.enum(['ok', 'degraded', 'mismatch', 'no_client']),
+  expect: LayoutHashText,
+  /** `--wait` passed and the answer could still have changed. */
+  timedOut: z.boolean(),
+  waitedMs: Count,
+  clients: z.array(ClientReportSchema),
+  problems: z.array(
+    z.strictObject({ code: z.enum(VERIFY_PROBLEM_CODES), panel: z.string().nullable(), message: z.string().max(200) }),
+  ),
+  notes: z.array(z.string()),
+});
+export type LayoutVerifyData = z.infer<typeof LayoutVerifyDataSchema>;

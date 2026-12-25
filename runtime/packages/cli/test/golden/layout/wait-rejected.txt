@@ -1,0 +1,2 @@
+proposal p-00000003  rejected by the person (exit 1)
+Ask them what to change; do not propose again on your own.

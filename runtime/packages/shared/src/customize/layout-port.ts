@@ -15,3 +15,7 @@ export * as LAYOUT_LIMITS from '../layout/limits.ts';
 export { OP_CATALOGUE, type OpCatalogueEntry } from '../layout/ops-catalogue.ts';
 export { LAYOUT_OP_NAMES, LayoutOpSchema, type LayoutOp } from '../layout/ops.ts';
 export { nearNames } from '../layout/parse.ts';
+export type { PanelCatalogue } from '../layout/catalogue.ts';
+export { matchHash } from '../layout/ids.ts';
+export { REPORT_TTL_MS } from '../layout/limits.ts';
+export { evaluateReport, type ClientReport, type PanelReport, type ReportVerdict } from '../layout/report.ts';

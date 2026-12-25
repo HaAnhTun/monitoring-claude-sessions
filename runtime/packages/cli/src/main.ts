@@ -479,6 +479,13 @@ const REGISTRY: readonly RegistryEntry[] = [
   { names: ['layout validate'], load: () => import('./commands/layout/validate.ts') },
   { names: ['layout status'], load: () => import('./commands/layout/status.ts') },
   // @wp-end CAW-127
+  // @wp-begin CAW-128
+  // the one way to propose a change, and the person's decision and the render reports looked at; nothing here applies
+  { names: ['layout propose'], load: () => import('./commands/layout/propose.ts') },
+  { names: ['layout proposals'], load: () => import('./commands/layout/proposals.ts') },
+  { names: ['layout wait'], load: () => import('./commands/layout/wait.ts') },
+  { names: ['layout verify'], load: () => import('./commands/layout/verify.ts') },
+  // @wp-end CAW-128
 ];
 
 /** The options of every command (01 6.2). `--config FILE` is not here: it is the legacy flat-config flag, or `init`'s seed. */
