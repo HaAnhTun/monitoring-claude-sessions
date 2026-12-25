@@ -129,8 +129,8 @@ While control is not off, the drawer says when a sign-in link was last made ("A 
 ## The audit
 
 `audit/control.jsonl` in the folder of the app, one line of metadata per request: number, time, grant id and name, verb, session name, outcome, and for a
-prompt its size and a keyed fingerprint. No line holds a prompt, a result, a note, a path, a cookie or a secret. Read-only calls are counted per grant and
-minute; every other call is its own line. Each line carries the hash of the one before it, the file rotates at 1 MiB and six older files are kept
+prompt its size and a keyed fingerprint. No line holds a prompt, a result, a note, a path, a cookie or a secret. Read-only calls, and refused calls that did nothing, are counted per grant,
+verb and outcome per minute; every other call is its own line. Each line carries the hash of the one before it, the file rotates at 1 MiB and six older files are kept
 ([ADR 0118](decisions/0118-control-audit-and-pause.md)). Read it with the "Activity" part of the drawer or `mcs term audit`. Every sign-in link is recorded,
 also while control is off.
 
@@ -153,7 +153,8 @@ also while control is off.
 - The 8 second guard and the unsent-input rule are estimates: half a typed line can still be joined with a prompt.
 - What the registry says while the folder trust question of `claude` is open was not measured, and another version of `claude` can change what is measured.
 - A session that a person started, and that a grant names, reads a settings file written while its turn runs; only the next prompt is refused.
-- A loop of refused calls fills the audit and can push older lines out of it (a grant is limited to 20 requests a second; Pause or Revoke ends it).
+- A loop of calls that succeed (a note set again and again, for one) fills the audit and can push older lines out of it (a grant is limited to 20 requests a second;
+  Pause or Revoke ends it).
 - A crash of the app drops the grants and leaves the started sessions running as ordinary sessions.
 
 The findings of the security audit of this release: [security-audit.md](security-audit.md).
