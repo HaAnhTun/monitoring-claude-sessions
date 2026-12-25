@@ -169,7 +169,7 @@ cổng; mỗi vấn đề có một dòng `fix:` gợi ý cách sửa. Xem thêm
 ## Phát triển
 
 Mã nguồn là một npm workspace trong `runtime/` (TypeScript: `shared`, `engine`, `server`, `cli`, `web`, `testkit`). Người dùng
-chạy bundle đã commit sẵn trong `skills/monitoring-claude-sessions/bundle/`; lập trình viên build từ mã nguồn.
+chạy bundle đã commit sẵn trong `skills/claude-agent-workspace/bundle/`; lập trình viên build từ mã nguồn.
 
 ```bash
 cd runtime
@@ -197,4 +197,4 @@ Chi tiết: [docs/development.md](docs/development.md) và [docs/architecture.md
 
 ## Giấy phép
 
-[MIT](LICENSE). Mã bên thứ ba được đóng gói: `skills/monitoring-claude-sessions/bundle/THIRD-PARTY-NOTICES.txt`.
+[MIT](LICENSE). Mã bên thứ ba được đóng gói: `skills/claude-agent-workspace/bundle/THIRD-PARTY-NOTICES.txt`.

@@ -217,7 +217,7 @@ describe('DOCUMENTED_ENV_VARS', () => {
   it('has no trace of the ignored bootstrap variable in the sources, the scripts and the launcher (ADR 0062 item 4)', () => {
     const name = ['MCS_LAUNCHER', 'NO_BOOTSTRAP'].join('_');
     const skillRoot = fileURLToPath(new URL('../../../../', import.meta.url));
-    const roots = ['skills/monitoring-claude-sessions/scripts', 'runtime/scripts'].map((r) => join(skillRoot, r));
+    const roots = ['skills/claude-agent-workspace/scripts', 'runtime/scripts'].map((r) => join(skillRoot, r));
     const packages = join(skillRoot, 'runtime/packages');
     for (const pkg of readdirSync(packages)) roots.push(join(packages, pkg, 'src'));
     const hits: string[] = [];
@@ -247,7 +247,7 @@ describe('DOCUMENTED_ENV_VARS', () => {
   it('has no trace of the ignored bootstrap variable in the sources, the scripts and the launcher (ADR 0062 item 4)', () => {
     const name = ['MCS_LAUNCHER', 'NO_BOOTSTRAP'].join('_');
     const skillRoot = fileURLToPath(new URL('../../../../', import.meta.url));
-    const roots = ['skills/monitoring-claude-sessions/scripts', 'runtime/scripts'].map((r) => join(skillRoot, r));
+    const roots = ['skills/claude-agent-workspace/scripts', 'runtime/scripts'].map((r) => join(skillRoot, r));
     const packages = join(skillRoot, 'runtime/packages');
     for (const pkg of readdirSync(packages)) roots.push(join(packages, pkg, 'src'));
     const hits: string[] = [];

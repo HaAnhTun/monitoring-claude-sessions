@@ -9,7 +9,7 @@ secrets): the page shows them, so the port must never be exposed. Decisions are 
 ```
 .claude-plugin/                 plugin.json and marketplace.json (the plugin "session-monitor", ADR 0061)
 install.mjs                     install path B: copies the skill folder into a skills folder
-skills/monitoring-claude-sessions/   the self-contained skill folder that both install paths ship (ADR 0062)
+skills/claude-agent-workspace/   the self-contained skill folder that both install paths ship (ADR 0062)
   SKILL.md                      how an agent operates the monitor
   scripts/mcs.mjs               the launcher (Node floor check, then the bundle or a checkout build)
   scripts/mcs-hook.mjs          stable hook entry point (`mcs hooks install` is opt-in)
@@ -136,7 +136,7 @@ built-in `node:sqlite` behind the single driver seam `engine/src/db/driver.ts` (
 
 | Goal | Edit |
 |---|---|
-| New monitor config key | `skills/monitoring-claude-sessions/config/defaults.json`, the schema in `engine/src/config`, `docs/configuration.md` and the skill's `reference/configuration.md` |
+| New monitor config key | `skills/claude-agent-workspace/config/defaults.json`, the schema in `engine/src/config`, `docs/configuration.md` and the skill's `reference/configuration.md` |
 | New runtime section key | `shared/src/config/runtime/<section>.ts` |
 | New state rule | `engine/src/lifecycle` and its tests, and its row of `ATTENTION_RULES` in `shared/src/attention.ts` |
 | New wait condition or event line | `shared/src/cli/watch.ts`, `shared/src/wait-machine.ts`, `npm run schemas`, the skill's `reference/events-and-wait.md` |

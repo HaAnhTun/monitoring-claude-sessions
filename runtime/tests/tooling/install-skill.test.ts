@@ -139,15 +139,16 @@ describe('install.mjs: install', () => {
     const r = run(INSTALLER, ['--dest', skills], env, root);
     expect(r.stderr).toBe('');
     expect(r.code).toBe(0);
+    expect(NAME).toBe('claude-agent-workspace');
     const target = join(skills, NAME);
     const source = join(REPO, 'skills', NAME);
     const copied = filesOf(target);
-    const marker = JSON.parse(Buffer.from(copied['.mcs-installed.json'] ?? '', 'base64').toString('utf8')) as {
+    const marker = JSON.parse(Buffer.from(copied['.caw-installed.json'] ?? '', 'base64').toString('utf8')) as {
       files: string[];
       version: string;
       installedAt: string;
     };
-    delete copied['.mcs-installed.json'];
+    delete copied['.caw-installed.json'];
     expect(copied).toEqual(filesOf(source));
     expect([...marker.files].sort()).toEqual(Object.keys(copied).sort());
     expect(marker.installedAt).toMatch(/Z$/);
@@ -170,7 +171,7 @@ describe('install.mjs: install', () => {
     const s = setup('default');
     const r = run(s.installer, [], s.env);
     expect(r.code).toBe(0);
-    expect(existsSync(join(s.env['CLAUDE_CONFIG_DIR'] ?? '', 'skills', NAME, '.mcs-installed.json'))).toBe(true);
+    expect(existsSync(join(s.env['CLAUDE_CONFIG_DIR'] ?? '', 'skills', NAME, '.caw-installed.json'))).toBe(true);
     const env = { ...s.env };
     delete env['CLAUDE_CONFIG_DIR'];
     const r2 = run(s.installer, [], env);
@@ -302,7 +303,7 @@ describe('install.mjs: refusals', () => {
     rmSync(s.target);
     const other = join(s.root, 'other');
     write(join(other, 'keep.txt'), 'keep\n');
-    write(join(other, '.mcs-installed.json'), '{}\n');
+    write(join(other, '.caw-installed.json'), '{}\n');
     write(join(other, 'SKILL.md'), SKILL_MD);
     makeJunction(s.target, other);
     for (const extra of [['--force'], ['--uninstall']]) {
@@ -338,7 +339,7 @@ describe('install.mjs: refusals', () => {
     for (const extra of [['--force'], ['--uninstall']]) {
       const r = run(s.installer, ['--dest', s.skills, ...extra], s.env);
       expect(r.code).toBe(1);
-      expect(r.stderr).toContain('.mcs-installed.json');
+      expect(r.stderr).toContain('.caw-installed.json');
     }
     expect(snapshotTree(s.skills)).toEqual(before);
   });
@@ -347,7 +348,7 @@ describe('install.mjs: refusals', () => {
     for (const sign of ['.git', 'runtime/package.json', '.claude-plugin']) {
       const s = setup(`sign-${sign.replace(/[./]/g, '_')}`);
       write(join(s.target, 'SKILL.md'), SKILL_MD);
-      write(join(s.target, '.mcs-installed.json'), '{}\n');
+      write(join(s.target, '.caw-installed.json'), '{}\n');
       if (sign === 'runtime/package.json') write(join(s.target, sign), '{}\n');
       else mkdirSync(join(s.target, sign));
       for (const extra of [['--force'], ['--uninstall']]) {
@@ -386,7 +387,7 @@ describe('install.mjs: uninstall', () => {
   it('refuses a marked folder whose SKILL.md is not this skill', () => {
     const s = setup('uninstall-name');
     write(join(s.target, 'SKILL.md'), '---\nname: something-else\n---\n');
-    write(join(s.target, '.mcs-installed.json'), '{}\n');
+    write(join(s.target, '.caw-installed.json'), '{}\n');
     const r = run(s.installer, ['--dest', s.skills, '--uninstall'], s.env);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('SKILL.md');

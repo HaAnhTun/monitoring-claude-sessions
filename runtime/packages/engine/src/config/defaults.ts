@@ -26,14 +26,14 @@ export function defaultRuntimeDir(): string {
 
 /**
  * The skill folder (ADR 0062) that holds `SKILL.md`, `config/defaults.json` and `runtime/defaults.json`: the folder around
- * `bundle/` when installed, `<repo>/skills/monitoring-claude-sessions` in a checkout.
+ * `bundle/` when installed, `<repo>/skills/claude-agent-workspace` in a checkout.
  */
 export function defaultSkillDir(): string {
   return layoutOfModule(import.meta.url).skillDir;
 }
 
 /**
- * The skill folder that belongs to a runtime folder: `<repo>/skills/monitoring-claude-sessions` when `runtimeDir` is the
+ * The skill folder that belongs to a runtime folder: `<repo>/skills/claude-agent-workspace` when `runtimeDir` is the
  * runtime workspace of a checkout (it has that sibling), otherwise the parent of `runtimeDir` (an installed skill whose
  * runtime folder sits inside it, or a test fixture laid out as `<skill>/runtime`).
  */

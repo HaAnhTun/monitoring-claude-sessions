@@ -168,7 +168,7 @@ database and port, and prints a `fix:` line for each problem. See [docs/troubles
 ## Development
 
 The sources are an npm workspace in `runtime/` (TypeScript: `shared`, `engine`, `server`, `cli`, `web`, `testkit`). Users run the
-committed bundle in `skills/monitoring-claude-sessions/bundle/`; developers build from the sources.
+committed bundle in `skills/claude-agent-workspace/bundle/`; developers build from the sources.
 
 ```bash
 cd runtime
@@ -195,4 +195,4 @@ More: [docs/development.md](docs/development.md) and [docs/architecture.md](docs
 
 ## License
 
-[MIT](LICENSE). Bundled third-party code: `skills/monitoring-claude-sessions/bundle/THIRD-PARTY-NOTICES.txt`.
+[MIT](LICENSE). Bundled third-party code: `skills/claude-agent-workspace/bundle/THIRD-PARTY-NOTICES.txt`.

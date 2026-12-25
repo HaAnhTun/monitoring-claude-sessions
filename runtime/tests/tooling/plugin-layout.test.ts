@@ -26,6 +26,9 @@ const BUNDLE_ENTRIES = [
   'web',
 ];
 
+/** The plugin name before the rename; its marketplace entry stays through the 5.x releases. */
+const FORMER_PLUGIN_NAME = 'session-monitor';
+
 /** The documented top-level entries of the skill folder (ADR 0062 item 1). */
 const SKILLDIR_ENTRIES = ['SKILL.md', 'config', 'runtime', 'scripts', 'bundle', 'reference'];
 
@@ -114,7 +117,16 @@ const runtimeVersion = readJson(join(RUNTIME, 'package.json'))['version'];
 describe('plugin.json', () => {
   it('has only the documented keys and no component key', () => {
     for (const key of Object.keys(plugin)) expect(PLUGIN_KEYS, `unexpected key ${key}`).toContain(key);
-    expect(plugin['name']).toBe('session-monitor');
+    expect(plugin['name']).toBe('agent-workspace');
+    expect(plugin['displayName']).toBe('Claude Agent Workspace');
+    expect(plugin['author']).toEqual({ name: 'Claude Agent Workspace contributors' });
+  });
+
+  it('differs from the skill id on purpose: a plugin name may not start with "claude-"', () => {
+    // `claude plugin validate` refuses a third-party plugin called claude-*; a skill folder may be called so (ADR 0105)
+    expect(SKILL_NAME).toBe('claude-agent-workspace');
+    expect(hasReservedName(SKILL_NAME)).toBe(true);
+    expect(plugin['name']).not.toBe(SKILL_NAME);
   });
 
   it('ships no hooks and no MCP registration', () => {
@@ -138,16 +150,32 @@ describe('plugin.json', () => {
 describe('marketplace.json', () => {
   it('has a valid name and an owner', () => {
     const name = marketplace['name'] as string;
+    expect(name).toBe('agent-workspace');
     expect(name).toMatch(/^[A-Za-z0-9._-]+$/);
     expect(RESERVED_MARKETPLACES).not.toContain(name);
     expect(hasReservedName(name)).toBe(false);
     const owner = marketplace['owner'] as { name?: unknown } | undefined;
-    expect(typeof owner?.name).toBe('string');
+    expect(owner?.name).toBe('Claude Agent Workspace contributors');
   });
 
-  it('lists exactly the plugin, from the skill folder, at the plugin version', () => {
+  it('lists the plugin and the deprecated entry of its old name, nothing else', () => {
     const plugins = marketplace['plugins'] as Record<string, unknown>[];
-    expect(plugins).toHaveLength(1);
+    expect(plugins.map((entry) => entry['name'])).toEqual([plugin['name'], FORMER_PLUGIN_NAME]);
+  });
+
+  it('keeps an installed plugin of the old name loading: same folder, marked deprecated, no version of its own', () => {
+    const plugins = marketplace['plugins'] as Record<string, unknown>[];
+    const former = plugins[1]!;
+    expect(former['source']).toBe(plugins[0]!['source']);
+    expect(former['description']).toMatch(/^Deprecated: /);
+    expect(former['description']).toContain(plugin['name'] as string);
+    // no version: `set-version` bumps only the entry of the plugin, and a second number would drift
+    expect(former).not.toHaveProperty('version');
+    expect(hasReservedName(FORMER_PLUGIN_NAME)).toBe(false);
+  });
+
+  it('lists the plugin from the skill folder, at the plugin version', () => {
+    const plugins = marketplace['plugins'] as Record<string, unknown>[];
     const entry = plugins[0]!;
     expect(entry['name']).toBe(plugin['name']);
     const source = entry['source'] as string;

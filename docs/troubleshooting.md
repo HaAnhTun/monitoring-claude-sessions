@@ -1,6 +1,6 @@
 # Troubleshooting
 
-The same table ships to agents as `skills/monitoring-claude-sessions/reference/troubleshooting.md`; keep both in step.
+The same table ships to agents as `skills/claude-agent-workspace/reference/troubleshooting.md`; keep both in step.
 Platform-specific results: [platform-support.md](platform-support.md).
 
 Start with `doctor [--task <slug>]`. It checks Node, the runtime (bundle integrity), the Claude home and, with a task, the

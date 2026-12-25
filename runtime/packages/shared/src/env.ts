@@ -51,17 +51,14 @@ export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
     readers: [
       'runtime/packages/cli/src/hook/main.ts',
       'runtime/packages/engine/src/external/launch-claude.ts',
-      'skills/monitoring-claude-sessions/scripts/mcs-hook.mjs',
+      'skills/claude-agent-workspace/scripts/mcs-hook.mjs',
     ],
   },
   {
     name: 'CAW_HOME',
     legacyName: 'MCS_HOME',
     scope: 'runtime',
-    readers: [
-      'runtime/packages/shared/src/protocol/routes.ts',
-      'skills/monitoring-claude-sessions/scripts/mcs-hook.mjs',
-    ],
+    readers: ['runtime/packages/shared/src/protocol/routes.ts', 'skills/claude-agent-workspace/scripts/mcs-hook.mjs'],
   },
   {
     name: 'CLAUDE_CONFIG_DIR',
@@ -79,13 +76,13 @@ export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
     name: 'CAW_LAUNCHER_MODE',
     legacyName: 'MCS_LAUNCHER_MODE',
     scope: 'runtime',
-    readers: ['skills/monitoring-claude-sessions/scripts/caw.mjs'],
+    readers: ['skills/claude-agent-workspace/scripts/caw.mjs'],
   },
   {
     name: 'CAW_DEBUG',
     legacyName: 'MCS_DEBUG',
     scope: 'runtime',
-    readers: ['runtime/packages/cli/src/main.ts', 'skills/monitoring-claude-sessions/scripts/caw.mjs'],
+    readers: ['runtime/packages/cli/src/main.ts', 'skills/claude-agent-workspace/scripts/caw.mjs'],
   },
   {
     name: 'MCS_TEST',

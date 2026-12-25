@@ -1,6 +1,6 @@
-// Install path (b) of ADR 0061 item 7: copies the self-contained skill folder `skills/monitoring-claude-sessions/` of this
-// checkout to `<CLAUDE_CONFIG_DIR or ~/.claude>/skills/monitoring-claude-sessions/` (or `<project>/.claude/skills/...`, or
-// `<dest>/monitoring-claude-sessions/`), for people who clone the repository instead of installing the plugin. Plain ESM,
+// Install path (b) of ADR 0061 item 7: copies the self-contained skill folder `skills/claude-agent-workspace/` of this
+// checkout to `<CLAUDE_CONFIG_DIR or ~/.claude>/skills/claude-agent-workspace/` (or `<project>/.claude/skills/...`, or
+// `<dest>/claude-agent-workspace/`), for people who clone the repository instead of installing the plugin. Plain ESM,
 // `node:*` imports only: it needs nothing but Node.
 //
 //   node install.mjs [--project <dir>] [--dest <skills dir>] [--force] [--dry-run] [--uninstall]
@@ -8,7 +8,7 @@
 // Exit codes: 0 done, 1 refused or failed, 2 usage. Safety rules: a destination is compared with the source by real paths
 // (links resolved) and refused when it equals, contains or lies inside the source folder or the checkout, when it is a link or a
 // file, or when its folder is a filesystem root; `--force` and `--uninstall` only touch a folder that holds the install marker
-// `.mcs-installed.json`, a `SKILL.md` named monitoring-claude-sessions, and no `.git`, `runtime/package.json` or
+// `.caw-installed.json`, a `SKILL.md` named claude-agent-workspace, and no `.git`, `runtime/package.json` or
 // `.claude-plugin`. A new copy is built in a temp sibling and renamed into place; with `--force` the old copy is renamed to
 // `<dest>.bak-<UTC stamp>` first and removed only after the launcher self-check (`scripts/caw.mjs --version`) of the new copy
 // passed (on a failure the new copy is removed and the old one renamed back). The marker is written as the last step.
@@ -29,17 +29,17 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const SKILL_NAME = 'monitoring-claude-sessions';
-export const MARKER = '.mcs-installed.json';
+export const SKILL_NAME = 'claude-agent-workspace';
+export const MARKER = '.caw-installed.json';
 /** The canonical launcher of the skill (CAW-04); the self-check runs it. `scripts/mcs.mjs` is only its alias. */
 export const LAUNCHER_FILE = 'caw.mjs';
 const CHECKOUT_SIGNS = ['.git', join('runtime', 'package.json'), '.claude-plugin'];
 
 const USAGE = [
   'usage: node install.mjs [--project <dir>] [--dest <skills dir>] [--force] [--dry-run] [--uninstall]',
-  '  default destination: <CLAUDE_CONFIG_DIR or ~/.claude>/skills/monitoring-claude-sessions',
-  '  --project <dir>   install into <dir>/.claude/skills/monitoring-claude-sessions',
-  '  --dest <dir>      install into <dir>/monitoring-claude-sessions',
+  `  default destination: <CLAUDE_CONFIG_DIR or ~/.claude>/skills/${SKILL_NAME}`,
+  `  --project <dir>   install into <dir>/.claude/skills/${SKILL_NAME}`,
+  `  --dest <dir>      install into <dir>/${SKILL_NAME}`,
   '  --force           replace an existing install (made by this script)',
   '  --dry-run         print the paths and every decision, write nothing',
   '  --uninstall       remove an install made by this script',
@@ -115,12 +115,12 @@ function lstatOrNull(path) {
   }
 }
 
-/** True when the folder holds a `SKILL.md` whose front matter says `name: monitoring-claude-sessions`. */
+/** True when the folder holds a `SKILL.md` whose front matter says `name:` with `SKILL_NAME`. */
 function hasSkillManifest(dir) {
   try {
     const text = readFileSync(join(dir, 'SKILL.md'), 'utf8');
     const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-    return front !== null && /^name:\s*monitoring-claude-sessions\s*$/m.test(front[1]);
+    return front !== null && new RegExp(`^name:\\s*${SKILL_NAME}\\s*$`, 'm').test(front[1]);
   } catch {
     return false;
   }

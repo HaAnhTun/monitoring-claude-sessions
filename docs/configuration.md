@@ -1,6 +1,6 @@
 # Configuration
 
-The same text ships to agents as `skills/monitoring-claude-sessions/reference/configuration.md`; keep both in step.
+The same text ships to agents as `skills/claude-agent-workspace/reference/configuration.md`; keep both in step.
 
 The configuration of a task lives in its workspace, `<repo>/.claude/monitor/tasks/<slug>/`. Change it with
 `configure --task <slug> --set KEY=JSON [--unset KEY] --reason TEXT` (validated as a whole, written atomically, audited;
@@ -360,12 +360,12 @@ A session does not get these variables of the server, unless `terminal.envKeep` 
 
 | Name                                           | Scope   | Read by                                                                                                                                                                                                                   |
 | ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CAW_DEBUG` (also `MCS_DEBUG`)                 | runtime | `runtime/packages/cli/src/main.ts`, `skills/monitoring-claude-sessions/scripts/caw.mjs`                                                                                                                                   |
+| `CAW_DEBUG` (also `MCS_DEBUG`)                 | runtime | `runtime/packages/cli/src/main.ts`, `skills/claude-agent-workspace/scripts/caw.mjs`                                                                                                                                       |
 | `CAW_ENV`                                      | runtime | `runtime/packages/engine/src/terminal/env.ts`                                                                                                                                                                             |
 | `CAW_FS_WATCH` (also `MCS_FS_WATCH`)           | runtime | `runtime/packages/engine/src/platform/watch-hint.ts`                                                                                                                                                                      |
-| `CAW_HOME` (also `MCS_HOME`)                   | runtime | `runtime/packages/shared/src/protocol/routes.ts`, `skills/monitoring-claude-sessions/scripts/mcs-hook.mjs`                                                                                                                |
-| `CAW_HOOK_DISABLE` (also `MCS_HOOK_DISABLE`)   | runtime | `runtime/packages/cli/src/hook/main.ts`, `runtime/packages/engine/src/external/launch-claude.ts`, `skills/monitoring-claude-sessions/scripts/mcs-hook.mjs`                                                                |
-| `CAW_LAUNCHER_MODE` (also `MCS_LAUNCHER_MODE`) | runtime | `skills/monitoring-claude-sessions/scripts/caw.mjs`                                                                                                                                                                       |
+| `CAW_HOME` (also `MCS_HOME`)                   | runtime | `runtime/packages/shared/src/protocol/routes.ts`, `skills/claude-agent-workspace/scripts/mcs-hook.mjs`                                                                                                                    |
+| `CAW_HOOK_DISABLE` (also `MCS_HOOK_DISABLE`)   | runtime | `runtime/packages/cli/src/hook/main.ts`, `runtime/packages/engine/src/external/launch-claude.ts`, `skills/claude-agent-workspace/scripts/mcs-hook.mjs`                                                                    |
+| `CAW_LAUNCHER_MODE` (also `MCS_LAUNCHER_MODE`) | runtime | `skills/claude-agent-workspace/scripts/caw.mjs`                                                                                                                                                                           |
 | `CAW_LNK_ARGS`                                 | runtime | `runtime/packages/engine/src/ops/autostart.ts`                                                                                                                                                                            |
 | `CAW_LNK_DESC`                                 | runtime | `runtime/packages/engine/src/ops/autostart.ts`                                                                                                                                                                            |
 | `CAW_LNK_PATH`                                 | runtime | `runtime/packages/engine/src/ops/autostart.ts`                                                                                                                                                                            |

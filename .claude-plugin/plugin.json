@@ -1,10 +1,10 @@
 {
-  "name": "session-monitor",
-  "displayName": "Session monitor",
+  "name": "agent-workspace",
+  "displayName": "Claude Agent Workspace",
   "version": "4.0.0",
-  "description": "Live, read-only view of running Claude Code sessions, subagents and workflows on a local loopback page.",
+  "description": "Optional Claude Code integration for Claude Agent Workspace: a skill that lets an agent start, check and monitor the local app and its monitor tasks.",
   "author": {
-    "name": "session-monitor contributors"
+    "name": "Claude Agent Workspace contributors"
   },
   "repository": "https://github.com/HaAnhTun/monitoring-claude-sessions",
   "license": "MIT",

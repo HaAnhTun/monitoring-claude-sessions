@@ -2,7 +2,7 @@
   "name": "@mcs/runtime",
   "version": "4.0.0",
   "private": true,
-  "description": "Runtime workspace of the monitoring-claude-sessions skill (engine, server, CLI, web UI).",
+  "description": "Runtime workspace of the claude-agent-workspace skill (engine, server, CLI, web UI).",
   "license": "UNLICENSED",
   "type": "module",
   "workspaces": [

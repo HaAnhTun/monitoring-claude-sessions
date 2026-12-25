@@ -35,7 +35,7 @@ Tests use temporary folders and synthetic Claude homes from `packages/testkit`, 
 
 ## The bundle
 
-Users run the committed bundle in `skills/monitoring-claude-sessions/bundle/`, so every change to runtime code must ship a
+Users run the committed bundle in `skills/claude-agent-workspace/bundle/`, so every change to runtime code must ship a
 rebuilt bundle in the same commit:
 
 ```bash
@@ -70,7 +70,7 @@ terminal suite (`npm run test:pty`) on one by hand when a machine is available.
 
 ## Running from a checkout
 
-The launcher `skills/monitoring-claude-sessions/scripts/mcs.mjs` runs the bundle when it exists. `MCS_LAUNCHER_MODE=dev` makes it
+The launcher `skills/claude-agent-workspace/scripts/mcs.mjs` runs the bundle when it exists. `MCS_LAUNCHER_MODE=dev` makes it
 run the checkout build (`runtime/packages/cli/dist/main.js`) instead, which needs `npm run build`. A running monitor executes the
 code it started with: after a change, `status --task <slug>` shows `outdated: true`; apply it with `restart --task <slug>`.
 

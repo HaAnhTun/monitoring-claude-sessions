@@ -12,7 +12,7 @@ import { McsError } from '@mcs/shared';
 import { hostPlatform, type HostPlatform } from './host.ts';
 
 /** The name of the skill folder (and of the skill in its `SKILL.md` frontmatter). */
-export const SKILL_FOLDER_NAME = 'monitoring-claude-sessions';
+export const SKILL_FOLDER_NAME = 'claude-agent-workspace';
 
 /** The canonical launcher in `<skillDir>/scripts` (CAW-04) and the legacy alias that calls it; both ship in every layout. */
 export const LAUNCHER_FILE = 'caw.mjs';

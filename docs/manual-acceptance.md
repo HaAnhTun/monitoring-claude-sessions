@@ -14,7 +14,7 @@ later and the open measurements; their time is not part of those minutes.
   starts (the app takes `claude` from the `PATH` of the console that starts it):
 
 ```bat
-doskey caw=node "%CD%\skills\monitoring-claude-sessions\scripts\caw.mjs" $*
+doskey caw=node "%CD%\skills\claude-agent-workspace\scripts\caw.mjs" $*
 rem only for the fake claude:
 node runtime\packages\testkit\assets\fake-claude.mjs --install "%TEMP%\fakebin"
 set "PATH=%TEMP%\fakebin;%PATH%"

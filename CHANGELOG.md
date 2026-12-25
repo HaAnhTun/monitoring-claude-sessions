@@ -101,7 +101,7 @@ Node only. A user machine needs nothing but Node 22.22 or newer.
 ### Added
 
 - **`node:sqlite`** replaces the native better-sqlite3 addon behind the single driver seam (ADR 0064): no native dependency left.
-- **Committed bundle.** Server, CLI and hook handler are bundled with rolldown into `skills/monitoring-claude-sessions/bundle/`
+- **Committed bundle.** Server, CLI and hook handler are bundled with rolldown into the `bundle/` folder of the skill
   with the prebuilt web UI and third-party notices; `npm run bundle:check` proves the bundle equals a fresh build (ADR 0063).
 - **Plugin and install script.** A Claude Code plugin and marketplace in this repository (`/plugin install
   session-monitor@session-monitor`) and `node install.mjs` for clones; both install the same self-contained skill folder (ADR 0061).

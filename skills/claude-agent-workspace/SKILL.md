@@ -1,5 +1,5 @@
 ---
-name: monitoring-claude-sessions
+name: claude-agent-workspace
 description: Use when the user wants to watch, monitor or get a live view of running Claude Code sessions, unattended `claude -p` runs, subagents or workflows (what each is doing now, token use, which have finished or failed, progress of a long chain) without interrupting them, or asks to set up, change, inspect, check or stop such a monitor.
 ---
 

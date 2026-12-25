@@ -93,7 +93,7 @@ describe('the launcher file names', () => {
     expect(layoutOfRuntimeDir(bundle).launcherPath).toBe(path.join(skillDir, 'scripts', LAUNCHER_FILE));
     const { runtime, skillDir: sourceSkill } = sourceTree();
     expect(layoutOfRuntimeDir(runtime).launcherPath).toBe(path.join(sourceSkill, 'scripts', LAUNCHER_FILE));
-    const skill = 'C:\\skills\\monitoring-claude-sessions';
+    const skill = 'C:\\skills\\claude-agent-workspace';
     const win = layoutOfRuntimeDir(`${skill}\\bundle`, scripted('win32', [`${skill}\\bundle\\mcs-server.mjs`]));
     expect(win.launcherPath).toBe(`${skill}\\scripts\\caw.mjs`);
     const posix = layoutOfRuntimeDir('/opt/s/bundle', scripted('linux', ['/opt/s/bundle/mcs-server.mjs']));
@@ -129,13 +129,17 @@ describe('layoutOfRuntimeDir', () => {
     expect(layoutOfRuntimeDir(bundle, fs).skillDir).toBe(skillDir);
   });
 
+  it('the skill folder of this build is claude-agent-workspace', () => {
+    expect(SKILL_FOLDER_NAME).toBe('claude-agent-workspace');
+  });
+
   it('a path with spaces and non-ASCII characters', () => {
     const { skillDir, bundle } = bundleTree('sp ace ñ 日本');
     expect(layoutOfRuntimeDir(bundle)).toEqual(bundleFields(skillDir, bundle));
   });
 
   it('a Windows drive path uses the win32 path module on any host', () => {
-    const skill = 'C:\\Program Files\\plugins\\cache\\session-monitor\\4.0.0\\skills\\monitoring-claude-sessions';
+    const skill = 'C:\\Program Files\\plugins\\cache\\agent-workspace\\4.0.0\\skills\\claude-agent-workspace';
     const bundle = `${skill}\\bundle`;
     const fs = scripted('win32', [`${bundle}\\mcs-server.mjs`]);
     expect(layoutOfRuntimeDir(bundle, fs)).toEqual(bundleFields(skill, bundle, path.win32));
@@ -150,7 +154,7 @@ describe('layoutOfRuntimeDir', () => {
   });
 
   it('a POSIX path uses the POSIX path module on any host', () => {
-    const skill = '/opt/claude/skills/monitoring-claude-sessions';
+    const skill = '/opt/claude/skills/claude-agent-workspace';
     const fs = scripted('linux', [`${skill}/bundle/mcs-server.mjs`]);
     expect(layoutOfRuntimeDir(`${skill}/bundle`, fs)).toEqual(bundleFields(skill, `${skill}/bundle`, path.posix));
     const src = scripted('darwin', ['/src/repo/runtime/packages/engine/package.json']);
