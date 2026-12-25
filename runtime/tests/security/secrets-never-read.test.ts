@@ -73,12 +73,14 @@ const CLAUDE_SETTINGS_READ_BY = ['packages/engine/src/terminal-control/launch-se
  * The layout store (ADR 0121) has a switch file of its own, `<instance>/customize/settings.json`. These files name that one
  * and no settings file of Claude Code; the tests of the layout code below prove it. A file is added here only for that
  * switch.
+ * `customize/guide.ts` names it in the list of the app's own files that nobody reads or edits by hand.
  */
 const LAYOUT_SWITCH_NAMED_IN = [
   'packages/engine/src/customize/paths.ts',
   'packages/engine/src/customize/settings.ts',
   'packages/engine/src/customize/store.ts',
   'packages/engine/src/customize/watcher.ts',
+  'packages/shared/src/customize/guide.ts',
   'packages/shared/src/layout/files.ts',
   'packages/shared/src/layout/json-schema.ts',
 ];
@@ -90,6 +92,7 @@ const LAYOUT_SWITCH_NAMED_IN = [
 const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
   'packages/engine/src/customize': [
     '@mcs/shared',
+    '@mcs/shared/customize',
     '@mcs/shared/layout',
     'node:crypto',
     'node:fs',
@@ -103,10 +106,41 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
     '../runtime/error-ring.ts',
     '../workspace/paths.ts',
   ],
-  'packages/shared/src/layout': ['zod', '../api/ids.ts', '../api/terminal.ts', '../api/time.ts', '../ids.ts'],
+  'packages/shared/src/layout': [
+    'zod',
+    '../api/entities.ts',
+    '../api/ids.ts',
+    '../api/terminal.ts',
+    '../api/time.ts',
+    '../ids.ts',
+  ],
+  // the guide of `customize` (ADR 0128), which the layout writer of the engine imports
+  'packages/shared/src/customize': [
+    'zod',
+    '../product.ts',
+    '../version.ts',
+    '../cli/customize-results.ts',
+    '../cli/watch.ts',
+    '../api/entities.ts',
+    '../api/ids.ts',
+    '../layout/builtin.ts',
+    '../layout/builtin-panels.generated.ts',
+    '../layout/catalogue.ts',
+    '../layout/document.ts',
+    '../layout/fields.ts',
+    '../layout/findings.ts',
+    '../layout/json.ts',
+    '../layout/json-schema.ts',
+    '../layout/limits.ts',
+    '../layout/local-text.ts',
+    '../layout/ops.ts',
+    '../layout/ops-catalogue.ts',
+    '../layout/panel-definition.ts',
+    '../layout/parse.ts',
+  ],
 };
-/** A module of the same folder. */
-const OWN_MODULE = /^\.\/[\w-]+\.ts$/;
+/** A module of the same folder; a generated one is a source of the folder too, and is scanned like the others. */
+const OWN_MODULE = /^\.\/[\w-]+(?:\.generated)?\.ts$/;
 const IMPORTED = /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
 /**
  * What code needs to find a Claude config directory without an import (the environment, its name, a loader that hides the

@@ -23,7 +23,7 @@ describe('the home documents', () => {
   it('gives CLAUDE.md the text itself until the import is proven, or the one import line', () => {
     expect(HOME_CLAUDE_STRATEGY).toBe('copy');
     expect(docs['CLAUDE.md']).toBe(docs['AGENTS.md']);
-    expect(homeDocsOf(CURRENT_GUIDE_CONTEXT, 'import')['CLAUDE.md']).toBe('@AGENTS.md\n');
+    expect(homeDocsOf(CURRENT_GUIDE_CONTEXT, 'include')['CLAUDE.md']).toBe('@AGENTS.md\n');
   });
 
   it.each([

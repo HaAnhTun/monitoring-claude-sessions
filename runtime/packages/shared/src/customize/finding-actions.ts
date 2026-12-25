@@ -22,7 +22,7 @@ export const FINDING_ACTIONS: Readonly<Record<FindingCode, FindingAction>> = {
   notes_too_large: rare('Shorten the x- notes.'),
   json_too_deep: rare('Flatten the JSON.'),
   config_too_large: rare('Shorten the config of that panel.'),
-  panel_ref_missing: rare('Add the panel to "panels" or remove it from "root".'),
+  panel_ref_missing: rare('Add the panel to "panels", or take it out of "root".'),
   panel_id_duplicate: rare('Place each panel id once.'),
   panel_unplaced: rare('Nothing: a hidden panel is kept.'),
   panel_limit: rare('Remove panels; see customize catalog limits.'),

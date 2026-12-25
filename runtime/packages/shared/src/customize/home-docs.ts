@@ -8,10 +8,10 @@ export type HomeDocName = (typeof HOME_DOC_NAMES)[number];
 export type HomeDocs = Readonly<Record<HomeDocName, string>>;
 
 /**
- * `import`: `CLAUDE.md` is the one line `@AGENTS.md`. `copy`: it holds the text itself. The import is not proven for a
+ * `include`: `CLAUDE.md` is the one line `@AGENTS.md`. `copy`: it holds the text itself. The include is not proven for a
  * headless run (probe S4 of CAW-108 has not been run), so `copy` is used until it is.
  */
-export type HomeClaudeStrategy = 'import' | 'copy';
+export type HomeClaudeStrategy = 'include' | 'copy';
 export const HOME_CLAUDE_STRATEGY: HomeClaudeStrategy = 'copy';
 
 export function homeDocsFrom(
@@ -20,7 +20,7 @@ export function homeDocsFrom(
   strategy: HomeClaudeStrategy = HOME_CLAUDE_STRATEGY,
 ): HomeDocs {
   const agents = `${fillMarkers(stripComments(template).join('\n'), markerValues(context)).trim()}\n`;
-  return { 'AGENTS.md': agents, 'CLAUDE.md': strategy === 'import' ? IMPORT_LINE : agents };
+  return { 'AGENTS.md': agents, 'CLAUDE.md': strategy === 'include' ? INCLUDE_LINE : agents };
 }
 
 /** `edited` is the same version with other bytes, or a file that says no version at all. */
@@ -28,8 +28,8 @@ export type HomeDocsState = 'current' | 'missing' | 'stale' | 'edited';
 
 const VERSION_LINE = /^\[customize contract \d+ \/ caw\.layout\/\d+ \/ \S+ \S+\]$/;
 
-/** `CLAUDE.md` of the `import` strategy: written by CAW, whatever version wrote it. */
-const IMPORT_LINE = '@AGENTS.md\n';
+/** `CLAUDE.md` of the `include` strategy: written by CAW, whatever version wrote it. */
+const INCLUDE_LINE = '@AGENTS.md\n';
 
 const firstLine = (text: string): string => text.split('\n', 1)[0] ?? '';
 
@@ -37,7 +37,7 @@ const firstLine = (text: string): string => text.split('\n', 1)[0] ?? '';
 export function homeDocState(existing: string | null, expected: string): HomeDocsState {
   if (existing === null) return 'missing';
   if (existing === expected) return 'current';
-  if (existing === IMPORT_LINE) return 'stale';
+  if (existing === INCLUDE_LINE) return 'stale';
   const line = firstLine(existing);
   return VERSION_LINE.test(line) && line !== firstLine(expected) ? 'stale' : 'edited';
 }
