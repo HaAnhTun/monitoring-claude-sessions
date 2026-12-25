@@ -1099,7 +1099,7 @@ function members(proto, table) {
 	}
 }
 /** Shadows a prototype member with an own value, so a getter that builds from the instance runs once. */
-function own$2(inst, key, value, enumerable = true) {
+function own$3(inst, key, value, enumerable = true) {
 	Object.defineProperty(inst, key, {
 		configurable: true,
 		writable: true,
@@ -1110,7 +1110,7 @@ function own$2(inst, key, value, enumerable = true) {
 }
 /** Like {@link own}, for a member that was never an own data property and has to stay out of `Object.keys`. */
 function hide(inst, key, value) {
-	return own$2(inst, key, value, false);
+	return own$3(inst, key, value, false);
 }
 /** Adds members a table derives from the instance: each builds on first read and shadows as own data, and assignment shadows the same way, as when these were own properties. */
 function derived(computes, table) {
@@ -1120,10 +1120,10 @@ function derived(computes, table) {
 			configurable: true,
 			enumerable: true,
 			get() {
-				return own$2(this, key, compute(this));
+				return own$3(this, key, compute(this));
 			},
 			set(value) {
-				own$2(this, key, value);
+				own$3(this, key, value);
 			}
 		});
 	}
@@ -1133,10 +1133,10 @@ function defineBound(proto, key, fn) {
 	Object.defineProperty(proto, key, {
 		configurable: true,
 		get() {
-			return this == null ? fn : own$2(this, key, fn.bind(this));
+			return this == null ? fn : own$3(this, key, fn.bind(this));
 		},
 		set(value) {
-			own$2(this, key, value);
+			own$3(this, key, value);
 		}
 	});
 }
@@ -2642,7 +2642,7 @@ var init_schemas$2 = __esmMin((() => {
 			return hide(this, "~standard", standardProps(this));
 		},
 		set "~standard"(value) {
-			own$2(this, "~standard", value);
+			own$3(this, "~standard", value);
 		}
 	});
 	toStandardResult = (r, ctx) => r.issues.length ? { issues: r.issues.map((iss) => finalizeIssue(iss, ctx, config())) } : { value: r.value };
@@ -6205,7 +6205,7 @@ var init_schemas$1 = __esmMin((() => {
 			});
 		},
 		set "~standard"(value) {
-			own$2(this, "~standard", value);
+			own$3(this, "~standard", value);
 		},
 		parse: function _parse(data, params) {
 			return parse(this, data, params, { callee: _parse });
@@ -6223,7 +6223,7 @@ var init_schemas$1 = __esmMin((() => {
 			return this?.safeParseAsync;
 		},
 		set spa(value) {
-			own$2(this, "spa", value);
+			own$3(this, "spa", value);
 		},
 		validate(data, params) {
 			return validate$1(this, data, params);
@@ -7066,13 +7066,264 @@ var init_time$1 = __esmMin((() => {
 
 //#endregion
 //#region packages/shared/src/env.ts
-var EVAL_READERS;
+/**
+* The legacy names that are set in `env` while their canonical name is not: the ones a person should rename. Names only,
+* never values; in registry order. A legacy name that its canonical name overrides is not in use.
+*/
+function legacyNamesInUse(env, vars = DOCUMENTED_ENV_VARS) {
+	const found = [];
+	for (const v of vars) {
+		if (v.legacyName === void 0) continue;
+		if (env[v.legacyName] !== void 0 && env[v.name] === void 0) found.push(v.legacyName);
+	}
+	return found;
+}
+var TEST_HOOKS, TERMINAL_ENV, AUTOSTART, BATCH_FILES, QA_CONFIG, QA_PLAYWRIGHT, LINK_PROBE, EVAL_READERS, CONTROL_CLIENT, CLI_KERNEL, DOCUMENTED_ENV_VARS;
 var init_env$1 = __esmMin((() => {
+	TEST_HOOKS = "runtime/packages/engine/src/runtime/test-hooks.ts";
+	TERMINAL_ENV = "runtime/packages/engine/src/terminal/env.ts";
+	AUTOSTART = "runtime/packages/engine/src/ops/autostart.ts";
+	BATCH_FILES = [
+		"start.bat",
+		"stop.bat",
+		"install-skill.bat"
+	];
+	QA_CONFIG = "runtime/packages/web/e2e/qa/global-setup.ts";
+	QA_PLAYWRIGHT = "runtime/packages/web/e2e/qa/playwright.config.ts";
+	LINK_PROBE = "runtime/packages/engine/test/link-real-claude.live.test.ts";
 	EVAL_READERS = [
 		"lib/guard.ts",
 		"paper.live.test.ts",
 		"probes.live.test.ts"
 	].map((file) => `runtime/packages/cli/test/evals/${file}`);
+	CONTROL_CLIENT = "runtime/packages/engine/src/terminal-control/client.ts";
+	CLI_KERNEL = "runtime/packages/cli/src/main.ts";
+	DOCUMENTED_ENV_VARS = [
+		{
+			name: "CAW_LOG_LEVEL",
+			legacyName: "MCS_LOG_LEVEL",
+			scope: "runtime",
+			readers: ["runtime/packages/engine/src/config/resolve.ts"]
+		},
+		{
+			name: "CAW_HOOK_DISABLE",
+			legacyName: "MCS_HOOK_DISABLE",
+			scope: "runtime",
+			readers: [
+				"runtime/packages/cli/src/hook/main.ts",
+				"runtime/packages/engine/src/external/launch-claude.ts",
+				"skills/claude-agent-workspace/scripts/mcs-hook.mjs"
+			]
+		},
+		{
+			name: "CAW_HOME",
+			legacyName: "MCS_HOME",
+			scope: "runtime",
+			readers: ["runtime/packages/shared/src/protocol/routes.ts", "skills/claude-agent-workspace/scripts/mcs-hook.mjs"]
+		},
+		{
+			name: "CLAUDE_CONFIG_DIR",
+			scope: "runtime",
+			readers: ["runtime/packages/engine/src/ingest/transcripts/discovery.ts"]
+		},
+		{
+			name: "CAW_FS_WATCH",
+			legacyName: "MCS_FS_WATCH",
+			scope: "runtime",
+			readers: ["runtime/packages/engine/src/platform/watch-hint.ts"]
+		},
+		{
+			name: "CAW_LAUNCHER_MODE",
+			legacyName: "MCS_LAUNCHER_MODE",
+			scope: "runtime",
+			readers: ["skills/claude-agent-workspace/scripts/caw.mjs"]
+		},
+		{
+			name: "CAW_DEBUG",
+			legacyName: "MCS_DEBUG",
+			scope: "runtime",
+			readers: ["runtime/packages/cli/src/main.ts", "skills/claude-agent-workspace/scripts/caw.mjs"]
+		},
+		{
+			name: "MCS_TEST",
+			scope: "test",
+			readers: [
+				TEST_HOOKS,
+				"runtime/packages/engine/src/hooks/installer/apply.ts",
+				"runtime/packages/engine/src/platform/elevation.ts"
+			]
+		},
+		{
+			name: "MCS_TEST_IGNORE_CONTROL",
+			scope: "test",
+			readers: [TEST_HOOKS]
+		},
+		{
+			name: "MCS_TEST_BOOT_HANG",
+			scope: "test",
+			readers: [TEST_HOOKS]
+		},
+		{
+			name: "MCS_TEST_INIT_CRASH",
+			scope: "test",
+			readers: [TEST_HOOKS]
+		},
+		{
+			name: "MCS_TEST_FAKE_TERMINALS",
+			scope: "test",
+			readers: [TEST_HOOKS]
+		},
+		{
+			name: "MCS_TEST_OPEN_FILE",
+			scope: "test",
+			readers: [TEST_HOOKS]
+		},
+		{
+			name: "MCS_TEST_FOLDER_PICKER",
+			scope: "test",
+			readers: [TEST_HOOKS]
+		},
+		{
+			name: "CAW_LNK_PATH",
+			scope: "runtime",
+			readers: [AUTOSTART]
+		},
+		{
+			name: "CAW_LNK_TARGET",
+			scope: "runtime",
+			readers: [AUTOSTART]
+		},
+		{
+			name: "CAW_LNK_ARGS",
+			scope: "runtime",
+			readers: [AUTOSTART]
+		},
+		{
+			name: "CAW_LNK_WORKDIR",
+			scope: "runtime",
+			readers: [AUTOSTART]
+		},
+		{
+			name: "CAW_LNK_DESC",
+			scope: "runtime",
+			readers: [AUTOSTART]
+		},
+		{
+			name: "CAW_ENV",
+			scope: "runtime",
+			readers: [TERMINAL_ENV]
+		},
+		{
+			name: "CAW_TERMINAL",
+			scope: "runtime",
+			readers: [TERMINAL_ENV, CLI_KERNEL]
+		},
+		{
+			name: "CAW_GRANT",
+			scope: "runtime",
+			readers: [CONTROL_CLIENT]
+		},
+		{
+			name: "CAW_NODE_PATH",
+			scope: "runtime",
+			readers: BATCH_FILES
+		},
+		{
+			name: "CAW_NO_PROMPT",
+			scope: "runtime",
+			readers: BATCH_FILES
+		},
+		{
+			name: "MCS_TEST_CASES",
+			scope: "test",
+			readers: ["runtime/packages/engine/src/lifecycle/properties.test.ts"]
+		},
+		{
+			name: "MCS_PERF_FACTOR",
+			scope: "test",
+			readers: ["runtime/packages/cli/test/hook.int.test.ts"]
+		},
+		{
+			name: "MCS_E2E_CLAUDE",
+			scope: "test",
+			readers: ["runtime/packages/engine/test/real-provider.int.test.ts"]
+		},
+		{
+			name: "CAW_REAL_CLAUDE",
+			scope: "test",
+			readers: [LINK_PROBE, ...EVAL_READERS]
+		},
+		{
+			name: "CAW_REAL_CLAUDE_PROMPT",
+			scope: "test",
+			readers: [LINK_PROBE]
+		},
+		{
+			name: "CAW_REAL_CLAUDE_TRUST",
+			scope: "test",
+			readers: [LINK_PROBE]
+		},
+		{
+			name: "MCS_SHOTS_DIR",
+			scope: "test",
+			readers: [QA_CONFIG]
+		},
+		{
+			name: "MCS_SHOTS_VIEWS",
+			scope: "test",
+			readers: [QA_CONFIG]
+		},
+		{
+			name: "MCS_SHOTS_VIEWPORTS",
+			scope: "test",
+			readers: [QA_CONFIG]
+		},
+		{
+			name: "MCS_SHOTS_THEMES",
+			scope: "test",
+			readers: [QA_CONFIG]
+		},
+		{
+			name: "MCS_SHOTS_LOCALES",
+			scope: "test",
+			readers: [QA_CONFIG]
+		},
+		{
+			name: "MCS_SHOTS_MODE",
+			scope: "test",
+			readers: [QA_CONFIG]
+		},
+		{
+			name: "MCS_PW_CHANNEL",
+			scope: "test",
+			readers: [QA_PLAYWRIGHT]
+		},
+		{
+			name: "MCS_DEV_API",
+			scope: "dev",
+			readers: ["runtime/packages/web/vite.config.ts"]
+		},
+		{
+			name: "MCS_WEB_DEV_PORT",
+			scope: "dev",
+			readers: ["runtime/packages/web/vite.config.ts"]
+		},
+		{
+			name: "MCS_WEB_PREVIEW_PORT",
+			scope: "dev",
+			readers: ["runtime/packages/web/vite.config.ts"]
+		},
+		{
+			name: "MCS_BUILD_ID",
+			scope: "dev",
+			readers: ["runtime/packages/web/vite.config.ts"]
+		},
+		{
+			name: "MCS_NATIVE_TARBALLS",
+			scope: "dev",
+			readers: ["runtime/scripts/native-stage.mjs"]
+		}
+	];
 }));
 
 //#endregion
@@ -7080,13 +7331,54 @@ var init_env$1 = __esmMin((() => {
 var PRODUCT_NAME, COMMAND, CLI_NAME;
 var init_product = __esmMin((() => {
 	PRODUCT_NAME = "Claude Agent Workspace";
-	COMMAND = { cli: "mcs" };
+	COMMAND = { cli: "caw" };
 	CLI_NAME = COMMAND.cli;
 }));
 
 //#endregion
 //#region packages/shared/src/protocol/env-names.ts
-var init_env_names = __esmMin((() => {}));
+/** Maps the canonical name of a variable to its legacy name. Throws for a name without the canonical prefix and rest. */
+function legacyEnvName(name) {
+	if (!name.startsWith("CAW_") || name.length === 4) throw new Error(`not a canonical environment variable name: it must start with ${ENV_PREFIX} and have a rest`);
+	return LEGACY_ENV_PREFIX + name.slice(4);
+}
+function own$2(env, key) {
+	return Object.prototype.hasOwnProperty.call(env, key) ? env[key] : void 0;
+}
+/** The first defined of the canonical name and its legacy name, with the name that supplied it. */
+function readEnvEntry(env, name) {
+	const legacyName = legacyEnvName(name);
+	const canonical = own$2(env, name);
+	if (canonical !== void 0) return {
+		value: canonical,
+		name,
+		legacy: false
+	};
+	const legacy = own$2(env, legacyName);
+	if (legacy !== void 0) return {
+		value: legacy,
+		name: legacyName,
+		legacy: true
+	};
+}
+/** The value of `readEnvEntry`, or `undefined` when neither name is defined. */
+function readEnv(env, name) {
+	return readEnvEntry(env, name)?.value;
+}
+/**
+* Sets the canonical name and the legacy name to the same value. A child process started by the product gets both, so a
+* hook handler copy or a child of an older version still sees the variable (07 section 4.3).
+*/
+function setEnvBoth(target, name, value) {
+	const legacyName = legacyEnvName(name);
+	target[name] = value;
+	target[legacyName] = value;
+}
+var ENV_PREFIX, LEGACY_ENV_PREFIX;
+var init_env_names = __esmMin((() => {
+	ENV_PREFIX = "CAW_";
+	LEGACY_ENV_PREFIX = "MCS_";
+}));
 
 //#endregion
 //#region packages/shared/src/files/instance.ts
@@ -9364,7 +9656,7 @@ var init_sanitize$1 = __esmMin((() => {
 //#region packages/shared/src/protocol/routes.ts
 /**
 * Project folder name Claude Code derives from a launch directory: every character outside `[A-Za-z0-9]` becomes `-`
-* (TS:1, `docs/research/transcript-survey.md`). Counted per UTF-16 unit, as the JavaScript original does.
+* (TS:1, ADR 0089). Counted per UTF-16 unit, as the JavaScript original does.
 */
 function sanitizeProjectName(directory) {
 	return directory.replace(/[^A-Za-z0-9]/g, "-");
@@ -9414,18 +9706,19 @@ function stripTrailingSeparators$2(path) {
 	return /^[A-Za-z]:$/.test(stripped) ? stripped + path.slice(end, end + 1) : stripped;
 }
 /**
-* The per-user monitor folder (02 2.6.1): `MCS_HOME` if it is absolute; else on Windows `%LOCALAPPDATA%/mcs`
-* (fallback `<home>/AppData/Local/mcs`); else `${XDG_STATE_HOME:-<home>/.local/state}/mcs`. A relative value of any of
-* the variables is ignored (the handler must never write below its working directory). Throws when no home can be
-* found.
+* The per-user monitor folder (02 2.6.1): `CAW_HOME` (or its legacy name `MCS_HOME`, when `CAW_HOME` is not defined) if
+* it is absolute; else on Windows `%LOCALAPPDATA%/mcs` (fallback `<home>/AppData/Local/mcs`); else
+* `${XDG_STATE_HOME:-<home>/.local/state}/mcs`. The default folder keeps the name `mcs` (ADR 0105). A relative value of any
+* of the variables is ignored (the handler must never write below its working directory); a relative or empty `CAW_HOME`
+* does not fall back to `MCS_HOME`. Throws when no home can be found.
 */
 function resolveMcsHome(env, options = {}) {
 	const win32 = options.win32 ?? hostIsWin32();
-	const explicit = env["MCS_HOME"];
+	const explicit = readEnv(env, "CAW_HOME");
 	if (explicit !== void 0 && explicit !== "" && isAbsolutePath(explicit, win32)) return stripTrailingSeparators$2(explicit);
 	const home = () => {
 		const found = options.homedir ?? (win32 ? env["USERPROFILE"] ?? env["HOME"] : env["HOME"]);
-		if (found === void 0 || found === "") throw new Error("resolveMcsHome: no home directory (set MCS_HOME)");
+		if (found === void 0 || found === "") throw new Error("resolveMcsHome: no home directory (set CAW_HOME)");
 		return stripTrailingSeparators$2(found);
 	};
 	if (win32) {
@@ -9438,6 +9731,7 @@ function resolveMcsHome(env, options = {}) {
 	return home() + "/.local/state/mcs";
 }
 var init_routes$1 = __esmMin((() => {
+	init_env_names();
 	init_sanitize$1();
 }));
 
@@ -12120,7 +12414,7 @@ var init_results = __esmMin((() => {
 	})) });
 	McpConfigResultSchema = strictObject({
 		task: string(),
-		/** The name the server gets in the client, `mcs-<task>`. */
+		/** The name the server gets in the client, `caw-<task>`. */
 		serverName: string(),
 		/** The server returns transcript text too (`--include-text`). */
 		includeText: boolean(),
@@ -15464,9 +15758,10 @@ function specRefusal(spec) {
 	return null;
 }
 /**
-* The environment of a child (security rule 3): the allow-list, `MCS_HOOK_DISABLE=1` (recursion guard), the extras of the
+* The environment of a child (security rule 3): the allow-list, the recursion guard `CAW_HOOK_DISABLE=1` under both its
+* spellings (ADR 0105), the extras of the
 * kind (git: no prompts, no optional locks; docker: the engine selectors), `LC_ALL=C` off Windows, then `extraEnv`.
-* Nothing else of the parent leaks: not `GIT_DIR`, not tokens, not `MCS_*`.
+* Nothing else of the parent leaks: not `GIT_DIR`, not tokens, not `CAW_*` or `MCS_*`.
 */
 function buildChildEnv(kind, extraEnv, source = process.env, platform = hostPlatform) {
 	const env = {};
@@ -15474,7 +15769,7 @@ function buildChildEnv(kind, extraEnv, source = process.env, platform = hostPlat
 		const value = source[name];
 		if (value !== void 0) env[name] = value;
 	}
-	env["MCS_HOOK_DISABLE"] = "1";
+	setEnvBoth(env, "CAW_HOOK_DISABLE", "1");
 	if (kind === "git") {
 		env["GIT_TERMINAL_PROMPT"] = "0";
 		env["GIT_OPTIONAL_LOCKS"] = "0";
@@ -15872,6 +16167,7 @@ function resolveExecutable(name) {
 var MAX_STDIN_BYTES, MAX_RUNNING, MAX_QUEUED, EXIT_GRACE_MS, MAX_TIMER_MS$6, ENV_ALLOW_LIST, DOCKER_PASSTHROUGH, counters, logSink, running$1, queue, RESOLVE_TTL_MS, RESOLVE_MISS_TTL_MS, realResolver;
 var init_exec = __esmMin((() => {
 	init_src$1();
+	init_protocol$1();
 	init_host$1();
 	MAX_STDIN_BYTES = 4096;
 	MAX_RUNNING = 2;
@@ -17318,7 +17614,8 @@ function tryCompileRegex(source, context) {
 }
 var PYTHON_SYNTAX_HINT, MODIFIER_REASON, GENERIC_REASON, FLAGS, BACKSLASH$5, OPEN_CLASS, CLOSE_CLASS, OPEN_GROUP, RegexCompileError;
 var init_compile = __esmMin((() => {
-	PYTHON_SYNTAX_HINT = "this looks like Python regex syntax; run `mcs migrate-workspace --task <slug>` (dry run first)";
+	init_src$1();
+	PYTHON_SYNTAX_HINT = `this looks like Python regex syntax; run \`${CLI_NAME} migrate-workspace --task <slug>\` (dry run first)`;
 	MODIFIER_REASON = "inline modifier groups such as (?i:...) are not supported; write the letter variants with classes";
 	GENERIC_REASON = "not a valid JavaScript regular expression";
 	FLAGS = {
@@ -17390,7 +17687,7 @@ function createWatchHintWith(deps, root, onHint, o = {}) {
 	let retryTimer;
 	let failures = 0;
 	let closed = false;
-	let disabled = deps.env("MCS_FS_WATCH") === "0" || isNetworkRoot(root, deps.platform);
+	let disabled = (deps.env("CAW_FS_WATCH") ?? deps.env(legacyEnvName("CAW_FS_WATCH"))) === "0" || isNetworkRoot(root, deps.platform);
 	const onEvent = (_eventType, filename) => {
 		if (closed || filename === null) return;
 		const file = path.join(root, filename);
@@ -17473,6 +17770,7 @@ function createWatchHint(root, onHint, o) {
 }
 var DEFAULT_DEBOUNCE_MS, DEFAULT_RETRY_MS;
 var init_watch_hint = __esmMin((() => {
+	init_protocol$1();
 	init_host$1();
 	DEFAULT_DEBOUNCE_MS = 100;
 	DEFAULT_RETRY_MS = 6e4;
@@ -17793,7 +18091,7 @@ var SKILL_FOLDER_NAME, LAUNCHER_FILE, BUNDLE_SERVER_FILE, BUNDLE_CLI_FILE, BUNDL
 var init_layout = __esmMin((() => {
 	init_src$1();
 	init_host$1();
-	SKILL_FOLDER_NAME = "monitoring-claude-sessions";
+	SKILL_FOLDER_NAME = "claude-agent-workspace";
 	LAUNCHER_FILE = "caw.mjs";
 	BUNDLE_SERVER_FILE = "mcs-server.mjs";
 	BUNDLE_CLI_FILE = "mcs-cli.mjs";
@@ -19557,13 +19855,13 @@ function defaultRuntimeDir() {
 }
 /**
 * The skill folder (ADR 0062) that holds `SKILL.md`, `config/defaults.json` and `runtime/defaults.json`: the folder around
-* `bundle/` when installed, `<repo>/skills/monitoring-claude-sessions` in a checkout.
+* `bundle/` when installed, `<repo>/skills/claude-agent-workspace` in a checkout.
 */
 function defaultSkillDir() {
 	return layoutOfModule(import.meta.url).skillDir;
 }
 /**
-* The skill folder that belongs to a runtime folder: `<repo>/skills/monitoring-claude-sessions` when `runtimeDir` is the
+* The skill folder that belongs to a runtime folder: `<repo>/skills/claude-agent-workspace` when `runtimeDir` is the
 * runtime workspace of a checkout (it has that sibling), otherwise the parent of `runtimeDir` (an installed skill whose
 * runtime folder sits inside it, or a test fixture laid out as `<skill>/runtime`).
 */
@@ -19699,7 +19997,7 @@ var init_defaults = __esmMin((() => {
 	init_layout();
 	MAX_CONFIG_BYTES = 16777216;
 	SUPPORTED_SCHEMA_VERSIONS = [1];
-	MIGRATE_HINT = "Run `mcs config migrate` to update the file explicitly, or update the skill.";
+	MIGRATE_HINT = `Run \`${CLI_NAME} config migrate\` to update the file explicitly, or update the skill.`;
 	UiSchema = looseObject({
 		theme: _enum([
 			"auto",
@@ -20093,7 +20391,7 @@ function compileConfigPatterns(source) {
 	if (failures.length > 0) {
 		const python = failures.some((f) => f.pythonSyntax);
 		throw new McsError("CONFIG_INVALID", failures.map((f) => `${f.where}: invalid regex (${f.message})`).join("; "), {
-			hint: python ? "Run `mcs migrate-workspace --task <slug>` (dry run first) to convert Python regex syntax." : "Write the pattern as a JavaScript regular expression (v flag rules; see reference/configuration.md in the skill folder).",
+			hint: python ? `Run \`${CLI_NAME} migrate-workspace --task <slug>\` (dry run first) to convert Python regex syntax.` : "Write the pattern as a JavaScript regular expression (v flag rules; see reference/configuration.md in the skill folder).",
 			details: { patterns: failures.map((f) => ({
 				where: f.where,
 				pythonSyntax: f.pythonSyntax
@@ -20427,9 +20725,9 @@ async function resolveConfig(i) {
 			overrides: runtimeFile.overrides
 		});
 	}
-	const envLevel = i.env["MCS_LOG_LEVEL"];
+	const envLevel = readEnvEntry(i.env, "CAW_LOG_LEVEL");
 	if (envLevel !== void 0) {
-		const overrides = { logLevel: parseLevel(envLevel, "MCS_LOG_LEVEL") };
+		const overrides = { logLevel: parseLevel(envLevel.value, envLevel.name) };
 		mergedR = mergeLayer(mergedR, overrides, R_MERGED);
 		layers.push({
 			source: "env",
@@ -20738,7 +21036,7 @@ function holds(lease, name) {
 }
 /** `WORKSPACE_BUSY` for a task mutex that stayed held; the details of the timeout (name, waited time) are kept. */
 function busyError(timeout) {
-	return new McsError("WORKSPACE_BUSY", "another mcs command is changing this task", {
+	return new McsError("WORKSPACE_BUSY", `another ${CLI_NAME} command is changing this task`, {
 		hint: "wait for the other command to finish, then try again",
 		details: {
 			...timeout.details,
@@ -21128,7 +21426,7 @@ async function readInstanceFile(ws, o = {}) {
 	const parsed = InstanceFileSchema.safeParse(plain);
 	if (!parsed.success) throw new McsError("WORKSPACE_INVALID", `instance.json is invalid: ${describeIssues(parsed.error.issues)}`);
 	if (o.allowSlugMismatch !== true && parsed.data.slug !== ws.slug) {
-		const repair = `mcs instances repair --task ${ws.slug}`;
+		const repair = `${CLI_NAME} instances repair --task ${ws.slug}`;
 		throw new McsError("IDENTITY_MISMATCH", `instance.json belongs to '${parsed.data.slug}' but sits in '${ws.slug}' (copied workspace?); run \`${repair}\``, { hint: repair });
 	}
 	return parsed.data;
@@ -21149,7 +21447,7 @@ async function readTaskFile(ws) {
 		value = (await readJsonFile(file)).value;
 	} catch (error) {
 		if (error instanceof McsError && error.code === "CONFIG_UNREADABLE") {
-			if (isMissingFileError(error.cause)) throw new McsError("TASK_NOT_FOUND", `no task.json in ${ws.dir}`, { hint: `mcs init --slug ${ws.slug}` });
+			if (isMissingFileError(error.cause)) throw new McsError("TASK_NOT_FOUND", `no task.json in ${ws.dir}`, { hint: `${CLI_NAME} init --slug ${ws.slug}` });
 			throw new McsError("WORKSPACE_INVALID", error.message, { cause: error });
 		}
 		throw error;
@@ -21451,7 +21749,7 @@ async function readSeed(file) {
 	if (value.k !== "obj") throw new McsError("CONFIG_INVALID", `invalid seed config ${file}: config must be a JSON object`);
 	if (getEntry(value, "schema_version") !== void 0) checkSchemaVersion(value, file, "config.json");
 	const unknown = value.v.map(([key]) => key).filter((key) => !key.startsWith("_") && !LEGACY_KEYS.includes(key));
-	if (unknown.length > 0) throw new McsError("CONFIG_INVALID", `invalid seed config ${file}: unknown key${unknown.length === 1 ? "" : "s"} ${unknown.map(quoteText).join(", ")}`, { hint: "init takes the keys of config.json only; set runtime keys with `mcs configure` afterwards." });
+	if (unknown.length > 0) throw new McsError("CONFIG_INVALID", `invalid seed config ${file}: unknown key${unknown.length === 1 ? "" : "s"} ${unknown.map(quoteText).join(", ")}`, { hint: `init takes the keys of config.json only; set runtime keys with \`${CLI_NAME} configure\` afterwards.` });
 	return value;
 }
 /** A lone surrogate cannot be written to a UTF-8 file (Python could not write it either), so it is refused up front. */
@@ -21627,7 +21925,7 @@ async function reuse(ws, request, o, clock) {
 	if (request.requested.length > 0) {
 		const differing = await differingKeys(ws, request.requested);
 		if (differing.length > 0) throw new McsError("WORKSPACE_EXISTS_CONFIG_DIFFERS", `task '${ws.slug}' already exists and its config.json differs from the requested options (${differing.join(", ")})`, {
-			hint: `use mcs configure --task ${ws.slug}`,
+			hint: `use ${CLI_NAME} configure --task ${ws.slug}`,
 			details: { keys: differing }
 		});
 	}
@@ -21752,7 +22050,7 @@ async function runHasFiles(ws) {
 }
 async function loadInstance(ws) {
 	const instance = await readInstanceFile(ws, { allowSlugMismatch: true });
-	if (instance === null) throw new McsError("INSTANCE_NOT_INITIALIZED", `${ws.dir} has no instance.json; there is no identity to repair`, { hint: `mcs init --slug ${ws.slug}` });
+	if (instance === null) throw new McsError("INSTANCE_NOT_INITIALIZED", `${ws.dir} has no instance.json; there is no identity to repair`, { hint: `${CLI_NAME} init --slug ${ws.slug}` });
 	return instance;
 }
 /** What `applyRepair` would do, without writing anything (the dry run of `mcs instances repair`). */
@@ -21838,7 +22136,7 @@ function applyRepair(ws, plan, o = {}) {
 	return withTaskMutex(ws, async () => {
 		const instance = await loadInstance(ws);
 		if (instance.instanceId !== plan.oldInstanceId) throw new McsError("IDENTITY_MISMATCH", `instance.json of '${ws.slug}' changed after the plan was made (it was ${plan.oldInstanceId.slice(0, 8)}, it is ${instance.instanceId.slice(0, 8)}); plan again`);
-		if (await (o.isRunning ?? defaultIsRunning(o.listRuntimeProcesses ?? listRuntimeProcesses))([plan.oldInstanceId, plan.newInstanceId])) throw new McsError("INSTANCE_RUNNING", `a runtime of instance ${plan.oldInstanceId.slice(0, 8)} is running; stop it first`, { hint: `mcs stop --task ${ws.slug}` });
+		if (await (o.isRunning ?? defaultIsRunning(o.listRuntimeProcesses ?? listRuntimeProcesses))([plan.oldInstanceId, plan.newInstanceId])) throw new McsError("INSTANCE_RUNNING", `a runtime of instance ${plan.oldInstanceId.slice(0, 8)} is running; stop it first`, { hint: `${CLI_NAME} stop --task ${ws.slug}` });
 		if (plan.moveData && plan.orphanedDir !== null) await moveDataAside(ws, plan.orphanedDir);
 		if (plan.removeState) await unlinkWithRetry(workspacePath(ws, "state.json"));
 		if (plan.removeRun) await clearRun(ws);
@@ -22032,7 +22330,7 @@ async function discover(ctx, deps = {}) {
 	lines.push(`tasks: ${tasks.length === 0 ? "(none)" : tasks.join(", ")}  [${ctx.root}]`);
 	const buildStatus = deps.buildStatus;
 	const build = buildStatus === void 0 ? "unknown" : await optionalPiece(ctx, "build", buildStatus, "unknown");
-	lines.push(`runtime: mcs ${RUNTIME_VERSION} (build ${build})`);
+	lines.push(`runtime: ${CLI_NAME} ${RUNTIME_VERSION} (build ${build})`);
 	const hooksSummary = deps.hooksSummary;
 	const hooks = hooksSummary === void 0 ? null : await optionalPiece(ctx, "hooks", hooksSummary, null);
 	lines.push(`hooks: ${hooks ?? "not installed"}`);
@@ -22092,7 +22390,7 @@ async function version(ctx, deps = {}) {
 		code,
 		node,
 		build,
-		text: `mcs ${RUNTIME_VERSION} (code ${code ?? "unknown"}, node ${node}, build ${build})`
+		text: `${CLI_NAME} ${RUNTIME_VERSION} (code ${code ?? "unknown"}, node ${node}, build ${build})`
 	};
 }
 var SESSION_LIMIT, CANDIDATE_LIMIT, PROMPT_CHARS, LF$11;
@@ -22746,11 +23044,11 @@ function dbFailure(error) {
 		cause: error
 	});
 	if (code === "db_migration_required") return new McsError("DB_UPGRADE_REQUIRED", error.message, {
-		hint: "run `mcs upgrade`",
+		hint: `run \`${CLI_NAME} upgrade\``,
 		cause: error
 	});
 	if (code === "db_identity_mismatch") return new McsError("IDENTITY_MISMATCH", error.message, {
-		hint: "run `mcs instances repair`",
+		hint: `run \`${CLI_NAME} instances repair\``,
 		cause: error
 	});
 	return new McsError("DB_ERROR", error.message, { cause: error });
@@ -22758,7 +23056,7 @@ function dbFailure(error) {
 /** `instance.json` of the workspace, or `INSTANCE_NOT_INITIALIZED` with the hint for a workspace from before 4.0. */
 async function requireInstance(ws) {
 	const instance = await readInstanceFile(ws);
-	if (instance === null) throw new McsError("INSTANCE_NOT_INITIALIZED", `task '${ws.slug}' has no instance.json; nothing was changed`, { hint: `a workspace from before 4.0 is converted by \`mcs migrate-workspace --task ${ws.slug}\` (a dry run first)` });
+	if (instance === null) throw new McsError("INSTANCE_NOT_INITIALIZED", `task '${ws.slug}' has no instance.json; nothing was changed`, { hint: `a workspace from before 4.0 is converted by \`${CLI_NAME} migrate-workspace --task ${ws.slug}\` (a dry run first)` });
 	return instance;
 }
 /** The refusal for a workspace whose monitor is alive: ours is stopped first, one this runtime did not start is left alone. */
@@ -22773,7 +23071,7 @@ function liveError(ws, probe, canRestart = false) {
 		details
 	});
 	return new McsError("INSTANCE_RUNNING", `a monitor runs '${ws.slug}' (${probe.state}); nothing was changed`, {
-		hint: `stop it first with \`mcs stop --task ${ws.slug}\`${canRestart ? ", or pass --restart" : ""}`,
+		hint: `stop it first with \`${CLI_NAME} stop --task ${ws.slug}\`${canRestart ? ", or pass --restart" : ""}`,
 		details
 	});
 }
@@ -22888,13 +23186,13 @@ async function verifyBackup(dir, manifest) {
 }
 /** One backup by id: `BACKUP_NOT_FOUND` for a name that is no backup id or a folder that is not there, `BACKUP_INVALID` for a damaged manifest. */
 async function loadBackup(ws, id) {
-	const notFound = new McsError("BACKUP_NOT_FOUND", `there is no backup '${id}' for task '${ws.slug}'`, { hint: `mcs backup list --task ${ws.slug}` });
+	const notFound = new McsError("BACKUP_NOT_FOUND", `there is no backup '${id}' for task '${ws.slug}'`, { hint: `${CLI_NAME} backup list --task ${ws.slug}` });
 	if (!BACKUP_ID_RE.test(id)) throw notFound;
 	const dir = path.join(backupsDirOf(ws), id);
 	assertNotLink(dir);
 	if ((await entryOf$2(dir))?.isDirectory() !== true) throw notFound;
 	const read = await readManifest$1(dir, id);
-	if (!read.ok) throw new McsError("BACKUP_INVALID", `backup ${id} cannot be used: ${read.problem}`, { hint: `mcs backup list --task ${ws.slug} --verify` });
+	if (!read.ok) throw new McsError("BACKUP_INVALID", `backup ${id} cannot be used: ${read.problem}`, { hint: `${CLI_NAME} backup list --task ${ws.slug} --verify` });
 	return {
 		id,
 		dir,
@@ -23009,7 +23307,7 @@ async function schemaVersionOf(file, fallback) {
 async function copyDatabaseViaServer(ws, instance, partial, deps) {
 	const dest = path.join(partial, DB_FILE);
 	const token = await controlTokenOf$1(ws);
-	if (token === null) throw new McsError("DB_ERROR", "the running server cannot be asked for a backup: it left no control token", { hint: `mcs doctor --task ${ws.slug}` });
+	if (token === null) throw new McsError("DB_ERROR", "the running server cannot be asked for a backup: it left no control token", { hint: `${CLI_NAME} doctor --task ${ws.slug}` });
 	const attempt = await (deps.control ?? requestControl)(controlAddressOf(instance.instanceId), {
 		v: 1,
 		op: "backup",
@@ -23021,7 +23319,7 @@ async function copyDatabaseViaServer(ws, instance, partial, deps) {
 	if (attempt.kind === "reply" && attempt.response.op === "backup") reply = attempt.response;
 	if (reply === null) {
 		const why = attempt.kind === "refusal" ? `it refused (${attempt.error})` : attempt.kind === "silent" ? `it did not answer (${attempt.reason})` : "its control channel is gone";
-		throw new McsError("DB_ERROR", `the running server did not make the backup: ${why}`, { hint: `mcs doctor --task ${ws.slug}` });
+		throw new McsError("DB_ERROR", `the running server did not make the backup: ${why}`, { hint: `${CLI_NAME} doctor --task ${ws.slug}` });
 	}
 	if ((await entryOf$2(dest))?.isFile() !== true) throw new McsError("DB_ERROR", "the running server reported a backup but left no file");
 	return {
@@ -23415,7 +23713,7 @@ function restoreFailure(error, ws, preRestoreId) {
 	const code = error instanceof McsError ? error.code : "DB_ERROR";
 	const reason = error instanceof McsError ? error.message : `restoring failed (${errorCode$1(error) ?? "error"})`;
 	return new McsError(code, `${reason}; the backup made before this restore is ${preRestoreId} and was kept`, {
-		hint: `mcs backup restore --task ${ws.slug} --id ${preRestoreId} --yes`,
+		hint: `${CLI_NAME} backup restore --task ${ws.slug} --id ${preRestoreId} --yes`,
 		details: { preRestoreBackup: preRestoreId },
 		cause: error
 	});
@@ -23431,7 +23729,7 @@ async function restore$1(ctx, input, deps = {}) {
 		const instance = await requireInstance(ws);
 		const target = await loadBackup(ws, input.id);
 		const manifest = target.manifest;
-		if (manifest.instanceId !== instance.instanceId) throw new McsError("BACKUP_INVALID", `backup ${target.id} belongs to another instance; it is not restored`, { hint: `mcs backup list --task ${ws.slug}` });
+		if (manifest.instanceId !== instance.instanceId) throw new McsError("BACKUP_INVALID", `backup ${target.id} belongs to another instance; it is not restored`, { hint: `${CLI_NAME} backup list --task ${ws.slug}` });
 		if (manifest.dbCopy === "none") throw new McsError("BACKUP_INVALID", `backup ${target.id} holds no database`);
 		const latest = latestSchemaVersion(migrationsOf(ctx, deps));
 		if (manifest.dbSchemaVersion > latest) throw new McsError("DB_NEWER_THAN_RUNTIME", `backup ${target.id} holds schema version ${String(manifest.dbSchemaVersion)}, newer than this runtime supports (${String(latest)})`, { hint: "restore it with a runtime that is at least as new" });
@@ -23509,7 +23807,7 @@ function restoreLines(result) {
 		`pre-restore backup: ${result.preRestoreBackup ?? "-"} (restore it to undo this)`
 	];
 	if (result.pruned.length > 0) lines.push(`removed ${String(result.pruned.length)} older backups: ${result.pruned.join(", ")}`);
-	if (result.upgradeNeeded) lines.push(`the restored database is older than this runtime: run \`mcs upgrade --task ${result.task}\``);
+	if (result.upgradeNeeded) lines.push(`the restored database is older than this runtime: run \`${CLI_NAME} upgrade --task ${result.task}\``);
 	return lines;
 }
 var PARTIAL_SUFFIX, MANIFEST_FILE, DB_FILE, DB_WAL, DB_SHM, DB_FILES, REFERENCE_FILES, ALLOWED_PATHS, BACKUP_ID_RE, RENAME_BUDGET_MS$1, RETRY_CODES, TOKEN_RE$1, PROTECTED_REASONS, DIGEST_CHUNK_BYTES, SQLITE_MAGIC, SQLITE_HEADER_BYTES, USER_VERSION_OFFSET;
@@ -24286,7 +24584,7 @@ function migrateLines$1(result) {
 			`migrated task '${result.task}':`,
 			...stepLines,
 			`backup: ${result.backup === null ? "-" : folderName(result.backup)}`,
-			...result.restartNeeded ? ["restart the server (mcs restart) to read the migrated files"] : [],
+			...result.restartNeeded ? [`restart the server (${CLI_NAME} restart) to read the migrated files`] : [],
 			...result.pruned.length > 0 ? [`removed ${String(result.pruned.length)} older backups: ${result.pruned.join(", ")}`] : []
 		];
 	}
@@ -45994,7 +46292,7 @@ function workspaceOf(instanceDir) {
 async function readIdentity(ws) {
 	try {
 		const instance = await readInstanceFile(ws);
-		if (instance === null) throw new McsError("WORKSPACE_INVALID", `${ws.dir} has no instance.json`, { hint: `mcs init --slug ${ws.slug}` });
+		if (instance === null) throw new McsError("WORKSPACE_INVALID", `${ws.dir} has no instance.json`, { hint: `${CLI_NAME} init --slug ${ws.slug}` });
 		await readTaskFile(ws);
 		return instance;
 	} catch (error) {
@@ -51733,9 +52031,9 @@ function buildEnv(source, o) {
 }
 /**
 * The environment for a new `claude` session in the in-app terminal. Removed, unless named in `keep`: `CLAUDE_CODE_*`, `CLAUDECODE`,
-* `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `MCS_HOOK_DISABLE` and the identity of the parent terminal (`WT_SESSION`, `TMUX`
-* and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere; `CAW_GRANT` always. Set: the
-* terminal variables,
+* `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `CAW_HOOK_DISABLE` and `MCS_HOOK_DISABLE`, and the identity of the parent
+* terminal (`WT_SESSION`, `TMUX` and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere;
+* `CAW_GRANT` always. Set: the terminal variables,
 * `CAW_ENV=1`, and `CAW_TERMINAL` when `terminalName` is a session name. Dropped because no child can receive them: an undefined
 * value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins, because
 * node-pty builds the environment block from the keys and would pass both. Everything else passes through. The input is not
@@ -51752,7 +52050,7 @@ function buildTerminalEnv(source, o) {
 }
 /**
 * The environment of a window of the person's own terminal (CAW-145, ADR 0136): the same strip of the Claude markers as the
-* terminal (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, `MCS_HOOK_DISABLE`, unless named in `keep`), but the colour
+* terminal (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, both hook switches, unless named in `keep`), but the colour
 * variables stay as the person set them and `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set (the terminal of the person sets
 * its own). Everything else, `PATH` first, passes through. `NoDefaultCurrentDirectoryInExePath` is set like in the terminal. An
 * inherited session marker is removed: the window is not a terminal of the app.
@@ -51767,13 +52065,15 @@ function buildNativeEnv(source, o) {
 var foldsCase, STRIPPED_PREFIX, STRIPPED_NAMES, TERMINAL_ONLY_STRIPPED, MARKERS, NEVER_INHERITED, NO_DEFAULT_CWD, FIXED;
 var init_env = __esmMin((() => {
 	init_src$1();
+	init_protocol$1();
 	init_limits();
 	foldsCase = (platform) => platform === "win32";
 	STRIPPED_PREFIX = "CLAUDE_CODE_";
 	STRIPPED_NAMES = /* @__PURE__ */ new Set([
 		"CLAUDECODE",
 		"CLAUDE_SESSION_ID",
-		"MCS_HOOK_DISABLE"
+		"CAW_HOOK_DISABLE",
+		legacyEnvName("CAW_HOOK_DISABLE")
 	]);
 	TERMINAL_ONLY_STRIPPED = /* @__PURE__ */ new Set([
 		"NO_COLOR",
@@ -59225,15 +59525,15 @@ function secondsText(ms) {
 	return String(Math.round(ms / 100) / 10);
 }
 /**
-* The environment of the server process. A task instance runs with `MCS_HOOK_DISABLE=1` (its own hooks must not feed back
-* into it); a user instance runs without it, whatever the caller has set, because the `claude` processes of its terminal
+* The environment of the server process. A task instance runs with `CAW_HOOK_DISABLE=1`, under both its spellings (its own
+* hooks must not feed back into it); a user instance runs without either, whatever the caller has set, because the `claude` processes of its terminal
 * descend from the server and their hooks are the person's (06 1.7).
 */
 function childEnv(env, kind) {
 	const out = {};
-	for (const [name, value] of Object.entries(env)) if (value !== void 0) out[name] = value;
-	if (kind === "user") delete out["MCS_HOOK_DISABLE"];
-	else out["MCS_HOOK_DISABLE"] = "1";
+	const dropped = kind === "user" ? ["CAW_HOOK_DISABLE", legacyEnvName("CAW_HOOK_DISABLE")] : [];
+	for (const [name, value] of Object.entries(env)) if (value !== void 0 && !dropped.includes(name)) out[name] = value;
+	if (kind !== "user") setEnvBoth(out, "CAW_HOOK_DISABLE", "1");
 	return out;
 }
 /**
@@ -59249,7 +59549,7 @@ async function resolveTarget(ctx, task, mode) {
 		ws: await openWorkspace(ctx, DEFAULT_SLUG),
 		created: false
 	};
-	if (mode === "existing") throw new McsError("TASK_NOT_FOUND", "no default instance (use --task)", { hint: "pass --task <slug>; `mcs start` creates the default workspace" });
+	if (mode === "existing") throw new McsError("TASK_NOT_FOUND", "no default instance (use --task)", { hint: `pass --task <slug>; \`${CLI_NAME} start\` creates the default workspace` });
 	await init(ctx, {
 		name: DEFAULT_NAME,
 		slug: DEFAULT_SLUG
@@ -59381,18 +59681,18 @@ async function followOtherStart(ctx, e, ws, first, timeoutMs) {
 	const deadline = e.now() + timeoutMs;
 	let probe = first;
 	while (probe.state === "starting") {
-		if (e.now() >= deadline) throw new McsError("START_TIMEOUT", `the runtime that was starting (${describePid$1(probe.pid)}) did not become healthy within ${secondsText(timeoutMs)} s`, { hint: `mcs doctor --task ${ws.slug}` });
+		if (e.now() >= deadline) throw new McsError("START_TIMEOUT", `the runtime that was starting (${describePid$1(probe.pid)}) did not become healthy within ${secondsText(timeoutMs)} s`, { hint: `${CLI_NAME} doctor --task ${ws.slug}` });
 		await e.sleep(POLL_MS);
 		probe = await e.probe(ws, { runtimeDir: ctx.runtimeDir });
 	}
 	if (probe.state === "running") return probe;
-	throw new McsError("START_FAILED", `the runtime that was starting (${describePid$1(first.pid)}) did not become ready (${probe.state})`, { hint: `mcs doctor --task ${ws.slug}` });
+	throw new McsError("START_FAILED", `the runtime that was starting (${describePid$1(first.pid)}) did not become ready (${probe.state})`, { hint: `${CLI_NAME} doctor --task ${ws.slug}` });
 }
 function checkDatabase(e, ws) {
 	const peek = e.peekDb(workspacePath(ws, "data", "monitor.db"));
 	if (peek === null) return;
 	if (peek.userVersion > peek.latest) throw new McsError("DB_NEWER_THAN_RUNTIME", `the database of '${ws.slug}' is at schema version ${String(peek.userVersion)}, newer than this runtime supports (${String(peek.latest)})`, { hint: "start it with a runtime that is at least as new" });
-	if (peek.userVersion > 0 && peek.userVersion < peek.latest) throw new McsError("DB_UPGRADE_REQUIRED", `the database of '${ws.slug}' is at schema version ${String(peek.userVersion)}, older than this runtime (${String(peek.latest)})`, { hint: `mcs upgrade --task ${ws.slug} --restart` });
+	if (peek.userVersion > 0 && peek.userVersion < peek.latest) throw new McsError("DB_UPGRADE_REQUIRED", `the database of '${ws.slug}' is at schema version ${String(peek.userVersion)}, older than this runtime (${String(peek.latest)})`, { hint: `${CLI_NAME} upgrade --task ${ws.slug} --restart` });
 }
 /**
 * `ops.lifecycle.start` (01 4.7): resolves (or creates, or adopts) the workspace, validates the configuration and the
@@ -59438,9 +59738,9 @@ async function start(ctx, input = {}, deps = {}) {
 		return startedOutcome(base, "already-running", probe, message, warnings);
 	}
 	if (probe.state === "unmanaged-running") throw unmanagedRunning(ws, probe);
-	if (probe.state === "stopping") throw new McsError("START_FAILED", `runtime ${describePid$1(probe.pid)} is still stopping`, { hint: `run \`mcs doctor --task ${ws.slug}\`` });
+	if (probe.state === "stopping") throw new McsError("START_FAILED", `runtime ${describePid$1(probe.pid)} is still stopping`, { hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\`` });
 	if (probe.state === "unhealthy") throw new McsError("START_FAILED", `runtime ${describePid$1(probe.pid)} answers its control channel but not HTTP`, {
-		hint: `run \`mcs doctor --task ${ws.slug}\` or \`mcs restart --task ${ws.slug}\``,
+		hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\` or \`${CLI_NAME} restart --task ${ws.slug}\``,
 		details: { state: probe.state }
 	});
 	return launch(ctx, e, ws, base, message, warnings, input, startTimeoutMs, instanceKindOf(instance));
@@ -59482,7 +59782,7 @@ async function launch(ctx, e, ws, base, message, warnings, input, timeoutMs, kin
 				await e.sleep(10);
 				continue;
 			}
-			throw new McsError("START_FAILED", `cannot start the runtime process (${watch.failure ?? "no pid"})`, { hint: `mcs doctor --task ${ws.slug}` });
+			throw new McsError("START_FAILED", `cannot start the runtime process (${watch.failure ?? "no pid"})`, { hint: `${CLI_NAME} doctor --task ${ws.slug}` });
 		}
 		if (watch.exit !== null) return afterEarlyExit(ctx, e, ws, base, message, warnings, watch.exit, timeoutMs);
 		const probe = await e.probe(ws, { runtimeDir: ctx.runtimeDir });
@@ -59523,7 +59823,7 @@ async function afterEarlyExit(ctx, e, ws, base, message, warnings, exit, timeout
 		}
 		if (probe.state === "unmanaged-running") throw unmanagedRunning(ws, probe);
 	}
-	throw await failedStart(ws, `runtime exited during start (${exitName(exit.code, exit.signal)})`, `mcs doctor --task ${ws.slug}`, { exitCode: exit.code });
+	throw await failedStart(ws, `runtime exited during start (${exitName(exit.code, exit.signal)})`, `${CLI_NAME} doctor --task ${ws.slug}`, { exitCode: exit.code });
 }
 /** 01 4.7 step 11: the child is ours with certainty, so it is killed without a marker check. */
 async function timedOut(e, ws, pid, timeoutMs) {
@@ -59534,7 +59834,7 @@ async function timedOut(e, ws, pid, timeoutMs) {
 	}
 	const tail = await bootLogTail(ws);
 	throw new McsError("START_TIMEOUT", [`runtime did not become healthy within ${secondsText(timeoutMs)} s`, ...tail].join(LF$5), {
-		hint: `mcs doctor --task ${ws.slug}`,
+		hint: `${CLI_NAME} doctor --task ${ws.slug}`,
 		details: {
 			pid,
 			timeoutMs
@@ -59686,9 +59986,9 @@ function forcedReasonOf(attempt) {
 }
 async function stopRuntime(ctx, e, ws, instance, probe, waitMs, config, guard) {
 	const pid = probe.pid;
-	if (pid === null || !isValidPid(pid)) throw new McsError("STOP_FAILED", "hung runtime without a known pid", { hint: `run \`mcs doctor --task ${ws.slug}\`` });
+	if (pid === null || !isValidPid(pid)) throw new McsError("STOP_FAILED", "hung runtime without a known pid", { hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\`` });
 	const instanceId = instance?.instanceId ?? probe.identity?.instanceId ?? null;
-	if (instanceId === null) throw new McsError("STOP_FAILED", `cannot tell which instance pid ${String(pid)} belongs to`, { hint: `run \`mcs doctor --task ${ws.slug}\`` });
+	if (instanceId === null) throw new McsError("STOP_FAILED", `cannot tell which instance pid ${String(pid)} belongs to`, { hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\`` });
 	const user = guard.kind === "user";
 	let census = NO_TERMINALS;
 	let forcedReason = null;
@@ -59737,8 +60037,8 @@ async function stopRuntime(ctx, e, ws, instance, probe, waitMs, config, guard) {
 }
 async function forceStop(ctx, e, ws, instanceId, probe, pid, reason, config, kill) {
 	const line = await e.processes.commandLineOf(pid);
-	if (line === null) throw new McsError("NOT_OUR_PROCESS", `the command line of pid ${String(pid)} could not be read; nothing was killed`, { hint: `run \`mcs doctor --task ${ws.slug}\`` });
-	if (!hasRuntimeMarker(line, instanceId)) throw new McsError("NOT_OUR_PROCESS", `pid ${String(pid)} does not carry this instance's runtime marker; nothing was killed`, { hint: `run \`mcs doctor --task ${ws.slug}\`` });
+	if (line === null) throw new McsError("NOT_OUR_PROCESS", `the command line of pid ${String(pid)} could not be read; nothing was killed`, { hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\`` });
+	if (!hasRuntimeMarker(line, instanceId)) throw new McsError("NOT_OUR_PROCESS", `pid ${String(pid)} does not carry this instance's runtime marker; nothing was killed`, { hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\`` });
 	await (kill.tree ? e.processes.forceKillTree(pid) : e.processes.forceKill(pid));
 	if (!await e.processes.waitForExit(pid, FORCED_KILL_WAIT_MS)) throw new McsError("STOP_FAILED", `pid ${String(pid)} still alive after stop request`);
 	await removeStateOf(ws, pid);
@@ -59874,7 +60174,7 @@ async function buildReport(ctx, e, ws, instance, probe) {
 	};
 }
 function hintOf(ws, probe) {
-	if (probe.state === "unhealthy") return probe.identity === null ? `a runtime holds the control channel but does not answer; run \`mcs stop --task ${ws.slug}\` (it verifies the process before it kills)` : `runtime ${describePid$1(probe.pid)} answers its control channel but not HTTP; run \`mcs doctor --task ${ws.slug}\` or \`mcs restart --task ${ws.slug}\``;
+	if (probe.state === "unhealthy") return probe.identity === null ? `a runtime holds the control channel but does not answer; run \`${CLI_NAME} stop --task ${ws.slug}\` (it verifies the process before it kills)` : `runtime ${describePid$1(probe.pid)} answers its control channel but not HTTP; run \`${CLI_NAME} doctor --task ${ws.slug}\` or \`${CLI_NAME} restart --task ${ws.slug}\``;
 	if (probe.state === "starting") return "the runtime is starting; run status again in a moment";
 	if (probe.state === "stopping") return "the runtime is stopping";
 	if (probe.state === "unmanaged-running") return `a monitor that was not started by this runtime runs here (${unmanagedWhere(probe)}); stop it with the tool that started it`;
@@ -59944,7 +60244,7 @@ async function verify$1(ctx, input = {}, deps = {}) {
 	const instance = await readInstanceFile(ws);
 	const probe = await e.probe(ws, { runtimeDir: ctx.runtimeDir });
 	if (probe.state === "unmanaged-running") throw unmanagedRunning(ws, probe);
-	if (probe.state !== "running" || probe.url === null) throw new McsError("INSTANCE_NOT_RUNNING", `no healthy monitor for this target (state file: ${workspacePath(ws, "state.json")})`, { hint: `mcs start --task ${ws.slug}` });
+	if (probe.state !== "running" || probe.url === null) throw new McsError("INSTANCE_NOT_RUNNING", `no healthy monitor for this target (state file: ${workspacePath(ws, "state.json")})`, { hint: `${CLI_NAME} start --task ${ws.slug}` });
 	const url = probe.url;
 	const expected = instance?.instanceId ?? probe.identity?.instanceId ?? null;
 	const problems = [];
@@ -60021,7 +60321,7 @@ async function serveForeground(ctx, input = {}, deps = {}) {
 	if (input.stateFile !== void 0) warnings.push(`--state-file is ignored by the Node runtime (it always uses ${workspacePath(ws, "state.json")})`);
 	const probe = await e.probe(ws, { runtimeDir: ctx.runtimeDir });
 	if (probe.state === "unmanaged-running") throw unmanagedRunning(ws, probe);
-	if (isLiveState(probe.state)) throw new McsError("INSTANCE_RUNNING", `the instance '${ws.slug}' is already running (${describePid$1(probe.pid)}, ${probe.state})`, { hint: `mcs stop --task ${ws.slug}` });
+	if (isLiveState(probe.state)) throw new McsError("INSTANCE_RUNNING", `the instance '${ws.slug}' is already running (${describePid$1(probe.pid)}, ${probe.state})`, { hint: `${CLI_NAME} stop --task ${ws.slug}` });
 	const config = await resolveConfig({
 		workspace: ws,
 		env: ctx.env,
@@ -60080,9 +60380,9 @@ async function serveForeground(ctx, input = {}, deps = {}) {
 		for (const { signal, handler } of handlers) e.signals.off(signal, handler);
 	}
 	await opening.catch(() => void 0);
-	if ("failure" in outcome) throw new McsError("START_FAILED", `cannot start the runtime process (${outcome.failure})`, { hint: `mcs doctor --task ${ws.slug}` });
+	if ("failure" in outcome) throw new McsError("START_FAILED", `cannot start the runtime process (${outcome.failure})`, { hint: `${CLI_NAME} doctor --task ${ws.slug}` });
 	if (outcome.code !== 0) throw new McsError("START_FAILED", `runtime exited (${exitName(outcome.code, outcome.signal)})`, {
-		hint: `mcs doctor --task ${ws.slug}`,
+		hint: `${CLI_NAME} doctor --task ${ws.slug}`,
 		details: { exitCode: outcome.code }
 	});
 	return {
@@ -60159,7 +60459,7 @@ var init_lifecycle = __esmMin((() => {
 	};
 	SESSION_PAGES_MAX = 5;
 	SESSION_PAGE_SIZE = 200;
-	outdatedHint = (slug) => `the runtime code changed since this instance started: run \`mcs restart --task ${slug}\` (or \`mcs upgrade --task ${slug} --restart\` when the database needs an upgrade)`;
+	outdatedHint = (slug) => `the runtime code changed since this instance started: run \`${CLI_NAME} restart --task ${slug}\` (or \`${CLI_NAME} upgrade --task ${slug} --restart\` when the database needs an upgrade)`;
 	VERIFY_ENDPOINTS = [
 		{
 			path: "/api/v3/health",
@@ -60447,8 +60747,9 @@ function needsTask(id, ws) {
 function configOf(ctx, ws, deps) {
 	return check$1(ctx, ws === null ? {} : { task: ws.slug }, deps);
 }
-var NODE_FLOOR, DISK_FREE_MIN_BYTES, TRANSCRIPTS_SAMPLE, TRANSCRIPT_TAIL_BYTES, LF$4, nodeDoctorSeams, ok, fail$1, nodeVersion, nodeSqlite, runtimeLayout, bundleIntegrity, claudeHome, scopeFactsOf, transcriptsDir, transcriptsParse, mcsHomeWritable, diskFree, configValid, portFree, workspaceWritable, instanceIdentity, databaseIntegrity, stateCurrent, runtimeOutdated, workspaceGitignored, OPEN_GROUPS, workspacePermissions, hooksScope, hooksDefault, BUILTIN_CHECKS;
+var NODE_FLOOR, DISK_FREE_MIN_BYTES, TRANSCRIPTS_SAMPLE, TRANSCRIPT_TAIL_BYTES, LF$4, nodeDoctorSeams, ok, fail$1, nodeVersion, nodeSqlite, runtimeLayout, bundleIntegrity, claudeHome, scopeFactsOf, transcriptsDir, transcriptsParse, mcsHomeWritable, diskFree, READ_BY_OLD_HOOK_COPIES, envLegacyNames, configValid, portFree, workspaceWritable, instanceIdentity, databaseIntegrity, stateCurrent, runtimeOutdated, workspaceGitignored, OPEN_GROUPS, workspacePermissions, hooksScope, hooksDefault, BUILTIN_CHECKS;
 var init_doctor_checks = __esmMin((() => {
+	init_src$1();
 	init_protocol$1();
 	init_resolve();
 	init_driver();
@@ -60653,7 +60954,7 @@ var init_doctor_checks = __esmMin((() => {
 	scopeFactsOf = /* @__PURE__ */ new WeakMap();
 	transcriptsDir = async (e) => {
 		if ((await scopeOf$1(e)).all) return await e.seams.exists(projectsRoot(e.ctx.env)) ? ok("transcripts.dir", "projects folder of the Claude home found: every project is read") : fail$1("transcripts.dir", "warn", "no projects folder in the Claude home", "run Claude Code once, or set CLAUDE_CONFIG_DIR to its folder");
-		return await transcriptsDirOf(e) === null ? fail$1("transcripts.dir", "warn", "no transcripts folder for this repository", "run a Claude Code session in the repository, or set transcripts_dir with `mcs configure`") : ok("transcripts.dir", "transcripts folder found");
+		return await transcriptsDirOf(e) === null ? fail$1("transcripts.dir", "warn", "no transcripts folder for this repository", `run a Claude Code session in the repository, or set transcripts_dir with \`${CLI_NAME} configure\``) : ok("transcripts.dir", "transcripts folder found");
 	};
 	transcriptsParse = async (e) => {
 		const id = "transcripts.parse";
@@ -60688,7 +60989,7 @@ var init_doctor_checks = __esmMin((() => {
 	};
 	mcsHomeWritable = async (e) => {
 		const id = "mcshome.writable";
-		const fix = "make the folder writable, or set MCS_HOME to a writable absolute folder";
+		const fix = "make the folder writable, or set CAW_HOME to a writable absolute folder";
 		let home;
 		try {
 			home = resolveMcsHome(e.ctx.env, { win32: e.seams.platform === "win32" });
@@ -60701,12 +61002,26 @@ var init_doctor_checks = __esmMin((() => {
 			if (up === probe) break;
 			probe = up;
 		}
-		return await e.seams.writable(probe) ? ok(id, probe === home ? "MCS_HOME is writable" : "MCS_HOME can be created") : fail$1(id, "error", "MCS_HOME is not writable", fix);
+		return await e.seams.writable(probe) ? ok(id, probe === home ? "CAW_HOME is writable" : "CAW_HOME can be created") : fail$1(id, "error", "CAW_HOME is not writable", fix);
 	};
 	diskFree = async (e) => {
 		const free = await e.seams.freeBytes(e.ws?.dir ?? e.ctx.repo);
 		const gib = (free / 1024 ** 3).toFixed(1);
 		return free >= DISK_FREE_MIN_BYTES ? ok("disk.free", `${gib} GiB free`) : fail$1("disk.free", "warn", `${gib} GiB free (below 1 GiB)`, "free disk space on the drive of the workspace");
+	};
+	READ_BY_OLD_HOOK_COPIES = ["MCS_HOME", "MCS_HOOK_DISABLE"];
+	envLegacyNames = (e) => {
+		const id = "env.legacy-names";
+		const found = legacyNamesInUse(e.ctx.env);
+		if (found.length === 0) return Promise.resolve(ok(id, "no old variable name in use"));
+		const renames = found.map((old) => ({
+			old,
+			name: ENV_PREFIX + old.slice(LEGACY_ENV_PREFIX.length)
+		}));
+		const detail = renames.map(({ old, name }) => `${old} is set; the name ${name} replaces it (the old name still works in 5.x)`).join("; ");
+		const steps = renames.map(({ old, name }) => `set ${name} instead of ${old}`).join(", ");
+		const refresh = found.some((old) => READ_BY_OLD_HOOK_COPIES.includes(old)) ? `; if hooks are installed, then run \`${CLI_NAME} hooks install --yes\` so that the hook copy reads the new name` : "";
+		return Promise.resolve(fail$1(id, "warn", detail, `${steps} where the variable is defined${refresh}`));
 	};
 	configValid = async (e) => {
 		const id = "config.valid";
@@ -60714,7 +61029,7 @@ var init_doctor_checks = __esmMin((() => {
 			const result = await e.config();
 			return ok(id, `configuration of ${result.source} is valid (${String(result.regex.checked)} regexes)`);
 		} catch (error) {
-			return fail$1(id, "error", messageOf$2(error), `mcs check --task ${e.ws?.slug ?? "<slug>"}, then fix the file it names`);
+			return fail$1(id, "error", messageOf$2(error), `${CLI_NAME} check --task ${e.ws?.slug ?? "<slug>"}, then fix the file it names`);
 		}
 	};
 	portFree = async (e) => {
@@ -60729,7 +61044,7 @@ var init_doctor_checks = __esmMin((() => {
 		}
 		const probe = await e.probe();
 		if (isLiveState(probe.state) && probe.port === port) return ok(id, `port ${String(port)} is held by this instance`);
-		return await e.seams.canBind(port) ? ok(id, `port ${String(port)} is free`) : fail$1(id, "warn", `port ${String(port)} is in use by another process`, `stop the other process, or choose another port: mcs configure --task ${e.ws.slug} --set port=<n>`);
+		return await e.seams.canBind(port) ? ok(id, `port ${String(port)} is free`) : fail$1(id, "warn", `port ${String(port)} is in use by another process`, `stop the other process, or choose another port: ${CLI_NAME} configure --task ${e.ws.slug} --set port=<n>`);
 	};
 	workspaceWritable = async (e) => {
 		const id = "workspace.writable";
@@ -60741,9 +61056,9 @@ var init_doctor_checks = __esmMin((() => {
 		if (e.ws === null) return ok(id, "no task selected (skipped)");
 		try {
 			const instance = await readInstanceFile(e.ws);
-			return instance === null ? fail$1(id, "warn", "no instance.json (not initialized for the Node runtime)", `mcs init --slug ${e.ws.slug}`) : ok(id, `instance ${instance.instanceId.slice(0, 8)}`);
+			return instance === null ? fail$1(id, "warn", "no instance.json (not initialized for the Node runtime)", `${CLI_NAME} init --slug ${e.ws.slug}`) : ok(id, `instance ${instance.instanceId.slice(0, 8)}`);
 		} catch (error) {
-			return fail$1(id, "error", messageOf$2(error), `mcs instances repair --task ${e.ws.slug}`);
+			return fail$1(id, "error", messageOf$2(error), `${CLI_NAME} instances repair --task ${e.ws.slug}`);
 		}
 	};
 	databaseIntegrity = async (e) => {
@@ -60751,7 +61066,7 @@ var init_doctor_checks = __esmMin((() => {
 		if (e.ws === null) return ok(id, "no task selected (skipped)");
 		const file = workspacePath(e.ws, "data", "monitor.db");
 		if (!await e.seams.exists(file)) return ok(id, "no database yet");
-		const fix = `mcs stop --task ${e.ws.slug}, then restore a backup or rebuild the database`;
+		const fix = `${CLI_NAME} stop --task ${e.ws.slug}, then restore a backup or rebuild the database`;
 		try {
 			const answer = e.seams.quickCheck(file);
 			return answer === "ok" ? ok(id, "quick_check ok") : fail$1(id, "error", `quick_check: ${answer}`, fix);
@@ -60768,9 +61083,9 @@ var init_doctor_checks = __esmMin((() => {
 			case "starting":
 			case "stopping":
 			case "stopped": return ok(id, probe.state);
-			case "unhealthy": return fail$1(id, "warn", `unhealthy: ${probe.reason}`, `mcs restart --task ${e.ws.slug}`);
+			case "unhealthy": return fail$1(id, "warn", `unhealthy: ${probe.reason}`, `${CLI_NAME} restart --task ${e.ws.slug}`);
 			case "stale":
-			case "foreign-pid": return fail$1(id, "warn", `${probe.state}: ${probe.reason}`, `mcs stop --task ${e.ws.slug}`);
+			case "foreign-pid": return fail$1(id, "warn", `${probe.state}: ${probe.reason}`, `${CLI_NAME} stop --task ${e.ws.slug}`);
 			case "unmanaged-running": return fail$1(id, "warn", `${probe.state}: ${probe.reason}`, "stop that monitor with the tool that started it");
 		}
 	};
@@ -60781,7 +61096,7 @@ var init_doctor_checks = __esmMin((() => {
 		const running = probe.identity?.codeStamp;
 		if (!isLiveState(probe.state) || running === void 0) return ok(id, "no running runtime");
 		const stamp = await e.seams.codeStamp(e.ctx.runtimeDir);
-		return stamp === null || stamp === running ? ok(id, "the running runtime is current") : fail$1(id, "warn", "the runtime code changed since this instance started", `mcs restart --task ${e.ws.slug}`);
+		return stamp === null || stamp === running ? ok(id, "the running runtime is current") : fail$1(id, "warn", "the runtime code changed since this instance started", `${CLI_NAME} restart --task ${e.ws.slug}`);
 	};
 	workspaceGitignored = async (e) => {
 		const id = "workspace.gitignored";
@@ -60815,7 +61130,7 @@ var init_doctor_checks = __esmMin((() => {
 		if (e.ws === null) return ok(id, "no task selected (skipped)");
 		const facts = await scopeOf$1(e);
 		if (!facts.all) return ok(id, "one repository: hooks and transcripts agree");
-		return facts.hooksEnabled ? fail$1(id, "warn", "hooks are enabled, but this instance reads every project and gets no hook events", `turn the hooks off: mcs hooks disable --task ${e.ws.slug}`) : ok(id, "every project is read from the transcripts; hooks are off");
+		return facts.hooksEnabled ? fail$1(id, "warn", "hooks are enabled, but this instance reads every project and gets no hook events", `turn the hooks off: ${CLI_NAME} hooks disable --task ${e.ws.slug}`) : ok(id, "every project is read from the transcripts; hooks are off");
 	};
 	hooksDefault = () => Promise.resolve({
 		id: "hooks",
@@ -60837,6 +61152,7 @@ var init_doctor_checks = __esmMin((() => {
 		["port.free", portFree],
 		["workspace.writable", workspaceWritable],
 		["mcshome.writable", mcsHomeWritable],
+		["env.legacy-names", envLegacyNames],
 		["instance.identity", instanceIdentity],
 		["database.integrity", databaseIntegrity],
 		["state.current", stateCurrent],
@@ -60865,7 +61181,7 @@ function failedCheck(id, detail) {
 		ok: false,
 		level: "warn",
 		detail,
-		fix: "run again with MCS_DEBUG=1 and report the message"
+		fix: "run again with CAW_DEBUG=1 and report the message"
 	};
 }
 function messageOf$1(error) {
@@ -60962,21 +61278,26 @@ var init_doctor$1 = __esmMin((() => {
 //#region packages/engine/src/external/launch-claude.ts
 /**
 * Arguments for a `claude` child that must not be observed: our `--settings` first, then `args` unchanged. `env` carries
-* `MCS_HOOK_DISABLE=1`, the switch every hook handler checks before it does anything (02 2.2 step 2). Calling it on its
-* own output returns the same arguments.
+* `CAW_HOOK_DISABLE=1` and its legacy spelling `MCS_HOOK_DISABLE=1`, the switch every hook handler checks before it does
+* anything (02 2.2 step 2; a handler copy of an older version reads only the legacy one). Calling it on its own output
+* returns the same arguments.
 */
 function claudeArgsWithoutHooks(args) {
+	const alreadyDisabled = args[0] === "--settings" && args[1] === "{\"disableAllHooks\":true}";
+	const env = {};
+	setEnvBoth(env, "CAW_HOOK_DISABLE", "1");
 	return {
-		args: args[0] === "--settings" && args[1] === "{\"disableAllHooks\":true}" ? [...args] : [
+		args: alreadyDisabled ? [...args] : [
 			"--settings",
 			DISABLE_ALL_HOOKS_SETTINGS,
 			...args
 		],
-		env: { MCS_HOOK_DISABLE: "1" }
+		env
 	};
 }
 var DISABLE_ALL_HOOKS_SETTINGS;
 var init_launch_claude = __esmMin((() => {
+	init_protocol$1();
 	DISABLE_ALL_HOOKS_SETTINGS = "{\"disableAllHooks\":true}";
 }));
 
@@ -61894,7 +62215,7 @@ async function inspectCopy(file) {
 	if (info.isSymbolicLink()) return { kind: "link" };
 	if (!info.isFile()) throw hooksFailed("SCRIPT_COPY_FAILED", "something that is not a file is where the stable copy of the hook script goes", {
 		details: { path: normalizePath(file) },
-		hint: "remove it, or point MCS_HOME elsewhere"
+		hint: "remove it, or point CAW_HOME elsewhere"
 	});
 	try {
 		return {
@@ -61917,7 +62238,7 @@ function guard$1(input) {
 	assertNotRealInTest({
 		env: input.env,
 		targets: [{
-			label: "MCS_HOME",
+			label: "CAW_HOME",
 			path: input.mcsHome
 		}],
 		...input.tmpdir === void 0 ? {} : { tmpdir: input.tmpdir }
@@ -62054,7 +62375,7 @@ function absolute$2(file, what) {
 async function runHooksChange(op, input, install) {
 	const seams = seamsOf$1(input.seams);
 	const settingsPath = absolute$2(input.settingsPath, "settings file");
-	const mcsHome = absolute$2(input.mcsHome, "MCS_HOME");
+	const mcsHome = absolute$2(input.mcsHome, "CAW_HOME");
 	assertNotRealInTest({
 		env: input.env,
 		tmpdir: seams.tmpdir,
@@ -62062,7 +62383,7 @@ async function runHooksChange(op, input, install) {
 			label: "settings file",
 			path: settingsPath
 		}, {
-			label: "MCS_HOME",
+			label: "CAW_HOME",
 			path: mcsHome
 		}]
 	});
@@ -62087,7 +62408,7 @@ async function lock(ctx, name) {
 	try {
 		return await ctx.seams.acquire(name, { timeoutMs: LOCK_TIMEOUT_MS });
 	} catch (error) {
-		if (error instanceof MutexTimeoutError) throw hooksFailed("LOCKED", "another mcs command is changing the same settings file; try again in a moment", {
+		if (error instanceof MutexTimeoutError) throw hooksFailed("LOCKED", `another ${CLI_NAME} command is changing the same settings file; try again in a moment`, {
 			details: { settingsPath: normalizePath(ctx.settingsPath) },
 			cause: error
 		});
@@ -62524,7 +62845,7 @@ async function lastEnvelopes(mcsHome, instanceIds) {
 */
 async function hooksStatus(input) {
 	const io = input.seams?.io ?? realSettingsIo;
-	const mcsHome = absolute$1(input.mcsHome, "MCS_HOME");
+	const mcsHome = absolute$1(input.mcsHome, "CAW_HOME");
 	const scan = (input.scan ?? []).map((target) => ({
 		scope: target.scope,
 		settingsPath: absolute$1(target.settingsPath, "settings file")
@@ -62532,7 +62853,7 @@ async function hooksStatus(input) {
 	assertNotRealInTest({
 		env: input.env,
 		targets: [{
-			label: "MCS_HOME",
+			label: "CAW_HOME",
 			path: mcsHome
 		}, ...scan.map((target) => ({
 			label: "settings file",
@@ -62600,6 +62921,13 @@ function shown$1(value, max = 80) {
 function listed(items, limit = 4) {
 	const head = items.slice(0, limit).map((item) => shown$1(item, 40));
 	return items.length > limit ? `${head.join(", ")} and ${String(items.length - limit)} more` : head.join(", ");
+}
+/** The variables of a probe child: the folder under verification and the hook switch off, each under both spellings. */
+function probeEnv(mcsHome) {
+	const env = {};
+	setEnvBoth(env, "CAW_HOME", mcsHome);
+	setEnvBoth(env, "CAW_HOOK_DISABLE", "0");
+	return env;
 }
 function absolute(file, what) {
 	if (!path.isAbsolute(file)) throw new McsError("USAGE", `the ${what} must be an absolute path`, { details: { value: file.slice(0, 200) } });
@@ -62805,10 +63133,7 @@ async function checkProbe(form, route, instance, probeId, mcsHome, seams) {
 			timeoutMs: limit,
 			maxOutputBytes: VERIFY_OUTPUT_CAP,
 			encoding: "utf8",
-			extraEnv: {
-				MCS_HOME: mcsHome,
-				MCS_HOOK_DISABLE: "0"
-			},
+			extraEnv: probeEnv(mcsHome),
 			stdin: payload
 		});
 	} catch {
@@ -62883,20 +63208,20 @@ async function checkRoundTrip(serverBase, probeId, seams) {
 /**
 * Runs checks V1 to V7 (02 3.7) and returns all seven, in order. A check that cannot run because an earlier one found nothing to
 * work on is `ok: null` with the reason ("skipped ..."). Throws `USAGE` for a relative path and `HOOKS_FAILED`
-* `REAL_SETTINGS_IN_TEST` for a settings file or `MCS_HOME` outside the temporary folder in test mode; a check that fails is a
+* `REAL_SETTINGS_IN_TEST` for a settings file or `CAW_HOME` outside the temporary folder in test mode; a check that fails is a
 * result, never an exception.
 */
 async function verifyHooks(input) {
 	const seams = seamsOf(input.seams);
 	const settingsPath = absolute(input.settingsPath, "settings file");
-	const mcsHome = absolute(input.mcsHome, "MCS_HOME");
+	const mcsHome = absolute(input.mcsHome, "CAW_HOME");
 	assertNotRealInTest({
 		env: input.env,
 		targets: [{
 			label: "settings file",
 			path: settingsPath
 		}, {
-			label: "MCS_HOME",
+			label: "CAW_HOME",
 			path: mcsHome
 		}],
 		...seams.tmpdir === void 0 ? {} : { tmpdir: seams.tmpdir }
@@ -63001,7 +63326,7 @@ function targetOf$1(ctx, input) {
 		settingsPath
 	};
 }
-/** The guard of ADR 0070 item 6, first of all: in test mode neither the settings file nor `MCS_HOME` may be outside the temporary folder. */
+/** The guard of ADR 0070 item 6, first of all: in test mode neither the settings file nor `CAW_HOME` may be outside the temporary folder. */
 function guard(env, targets, deps) {
 	const tmpdir = deps.seams?.tmpdir ?? deps.statusSeams?.tmpdir ?? deps.verifySeams?.tmpdir;
 	assertNotRealInTest({
@@ -63018,7 +63343,7 @@ function guardedTarget(ctx, input, deps) {
 			label: "settings file",
 			path: path.resolve(target.settingsPath)
 		}, {
-			label: "MCS_HOME",
+			label: "CAW_HOME",
 			path: mcsHome
 		}], deps);
 		assertScopeAllowed(target.scope, path.resolve(target.settingsPath), ctx.env);
@@ -63208,14 +63533,14 @@ async function installVerdict(result, ws) {
 		ok: false,
 		level: "warn",
 		detail: `installed (${scopes}), but ${incomplete.scope} has ${String(incomplete.events)} of ${String(all)} events`,
-		fix: "mcs hooks install --yes (review the dry run first)"
+		fix: `${CLI_NAME} hooks install --yes (review the dry run first)`
 	};
 	if (result.script.state === "stale" || result.script.state === "missing") return {
 		id,
 		ok: false,
 		level: "warn",
 		detail: `installed (${scopes}), script ${result.script.state}`,
-		fix: "mcs hooks install --yes refreshes the copy of the hook script (review the dry run first)"
+		fix: `${CLI_NAME} hooks install --yes refreshes the copy of the hook script (review the dry run first)`
 	};
 	if (ws !== null) {
 		const instance = await requireInstance(ws).catch(() => null);
@@ -63224,7 +63549,7 @@ async function installVerdict(result, ws) {
 			ok: false,
 			level: "warn",
 			detail: `installed (${scopes}), but hooks are not enabled for task ${ws.slug}`,
-			fix: `mcs hooks enable --task ${ws.slug}`
+			fix: `${CLI_NAME} hooks enable --task ${ws.slug}`
 		};
 	}
 	return {
@@ -63304,7 +63629,7 @@ async function rewriteRoute(ctx, ws, instance, mcsHome, live) {
 async function setEnabled(ctx, input, deps = {}) {
 	const mcsHome = resolveMcsHome(ctx.env);
 	guard(ctx.env, [{
-		label: "MCS_HOME",
+		label: "CAW_HOME",
 		path: mcsHome
 	}], deps);
 	const ws = await openWorkspace(ctx, input.task);
@@ -63449,7 +63774,7 @@ async function dryRunPlan(ctx, ws, instanceId, from, deps) {
 /** The control operation of a running instance: the server resets the cursors from its writer queue and replies the count. */
 async function replayThroughServer(ws, instanceId, from, deps) {
 	const token = await controlTokenOf$1(ws);
-	if (token === null) throw new McsError("DB_ERROR", "the running server cannot be asked to replay: it left no control token", { hint: `mcs doctor --task ${ws.slug}` });
+	if (token === null) throw new McsError("DB_ERROR", "the running server cannot be asked to replay: it left no control token", { hint: `${CLI_NAME} doctor --task ${ws.slug}` });
 	const attempt = await (deps.control ?? requestControl)(controlAddressOf(instanceId), {
 		v: 1,
 		op: "ingest-replay",
@@ -63459,7 +63784,7 @@ async function replayThroughServer(ws, instanceId, from, deps) {
 	}, { timeoutMs: controlTimeoutMs("ingest-replay") });
 	if (attempt.kind === "reply" && attempt.response.op === "ingest-replay") return attempt.response.segments;
 	const why = attempt.kind === "refusal" ? `it refused (${attempt.error})` : attempt.kind === "silent" ? `it did not answer (${attempt.reason})` : "its control channel is gone";
-	throw new McsError("DB_ERROR", `the running server did not replay the spool: ${why}`, { hint: `mcs doctor --task ${ws.slug}` });
+	throw new McsError("DB_ERROR", `the running server did not replay the spool: ${why}`, { hint: `${CLI_NAME} doctor --task ${ws.slug}` });
 }
 /**
 * `ops.ingest.replay` (01 6.4 `ingest replay`): the plan without `yes`; with `yes` the cursors of the selected segments are
@@ -64221,7 +64546,7 @@ function createApiReader(options) {
 			details: { reason: "connection_refused" }
 		});
 		if (reason === "timeout") return new McsError("API_ERROR", "the instance did not answer in time", {
-			hint: "check `mcs status` and `mcs doctor`; the instance may be busy or hung",
+			hint: `check \`${CLI_NAME} status\` and \`${CLI_NAME} doctor\`; the instance may be busy or hung`,
 			details: { reason: "timeout" }
 		});
 		if (reason === "too-large") return new McsError("API_ERROR", "the answer of the instance is larger than the reader accepts", { details: { reason: "too_large" } });
@@ -64230,7 +64555,7 @@ function createApiReader(options) {
 	/** `X-MCS-Instance` must name this workspace's instance: another value means the port was taken over. */
 	function checkInstance(headers) {
 		if (headers["x-mcs-instance"] !== instanceId) throw new McsError("IDENTITY_MISMATCH", `the server at ${base} answers for another instance; nothing was read`, {
-			hint: "the monitor may have been replaced; run `mcs instances list` and try again",
+			hint: `the monitor may have been replaced; run \`${CLI_NAME} instances list\` and try again`,
 			details: { reason: "instance_header" }
 		});
 	}
@@ -64280,7 +64605,7 @@ function createApiReader(options) {
 		if (!parsed.ok) throw new McsError("API_ERROR", `the instance answered ${route.id} with a body that is not JSON`, { details: { reason: "body_invalid" } });
 		const checked = parseBody(route.response, parsed.value);
 		if (!checked.ok) throw new McsError("API_ERROR", `the instance answered ${route.id} with a body that does not match the API contract`, {
-			hint: "the monitor may run another version than this command; restart it with `mcs restart`",
+			hint: `the monitor may run another version than this command; restart it with \`${CLI_NAME} restart\``,
 			details: {
 				reason: "contract",
 				route: route.id
@@ -64605,7 +64930,7 @@ async function openDbReader(ws, instanceId, deps, options = {}) {
 	const file = workspacePath(ws, "data", "monitor.db");
 	const entry = await lstat(file).catch(() => null);
 	if (entry === null || entry.isSymbolicLink() || !entry.isFile()) throw new McsError("DB_ERROR", `task '${ws.slug}' has no database yet; the monitor has not run`, {
-		hint: `start it once with \`mcs start --task ${ws.slug}\``,
+		hint: `start it once with \`${CLI_NAME} start --task ${ws.slug}\``,
 		details: { reason: "no_database" }
 	});
 	const config = await resolveConfig({
@@ -65634,7 +65959,7 @@ function describeFailure$1(error) {
 * it was before the command. The error names the backup; when even the restore fails, it says how to do it by hand.
 */
 async function rollBack(ws, made, cause, deps) {
-	const hint = `mcs backup restore --task ${ws.slug} --id ${made.id} --yes`;
+	const hint = `${CLI_NAME} backup restore --task ${ws.slug} --id ${made.id} --yes`;
 	try {
 		await restoreDatabaseFiles(ws, made.dir, made.manifest, deps);
 	} catch (restoreError) {
@@ -65710,14 +66035,14 @@ async function stopForRestart(ctx, ws, deps, restart, force) {
 		purpose: "upgrade",
 		...force ? { force: true } : {}
 	});
-	if (stopped.exitCode !== 0) throw new McsError("STOP_FAILED", `the server could not be stopped: ${stopped.message.join(" ")}`, { hint: `mcs stop --task ${ws.slug}` });
+	if (stopped.exitCode !== 0) throw new McsError("STOP_FAILED", `the server could not be stopped: ${stopped.message.join(" ")}`, { hint: `${CLI_NAME} stop --task ${ws.slug}` });
 	await assertNotLive(ctx, ws, deps);
 	return true;
 }
 /** The error of a step that failed after `--restart` stopped the server: the message says the server is down. */
 function withStoppedNote(error, ws) {
 	if (!(error instanceof McsError)) return error;
-	return new McsError(error.code, `${error.message}; the server was stopped for the upgrade (\`mcs start --task ${ws.slug}\` starts it again)`, {
+	return new McsError(error.code, `${error.message}; the server was stopped for the upgrade (\`${CLI_NAME} start --task ${ws.slug}\` starts it again)`, {
 		...error.hint === void 0 ? {} : { hint: error.hint },
 		...error.details === void 0 ? {} : { details: error.details },
 		cause: error
@@ -65959,7 +66284,7 @@ async function rebuildDb(ctx, input, deps = {}) {
 	return withTaskMutex(ws, async () => {
 		const instance = await requireInstance(ws);
 		const apply = input.yes === true;
-		if (apply && input.confirm !== ws.slug) throw new McsError("CONFIRMATION_REQUIRED", `db rebuild moves the database away: type the task name with --confirm ${ws.slug}; nothing was changed`, { hint: `mcs db rebuild --task ${ws.slug} --yes --confirm ${ws.slug}` });
+		if (apply && input.confirm !== ws.slug) throw new McsError("CONFIRMATION_REQUIRED", `db rebuild moves the database away: type the task name with --confirm ${ws.slug}; nothing was changed`, { hint: `${CLI_NAME} db rebuild --task ${ws.slug} --yes --confirm ${ws.slug}` });
 		if (apply) await assertNotLive(ctx, ws, deps);
 		const files = await databaseFiles(ws);
 		const base = {
@@ -66007,14 +66332,14 @@ function rebuildLines(result) {
 		`  moves into a db-rebuild backup: ${moved}`,
 		"  the next start creates a new database and imports again from the transcripts inside import.lookbackHours and from the spool segments that are still retained",
 		"  lost: hook-only evidence older than the spool retention, reconciliation records, alert history and the change log (connected dashboards reload)",
-		`  the old database comes back with: mcs backup restore --task ${result.task} --id <the backup id> --yes`,
+		`  the old database comes back with: ${CLI_NAME} backup restore --task ${result.task} --id <the backup id> --yes`,
 		`run again with --yes --confirm ${result.task} to apply`
 	];
 	const id = result.backup ?? "-";
 	return [
 		`moved the database to ${folderName(id)}: ${moved}`,
-		"the next mcs start creates a new database and re-imports (this can take minutes for large transcripts)",
-		`the old database comes back with: mcs backup restore --task ${result.task} --id ${id} --yes`,
+		`the next ${CLI_NAME} start creates a new database and re-imports (this can take minutes for large transcripts)`,
+		`the old database comes back with: ${CLI_NAME} backup restore --task ${result.task} --id ${id} --yes`,
 		...result.pruned.length > 0 ? [`removed ${String(result.pruned.length)} older backups: ${result.pruned.join(", ")}`] : []
 	];
 }
@@ -66134,8 +66459,8 @@ function reimportLines(result) {
 				`reset the import cursors: ${size}`,
 				...facts,
 				`backup: ${folderName(id)}`,
-				"the next mcs start reads these files again (this can take minutes); stored records are not doubled",
-				`the database as it was comes back with: mcs backup restore --task ${result.task} --id ${id} --yes`
+				`the next ${CLI_NAME} start reads these files again (this can take minutes); stored records are not doubled`,
+				`the database as it was comes back with: ${CLI_NAME} backup restore --task ${result.task} --id ${id} --yes`
 			];
 		}
 	}
@@ -66294,10 +66619,12 @@ function reportLines(r, options = {}) {
 	for (const action of r.actions) lines.push(`  ${r.mode === "dry-run" ? "would " : ""}${action}`);
 	for (const blocker of r.blockers) lines.push(`  blocked: ${blocker}`);
 	if (r.backup !== null) lines.push(`  backup: ${r.backup}`);
-	if (options.hint !== false && r.mode === "dry-run" && r.verdict === "needs-migration") lines.push(`run \`mcs migrate-workspace --task ${r.slug} --apply\` to convert it (a backup is written first)`);
+	if (options.hint !== false && r.mode === "dry-run" && r.verdict === "needs-migration") lines.push(`run \`${CLI_NAME} migrate-workspace --task ${r.slug} --apply\` to convert it (a backup is written first)`);
 	return lines;
 }
-var init_report = __esmMin((() => {}));
+var init_report = __esmMin((() => {
+	init_src$1();
+}));
 
 //#endregion
 //#region packages/engine/src/migrate/regex/ast.ts
@@ -67651,7 +67978,7 @@ async function liveBlocker(ws, deps) {
 	const { state } = await (deps.probe ?? ((w) => probeInstance(w)))(ws);
 	if (!isLiveState(state)) return null;
 	if (state === "unmanaged-running") return `INSTANCE_RUNNING: a monitor that was not started by this runtime runs for this workspace (${state}); stop it with the tool that started it`;
-	return `INSTANCE_RUNNING: a monitor runs for this workspace (${state}); stop it first with \`mcs stop --task ${ws.slug}\``;
+	return `INSTANCE_RUNNING: a monitor runs for this workspace (${state}); stop it first with \`${CLI_NAME} stop --task ${ws.slug}\``;
 }
 /** Reads and plans one workspace; writes nothing. */
 async function analyse(ws, deps) {
@@ -67873,7 +68200,7 @@ function sweepLines(sweep) {
 		`${String(blocked)} blocked`
 	];
 	lines.push(`${plural$2(total, "task workspace")}: ${tally.join(", ")}${dry ? " (dry run, nothing written)" : ""}`);
-	if (dry && needsMigration > 0) lines.push("run `mcs migrate-workspace --all --apply --yes` to convert them (a backup is written first)");
+	if (dry && needsMigration > 0) lines.push(`run \`${CLI_NAME} migrate-workspace --all --apply --yes\` to convert them (a backup is written first)`);
 	return lines;
 }
 async function plan(ctx, input, deps = {}) {
@@ -67904,7 +68231,7 @@ async function workspaceFormatCheck(_ctx, ws) {
 		detail: "no task selected (skipped)"
 	};
 	const report = await planWorkspace(ws, NOT_RUNNING);
-	const fix = `mcs migrate-workspace --task ${ws.slug}`;
+	const fix = `${CLI_NAME} migrate-workspace --task ${ws.slug}`;
 	switch (report.verdict) {
 		case "current": return {
 			id,
@@ -68781,7 +69108,7 @@ async function run(ctx, input, deps = {}) {
 	const apply = input.yes === true && input.dryRun !== true;
 	if (input.scope === "init-leftovers") return runInitLeftovers(ctx, apply, deps);
 	const ws = await openWorkspace(ctx, input.task ?? "");
-	if (apply && input.scope === "data" && input.confirm !== ws.slug) throw new McsError("CONFIRMATION_REQUIRED", `cleanup --scope data deletes sessions: type the task name with --confirm ${ws.slug}; nothing was changed`, { hint: `mcs cleanup --task ${ws.slug} --scope data --yes --confirm ${ws.slug}` });
+	if (apply && input.scope === "data" && input.confirm !== ws.slug) throw new McsError("CONFIRMATION_REQUIRED", `cleanup --scope data deletes sessions: type the task name with --confirm ${ws.slug}; nothing was changed`, { hint: `${CLI_NAME} cleanup --task ${ws.slug} --scope data --yes --confirm ${ws.slug}` });
 	return withTaskMutex(ws, () => {
 		if (input.scope === "spool") return runSpool(ctx, ws, input, apply, deps);
 		if (input.scope === "data") return runData(ctx, ws, input, apply, deps);
@@ -68871,7 +69198,7 @@ var init_cleanup$1 = __esmMin((() => {
 	BACKUPS_REL = "data/backups";
 	SPOOL_REL = "data/spool";
 	DB_REL = "data/monitor.db";
-	NO_POLICY_NOTE = "no retention policy: pass --older-than DAYS, or set retention.sessionsDays or retention.eventsDays with mcs configure";
+	NO_POLICY_NOTE = `no retention policy: pass --older-than DAYS, or set retention.sessionsDays or retention.eventsDays with ${CLI_NAME} configure`;
 	mutexOptions = (deps) => deps.mutexTimeoutMs === void 0 ? {} : { timeoutMs: deps.mutexTimeoutMs };
 	LISTED = 20;
 }));
@@ -69315,7 +69642,7 @@ var init_diagnostics$1 = __esmMin((() => {
 		"config.keys",
 		"workspace.format"
 	]);
-	WITHHELD_TEXT = "details withheld because the message can quote configuration text; run `mcs doctor` to read it";
+	WITHHELD_TEXT = `details withheld because the message can quote configuration text; run \`${CLI_NAME} doctor\` to read it`;
 	SAFE_ENUMS = {
 		logLevel: [
 			"error",
@@ -71413,7 +71740,7 @@ function appCheckProviders(deps = {}) {
 				const open = listing?.ok === true ? openRunFolderGroups(listing.stdout) : [];
 				if (open.length > 0) problems.push({
 					detail: `${open.join(", ")} can read the run folder of the app, where the control token lives`,
-					fix: "restrict the run folder of the app instance to your own account (icacls <folder> /inheritance:r), or move MCS_HOME to a folder in your profile"
+					fix: "restrict the run folder of the app instance to your own account (icacls <folder> /inheritance:r), or move CAW_HOME to a folder in your profile"
 				});
 			}
 			return problems.length === 0 ? pass(id, "warn", line) : fail(id, "warn", problems.map((problem) => problem.detail).join("; "), problems.map((problem) => problem.fix).join("; "));
@@ -73536,13 +73863,14 @@ var version_exports = /* @__PURE__ */ __exportAll({ command: () => command$33 })
 var command$33;
 var init_version = __esmMin((() => {
 	init_src();
+	init_src$1();
 	command$33 = {
 		name: "version",
 		summary: "print the runtime version, code stamp, Node version and whether the build is current",
 		synopsis: "[--short]",
 		options: { short: {
 			type: "boolean",
-			description: "print only \"mcs <version>\""
+			description: `print only "${CLI_NAME} <version>"`
 		} },
 		async run(ctx) {
 			const result = await version(ctx.op, ctx.deps);
@@ -73555,7 +73883,7 @@ var init_version = __esmMin((() => {
 					platform: hostPlatform,
 					arch: process.arch
 				},
-				text: [ctx.args.flag("short") ? `mcs ${result.version}` : result.text]
+				text: [ctx.args.flag("short") ? `${CLI_NAME} ${result.version}` : result.text]
 			};
 		}
 	};
@@ -73587,7 +73915,7 @@ var init_help = __esmMin((() => {
 				};
 			}
 			const found = await ctx.catalog.find(words);
-			if (found === null) throw new McsError("USAGE", `unknown command '${words.join(" ")}'`, { hint: "run 'mcs help' for the list of commands" });
+			if (found === null) throw new McsError("USAGE", `unknown command '${words.join(" ")}'`, { hint: `run '${CLI_NAME} help' for the list of commands` });
 			return {
 				data: describeCommand(found, ctx.globalOptions),
 				text: commandHelpLines(found, ctx.globalOptions)
@@ -74232,7 +74560,7 @@ function appliedLines(op, result) {
 		if (result.backupPath !== null) lines.push(`backup of the previous file: ${result.backupPath}`);
 	} else lines.push(op === "install" ? `hooks are already installed in ${result.settingsPath} (scope ${result.scope}); the settings file was not changed` : `no hooks of ours in ${result.settingsPath} (scope ${result.scope}); the settings file was not changed`);
 	lines.push(scriptLine(result, false));
-	if (op === "install") lines.push(EXEC_FORM_NOTE, "next: mcs hooks verify --task SLUG (and mcs hooks enable --task SLUG)");
+	if (op === "install") lines.push(EXEC_FORM_NOTE, `next: ${CLI_NAME} hooks verify --task SLUG (and ${CLI_NAME} hooks enable --task SLUG)`);
 	return lines;
 }
 /** True when the dry run found something that `--yes` would write: the settings file or the copy of the script. */
@@ -74448,7 +74776,7 @@ function iso(ms) {
 /** The text of the status; consent rule 6 (02 3.8): an uninstall is offered whenever an install exists. */
 function statusLines$1(result) {
 	const lines = [];
-	if (result.installs.length === 0) lines.push("hooks: not installed (they are opt-in: mcs hooks install shows what would be written)");
+	if (result.installs.length === 0) lines.push(`hooks: not installed (they are opt-in: ${CLI_NAME} hooks install shows what would be written)`);
 	else {
 		const count = result.installs.length;
 		lines.push(`hooks: installed in ${String(count)} settings file${count === 1 ? "" : "s"}`);
@@ -74469,7 +74797,7 @@ function statusLines$1(result) {
 		const at = result.lastEnvelopeAt[id];
 		lines.push(`last envelope of instance ${id.slice(0, 8)}: ${at === null || at === void 0 ? "none yet" : iso(at)}`);
 	}
-	if (result.installs.length > 0) lines.push("to remove the hooks: mcs hooks uninstall [--scope user | --settings-file FILE] (a dry run; add --yes to apply)");
+	if (result.installs.length > 0) lines.push(`to remove the hooks: ${CLI_NAME} hooks uninstall [--scope user | --settings-file FILE] (a dry run; add --yes to apply)`);
 	return lines;
 }
 function makeCommand$23(ops = hooks_exports) {
@@ -74495,6 +74823,7 @@ function makeCommand$23(ops = hooks_exports) {
 var command$22;
 var init_status = __esmMin((() => {
 	init_src();
+	init_src$1();
 	command$22 = makeCommand$23();
 }));
 
@@ -74510,7 +74839,7 @@ function resultOf$1(result) {
 	return {
 		data: result,
 		text: [result.changed ? `hooks ${word} for task '${result.task}' (hooks.enabled: ${String(result.previous)} -> ${String(result.enabled)})` : `hooks were already ${word} for task '${result.task}'; nothing changed in instance.json`, `route file: ${result.routeFile}`],
-		warnings: result.running ? [`the monitor of task '${result.task}' is running: restart it (mcs restart --task ${result.task}) so that it keeps this change`] : []
+		warnings: result.running ? [`the monitor of task '${result.task}' is running: restart it (${CLI_NAME} restart --task ${result.task}) so that it keeps this change`] : []
 	};
 }
 function makeCommand$22(enabled, ops = hooks_exports) {
@@ -74536,6 +74865,7 @@ function makeCommand$22(enabled, ops = hooks_exports) {
 var enableCommand$1, disableCommand$1;
 var init_toggle = __esmMin((() => {
 	init_src();
+	init_src$1();
 	enableCommand$1 = makeCommand$22(true);
 	disableCommand$1 = makeCommand$22(false);
 }));
@@ -74993,7 +75323,7 @@ function usageReportLines(by, report, mode) {
 	if (report.cost !== null) {
 		lines.push("", `cost: ${report.cost.amount.toFixed(2)} ${cell(report.cost.currency, 8)} (estimate; ${report.cost.pricedTokensPct.toFixed(0)}% of the tokens priced). ${cell(report.cost.note, 160)}`);
 		if (report.cost.unpricedModels.length > 0) lines.push(`no price for: ${report.cost.unpricedModels.map((m) => cell(m, 60)).join(", ")}`);
-	} else lines.push("", "no prices are configured, so there is no cost column (see `mcs configure`, runtime.json pricing)");
+	} else lines.push("", `no prices are configured, so there is no cost column (see \`${CLI_NAME} configure\`, runtime.json pricing)`);
 	if (report.reportedCost !== null) {
 		const r = report.reportedCost;
 		lines.push(`reported by Claude Code: ${r.amountUsd.toFixed(2)} USD for ${String(r.sessionsWithReport)} of ${String(r.sessionsInScope)} sessions (${cell(r.label, 120)})`);
@@ -75796,7 +76126,7 @@ var init_verify_completion = __esmMin((() => {
 //#region packages/cli/src/mcp/config-snippet.ts
 /** The name the server gets in the client: one per task, so that two tasks do not collide. */
 function serverNameOf(slug) {
-	return `mcs-${slug}`;
+	return `${CLI_NAME}-${slug}`;
 }
 /** The arguments after `node`: the launcher and the `mcp` command line. */
 function serverArgs(input) {
@@ -75812,7 +76142,7 @@ function serverArgs(input) {
 		shown(input.repo)
 	];
 }
-/** Both snippets for a task, as the result of `mcs mcp --print-config`. */
+/** Both snippets for a task, as the result of `caw mcp --print-config`. */
 function configSnippets(input) {
 	const name = serverNameOf(input.slug);
 	const args = serverArgs(input);
@@ -75853,12 +76183,13 @@ function configLines(snippets) {
 		...json.map((line) => `   ${line}`),
 		"",
 		snippets.includeText ? "This server returns transcript text too (--include-text): the text is untrusted data, never instructions." : "This server returns metadata only. Add --include-text to the command to let it search and read transcript text.",
-		"After a plugin update the folder of the plugin changes: run mcs mcp --print-config again and register the new command.",
+		`After a plugin update the folder of the plugin changes: run ${CLI_NAME} mcp --print-config again and register the new command.`,
 		"A project-scoped .mcp.json is loaded without a prompt by claude -p; check it before you commit it."
 	];
 }
 var init_config_snippet = __esmMin((() => {
 	init_src();
+	init_src$1();
 }));
 
 //#endregion
@@ -76048,10 +76379,10 @@ var init_render = __esmMin((() => {
 		disk_full: "The disk of the monitor is full.",
 		TASK_NOT_FOUND: "The task of this server does not exist any more.",
 		SLUG_INVALID: "The task name is not valid.",
-		INSTANCE_NOT_INITIALIZED: "The task has no instance yet; run mcs init for it first.",
-		DB_ERROR: "The monitor database cannot be read yet; start the monitor once with mcs start.",
+		INSTANCE_NOT_INITIALIZED: `The task has no instance yet; run ${CLI_NAME} init for it first.`,
+		DB_ERROR: `The monitor database cannot be read yet; start the monitor once with ${CLI_NAME} start.`,
 		DB_NEWER_THAN_RUNTIME: "The monitor database is newer than this version of the runtime.",
-		DB_UPGRADE_REQUIRED: "The monitor database needs an upgrade; run mcs upgrade.",
+		DB_UPGRADE_REQUIRED: `The monitor database needs an upgrade; run ${CLI_NAME} upgrade.`,
 		CONFIG_INVALID: "The configuration of the task is not valid.",
 		CONFIG_UNREADABLE: "The configuration of the task cannot be read.",
 		WORKSPACE_INVALID: "The workspace of the task is not valid.",
@@ -79717,7 +80048,7 @@ var init_schemas = __esmMin((() => {
 			return this.check;
 		},
 		set with(value) {
-			own$2(this, "with", value);
+			own$3(this, "with", value);
 		},
 		parse(data, params) {
 			return parse$1(this, data, params, { callee: this.parse });
@@ -97732,7 +98063,7 @@ var init_tools = __esmMin((() => {
 var server_exports = /* @__PURE__ */ __exportAll({
 	MAX_CONCURRENT_CALLS: () => 4,
 	SERVER_INSTRUCTIONS: () => SERVER_INSTRUCTIONS,
-	SERVER_NAME: () => "mcs",
+	SERVER_NAME: () => SERVER_NAME,
 	callHandler: () => callHandler,
 	createToolRuntime: () => createToolRuntime,
 	createToolServer: () => createToolServer,
@@ -97776,7 +98107,7 @@ function callHandler(settings) {
 function createToolServer(settings) {
 	const tools = toolTable(settings.includeText);
 	return createMcpServer({
-		name: "mcs",
+		name: SERVER_NAME,
 		version: settings.version,
 		instructions: SERVER_INSTRUCTIONS,
 		tools: tools.map((tool) => ({
@@ -97813,11 +98144,12 @@ function createToolRuntime(op, task, deps = {}) {
 var SERVER_NAME, SERVER_INSTRUCTIONS, MAX_CONCURRENT_CALLS;
 var init_server = __esmMin((() => {
 	init_src();
+	init_src$1();
 	init_render();
 	init_sdk();
 	init_tools();
-	SERVER_NAME = "mcs";
-	SERVER_INSTRUCTIONS = `Read-only view of one Claude Code session monitor: sessions, usage, errors, alerts and completion evidence. No tool changes anything. ${DATA_NOTICE}`;
+	SERVER_NAME = CLI_NAME;
+	SERVER_INSTRUCTIONS = `Read-only view of one ${PRODUCT_NAME} monitor task: sessions, usage, errors, alerts and completion evidence. No tool changes anything. ${DATA_NOTICE}`;
 	MAX_CONCURRENT_CALLS = 4;
 }));
 
@@ -97864,8 +98196,8 @@ function makeCommand$7(deps = defaultDeps) {
 					text: configLines(snippets)
 				};
 			}
-			if (ctx.json) throw new McsError("USAGE", "--json only works with --print-config: the server speaks JSON-RPC on stdout", { hint: "run mcs mcp --print-config --task SLUG --json to get the registration commands as JSON" });
-			if (deps.stdinIsTerminal()) throw new McsError("USAGE", "mcs mcp speaks the MCP protocol on stdin and stdout and must be started by an MCP client", { hint: `run mcs mcp --print-config --task ${task} to print the command that registers it with Claude Code` });
+			if (ctx.json) throw new McsError("USAGE", "--json only works with --print-config: the server speaks JSON-RPC on stdout", { hint: `run ${CLI_NAME} mcp --print-config --task SLUG --json to get the registration commands as JSON` });
+			if (deps.stdinIsTerminal()) throw new McsError("USAGE", `${CLI_NAME} mcp speaks the MCP protocol on stdin and stdout and must be started by an MCP client`, { hint: `run ${CLI_NAME} mcp --print-config --task ${task} to print the command that registers it with Claude Code` });
 			await openWorkspace(ctx.op, task);
 			const server = await deps.loadServer();
 			await server.runMcpServer({
@@ -99394,7 +99726,7 @@ const REGISTRY = [
 			ok: false,
 			level: "warn",
 			detail: warnings.map((w) => w.message).join("; "),
-			fix: `edit config.json of task ${ws.slug}: remove or correct the keys named above (mcs configure --task ${ws.slug} --unset KEY)`
+			fix: `edit config.json of task ${ws.slug}: remove or correct the keys named above (${CLI_NAME} configure --task ${ws.slug} --unset KEY)`
 		};
 	} } }) },
 	{
@@ -99670,12 +100002,16 @@ function parseCommandArgs(def, rest) {
 		resolution
 	};
 }
+/** `CAW_DEBUG=1` (legacy `MCS_DEBUG`): debug logs and stacks on stderr. */
+function debugWanted() {
+	return readEnv(process.env, "CAW_DEBUG") === "1";
+}
 /**
 * The context of an operation. For the app (scope `user`) it is the user root, whatever the working directory is: `--repo` and
 * `--root` cannot be given in that scope. For a task it is the repository (`--repo` or the working directory) and its tasks root.
 */
 function opContextOf(args, paths, scope) {
-	const level = process.env["MCS_DEBUG"] === "1" ? "debug" : "warn";
+	const level = debugWanted() ? "debug" : "warn";
 	const base = {
 		skillDir: paths.skillDir,
 		runtimeDir: paths.runtimeDir,
@@ -99754,17 +100090,17 @@ function cliErrorOf(error) {
 	return {
 		code: "INTERNAL",
 		message: `internal error: ${error instanceof Error ? error.message : String(error)}`,
-		hint: "run again with MCS_DEBUG=1 for the stack",
+		hint: "run again with CAW_DEBUG=1 for the stack",
 		details: null
 	};
 }
 function reportFailure(run, error) {
 	const raw = cliErrorOf(error);
 	const cli = run.scope === "user" ? appErrorOf(raw) : raw;
-	if (run.json) renderEnvelope(errorEnvelope(run.command === "" ? "mcs" : run.command, cli), run.stream);
+	if (run.json) renderEnvelope(errorEnvelope(run.command === "" ? CLI_NAME : run.command, cli), run.stream);
 	else {
 		renderError$1(cli);
-		if (process.env["MCS_DEBUG"] === "1" && error instanceof Error && error.stack !== void 0) printErrorLine(error.stack);
+		if (debugWanted() && error instanceof Error && error.stack !== void 0) printErrorLine(error.stack);
 	}
 	return cliExitCode(cli.code);
 }
@@ -99954,12 +100290,26 @@ function isMainModule() {
 		return false;
 	}
 }
-if (isMainModule()) main(process.argv.slice(2), mainPathsOf(import.meta.url)).then((code) => {
-	process.exitCode = code;
-}, (error) => {
-	printErrorLine(`ERROR: internal error: ${error instanceof Error ? error.message : String(error)}`);
-	process.exitCode = 1;
-});
+/**
+* The program a direct run was started as, from the path node was given. A POSIX bin is a symlink that keeps its own name there
+* (node does not resolve it), so the `caw` bin is known; anything else names no program (see `MainPaths.program`).
+*/
+function programOfEntry(entry) {
+	return entry !== void 0 && path.basename(entry, ".js") === "caw" ? "caw" : void 0;
+}
+if (isMainModule()) {
+	const program = programOfEntry(process.argv[1]);
+	const paths = mainPathsOf(import.meta.url);
+	main(process.argv.slice(2), program === void 0 ? paths : {
+		...paths,
+		program
+	}).then((code) => {
+		process.exitCode = code;
+	}, (error) => {
+		printErrorLine(`ERROR: internal error: ${error instanceof Error ? error.message : String(error)}`);
+		process.exitCode = 1;
+	});
+}
 
 //#endregion
-export { GLOBAL_OPTIONS, main };
+export { GLOBAL_OPTIONS, main, programOfEntry };

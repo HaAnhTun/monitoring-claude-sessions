@@ -1042,7 +1042,7 @@ function members(proto, table) {
 	}
 }
 /** Shadows a prototype member with an own value, so a getter that builds from the instance runs once. */
-function own$2(inst, key, value, enumerable = true) {
+function own$3(inst, key, value, enumerable = true) {
 	Object.defineProperty(inst, key, {
 		configurable: true,
 		writable: true,
@@ -1053,7 +1053,7 @@ function own$2(inst, key, value, enumerable = true) {
 }
 /** Like {@link own}, for a member that was never an own data property and has to stay out of `Object.keys`. */
 function hide(inst, key, value) {
-	return own$2(inst, key, value, false);
+	return own$3(inst, key, value, false);
 }
 /** Adds members a table derives from the instance: each builds on first read and shadows as own data, and assignment shadows the same way, as when these were own properties. */
 function derived(computes, table) {
@@ -1063,10 +1063,10 @@ function derived(computes, table) {
 			configurable: true,
 			enumerable: true,
 			get() {
-				return own$2(this, key, compute(this));
+				return own$3(this, key, compute(this));
 			},
 			set(value) {
-				own$2(this, key, value);
+				own$3(this, key, value);
 			}
 		});
 	}
@@ -1076,10 +1076,10 @@ function defineBound(proto, key, fn) {
 	Object.defineProperty(proto, key, {
 		configurable: true,
 		get() {
-			return this == null ? fn : own$2(this, key, fn.bind(this));
+			return this == null ? fn : own$3(this, key, fn.bind(this));
 		},
 		set(value) {
-			own$2(this, key, value);
+			own$3(this, key, value);
 		}
 	});
 }
@@ -2108,7 +2108,7 @@ const $ZodType = /*@__PURE__*/ $constructor("$ZodType", (inst, def) => {
 		return hide(this, "~standard", standardProps(this));
 	},
 	set "~standard"(value) {
-		own$2(this, "~standard", value);
+		own$3(this, "~standard", value);
 	}
 });
 /** The Standard Schema surface for `inst`. Shared so wrappers can extend it without forcing it. */
@@ -5661,7 +5661,7 @@ const ZodType = /*@__PURE__*/ $constructor("ZodType", (inst, def) => {
 		});
 	},
 	set "~standard"(value) {
-		own$2(this, "~standard", value);
+		own$3(this, "~standard", value);
 	},
 	parse: function _parse(data, params) {
 		return parse(this, data, params, { callee: _parse });
@@ -5679,7 +5679,7 @@ const ZodType = /*@__PURE__*/ $constructor("ZodType", (inst, def) => {
 		return this?.safeParseAsync;
 	},
 	set spa(value) {
-		own$2(this, "spa", value);
+		own$3(this, "spa", value);
 	},
 	validate(data, params) {
 		return validate(this, data, params);
@@ -6631,9 +6631,53 @@ function isoMsZ(ms) {
 
 //#endregion
 //#region packages/shared/src/product.ts
-const COMMAND = { cli: "mcs" };
+const COMMAND = { cli: "caw" };
 /** The command line name. */
 const CLI_NAME = COMMAND.cli;
+
+//#endregion
+//#region packages/shared/src/protocol/env-names.ts
+/** The prefix of every canonical runtime variable name. */
+const ENV_PREFIX = "CAW_";
+/** The prefix of the legacy spelling that is still read (07 section 7.6). */
+const LEGACY_ENV_PREFIX = "MCS_";
+/** Maps the canonical name of a variable to its legacy name. Throws for a name without the canonical prefix and rest. */
+function legacyEnvName(name) {
+	if (!name.startsWith("CAW_") || name.length === 4) throw new Error(`not a canonical environment variable name: it must start with ${ENV_PREFIX} and have a rest`);
+	return LEGACY_ENV_PREFIX + name.slice(4);
+}
+function own$2(env, key) {
+	return Object.prototype.hasOwnProperty.call(env, key) ? env[key] : void 0;
+}
+/** The first defined of the canonical name and its legacy name, with the name that supplied it. */
+function readEnvEntry(env, name) {
+	const legacyName = legacyEnvName(name);
+	const canonical = own$2(env, name);
+	if (canonical !== void 0) return {
+		value: canonical,
+		name,
+		legacy: false
+	};
+	const legacy = own$2(env, legacyName);
+	if (legacy !== void 0) return {
+		value: legacy,
+		name: legacyName,
+		legacy: true
+	};
+}
+/** The value of `readEnvEntry`, or `undefined` when neither name is defined. */
+function readEnv(env, name) {
+	return readEnvEntry(env, name)?.value;
+}
+/**
+* Sets the canonical name and the legacy name to the same value. A child process started by the product gets both, so a
+* hook handler copy or a child of an older version still sees the variable (07 section 4.3).
+*/
+function setEnvBoth(target, name, value) {
+	const legacyName = legacyEnvName(name);
+	target[name] = value;
+	target[legacyName] = value;
+}
 
 //#endregion
 //#region packages/shared/src/files/instance.ts
@@ -8755,14 +8799,14 @@ function routeKey(path, win32 = hostIsWin32()) {
 //#endregion
 //#region packages/shared/src/protocol/routes.ts
 /**
-* Routing of hook events to instances and the per-user `MCS_HOME` folder (02 2.6; ADR 0011).
+* Routing of hook events to instances and the per-user `CAW_HOME` folder (02 2.6; ADR 0011, 0105).
 *
 * Zod-free so the handler and the engine share it (98 1.7, N8). The zod mirror of `HookRouteV1` is
 * `HookRouteV1Schema` in `schemas/ingest.ts`.
 */
 /**
 * Project folder name Claude Code derives from a launch directory: every character outside `[A-Za-z0-9]` becomes `-`
-* (TS:1, `docs/research/transcript-survey.md`). Counted per UTF-16 unit, as the JavaScript original does.
+* (TS:1, ADR 0089). Counted per UTF-16 unit, as the JavaScript original does.
 */
 function sanitizeProjectName(directory) {
 	return directory.replace(/[^A-Za-z0-9]/g, "-");
@@ -8778,18 +8822,19 @@ function stripTrailingSeparators$2(path) {
 	return /^[A-Za-z]:$/.test(stripped) ? stripped + path.slice(end, end + 1) : stripped;
 }
 /**
-* The per-user monitor folder (02 2.6.1): `MCS_HOME` if it is absolute; else on Windows `%LOCALAPPDATA%/mcs`
-* (fallback `<home>/AppData/Local/mcs`); else `${XDG_STATE_HOME:-<home>/.local/state}/mcs`. A relative value of any of
-* the variables is ignored (the handler must never write below its working directory). Throws when no home can be
-* found.
+* The per-user monitor folder (02 2.6.1): `CAW_HOME` (or its legacy name `MCS_HOME`, when `CAW_HOME` is not defined) if
+* it is absolute; else on Windows `%LOCALAPPDATA%/mcs` (fallback `<home>/AppData/Local/mcs`); else
+* `${XDG_STATE_HOME:-<home>/.local/state}/mcs`. The default folder keeps the name `mcs` (ADR 0105). A relative value of any
+* of the variables is ignored (the handler must never write below its working directory); a relative or empty `CAW_HOME`
+* does not fall back to `MCS_HOME`. Throws when no home can be found.
 */
 function resolveMcsHome(env, options = {}) {
 	const win32 = options.win32 ?? hostIsWin32();
-	const explicit = env["MCS_HOME"];
+	const explicit = readEnv(env, "CAW_HOME");
 	if (explicit !== void 0 && explicit !== "" && isAbsolutePath(explicit, win32)) return stripTrailingSeparators$2(explicit);
 	const home = () => {
 		const found = options.homedir ?? (win32 ? env["USERPROFILE"] ?? env["HOME"] : env["HOME"]);
-		if (found === void 0 || found === "") throw new Error("resolveMcsHome: no home directory (set MCS_HOME)");
+		if (found === void 0 || found === "") throw new Error("resolveMcsHome: no home directory (set CAW_HOME)");
 		return stripTrailingSeparators$2(found);
 	};
 	if (win32) {
@@ -11409,7 +11454,7 @@ const McpJsonSchema = strictObject({ mcpServers: record$1(string(), strictObject
 /** `mcs mcp --print-config`: the two ways to register the server with Claude Code. Nothing is written. */
 const McpConfigResultSchema = strictObject({
 	task: string(),
-	/** The name the server gets in the client, `mcs-<task>`. */
+	/** The name the server gets in the client, `caw-<task>`. */
 	serverName: string(),
 	/** The server returns transcript text too (`--include-text`). */
 	includeText: boolean(),
@@ -14511,9 +14556,10 @@ function specRefusal(spec) {
 	return null;
 }
 /**
-* The environment of a child (security rule 3): the allow-list, `MCS_HOOK_DISABLE=1` (recursion guard), the extras of the
+* The environment of a child (security rule 3): the allow-list, the recursion guard `CAW_HOOK_DISABLE=1` under both its
+* spellings (ADR 0105), the extras of the
 * kind (git: no prompts, no optional locks; docker: the engine selectors), `LC_ALL=C` off Windows, then `extraEnv`.
-* Nothing else of the parent leaks: not `GIT_DIR`, not tokens, not `MCS_*`.
+* Nothing else of the parent leaks: not `GIT_DIR`, not tokens, not `CAW_*` or `MCS_*`.
 */
 function buildChildEnv(kind, extraEnv, source = process.env, platform = hostPlatform) {
 	const env = {};
@@ -14521,7 +14567,7 @@ function buildChildEnv(kind, extraEnv, source = process.env, platform = hostPlat
 		const value = source[name];
 		if (value !== void 0) env[name] = value;
 	}
-	env["MCS_HOOK_DISABLE"] = "1";
+	setEnvBoth(env, "CAW_HOOK_DISABLE", "1");
 	if (kind === "git") {
 		env["GIT_TERMINAL_PROMPT"] = "0";
 		env["GIT_OPTIONAL_LOCKS"] = "0";
@@ -16088,7 +16134,7 @@ function timeFieldsToEpochMs(fields) {
 //#endregion
 //#region packages/engine/src/regex/compile.ts
 /** Appended to a refusal of a pattern that uses a Python-only construct. */
-const PYTHON_SYNTAX_HINT = "this looks like Python regex syntax; run `mcs migrate-workspace --task <slug>` (dry run first)";
+const PYTHON_SYNTAX_HINT = `this looks like Python regex syntax; run \`${CLI_NAME} migrate-workspace --task <slug>\` (dry run first)`;
 const MODIFIER_REASON = "inline modifier groups such as (?i:...) are not supported; write the letter variants with classes";
 const GENERIC_REASON = "not a valid JavaScript regular expression";
 const FLAGS = {
@@ -16325,7 +16371,7 @@ const LockFileSchema = object({
 //#endregion
 //#region packages/engine/src/platform/layout.ts
 /** The name of the skill folder (and of the skill in its `SKILL.md` frontmatter). */
-const SKILL_FOLDER_NAME = "monitoring-claude-sessions";
+const SKILL_FOLDER_NAME = "claude-agent-workspace";
 /** The canonical launcher in `<skillDir>/scripts` (CAW-04) and the legacy alias that calls it; both ship in every layout. */
 const LAUNCHER_FILE = "caw.mjs";
 /** The file names of the bundle layout (directly in `<skillDir>/bundle`). */
@@ -17946,13 +17992,13 @@ const MAX_CONFIG_BYTES = 16777216;
 const SUPPORTED_SCHEMA_VERSIONS = [1];
 /**
 * The skill folder (ADR 0062) that holds `SKILL.md`, `config/defaults.json` and `runtime/defaults.json`: the folder around
-* `bundle/` when installed, `<repo>/skills/monitoring-claude-sessions` in a checkout.
+* `bundle/` when installed, `<repo>/skills/claude-agent-workspace` in a checkout.
 */
 function defaultSkillDir() {
 	return layoutOfModule(import.meta.url).skillDir;
 }
 /**
-* The skill folder that belongs to a runtime folder: `<repo>/skills/monitoring-claude-sessions` when `runtimeDir` is the
+* The skill folder that belongs to a runtime folder: `<repo>/skills/claude-agent-workspace` when `runtimeDir` is the
 * runtime workspace of a checkout (it has that sibling), otherwise the parent of `runtimeDir` (an installed skill whose
 * runtime folder sits inside it, or a test fixture laid out as `<skill>/runtime`).
 */
@@ -18059,7 +18105,7 @@ function isSupportedVersion(v) {
 	if (v.k === "bool") return SUPPORTED_SCHEMA_VERSIONS.some((s) => Number(v.v) === s);
 	return false;
 }
-const MIGRATE_HINT = "Run `mcs config migrate` to update the file explicitly, or update the skill.";
+const MIGRATE_HINT = `Run \`${CLI_NAME} config migrate\` to update the file explicitly, or update the skill.`;
 /**
 * The schema gate of 01 2.6 with the legacy texts (`check_schema_version`): a missing or `null` version is
 * `CONFIG_SCHEMA_MISSING`, a version this skill does not support is `CONFIG_SCHEMA_UNSUPPORTED`. `where` is the file path.
@@ -18503,7 +18549,7 @@ function compileConfigPatterns(source) {
 	if (failures.length > 0) {
 		const python = failures.some((f) => f.pythonSyntax);
 		throw new McsError("CONFIG_INVALID", failures.map((f) => `${f.where}: invalid regex (${f.message})`).join("; "), {
-			hint: python ? "Run `mcs migrate-workspace --task <slug>` (dry run first) to convert Python regex syntax." : "Write the pattern as a JavaScript regular expression (v flag rules; see reference/configuration.md in the skill folder).",
+			hint: python ? `Run \`${CLI_NAME} migrate-workspace --task <slug>\` (dry run first) to convert Python regex syntax.` : "Write the pattern as a JavaScript regular expression (v flag rules; see reference/configuration.md in the skill folder).",
 			details: { patterns: failures.map((f) => ({
 				where: f.where,
 				pythonSyntax: f.pythonSyntax
@@ -18739,9 +18785,9 @@ async function resolveConfig(i) {
 			overrides: runtimeFile.overrides
 		});
 	}
-	const envLevel = i.env["MCS_LOG_LEVEL"];
+	const envLevel = readEnvEntry(i.env, "CAW_LOG_LEVEL");
 	if (envLevel !== void 0) {
-		const overrides = { logLevel: parseLevel(envLevel, "MCS_LOG_LEVEL") };
+		const overrides = { logLevel: parseLevel(envLevel.value, envLevel.name) };
 		mergedR = mergeLayer(mergedR, overrides, R_MERGED);
 		layers.push({
 			source: "env",
@@ -19175,7 +19221,7 @@ async function readInstanceFile(ws, o = {}) {
 	const parsed = InstanceFileSchema.safeParse(plain);
 	if (!parsed.success) throw new McsError("WORKSPACE_INVALID", `instance.json is invalid: ${describeIssues(parsed.error.issues)}`);
 	if (o.allowSlugMismatch !== true && parsed.data.slug !== ws.slug) {
-		const repair = `mcs instances repair --task ${ws.slug}`;
+		const repair = `${CLI_NAME} instances repair --task ${ws.slug}`;
 		throw new McsError("IDENTITY_MISMATCH", `instance.json belongs to '${parsed.data.slug}' but sits in '${ws.slug}' (copied workspace?); run \`${repair}\``, { hint: repair });
 	}
 	return parsed.data;
@@ -19196,7 +19242,7 @@ async function readTaskFile(ws) {
 		value = (await readJsonFile(file)).value;
 	} catch (error) {
 		if (error instanceof McsError && error.code === "CONFIG_UNREADABLE") {
-			if (isMissingFileError(error.cause)) throw new McsError("TASK_NOT_FOUND", `no task.json in ${ws.dir}`, { hint: `mcs init --slug ${ws.slug}` });
+			if (isMissingFileError(error.cause)) throw new McsError("TASK_NOT_FOUND", `no task.json in ${ws.dir}`, { hint: `${CLI_NAME} init --slug ${ws.slug}` });
 			throw new McsError("WORKSPACE_INVALID", error.message, { cause: error });
 		}
 		throw error;
@@ -40135,7 +40181,7 @@ function workspaceOf(instanceDir) {
 async function readIdentity(ws) {
 	try {
 		const instance = await readInstanceFile(ws);
-		if (instance === null) throw new McsError("WORKSPACE_INVALID", `${ws.dir} has no instance.json`, { hint: `mcs init --slug ${ws.slug}` });
+		if (instance === null) throw new McsError("WORKSPACE_INVALID", `${ws.dir} has no instance.json`, { hint: `${CLI_NAME} init --slug ${ws.slug}` });
 		await readTaskFile(ws);
 		return instance;
 	} catch (error) {
@@ -45653,7 +45699,8 @@ const STRIPPED_PREFIX = "CLAUDE_CODE_";
 const STRIPPED_NAMES = /* @__PURE__ */ new Set([
 	"CLAUDECODE",
 	"CLAUDE_SESSION_ID",
-	"MCS_HOOK_DISABLE"
+	"CAW_HOOK_DISABLE",
+	legacyEnvName("CAW_HOOK_DISABLE")
 ]);
 /**
 * Removed from the in-app terminal only; a native window keeps them. The colour switches (MTOP: it is xterm.js, colour must be on
@@ -45729,9 +45776,9 @@ function buildEnv(source, o) {
 }
 /**
 * The environment for a new `claude` session in the in-app terminal. Removed, unless named in `keep`: `CLAUDE_CODE_*`, `CLAUDECODE`,
-* `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `MCS_HOOK_DISABLE` and the identity of the parent terminal (`WT_SESSION`, `TMUX`
-* and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere; `CAW_GRANT` always. Set: the
-* terminal variables,
+* `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `CAW_HOOK_DISABLE` and `MCS_HOOK_DISABLE`, and the identity of the parent
+* terminal (`WT_SESSION`, `TMUX` and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere;
+* `CAW_GRANT` always. Set: the terminal variables,
 * `CAW_ENV=1`, and `CAW_TERMINAL` when `terminalName` is a session name. Dropped because no child can receive them: an undefined
 * value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins, because
 * node-pty builds the environment block from the keys and would pass both. Everything else passes through. The input is not
@@ -45748,7 +45795,7 @@ function buildTerminalEnv(source, o) {
 }
 /**
 * The environment of a window of the person's own terminal (CAW-145, ADR 0136): the same strip of the Claude markers as the
-* terminal (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, `MCS_HOOK_DISABLE`, unless named in `keep`), but the colour
+* terminal (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, both hook switches, unless named in `keep`), but the colour
 * variables stay as the person set them and `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set (the terminal of the person sets
 * its own). Everything else, `PATH` first, passes through. `NoDefaultCurrentDirectoryInExePath` is set like in the terminal. An
 * inherited session marker is removed: the window is not a terminal of the app.
@@ -53907,6 +53954,7 @@ const MINUTE_MS = 6e4;
 const DAY_MS = 24 * (60 * MINUTE_MS);
 /** A stray `*.tmp` or export temp database younger than this may belong to a write in progress. */
 const TMP_MIN_AGE_MS = 10 * MINUTE_MS;
+const NO_POLICY_NOTE = `no retention policy: pass --older-than DAYS, or set retention.sessionsDays or retention.eventsDays with ${CLI_NAME} configure`;
 
 //#endregion
 //#region packages/engine/src/ops/diagnostics.ts
@@ -53916,6 +53964,7 @@ const NODE_SEAMS = {
 	homeDirs: [],
 	tailLines
 };
+const WITHHELD_TEXT = `details withheld because the message can quote configuration text; run \`${CLI_NAME} doctor\` to read it`;
 
 //#endregion
 //#region packages/engine/src/reader/change-feed.ts
@@ -84716,7 +84765,7 @@ function createExportRoutes(options = {}) {
 			const header = () => {
 				res.status(200);
 				res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
-				res.setHeader("Content-Disposition", `attachment; filename="mcs-export-${fileSafe(ctx.slug)}.jsonl"`);
+				res.setHeader("Content-Disposition", `attachment; filename="${CLI_NAME}-export-${fileSafe(ctx.slug)}.jsonl"`);
 				res.setHeader("Cache-Control", "no-store");
 				res.setHeader("X-Accel-Buffering", "no");
 			};
@@ -90949,7 +90998,7 @@ async function bootServer(input) {
 		const dir = path.resolve(args.instanceDir);
 		ws = resolveWorkspace(path.dirname(dir), path.basename(dir));
 		const instance = await readInstanceFile(ws);
-		if (instance === null) throw new McsError("WORKSPACE_INVALID", "the folder has no instance.json: start it with `mcs start` (or `mcs init`) first");
+		if (instance === null) throw new McsError("WORKSPACE_INVALID", `the folder has no instance.json: start it with \`${CLI_NAME} start\` (or \`${CLI_NAME} init\`) first`);
 		await readTaskFile(ws);
 		if (instance.instanceId !== args.instanceId) throw new McsError("IDENTITY_MISMATCH", "the instance id of the command line is not the one of instance.json");
 		kind = instanceKindOf(instance);
