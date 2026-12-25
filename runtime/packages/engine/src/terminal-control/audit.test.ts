@@ -7,7 +7,14 @@ import { describe, expect, it } from 'vitest';
 import { ControlAuditLineSchema, type ControlAuditLine } from '@mcs/shared';
 import { CANARY, FIXTURE_EPOCH_MS, FakeClock, scanFilesFor, useTempDirs } from '@mcs/testkit';
 
-import { AUDIT_KEPT_FILES, AUDIT_MAX_BYTES, brokenChainLines, createControlAudit, type AuditOptions } from './audit.ts';
+import {
+  AUDIT_KEPT_FILES,
+  AUDIT_MAX_BYTES,
+  brokenChainLines,
+  checkAuditChain,
+  createControlAudit,
+  type AuditOptions,
+} from './audit.ts';
 
 // FIXTURE: invented data for tests
 const GRANT = { id: 'g_000000000001', label: 'nightly run' };
@@ -264,6 +271,76 @@ describe('TC-CTL-35 rotation of the audit', () => {
     await rm(file(dir));
     await setup({ dir }).audit.record({ verb: 'mode', outcome: 'off' });
     expect((await lines(dir))[0]).toMatchObject({ seq: 2, prev: short(kept.trimEnd()) });
+  });
+});
+
+describe('TC-AUDSEC-46 the chain over the files that are kept (AUDSEC-F17)', () => {
+  /** A log of 14 lines in a live file and older ones. */
+  async function rotated(): Promise<string> {
+    const { dir, audit } = setup({ maxBytes: 900 });
+    for (let index = 0; index < 14; index += 1) await audit.record({ verb: 'kill', outcome: 'ok', grant: GRANT });
+    expect((await readdir(path.join(dir, 'audit'))).length).toBeGreaterThan(2);
+    return dir;
+  }
+  const rewrite = async (target: string, change: (lines: string[]) => string[]): Promise<void> =>
+    writeFile(target, `${change(await rawLines(target)).join('\n')}\n`);
+
+  it('holds over a log that was rotated', async () => {
+    const dir = await rotated();
+    expect(await checkAuditChain(dir)).toEqual({ checked: 14, broken: 0, first: null });
+  });
+
+  it('names the file and the line that do not follow the line before, also where two files join', async () => {
+    const dir = await rotated();
+    const older = await rawLines(file(dir, 'control.1.jsonl'));
+    expect(older.length).toBeGreaterThan(1);
+    await rewrite(file(dir, 'control.1.jsonl'), (lines) => lines.slice(0, -1));
+    expect(await checkAuditChain(dir)).toEqual({ checked: 13, broken: 1, first: { file: 'control.jsonl', line: 1 } });
+
+    await rewrite(file(dir, 'control.1.jsonl'), () => [older[0]!.replace('"ok"', '"no"'), ...older.slice(1)]);
+    expect(await checkAuditChain(dir)).toEqual({
+      checked: 14,
+      broken: 1,
+      first: { file: 'control.1.jsonl', line: 2 },
+    });
+  });
+
+  it('leaves a line that is still being written aside, and reports it once it was closed', async () => {
+    const { dir, audit } = setup();
+    await audit.record({ verb: 'mode', outcome: 'on' });
+    await appendFile(file(dir), '{"v":1,"seq":2');
+    expect(await checkAuditChain(dir)).toEqual({ checked: 1, broken: 0, first: null });
+    await setup({ dir }).audit.record({ verb: 'mode', outcome: 'off' });
+    expect(await checkAuditChain(dir)).toEqual({ checked: 3, broken: 1, first: { file: 'control.jsonl', line: 2 } });
+  });
+
+  it('reports an unreadable first line, which no line before it can show', async () => {
+    const { dir, audit } = setup();
+    await audit.record({ verb: 'mode', outcome: 'on' });
+    await writeFile(file(dir), 'not a line\n');
+    expect(await checkAuditChain(dir)).toEqual({ checked: 1, broken: 1, first: { file: 'control.jsonl', line: 1 } });
+  });
+
+  it('reads again after a break, as a rotation can move the files between two reads', async () => {
+    const dir = await rotated();
+    let missed = false;
+    const answer = await checkAuditChain(dir, (target) => {
+      // the first read finds one older file already gone to its next number
+      if (!missed && target === file(dir, 'control.1.jsonl')) {
+        missed = true;
+        return Promise.reject(Object.assign(new Error('gone'), { code: 'ENOENT' }));
+      }
+      return readFile(target, 'utf8');
+    });
+    expect([missed, answer]).toEqual([true, { checked: 14, broken: 0, first: null }]);
+  });
+
+  it('is empty without a log, and says nothing about a log that it cannot read', async () => {
+    expect(await checkAuditChain(temp('control-audit').path)).toEqual({ checked: 0, broken: 0, first: null });
+    const elsewhere = await rotated();
+    const dir = temp('control-audit').path;
+    await symlink(path.join(elsewhere, 'audit'), path.join(dir, 'audit'), 'junction');
+    expect(await checkAuditChain(dir)).toBeNull();
   });
 });
 

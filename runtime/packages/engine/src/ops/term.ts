@@ -14,7 +14,7 @@ import {
 } from '@mcs/shared';
 import { CONTROL_CLIENT_TIMEOUT_MS, type ControlRequest, type ControlResponse } from '@mcs/shared/protocol';
 
-import { createControlAudit } from '../terminal-control/audit.ts';
+import { checkAuditChain, createControlAudit } from '../terminal-control/audit.ts';
 import {
   createControlClient,
   grantOfEnv,
@@ -132,7 +132,9 @@ export async function list(ctx: OpContext, deps: TermDeps = {}): Promise<TermLis
 }
 
 export async function audit(ctx: OpContext, input: { readonly last: number }): Promise<TermAuditData> {
-  return createControlAudit({ dir: userInstanceDirOf(ctx.env), clock: ctx.clock }).tail(input.last);
+  const dir = userInstanceDirOf(ctx.env);
+  const newest = await createControlAudit({ dir, clock: ctx.clock }).tail(input.last);
+  return { ...newest, chain: await checkAuditChain(dir) };
 }
 
 /** Stops agent control: every grant is revoked and every wait ends. No session is ended. */

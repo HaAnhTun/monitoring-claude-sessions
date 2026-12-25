@@ -32,7 +32,9 @@ it. The engine pieces decided here are in `packages/engine/src/terminal-control/
    So is a refused call: a `spawn`, `prompt`, `interrupt`, `kill` or `note` that failed and did nothing. A call that started a process or wrote a byte to a terminal before it
    failed is its own line, and so is every other call. A counted line keeps the session, the size and the fingerprint only when all its calls share them.
 4. **Chain and rotation.** Each line holds `prev`, the first 12 hex characters of the SHA-256 of the line before it, so a removed or changed middle line shows. The file rotates at
-   1 MiB and six older files are kept beside the live one; the chain runs across them and across restarts.
+   1 MiB and six older files are kept beside the live one; the chain runs across them and across restarts. `caw term audit` checks it over every kept file, whatever
+   `--last` says, and warns where a line is unreadable or does not follow the line before it (finding AUDSEC-F17). Half a line at the end of the live file is a write
+   in progress and is left aside.
 5. **Fail closed.** An append that fails is tried once more. A second failure pauses control, and control stays paused until a resume line can be written.
 6. **Sign-in links.** Every access code that is made is a line (`access_code`, no code), also while control is `off`: it is the one trace of a link that the person did not ask
    for. The view counts them since the start.

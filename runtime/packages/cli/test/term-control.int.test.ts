@@ -397,6 +397,8 @@ describe('TC-CTL-100 new, prompt, wait and result from a shell', () => {
         expect.arrayContaining(['grant_create', 'spawn', 'prompt', 'note']),
       );
       expect(JSON.stringify(lines)).not.toContain('FIXTURE first task');
+      // the log that the app wrote holds as a chain
+      expect(audit.data['chain']).toMatchObject({ broken: 0, first: null });
       // the bearer is in no output of any command, in the audit or in the log of the app
       expect(writes.join('')).not.toContain(app.bearer());
       expect(JSON.stringify(lines)).not.toContain(app.bearer());

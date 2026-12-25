@@ -219,11 +219,20 @@ describe('TC-CTL-97 term audit reads the file', () => {
       `${[1, 2, 3].map((seq) => JSON.stringify(line(seq))).join('\n')}\n`,
     );
     const app = scripted({ state: 'stopped' });
-    expect(await audit(ctx, { last: 2 })).toEqual({ lines: [line(2), line(3)], total: 3 });
+    // these lines name no line before them: the chain of the whole log, not only of the lines asked for, says so
+    expect(await audit(ctx, { last: 2 })).toEqual({
+      lines: [line(2), line(3)],
+      total: 3,
+      chain: { checked: 3, broken: 2, first: { file: 'control.jsonl', line: 2 } },
+    });
     expect(app.probes()).toBe(0);
   });
 
   it('is empty when the app never wrote one', async () => {
-    expect(await audit(context(), { last: 50 })).toEqual({ lines: [], total: 0 });
+    expect(await audit(context(), { last: 50 })).toEqual({
+      lines: [],
+      total: 0,
+      chain: { checked: 0, broken: 0, first: null },
+    });
   });
 });

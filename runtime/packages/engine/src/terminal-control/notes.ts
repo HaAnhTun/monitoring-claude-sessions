@@ -26,6 +26,8 @@ export interface NoteStore {
   /** The live notes, as the view shows them. */
   list(): ControlNote[];
   textOf(name: string): string | null;
+  /** A person took the session back: what an agent wrote on its row goes. */
+  removeBySession(name: string): void;
   removeByGrant(grantId: string): void;
   clear(): void;
 }
@@ -73,6 +75,9 @@ export function createNoteStore(o: { readonly clock: Clock }): NoteStore {
     textOf(name) {
       sweep();
       return notes.get(name)?.text ?? null;
+    },
+    removeBySession(name) {
+      notes.delete(name);
     },
     removeByGrant(grantId) {
       for (const [name, note] of notes) if (note.grantId === grantId) notes.delete(name);

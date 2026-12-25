@@ -206,9 +206,9 @@ app (ADR 0116); no probe below claims otherwise, and TC-SEC-88 pins it.
 | AUDSEC-F12 | medium   | Every refused call of a grant is a line of its own, so a loop can push older lines out of the audit | fixed    |
 | AUDSEC-F13 | medium   | A settings file written while a turn runs is not checked                                            | fixed    |
 | AUDSEC-F14 | low      | One change of a grant can happen before an audit that cannot be written pauses control              | accepted |
-| AUDSEC-F15 | low      | A note stays on a session that a person took back                                                   | accepted |
+| AUDSEC-F15 | low      | A note stays on a session that a person took back                                                   | fixed    |
 | AUDSEC-F16 | info     | Whether control is on is answered before the bearer is looked at                                    | accepted |
-| AUDSEC-F17 | info     | Nothing in the program checks the chain of the audit                                                | accepted |
+| AUDSEC-F17 | info     | Nothing in the program checks the chain of the audit                                                | fixed    |
 | AUDSEC-F18 | info     | A link at the place of the restore file is read through                                             | accepted |
 
 ### AUDSEC-F11 (high, fixed): settings written after a grant
@@ -256,18 +256,26 @@ app (ADR 0116); no probe below claims otherwise, and TC-SEC-88 pins it.
   line fails and control pauses; read-only calls go on until their counted line is due, at most a minute (TC-SEC-85 holds the pause).
 - **Accepted because:** switching control on and making a grant wait for their line, so a folder that was never writable gives no power.
 
-### AUDSEC-F15 (low, accepted): a note after a take over
+### AUDSEC-F15 (low, fixed): a note after a take over
 
-- **Evidence:** `takeOver` excludes the session from the grant and ends its waits; the note of the grant stays on the row until it expires, at most four hours, and
-  another grant that names the session reads it. A `result` under way, at most 3 s, still answers.
-- **Accepted because:** the note is bounded, sanitized text on a row, never typed; revoking the grant removes it.
+- **Evidence:** `takeOver` excluded the session from the grant and ended its waits; the note of the grant stayed on the row until it expired, at most four hours, and
+  another grant that named the session read it. A `result` under way, at most 3 s, still answered.
+- **Fix:** a take over removes the note of the session, and a `result` that was being read is answered `taken_over`.
+- **Tests:** TC-AUDSEC-45 (`packages/engine/src/terminal-control/control-service.test.ts`), red before the fix.
 
-### AUDSEC-F16 to F18 (info, accepted)
+### AUDSEC-F17 (info, fixed): the chain of the audit
+
+- **Evidence:** each line carries the hash of the one before it; no command compared them (`brokenChainLines` was used by tests only).
+- **Fix:** `caw term audit` checks the chain over every kept file, whatever `--last` says, and warns with the number of broken lines and the place of the first
+  one. ADR [0118](decisions/0118-control-audit-and-pause.md), decision 4.
+- **Tests:** TC-AUDSEC-46 (`packages/engine/src/terminal-control/audit.test.ts`, `packages/cli/src/commands/term.test.ts`), red before the fix.
+- **Residual:** the chain has no key. It shows a removed or changed middle line, not a cut at either end, the loss of whole old files or a log written again by a
+  program of the same user. The check is of the command line only; the "Activity" list of the page does not show it. Its exit code stays 0.
+
+### AUDSEC-F16 and F18 (info, accepted)
 
 - **F16.** A request to a route of an agent with no bearer is `403 control_disabled` while the switch is off and `401 grant_required` while it is on. A local process
   learns the switch; the order is chosen so that no bearer is judged while control is off.
-- **F17.** Each line carries the hash of the one before it; no command compares them (`brokenChainLines` is used by tests only). A follow-up could add it to
-  `caw term audit`.
 - **F18.** The restore file is read through a link; a write replaces the link and leaves its target (TC-AUDSEC-37). A file that is not a list is copied once to
   `.bad`, through the link too. Only a process of the same user can plant it, and it can read the target itself.
 

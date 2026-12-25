@@ -8,6 +8,7 @@ import {
   type ControlAuditLine,
   type ControlSessionView,
   type ControlStateBrief,
+  type TermAuditData,
   type TermStatusData,
 } from '@mcs/shared';
 
@@ -66,6 +67,25 @@ export function auditLines(lines: readonly ControlAuditLine[]): string[] {
   });
 }
 
+/** The line under the audit when its chain holds, or the warning when it does not or was not checked. */
+function chainReport(chain: TermAuditData['chain']): { text: string[]; warnings: string[] } {
+  if (chain === null) {
+    return { text: [], warnings: ['the chain of the audit was not checked: its files could not be read'] };
+  }
+  const { checked, broken, first } = chain;
+  if (first === null) {
+    const text = checked === 0 ? [] : [`chain: ${plural(checked, 'line')} kept, each follows the line before it`];
+    return { text, warnings: [] };
+  }
+  const where = `line ${String(first.line)} of ${first.file}`;
+  return {
+    text: [],
+    warnings: [
+      `the chain of the audit is broken: ${String(broken)} of ${plural(checked, 'line')} are unreadable or do not follow the line before them, the first is ${where}`,
+    ],
+  };
+}
+
 export function makeCommands(
   ops: Pick<typeof opsTerm, 'status' | 'list' | 'audit' | 'pause'> = opsTerm,
 ): Record<'status' | 'ls' | 'audit' | 'pause', CommandDefinition> {
@@ -107,7 +127,8 @@ export function makeCommands(
       },
       async run(ctx) {
         const data = await ops.audit(ctx.op, { last: ctx.args.int('last') ?? AUDIT_DEFAULT_LINES });
-        return { data, text: auditLines(data.lines) };
+        const chain = chainReport(data.chain);
+        return { data, text: [...auditLines(data.lines), ...chain.text], warnings: chain.warnings };
       },
     },
     pause: {

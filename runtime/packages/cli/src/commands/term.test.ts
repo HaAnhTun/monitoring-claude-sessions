@@ -8,6 +8,7 @@ import {
   TermPauseDataSchema,
   TermStatusDataSchema,
   type ControlAuditLine,
+  type TermAuditData,
   type TermListData,
   type TermStatusData,
 } from '@mcs/shared';
@@ -101,7 +102,7 @@ function ops(over: Partial<typeof opsTerm> = {}) {
       list: () => Promise.resolve(SESSIONS),
       audit: (_ctx: OpContext, input: { last: number }) => {
         inputs.push(input);
-        return Promise.resolve({ lines: [LINE], total: 7 });
+        return Promise.resolve({ lines: [LINE], total: 7, chain: { checked: 7, broken: 0, first: null } });
       },
       pause: () => Promise.resolve({ mode: 'paused' as const }),
       ...over,
@@ -168,8 +169,27 @@ describe('TC-CTL-106 the reading commands of term', () => {
     expect(result.text?.[0]).toContain('prompt');
     expect(result.text?.[0]).toContain('app-1');
     expect(result.text?.[0]).toContain('nightly');
-    const empty = await run(makeCommands(ops({ audit: () => Promise.resolve({ lines: [], total: 0 }) }).ops).audit);
+    const none = { lines: [], total: 0, chain: { checked: 0, broken: 0, first: null } };
+    const empty = await run(makeCommands(ops({ audit: () => Promise.resolve(none) }).ops).audit);
     expect(empty.text).toEqual(['no audit lines']);
+    expect(empty.warnings).toEqual([]);
+  });
+
+  it('TC-AUDSEC-46 says whether the chain of the audit holds, and warns where it does not', async () => {
+    const holds = await run(commands.audit);
+    expect(holds.text?.at(-1)).toBe('chain: 7 lines kept, each follows the line before it');
+    expect(holds.warnings).toEqual([]);
+
+    const audit = (chain: TermAuditData['chain']) =>
+      makeCommands(ops({ audit: () => Promise.resolve({ lines: [LINE], total: 7, chain }) }).ops).audit;
+    const broken = await run(audit({ checked: 7, broken: 2, first: { file: 'control.1.jsonl', line: 3 } }));
+    expect(broken.text).toHaveLength(1);
+    expect(broken.warnings).toEqual([
+      'the chain of the audit is broken: 2 of 7 lines are unreadable or do not follow the line before them, the first is line 3 of control.1.jsonl',
+    ]);
+    expect(TermAuditDataSchema.parse(broken.data).chain?.broken).toBe(2);
+    const unread = await run(audit(null));
+    expect(unread.warnings).toEqual(['the chain of the audit was not checked: its files could not be read']);
   });
 
   it('says what a pause does', async () => {

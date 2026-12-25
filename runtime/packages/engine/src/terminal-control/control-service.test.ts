@@ -1161,6 +1161,45 @@ describe('TC-CTL-67 kill, note, take over and the end of a grant', () => {
   });
 });
 
+describe('TC-AUDSEC-45 a session that a person took back keeps nothing of a grant (AUDSEC-F15)', () => {
+  it('takes the note of that session off the row, also for a grant that names it later, and no other note', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    const other = await r.child(agent);
+    await r.run(agent.note(name, { text: 'left by the script' }));
+    await r.run(agent.note(other, { text: 'still mine' }));
+    const seen: unknown[] = [];
+    r.plane.subscribe(() => seen.push(r.plane.view().notes.map((note) => note.name)));
+
+    r.plane.takeOver(name);
+
+    expect(r.plane.view().notes.map((note) => note.name)).toEqual([other]);
+    // the listeners are told after the note went: the page never reads it again
+    expect(seen.at(-1)).toEqual([other]);
+    const later = await r.granted({ label: 'later', folders: [], named: [name] });
+    expect((await r.run(later.agent.ls())).sessions).toEqual([expect.objectContaining({ name, note: null })]);
+    // a grant that the person made afterwards may write its own
+    await r.run(later.agent.note(name, { text: 'new' }));
+    expect((await r.run(later.agent.ls())).sessions[0]?.note).toBe('new');
+  });
+
+  it('answers taken_over to a result that was still being read', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    await r.run(agent.prompt(name, { text: 'what is it' }));
+    // the turn is over and its answer is not in the transcript yet: the read waits for it
+    r.link(name, { registryStatus: 'idle' });
+    const reading = agent.result(name, { turn: 'last' }, new AbortController().signal);
+    const ended = expect(reading).rejects.toEqual(refusal('taken_over'));
+    await r.advance(200);
+    r.plane.takeOver(name);
+    r.finishTurn(name, 'typed by the person afterwards');
+    await r.run(ended);
+  });
+});
+
 describe('TC-CTL-68 the operations of a person', () => {
   it('is off at the start: no grant, no agent operation', async () => {
     const r = rig();

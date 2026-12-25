@@ -6,7 +6,7 @@
 // reported, and the switch pauses on it.
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { lstatSync } from 'node:fs';
-import { appendFile as appendToFile, mkdir, open, rename, rm } from 'node:fs/promises';
+import { appendFile as appendToFile, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -17,6 +17,7 @@ import {
   GRANT_LABEL_RE,
   TERMINAL_NAME_RE,
   toIsoTime,
+  type AuditChain,
   type AuditVerb,
   type Clock,
   type ControlAuditLine,
@@ -29,6 +30,7 @@ export const AUDIT_FILE = 'control.jsonl';
 export const AUDIT_MAX_BYTES = 1024 * 1024;
 /** The older files that rotation keeps beside the live one. */
 export const AUDIT_KEPT_FILES = 6;
+const olderName = (index: number): string => `control.${String(index)}.jsonl`;
 
 const AGGREGATE_MS = 60_000;
 const TAIL_BYTES = 64 * 1024;
@@ -118,6 +120,59 @@ export function brokenChainLines(lines: readonly string[]): number[] {
   return broken;
 }
 
+type ReadText = (file: string) => Promise<string>;
+
+/** One read of the kept files, oldest first, as one chain. */
+async function readChain(folder: string, read: ReadText): Promise<AuditChain> {
+  assertNotLink(folder);
+  const older = Array.from({ length: AUDIT_KEPT_FILES }, (_, index) => olderName(AUDIT_KEPT_FILES - index));
+  const lines: string[] = [];
+  const places: NonNullable<AuditChain['first']>[] = [];
+  for (const name of [...older, AUDIT_FILE]) {
+    const file = path.join(folder, name);
+    assertNotLink(file);
+    let text: string;
+    try {
+      text = await read(file);
+    } catch (error) {
+      if (isMissingFileError(error)) continue;
+      throw error;
+    }
+    const pieces = text.split('\n');
+    // Half a line at the end of the live file is the running app inside a write. The next line closes it, and it then counts.
+    if (name === AUDIT_FILE && parseLine(pieces.at(-1) ?? '') === null) pieces.pop();
+    for (const [index, piece] of pieces.entries()) {
+      if (piece === '') continue;
+      lines.push(piece);
+      places.push({ file: name, line: index + 1 });
+    }
+  }
+  const broken = brokenChainLines(lines);
+  // No line stands before the first one that is kept: only its own shape says anything about it.
+  if (lines.length > 0 && parseLine(lines[0] ?? '') === null) broken.unshift(0);
+  const [first] = broken;
+  return { checked: lines.length, broken: broken.length, first: first === undefined ? null : (places[first] ?? null) };
+}
+
+/**
+ * Checks the chain over every kept file of the audit of an instance folder; null when the files cannot be read. The chain
+ * has no key: it shows a removed or changed middle line, not a cut at either end or a log that was written again. `read` is
+ * for tests.
+ */
+export async function checkAuditChain(
+  dir: string,
+  read: ReadText = (file) => readFile(file, 'utf8'),
+): Promise<AuditChain | null> {
+  const folder = path.join(dir, 'audit');
+  try {
+    const chain = await readChain(folder, read);
+    // The running app can rotate between the reads of two files: a break counts only when a second read finds it too.
+    return chain.broken === 0 ? chain : await readChain(folder, read);
+  } catch {
+    return null;
+  }
+}
+
 /** The complete and the half written lines at the end of a file, or null when there is no file. */
 async function readEnd(file: string): Promise<{ lines: string[]; size: number; unterminated: boolean } | null> {
   assertNotLink(file);
@@ -174,7 +229,7 @@ export function createControlAudit(o: AuditOptions): ControlAudit {
   const salt = (o.random ?? randomBytes)(SALT_BYTES);
   const folder = path.join(o.dir, 'audit');
   const live = path.join(folder, AUDIT_FILE);
-  const older = (index: number): string => path.join(folder, `control.${String(index)}.jsonl`);
+  const older = (index: number): string => path.join(folder, olderName(index));
   const listeners = new Set<() => void>();
   const counted = new Map<string, { since: number; draft: Draft }>();
   let position: Position | null = null;

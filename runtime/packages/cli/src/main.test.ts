@@ -851,7 +851,7 @@ describe('main: the term commands', () => {
     const ran = await run(['term', 'audit'], { ...PATHS, program: 'mcs' });
     expect(ran.code).toBe(0);
     expect(warningsOf(ran)).toEqual([]);
-    expect(dataOf(ran)).toEqual({ lines: [], total: 0 });
+    expect(dataOf(ran)).toEqual({ lines: [], total: 0, chain: { checked: 0, broken: 0, first: null } });
   });
 });
 

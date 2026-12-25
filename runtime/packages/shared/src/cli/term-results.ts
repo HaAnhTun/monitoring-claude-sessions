@@ -54,7 +54,20 @@ export const TermResultDataSchema = z.strictObject({
 export const TermInterruptDataSchema = ControlInterruptResponseSchema;
 export const TermKillDataSchema = ControlKillResponseSchema;
 export const TermNoteDataSchema = ControlNoteResponseSchema;
-export const TermAuditDataSchema = ControlAuditResponseSchema;
+/** The chain of every kept file of the audit, as `term audit` checks it (ADR 0118). */
+export const AuditChainSchema = z.strictObject({
+  checked: CountSchema,
+  /** Lines that are unreadable or do not follow the line before them: a removed or changed line, or a cut write. */
+  broken: CountSchema,
+  /** The oldest of them. */
+  first: z
+    .strictObject({ file: z.string().regex(/^control(\.[1-9])?\.jsonl$/), line: z.number().int().min(1) })
+    .nullable(),
+});
+export type AuditChain = z.infer<typeof AuditChainSchema>;
+
+/** `chain` is null when the files could not be read. */
+export const TermAuditDataSchema = ControlAuditResponseSchema.extend({ chain: AuditChainSchema.nullable() });
 export const TermPauseDataSchema = z.strictObject({ mode: z.literal('paused') });
 
 export type TermStatusData = z.infer<typeof TermStatusDataSchema>;

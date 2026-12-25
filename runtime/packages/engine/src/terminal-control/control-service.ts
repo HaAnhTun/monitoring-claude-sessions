@@ -799,8 +799,8 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
           }
           const sessionId = linker.link(name)?.sessionId ?? null;
           if (sessionId === null) throw new ControlError('not_observable');
-          return underGrant(id, signal, (inner) =>
-            readResult({
+          return underGrant(id, signal, async (inner) => {
+            const answer = await readResult({
               monitor,
               sessionId,
               turn,
@@ -812,8 +812,11 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
               clock,
               timers,
               signal: inner,
-            }),
-          );
+            });
+            // A person may have taken the session back while the transcript was read: what it holds now is theirs.
+            if (grants.roleOf(id, name) === 'taken_over') throw new ControlError('taken_over');
+            return answer;
+          });
         }),
 
       interrupt: (name) =>
@@ -963,6 +966,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
       sessionOf(name);
       const by = lineage.startedBy(name);
       const count = grants.takeOver(name);
+      notes.removeBySession(name);
       record({
         verb: 'take_over',
         outcome: 'ok',
