@@ -41,6 +41,7 @@ function result(over: Partial<DbReimportResult>): DbReimportResult {
     files: 3,
     bytes: 2048,
     missing: 0,
+    tooLarge: 0,
     lostRecords: 2,
     backup: null,
     ...over,

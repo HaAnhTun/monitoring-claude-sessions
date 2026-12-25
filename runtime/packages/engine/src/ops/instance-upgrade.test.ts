@@ -989,6 +989,7 @@ describe('db reimport (CAW-158)', () => {
         files: 1,
         bytes: 16,
         missing: 1,
+        tooLarge: 0,
         lostRecords: 1,
         backup: null,
       });
@@ -1038,6 +1039,27 @@ describe('db reimport (CAW-158)', () => {
       'DB_UPGRADE_REQUIRED',
     );
     expect(snap(f.dir)).toBe(before);
+  });
+
+  it('takes the limits from the configuration and leaves a file that is above the backfill limit (CAW-212)', async () => {
+    const f = imported();
+    const [row] = sqliteRows(f.dbFile, "SELECT path FROM transcript_files WHERE path_key = 'present'");
+    const bytes = 2 * 1_048_576;
+    writeFileSync(String(row?.['path']), 'x'.repeat(bytes));
+    writeFileSync(
+      join(f.dir, 'runtime.json'),
+      `${JSON.stringify({ schema_version: 1, import: { tailWindowBytes: 1_048_576, backfillMaxBytes: 1_048_576 } })}\n`,
+    );
+
+    const dry = await reimportDb(f.ctx, { task: 'demo' });
+    expect(dry).toMatchObject({ outcome: 'dry-run', files: 0, bytes: 0, missing: 1, tooLarge: 1 });
+    expect(reimportLines(dry).join('\n')).toContain('above import.backfillMaxBytes, left as they are: 1');
+
+    const applied = await reimportDb(f.ctx, { task: 'demo', yes: true });
+    expect(applied).toMatchObject({ outcome: 'nothing', tooLarge: 1, backup: null });
+    expect(reimportLines(applied).join('\n')).toContain('nothing was changed');
+    expect(sqliteRows(f.dbFile, CURSORS)).toEqual(BEFORE);
+    expect(existsSync(f.backups)).toBe(false);
   });
 
   it('says so when there is no database, or no file to read again, and makes no backup', async () => {

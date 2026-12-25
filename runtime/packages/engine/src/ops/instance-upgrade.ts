@@ -23,10 +23,12 @@ import {
 } from '@mcs/shared';
 
 import { appendChange } from '../audit/writer.ts';
+import { resolveConfig } from '../config/resolve.ts';
 import { BUSY_TIMEOUT_MS, openSqlite, pragmaValue } from '../db/driver.ts';
 import { migrateDb as migrateDatabase, planDbMigrations } from '../db/migrations.ts';
 import { openInstanceDb, type InstanceDb, type OpenMode } from '../db/open.ts';
 import { planImportReset, resetImportCursors, type ImportResetPlan } from '../ingest/reimport.ts';
+import { importSettingsOf } from '../ingest/service.ts';
 import { backupStamp } from '../migrate/backup.ts';
 import { writeInstanceFile } from '../workspace/adopt.ts';
 import { assertNotLink } from '../workspace/fsio.ts';
@@ -672,8 +674,8 @@ async function withDatabase<T>(
 /**
  * `ops.instanceUpgrade.reimportDb` (`mcs db reimport`, 01 5.4, CAW-158): for records that an earlier write lost (CAW-146). The
  * import cursors of the transcript files on disk go back to the start, so the next `start` reads them again; what is stored
- * stays and is not doubled. The instance must be stopped. A `manual` backup of the database is made first. Without `--yes`
- * it prints the plan.
+ * stays and is not doubled. A file that a second read would not take in full (above `import.backfillMaxBytes`) is left as it
+ * is. The instance must be stopped. A `manual` backup of the database is made first. Without `--yes` it prints the plan.
  */
 export async function reimportDb(
   ctx: OpContext,
@@ -686,7 +688,7 @@ export async function reimportDb(
     ws,
     async (): Promise<DbReimportResult> => {
       const instance = await requireInstance(ws);
-      const base = { task: ws.slug, files: 0, bytes: 0, missing: 0, lostRecords: 0, backup: null };
+      const base = { task: ws.slug, files: 0, bytes: 0, missing: 0, tooLarge: 0, lostRecords: 0, backup: null };
       if (!(await databaseFiles(ws)).some((f) => f.path === 'data/monitor.db')) {
         return { ...base, outcome: 'no-database' };
       }
@@ -696,10 +698,15 @@ export async function reimportDb(
         files: plan.fileIds.length,
         bytes: plan.bytes,
         missing: plan.missing,
+        tooLarge: plan.tooLarge,
         lostRecords: plan.lostRecords,
       });
+      // the limits the next start reads with
+      const limits = importSettingsOf(
+        await resolveConfig({ workspace: ws, env: ctx.env, cli: {}, skillDir: ctx.skillDir }),
+      );
       const plan = await withDatabase(ctx, ws, instance, 'readonly', deps, (db) =>
-        planImportReset(db, { instanceId: instance.instanceId }),
+        planImportReset(db, { instanceId: instance.instanceId }, limits),
       );
       if (!apply) return { ...counted(plan), outcome: 'dry-run' };
       if (plan.fileIds.length === 0) return { ...counted(plan), outcome: 'nothing' };
@@ -733,13 +740,17 @@ export function reimportLines(result: DbReimportResult): string[] {
   const size = `${String(result.files)} transcript file(s), ${humanBytes(result.bytes)}`;
   const facts = [
     `  not on disk, left as they are: ${String(result.missing)}`,
+    `  above import.backfillMaxBytes, left as they are: ${String(result.tooLarge)}`,
+    ...(result.tooLarge > 0
+      ? ['    a second read would skip their middle; to include them, set that limit above their size']
+      : []),
     `  records the monitor could not store (PERSIST_FAILED in the error list): ${String(result.lostRecords)}`,
   ];
   switch (result.outcome) {
     case 'no-database':
       return [`task '${result.task}' has no database; there is nothing to import again`];
     case 'nothing':
-      return [`task '${result.task}' has no transcript file on disk to read again; nothing was changed`, ...facts];
+      return [`task '${result.task}' has no transcript file to read again; nothing was changed`, ...facts];
     case 'dry-run':
       return [
         `task '${result.task}': db reimport plan (dry run, nothing written)`,

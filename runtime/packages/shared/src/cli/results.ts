@@ -565,13 +565,15 @@ export type DbRebuildResult = z.infer<typeof DbRebuildResultSchema>;
 /** `mcs db reimport` (CAW-158): the import cursors of the transcript files go back to the start. */
 export const DbReimportResultSchema = z.strictObject({
   task: z.string(),
-  /** `nothing`: no tracked file is on disk. `dry-run`: nothing was written. */
+  /** `nothing`: no tracked file can be read again. `dry-run`: nothing was written. */
   outcome: z.enum(['no-database', 'nothing', 'dry-run', 'reset']),
   /** The transcript files that are (or would be) read again, and their size together. */
   files: z.number().int().min(0),
   bytes: z.number().int().min(0),
   /** Tracked files that are not on disk any more: what they held cannot be read again. */
   missing: z.number().int().min(0),
+  /** Files left as they are: above `import.backfillMaxBytes`, a second read would skip their middle. */
+  tooLarge: z.number().int().min(0),
   /** `PERSIST_FAILED` records in the database (retention keeps the newest errors only). */
   lostRecords: z.number().int().min(0),
   /** The backup made before the cursors were reset (applied runs only). */

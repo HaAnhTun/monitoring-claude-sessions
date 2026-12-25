@@ -1495,10 +1495,16 @@ past them (CAW-146). `db rebuild` cannot: a new database imports only the transc
 1. Resolve workspace; take the task mutex; with `--yes` the instance must be stopped (else `INSTANCE_RUNNING`): a running importer holds
    the cursors in memory. An older schema is `DB_UPGRADE_REQUIRED`.
 2. Plan: the tracked transcript files (states `active`, `missing`, `unreadable`, `untracked`; no workflow status file) that are on disk, their
-   size, those that are gone, and the `PERSIST_FAILED` records still in the error list. Without `--yes`: print the plan; exit 0.
+   size, those that are gone, those left because of their size, and the `PERSIST_FAILED` records still in the error list. Without `--yes`:
+   print the plan; exit 0.
+   A file is left because of its size (CAW-212; `tooLarge` in the result, apart from the files to read) when it is above both
+   `import.backfillMaxBytes` and `import.tailWindowBytes` (as the configuration resolves now), its head was read and its usage is not
+   `skipped_backfill`: it was under the limit when its head was read, and a second read would skip its middle (02 5.5). Its cursors, its
+   state and its completeness stay, and what it lost is not recovered. To include it, set the limit above its size and keep it there until
+   the next start has read it.
 3. Backup (5.5, reason `manual`).
 4. One transaction: the cursors and content counters of those files go back to the start and their state is `active`. No row is removed,
-   retired files are not touched. Audit `db-reimport` (7.2).
+   retired files and the files left out in step 2 are not touched. Audit `db-reimport` (7.2).
 The next `start` reads the files again; the dedupe rules (02 4.4, 6.2) make a stored record add nothing, and a tool call that a result alone
 had named `unknown` takes its name. A file that Claude Code has deleted cannot be read again. Records that only a hook delivered are the
 business of `ingest replay`, within the spool retention.

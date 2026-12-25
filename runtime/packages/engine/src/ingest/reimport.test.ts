@@ -1,7 +1,7 @@
 // The cursor reset that imports transcripts again (CAW-158), over a real database, the real writer and the real importer, on
 // synthetic transcripts only. The loss is made the way it happened before CAW-146: the insert of a long tool summary is
 // refused, the writer drops the item as `PERSIST_FAILED` and the cursor passes its line.
-import { rmSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
@@ -13,7 +13,12 @@ import { dumpDatabase } from '../../test/fixtures/spool.ts';
 import { openInstanceDb, type InstanceDb } from '../db/open.ts';
 import { UsageRepo } from '../db/repos/usage.ts';
 import { planImportReset, resetImportCursors } from './reimport.ts';
-import { createTranscriptImporter, type ImportPhase, type ImportSettings } from './transcripts/importer.ts';
+import {
+  DEFAULT_IMPORT_SETTINGS,
+  createTranscriptImporter,
+  type ImportPhase,
+  type ImportSettings,
+} from './transcripts/importer.ts';
 import { createIngestWriter } from './writer.ts';
 
 const makeTemp = useTempDirs();
@@ -153,8 +158,11 @@ function view(db: InstanceDb): Record<string, Row[]> {
   };
 }
 
-async function reset(db: InstanceDb): Promise<void> {
-  resetImportCursors(db, SCOPE, await planImportReset(db, SCOPE));
+const plan = (db: InstanceDb, settings: Partial<ImportSettings> = {}) =>
+  planImportReset(db, SCOPE, { ...DEFAULT_IMPORT_SETTINGS, ...settings });
+
+async function reset(db: InstanceDb, settings: Partial<ImportSettings> = {}): Promise<void> {
+  resetImportCursors(db, SCOPE, await plan(db, settings));
 }
 
 describe('import again after records were lost (CAW-158)', () => {
@@ -169,13 +177,13 @@ describe('import again after records were lost (CAW-158)', () => {
     expect(lostBefore).toHaveLength(2);
     expect(view(lossy.db)['events']?.length).toBeLessThan(view(clean.db)['events']?.length ?? 0);
 
-    const plan = await planImportReset(lossy.db, SCOPE);
-    expect(plan).toMatchObject({ missing: 0, lostRecords: 2 });
-    expect(plan.fileIds).toHaveLength(2);
+    const planned = await plan(lossy.db);
+    expect(planned).toMatchObject({ missing: 0, tooLarge: 0, lostRecords: 2 });
+    expect(planned.fileIds).toHaveLength(2);
     // the plan reads only
     expect(rows(lossy.db, 'SELECT id FROM transcript_files WHERE head_end = 0')).toEqual([]);
 
-    resetImportCursors(lossy.db, SCOPE, plan);
+    resetImportCursors(lossy.db, SCOPE, planned);
     // a reset deletes nothing
     expect(rows(lossy.db, 'SELECT id FROM tool_calls')).toHaveLength(3);
     await lossy.run();
@@ -304,9 +312,81 @@ describe('import again after records were lost (CAW-158)', () => {
     lossy.db.driver.prepare("UPDATE transcript_files SET state = 'retired' WHERE agent_uid IS NOT NULL").run();
     const before = rows(lossy.db, 'SELECT * FROM transcript_files ORDER BY id');
 
-    const plan = await planImportReset(lossy.db, SCOPE);
-    expect(plan).toMatchObject({ fileIds: [], bytes: 0, missing: 1 });
-    resetImportCursors(lossy.db, SCOPE, plan);
+    const planned = await plan(lossy.db);
+    expect(planned).toMatchObject({ fileIds: [], bytes: 0, missing: 1 });
+    resetImportCursors(lossy.db, SCOPE, planned);
     expect(rows(lossy.db, 'SELECT * FROM transcript_files ORDER BY id')).toEqual(before);
+  });
+
+  it('leaves a file that outgrew the backfill limit: a second read would skip its middle (CAW-212)', async () => {
+    const long: SessionSpec = {
+      id: S1,
+      project: 'p1',
+      mtimeAgeMs: HOUR,
+      build: (b) => {
+        b.user('a long session');
+        for (let i = 0; i < 300; i += 1) b.toolResult(b.toolUse('Bash', { command: `echo ${String(i)}` }));
+      },
+    };
+    const from = home([long]);
+    const file = path.join(from.dir, 'projects', 'p1', `${S1}.jsonl`);
+    const whole = readFileSync(file);
+    let small = 0;
+    for (let line = 0; line < 101; line += 1) small = whole.indexOf('\n', small) + 1;
+    const settings = { tailWindowBytes: 2048, backfillMaxBytes: Math.floor(whole.length / 2) };
+    expect(small).toBeLessThan(settings.backfillMaxBytes);
+    const touch = (): void => {
+      utimesSync(file, new Date(NOW - HOUR), new Date(NOW - HOUR));
+    };
+
+    // imported in full while it was small, and followed by the tail while it grew past the limit
+    writeFileSync(file, whole.subarray(0, small));
+    touch();
+    const app = instance(from, settings);
+    await app.run();
+    appendFileSync(file, whole.subarray(small));
+    touch();
+    await app.run();
+    const state = 'SELECT usage_state, head_end, backfill_offset, tail_start, tail_offset FROM transcript_files';
+    const before = rows(app.db, state);
+    expect(before).toMatchObject([{ usage_state: 'complete', tail_offset: whole.length }]);
+    expect(rows(app.db, 'SELECT count(*) AS n FROM tool_calls')).toEqual([{ n: 300 }]);
+
+    await reset(app.db, settings);
+    await app.run();
+    expect(rows(app.db, state)).toEqual(before);
+    expect(await plan(app.db, settings)).toEqual({
+      fileIds: [],
+      bytes: 0,
+      missing: 0,
+      tooLarge: 1,
+      lostRecords: 0,
+    });
+  });
+
+  it('leaves only the files whose completeness a second read would lower', async () => {
+    const from = home(SESSIONS.map((session) => ({ ...session, subagents: [] })));
+    const only = instance(from);
+    await only.run();
+    const size = statSync(path.join(from.dir, 'projects', 'p1', `${S1}.jsonl`)).size;
+    const above = { tailWindowBytes: 1, backfillMaxBytes: size - 1 };
+    const left = { fileIds: [], bytes: 0, tooLarge: 1 };
+    const reset = { bytes: size, tooLarge: 0 };
+
+    expect(await plan(only.db, above)).toMatchObject(left);
+    // the importer skips the backfill only above the limit
+    expect(await plan(only.db, { tailWindowBytes: 1, backfillMaxBytes: size })).toMatchObject(reset);
+    // a file that fits in the tail window is read whole, whatever the limit is
+    expect(await plan(only.db, { tailWindowBytes: size, backfillMaxBytes: 0 })).toMatchObject(reset);
+
+    // a backfill that is still under way would be given up
+    only.db.driver.exec("UPDATE transcript_files SET usage_state = 'partial'");
+    expect(await plan(only.db, above)).toMatchObject(left);
+    // skipped already: there is no completeness to lose, and the head and the tail can be read again
+    only.db.driver.exec("UPDATE transcript_files SET usage_state = 'skipped_backfill'");
+    expect(await plan(only.db, above)).toMatchObject(reset);
+    // never read past its start: the same
+    only.db.driver.exec("UPDATE transcript_files SET usage_state = 'partial', head_end = 0");
+    expect(await plan(only.db, above)).toMatchObject(reset);
   });
 });
