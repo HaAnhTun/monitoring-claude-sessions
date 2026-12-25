@@ -30,20 +30,21 @@ same shape at `<CAW_HOME>/instances/user/` (`engine/src/user-instance/paths.ts`)
 
 None of these folders or files may be a link, and the workspace must resolve inside its tasks root (`resolveWorkspace`:
 `SLUG_INVALID`, `WORKSPACE_ESCAPE`, `WORKSPACE_SYMLINK`). A slug matches `^[a-z0-9][a-z0-9-]{0,47}$` and is not a reserved
-device name (`shared/src/ids.ts`). Writers of one workspace are serialised by a task mutex that the operating system releases when
-its holder dies (ADR 0005).
+device name (`shared/src/ids.ts`). Writers of one workspace are serialised by a task mutex (`engine/src/platform/mutex.ts`, ADR
+0005). On Windows and Linux the operating system releases it when its holder dies; on other hosts it is a lock file that is
+taken over when the process named in it is dead, with a narrow race in that takeover (UNVERIFIED on a real macOS).
 
-The per-user folder `CAW_HOME` holds `instances/` (the app), `routes/` (one hook route per instance), `hooks/` (the installed hook
-copy), `backups/settings/` (settings files that the hook installer replaced), `logs/` and `terminals/` (child process records of
-the app).
+The per-user folder `CAW_HOME` holds `instances/` (the app), `routes/` (the hook routes, one file per instance that takes hook
+events), `hooks/` (the installed hook copy), `backups/settings/` (settings files that the hook installer replaced), `locks/`
+(the mutex lock files of hosts other than Windows and Linux), `logs/` and `terminals/` (child process records of the app).
 
 ## Shared and owned
 
-| Shared by every instance, read only                                                             | Owned by exactly one instance                    |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| the runtime code (bundle), `config/defaults.json`, `runtime/defaults.json`, the Node executable | the workspace folder and its database            |
-| the transcripts of the Claude home                                                              | its process, control channel name and bound port |
-| installed hook entries in a settings file                                                       | its route file in `CAW_HOME/routes/`             |
+| Shared by every instance, read only                                                             | Owned by exactly one instance                                                                              |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| the runtime code (bundle), `config/defaults.json`, `runtime/defaults.json`, the Node executable | the workspace folder and its database                                                                      |
+| the transcripts of the Claude home                                                              | its process, control channel name and bound port                                                           |
+| installed hook entries in a settings file                                                       | its route file in `CAW_HOME/routes/` (none for an instance that reads every project, [hooks.md](hooks.md)) |
 
 There is no global database, no global cache and no route from one instance to another.
 

@@ -102,6 +102,18 @@ Delivery is at least once, so every write is idempotent (`engine/src/ingest/dedu
 | staleKind   | `silent`, `abandoned`, `process_gone`, `parent_ended`             | only for `stale`                                                                          |
 | turnOutcome | `ok`, `error`, `interrupted`                                      | only for a turn end                                                                       |
 
+Every state assessment also carries `legacyState`, the five-state word of the earlier monitor (`LEGACY_STATES`,
+`shared/src/api/entities.ts`). `toLegacy` (`engine/src/lifecycle/legacy.ts`) maps the state to it, and
+`caw status --task <slug>` counts sessions by it.
+
+| state                                                 | legacyState |
+| ----------------------------------------------------- | ----------- |
+| `running`, `working`, `waiting_tool`, `waiting_agent` | `RUNNING`   |
+| `waiting_input`, `turn_ended`                         | `IDLE`      |
+| `completed`                                           | `COMPLETED` |
+| `failed`                                              | `FAILED`    |
+| `stale`, `unknown`                                    | `UNKNOWN`   |
+
 A state is not a stored state machine: it is a pure function of the **facts** (registers that merge in any order, ADR 0018), the
 related rows, the time and the thresholds. The first matching rule wins (`engine/src/lifecycle/`). A new fact or a passed
 deadline derives it again: the writer does so after events, the sweeper every `lifecycle.sweepIntervalMs` (5 s) for rows whose
@@ -109,33 +121,33 @@ deadline derives it again: the writer does so after events, the sweeper every `l
 
 ### Session rules (`derive-session.ts`)
 
-| Rule       | When                                                                       | State                              |
-| ---------- | -------------------------------------------------------------------------- | ---------------------------------- |
-| S-1        | an attempt row of the chain log ended                                      | `completed`, `failed` or `unknown` |
-| S-2        | no hook and no transcript record is known                                  | `unknown`                          |
-| S-3a       | `SessionEnd`, and the last turn failed or an API error was never recovered | `failed`                           |
-| S-3b       | `SessionEnd` otherwise                                                     | `completed`                        |
-| S-4a, S-4b | the daemon job says `done`, or `failed`, `error`, `killed`, `cancelled`    | `completed`, `failed`              |
-| S-5        | the Claude process is gone without `SessionEnd`, after 30 s of quiet       | `stale` (`process_gone`)           |
-| S-6a       | an unanswered permission request                                           | `waiting_input` (`permission`)     |
-| S-6b       | the registry says `waiting`                                                | `waiting_input`                    |
-| S-6c       | a blocking notification after the last turn end                            | `waiting_input`                    |
-| S-7a       | in a turn, an open `Agent` or `Task` call that is not asynchronous         | `waiting_agent`                    |
-| S-7b       | in a turn, the oldest open tool is younger than `activeSeconds` (120)      | `working`                          |
-| S-7c       | ... younger than `pendingToolGraceSeconds` (900)                           | `waiting_tool`                     |
-| S-7d       | ... older than that                                                        | `unknown`                          |
-| S-7e       | in a turn, no open tool, quiet less than `staleAfterSeconds` (1800)        | `working`                          |
-| S-7f       | in a turn, quiet longer                                                    | `stale` (`silent`)                 |
-| S-8a       | turn ended, subagents, workflows or background work still active           | `waiting_agent`                    |
-| S-8b       | turn ended, the registry says `idle`                                       | `waiting_input` (`user`)           |
-| S-8c       | turn ended, then an `idle_prompt` notification                             | `waiting_input` (`idle_prompt`)    |
-| S-8d       | turn ended, quiet for `abandonedAfterSeconds` (86400), no live process     | `stale` (`abandoned`)              |
-| S-8e       | turn ended otherwise                                                       | `turn_ended`                       |
-| S-8f       | `SessionStart` seen, no prompt yet                                         | `waiting_input` (`user`)           |
-| S-9a       | no turn structure, the registry says `busy`                                | `running`                          |
-| S-9b       | no turn structure, the transcript was written within `activeSeconds`       | `running`                          |
-| S-9c       | no turn structure, an active subagent or workflow                          | `waiting_agent`                    |
-| S-10       | nothing else fits                                                          | `unknown`                          |
+| Rule       | When                                                                                  | State                              |
+| ---------- | ------------------------------------------------------------------------------------- | ---------------------------------- |
+| S-1        | an attempt row of the chain log ended                                                 | `completed`, `failed` or `unknown` |
+| S-2        | no hook and no transcript record is known                                             | `unknown`                          |
+| S-3a       | `SessionEnd`, and the last turn failed or an API error was never recovered            | `failed`                           |
+| S-3b       | `SessionEnd` otherwise                                                                | `completed`                        |
+| S-4a, S-4b | the daemon job says `done`, or `failed`, `error`, `killed`, `cancelled`               | `completed`, `failed`              |
+| S-5        | the Claude process is gone without `SessionEnd`, after 30 s of quiet                  | `stale` (`process_gone`)           |
+| S-6a       | an unanswered permission request                                                      | `waiting_input` (`permission`)     |
+| S-6b       | the registry says `waiting`                                                           | `waiting_input`                    |
+| S-6c       | a blocking notification after the last turn end                                       | `waiting_input`                    |
+| S-7a       | in a turn, the oldest open tool is an `Agent` or `Task` call that is not asynchronous | `waiting_agent`                    |
+| S-7b       | in a turn, the oldest open tool is younger than `activeSeconds` (120)                 | `working`                          |
+| S-7c       | ... younger than `pendingToolGraceSeconds` (900)                                      | `waiting_tool`                     |
+| S-7d       | ... older than that                                                                   | `unknown`                          |
+| S-7e       | in a turn, no open tool, quiet less than `staleAfterSeconds` (1800)                   | `working`                          |
+| S-7f       | in a turn, quiet longer                                                               | `stale` (`silent`)                 |
+| S-8a       | turn ended, subagents, workflows or background work still active                      | `waiting_agent`                    |
+| S-8b       | turn ended, the registry says `idle`                                                  | `waiting_input` (`user`)           |
+| S-8c       | turn ended, then an `idle_prompt` notification                                        | `waiting_input` (`idle_prompt`)    |
+| S-8d       | turn ended, quiet for `abandonedAfterSeconds` (86400), no live process                | `stale` (`abandoned`)              |
+| S-8e       | turn ended otherwise                                                                  | `turn_ended`                       |
+| S-8f       | `SessionStart` seen, no prompt yet                                                    | `waiting_input` (`user`)           |
+| S-9a       | no turn structure, the registry says `busy`                                           | `running`                          |
+| S-9b       | no turn structure, the transcript was written within `activeSeconds`                  | `running`                          |
+| S-9c       | no turn structure, an active subagent or workflow                                     | `waiting_agent`                    |
+| S-10       | nothing else fits                                                                     | `unknown`                          |
 
 A daemon job fact that is older than later activity is ignored (ADR 0069). Activity after `SessionEnd` reopens the session and
 records `activity_after_end`.

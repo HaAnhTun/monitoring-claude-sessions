@@ -175,7 +175,9 @@ Execution state, monitor health and data freshness are three separate things.
 
 - **Execution state** per session, agent and workflow run: one of ten states with evidence, a basis (observed or inferred) and a
   confidence ([data-model.md](data-model.md), "The ten states"). A transcript alone never proves completion: a finished turn is
-  `turn_ended`. External evidence keeps the time its source recorded (ADR 0069).
+  `turn_ended`. External evidence keeps the time its source recorded (ADR 0069). Each assessment also carries `legacyState`,
+  one of `RUNNING`, `IDLE`, `COMPLETED`, `FAILED`, `UNKNOWN` (a finished turn is `IDLE`; the mapping is in the same section of
+  [data-model.md](data-model.md)).
 - **Monitor health**: `/api/v3/health` (runtime, database, ingestion, recent errors).
 - **Data freshness**: measured by the page per data source (ADR 0033).
 

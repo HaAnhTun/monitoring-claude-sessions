@@ -100,8 +100,13 @@ is enabled, its spool and state paths lie inside its workspace, the instance run
 3. without a transcript path, the working folder names a known transcripts folder.
 
 One event can reach several instances. A stopped instance keeps receiving for `hooks.spoolWhileStoppedHours` (72) and reads the
-segments at its next start. The route of the user instance is not enabled unless hooks are enabled for it, so by default an event of a task reaches the
-task only.
+segments at its next start.
+
+Hooks are for task instances that read one repository (`projects.scope` is `repo`, which `auto` means for a task). An instance
+that reads every project (`projects.scope` `all`, or `auto` on the app, the default) does not support them: a route names at
+most eight folders, so its server writes no route file (`publishRouteFile`, `engine/src/ingest/service.ts`). The app therefore
+gets no hook events, with or without installed hooks, and works from the transcripts and the registry. The `doctor` check
+`hooks.scope` warns when hooks are enabled for an instance that reads every project.
 
 ## Idempotency
 
@@ -135,6 +140,9 @@ The log holds codes and short details, never payload text. `CAW_HOOK_DISABLE=1` 
 | a permission prompt as it opens                                    | only when the registry says `waiting`               | `PermissionRequest`, `Notification` (rules S-6a, S-6c) |
 | the end of a session (`completed` without a daemon job or attempt) | no                                                  | `SessionEnd` (rule S-3)                                |
 | a session that was started and has no prompt yet                   | no                                                  | `SessionStart` (rule S-8f)                             |
+
+An instance that reads every project (the app by default) gets no hook events (see "Routing"), so nothing in the last column
+applies to it.
 
 The health report names `HOOKS_NOT_INSTALLED` as information, not as a fault.
 
