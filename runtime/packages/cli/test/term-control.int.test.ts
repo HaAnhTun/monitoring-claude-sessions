@@ -8,7 +8,16 @@
 // is never typed, and nothing is typed while the session is not idle (spike B).
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 
@@ -320,7 +329,14 @@ async function startApp(options: { autoturn?: boolean } = {}) {
     return { name: String(made.data['name']), pty };
   };
 
-  return { term, grant, session, work, root, logged, bearer: () => bearer, instanceDir: ws.dir };
+  /** `term` as it is run, with what it wrote to stdout as it wrote it. */
+  const printed = async (...argv: string[]): Promise<{ code: number; out: string }> => {
+    const from = writes.length;
+    const code = await main(['term', ...argv], paths);
+    return { code, out: writes.slice(from).join('') };
+  };
+
+  return { term, printed, grant, session, work, root, logged, bearer: () => bearer, claudeHome, instanceDir: ws.dir };
 }
 
 const tokenOf = (answer: Answer): string => String(answer.data['token']);
@@ -528,6 +544,90 @@ describe('TC-CTL-104 a prompt that starts no turn', () => {
       const pastes = app.logged('paste');
       expect(await app.term('prompt', name, 'FIXTURE again')).toMatchObject({ code: 25 });
       expect(app.logged('paste')).toBe(pastes);
+    },
+    TEST_MS,
+  );
+});
+
+// ---- what comes back ------------------------------------------------------------------------------------------------------------
+
+/** Adds one more answer to the last turn of the transcript that holds `after`: what a session can make its own answer say. */
+function appendAnswer(claudeHome: string, after: string, text: string): void {
+  const projects = path.join(claudeHome, 'projects');
+  const file = readdirSync(projects, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.jsonl'))
+    .map((name) => path.join(projects, name))
+    .find((candidate) => readFileSync(candidate, 'utf8').includes(after));
+  if (file === undefined) throw new Error('no transcript holds the answer');
+  interface Answered {
+    type: string;
+    uuid: string;
+    parentUuid: string | null;
+    timestamp: string;
+    requestId: string;
+    message: { id: string; content: unknown };
+  }
+  const last = readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.includes(after))
+    .map((line) => JSON.parse(line) as Answered)
+    .findLast((entry) => entry.type === 'assistant');
+  if (last === undefined) throw new Error('no answer record');
+  const record: Answered = {
+    ...last,
+    uuid: randomUUID(),
+    parentUuid: last.uuid,
+    timestamp: new Date().toISOString(),
+    requestId: 'req_fixture_hostile',
+    message: { ...last.message, id: 'msg_fixture_hostile', content: [{ type: 'text', text }] },
+  };
+  appendFileSync(file, `${JSON.stringify(record)}\n`);
+}
+
+describe('TC-SEC-82 the answer of a child reaches a shell as text (I8, T6)', () => {
+  const ESC = String.fromCharCode(0x1b);
+  const BEL = String.fromCharCode(0x07);
+  const OVERRIDE = String.fromCharCode(0x202e);
+  const ISOLATE = String.fromCharCode(0x2066);
+
+  it(
+    'escapes a clipboard sequence and bidi controls in the text and in the JSON output of `term result`',
+    async () => {
+      const app = await startApp();
+      await app.grant();
+      const made = await app.term('new', app.work, '--prompt', 'FIXTURE task', '--wait', '--timeout', '2m');
+      expect(made).toMatchObject({ code: 0, data: { wait: { outcome: 'ready' } } });
+      const name = String(made.data['name']);
+      const hostile = `${ESC}]52;c;RklYVFVSRQ==${BEL}${OVERRIDE}${ISOLATE} FIXTURE hostile`;
+      appendAnswer(app.claudeHome, 'FIXTURE assistant reply 0', hostile);
+      const read = async () => {
+        expect((await app.term('result', name)).data['text']).toBe(hostile);
+      };
+      await vi.waitFor(read, {
+        timeout: 60_000,
+        interval: 500,
+      });
+
+      const json = await app.printed('result', name, '--json');
+      // a person at a terminal: the same command prints lines of text
+      const tty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+      let text: { code: number; out: string };
+      try {
+        text = await app.printed('result', name);
+      } finally {
+        if (tty === undefined) Reflect.deleteProperty(process.stdout, 'isTTY');
+        else Object.defineProperty(process.stdout, 'isTTY', tty);
+      }
+
+      expect([json.code, text.code]).toEqual([0, 0]);
+      for (const out of [json.out, text.out]) {
+        for (const raw of [ESC, BEL, OVERRIDE, ISOLATE]) expect(out).not.toContain(raw);
+      }
+      // escaped, not dropped: the JSON parses back to the answer, and the text shows each character as its code
+      expect(JSON.parse(json.out)).toMatchObject({ data: { text: hostile, trust: 'untrusted-transcript-text' } });
+      expect(text.out).toContain('untrusted transcript text');
+      for (const shown of ['001b', '0007', '202e', '2066']) expect(text.out).toContain(`\\u${shown}`);
     },
     TEST_MS,
   );

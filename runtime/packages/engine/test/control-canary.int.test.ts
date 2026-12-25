@@ -232,8 +232,13 @@ describe('TC-SEC-85 the audit holds metadata only, chained and rotated (I9)', ()
       const agent = r.plane.agent(verdict.principal);
       const { name } = await agent.spawn({ prompt: PROMPT });
       r.finishTurn(name);
-      await agent.prompt(name, { text: PROMPT }).catch(() => undefined);
+      // a turn that just ended is not typed into at once: the session settles first
+      const query = { until: ['ready' as const], timeoutMs: 30_000 };
+      expect((await agent.wait(name, query, new AbortController().signal)).outcome).toBe('ready');
+      await agent.prompt(name, { text: PROMPT });
       const prompts = (await r.plane.audit(200)).lines.filter((line) => line.verb === 'prompt' && line.fp !== null);
+      // the prompt of the spawn and this one: two lines, one fingerprint
+      expect(prompts).toHaveLength(2);
       expect(new Set(prompts.map((line) => line.fp)).size).toBe(1);
       lines.push(prompts[0]?.fp ?? '');
       await r.close();

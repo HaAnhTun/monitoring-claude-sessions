@@ -1,4 +1,4 @@
-// What protects the input of a terminal, over the real stack (CAW-104, design 11.3 rows 75 to 78, 84, 91, 95 and 99): the
+// What protects the input of a terminal, over the real stack (CAW-104, design 11.3 rows 75 to 78, 84, 91, 94, 95 and 99): the
 // routes, the plane, the readiness table, the encoder, the input lease and real `Session` objects. The pseudo terminal is
 // scripted, so every byte that would be typed can be read; the real one is `engine/test/terminal/control-prompt.pty.test.ts`.
 // The registry word and the monitor rows are set by hand; `helpers/control-stack.ts` says how.
@@ -199,6 +199,23 @@ describe('TC-SEC-84 a person has the right of way (I12, T9)', () => {
     }
     expect(s.written(name)).toBe('');
     expect(s.terminals.get(name)).toBeDefined();
+  });
+});
+
+describe('TC-SEC-94 output that flips the paste observation brings no keystroke into a prompt (residual R4)', () => {
+  it('types a prompt as plain text after such output: one line as text and CR, never an ESC', async () => {
+    const { s, name, prompt } = await withChild();
+    // what a tool result that the program prints can hold: the sequence that turns bracketed paste off
+    s.terminals.pty(name).emitData(`${ESC}[?2004l`);
+    expect(refused(await prompt('FIXTURE first\nsecond'), 'prompt_invalid').details).toEqual([
+      { path: 'text', issue: 'multiline_unsupported' },
+    ]);
+    refused(await prompt(`FIXTURE ${END} tail`), 'prompt_invalid');
+    expect(s.written(name)).toBe('');
+
+    okOf('controlPrompt', await prompt('FIXTURE one line'));
+    expect(s.written(name)).toBe('FIXTURE one line\r');
+    expect(s.written(name)).not.toContain(ESC);
   });
 });
 

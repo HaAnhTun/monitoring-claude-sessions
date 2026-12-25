@@ -532,7 +532,8 @@ describe('TC-SEC-97 a settings file that a parent writes cannot open a child (am
 // ---- what comes back ------------------------------------------------------------------------------------------------------------
 
 describe('TC-SEC-82 the answer of a child is bounded, labelled and text (I8, T6)', () => {
-  it('cuts a hostile answer to 64 KiB, labels it untrusted and sends no control byte in the body', async () => {
+  // that a shell prints it as text, with every such character escaped, is the row of `cli/test/term-control.int.test.ts`
+  it('cuts a hostile answer to 64 KiB and labels it untrusted', async () => {
     const s = await startControlStack();
     const bearer = await s.grant();
     const name = await child(s, bearer);
@@ -547,7 +548,6 @@ describe('TC-SEC-82 the answer of a child is bounded, labelled and text (I8, T6)
     expect(result.trust).toBe('untrusted-transcript-text');
     expect(result.truncated).toBe(true);
     expect(Buffer.byteLength(result.text, 'utf8')).toBeLessThanOrEqual(CONTROL_LIMITS.resultMaxBytes);
-    expect(Buffer.from(reply.body, 'utf8').some((byte) => byte < 0x20 && byte !== 0x0a)).toBe(false);
   });
 });
 
@@ -764,6 +764,7 @@ interface UserApp {
   readonly ws: string;
   readonly id: string;
   readonly work: string;
+  readonly claudeHome: string;
   readonly port: number;
   /** The scripted terminals of the current boot. */
   backend(): FakePtyBackend;
@@ -829,6 +830,7 @@ async function userApp(childEnv: Record<string, string> = {}): Promise<UserApp> 
     ws: ws.dir,
     id,
     work,
+    claudeHome: env['CLAUDE_CONFIG_DIR'] ?? '',
     port,
     backend: () => backend,
     async boot(extra = [], over = {}) {
@@ -883,7 +885,12 @@ const agentGet = (app: UserApp, bearer: string, urlPath: string) =>
   httpRequest(app.port, urlPath, { headers: { Authorization: `Bearer ${bearer}` } });
 
 /** Control on and a grant over one session of a person, made as the app window makes them. */
-async function grantOver(app: UserApp, cookie: string, name: string): Promise<string> {
+async function grantOver(
+  app: UserApp,
+  cookie: string,
+  name: string,
+  over: Readonly<Record<string, unknown>> = {},
+): Promise<string> {
   expect((await app.post(cookie, routes.controlSetMode.path, { mode: 'on' })).status).toBe(200);
   const made = await app.post(cookie, routes.controlCreateGrant.path, {
     label: 'script',
@@ -893,6 +900,7 @@ async function grantOver(app: UserApp, cookie: string, name: string): Promise<st
     ttlSeconds: 3600,
     budgets: { maxChildren: 0, maxLive: 0, maxPrompts: 5, promptsPerMinute: 5 },
     allowUnpromptedChildren: false,
+    ...over,
   });
   expect(made.status, made.body).toBe(200);
   return routes.controlCreateGrant.response.parse(JSON.parse(made.body)).bearer;
@@ -951,13 +959,37 @@ describe('TC-SEC-92 grants, takeovers, notes and lineage die with the instance; 
     expect((await app.boot()).ok).toBe(true);
     const cookie = await app.signIn();
     const name = await terminalOf(app, cookie);
-    const bearer = await grantOver(app, cookie, name);
-    const noted = await httpRequest(app.port, routes.controlNote.path.replace(':name', name), {
-      method: 'POST',
-      headers: { ...writeHeaders(), Authorization: `Bearer ${bearer}` },
-      body: JSON.stringify({ text: CANARY.controlNote }),
+    // a child can be started: the user settings name a mode that asks, and the grant covers a folder
+    mkdirSync(app.claudeHome, { recursive: true });
+    writeFileSync(path.join(app.claudeHome, 'settings.json'), '{"permissions":{"defaultMode":"manual"}}\n');
+    const added = await app.post(cookie, routes.addFolder.path, { path: app.work });
+    const bearer = await grantOver(app, cookie, name, {
+      folders: [routes.addFolder.response.parse(JSON.parse(added.body)).key],
+      budgets: { maxChildren: 1, maxLive: 1, maxPrompts: 5, promptsPerMinute: 5 },
     });
+    const asAgent = (urlPath: string, body: unknown) =>
+      httpRequest(app.port, urlPath, {
+        method: 'POST',
+        headers: { ...writeHeaders(), Authorization: `Bearer ${bearer}` },
+        body: JSON.stringify(body),
+        timeoutMs: 30_000,
+      });
+    const takeOver = async (who: string, session: string) => {
+      const taken = await app.post(who, routes.controlTakeOver.path.replace(':name', session));
+      expect(taken.status, taken.body).toBe(200);
+    };
+    const noted = await asAgent(routes.controlNote.path.replace(':name', name), { text: CANARY.controlNote });
     expect(noted.status, noted.body).toBe(200);
+    // the start of a child waits until it is ready, which the scripted program never is: the takeover ends that wait
+    const spawning = asAgent(routes.controlSpawn.path, {});
+    const childOf = async () => (await viewOf(app, cookie)).controlled.find((row) => row.role === 'child')?.name;
+    await waitFor(async () => (await childOf()) !== undefined, { what: 'the child' });
+    const childName = (await childOf()) ?? '';
+    await takeOver(cookie, childName);
+    expect(errorOf(await spawning).code).toBe('taken_over');
+    const held = await viewOf(app, cookie);
+    expect(held.takenOver).toEqual([childName]);
+    expect(held.notes).toHaveLength(1);
     await app.stop();
     // TC-SEC-83, 91: nothing on disk holds the bearer or the note; only the audit and the logs stay
     expect(scanFilesFor([app.ws], [bearer, CANARY.controlNote])).toEqual([]);
@@ -979,6 +1011,24 @@ describe('TC-SEC-92 grants, takeovers, notes and lineage die with the instance; 
     expect((await auditOf(app, next)).map((line) => line.verb)).toEqual(
       expect.arrayContaining(['grant_create', 'note']),
     );
+    // the lineage died too: the name of the child is given again, and the audit of a takeover names no grant for it
+    await terminalOf(app, next);
+    expect(await terminalOf(app, next)).toBe(childName);
+    await takeOver(next, childName);
+    await waitFor(
+      async () => {
+        const lines = (await auditOf(app, next)).filter((line) => line.verb === 'take_over');
+        return lines.length === 2;
+      },
+      { what: 'the second takeover in the audit' },
+    );
+    const takeOvers = (await auditOf(app, next))
+      .filter((line) => line.verb === 'take_over')
+      .sort((a, b) => a.t.localeCompare(b.t));
+    expect(takeOvers.map((line) => [line.session, line.label])).toEqual([
+      [childName, 'script'],
+      [childName, null],
+    ]);
     await app.stop();
 
     // TC-SEC-73: no flag of the command line turns it on
