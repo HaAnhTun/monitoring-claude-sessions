@@ -1528,4 +1528,5 @@ export const enMessages = {
   'control.row.delegated': 'delegated',
   'control.row.prompted': 'new prompt',
   // @wp-end CTL-WEB
+  'control.row.note': 'script note:',
 } as const;

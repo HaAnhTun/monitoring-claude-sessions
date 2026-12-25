@@ -479,6 +479,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* who wrote the line below the title: a script, so it is not read as a second title */
+.workspace-session__note-label {
+  font-weight: var(--fw-semibold);
+}
 .workspace-session__errors {
   color: var(--failed-fg);
   font-variant-numeric: tabular-nums;

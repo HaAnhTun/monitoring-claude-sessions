@@ -549,6 +549,7 @@ test('TC-AUDUX-26 the tag and the note of a row are in the name of its link', as
     await showList(opened);
     const row = page.locator(`.workspace-session__link[data-nav-id="session:${FIXTURE_TERMINALS.session}"]`);
     await expect(row).toHaveAccessibleName(new RegExp(msg('control.row.delegated')));
+    await expect(row).toHaveAccessibleName(new RegExp(msg('control.row.note')));
     await expect(row).toContainText(LONG_NOTE);
   });
 });

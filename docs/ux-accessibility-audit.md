@@ -178,7 +178,7 @@ Severity as above. No critical finding. Three high findings, all fixed.
 | AUDUX-F21 | high     | grant dialog  | "Create" dropped the focus to the document at the step that shows the secret                         | fixed    |
 | AUDUX-F22 | high     | strip         | "Pause all" and "Take over" dropped the focus to the document                                        | fixed    |
 | AUDUX-F23 | low      | secret        | The secret was drawn outside the monospace stack of the app                                          | fixed    |
-| AUDUX-F24 | medium   | session row   | The note of a script is drawn like the title of a session; no word says a script wrote it            | accepted |
+| AUDUX-F24 | medium   | session row   | The note of a script is drawn like the title of a session; no word says a script wrote it            | fixed    |
 | AUDUX-F25 | low      | grant dialog  | At the secret the focus is on the dialog, not on "Copy the secret"                                   | accepted |
 | AUDUX-F26 | low      | project list  | At 720 px of height the banner and the "Needs you" strip leave the folder list about 200 px          | accepted |
 | AUDUX-F27 | info     | modal dialogs | Tab past the last control of a modal dialog goes to the browser, as in every native dialog of Chrome | accepted |
@@ -191,11 +191,12 @@ Severity as above. No critical finding. Three high findings, all fixed.
 - **F22.** Evidence: "Pause all" removes the whole strip, "Take over" both buttons. The heading of the pane takes the focus when one of them is pressed; not the
   terminal, where the next key would reach the program. TC-AUDUX-24, `ControlStrip.test.tsx`; red before the fix.
 - **F23.** Evidence: TC-AUDUX-20 counted one text outside the monospace stack in all 20 columns.
+- **F24.** Fixed after the audit (CAW-215), which had accepted it because the size limit had no room for one more word. Evidence: the note and the title were two
+  lines of one class. The note line now starts with "script note:" in the language of the page, so the cut of the line never takes it and a screen reader reads it
+  with the row. TC-UI-77 (`SessionRow.test.tsx`), TC-AUDUX-26.
 
 ### Accepted
 
-- **F24.** A person can take the note for the title of the session. The note is sanitized text of at most 80 characters, cut to one line, and stands below the title.
-  A word in front of it costs script that the size limit has no room for (280 bytes left); add it with the next saving.
 - **F25.** The sentence "This secret is shown once" is read first this way; one Tab reaches the button.
 - **F26.** The list scrolls and keeps its roving focus; Dismiss takes the banner away.
 - **F27.** The page behind is inert: the focus never reaches it (TC-AUDUX-21).

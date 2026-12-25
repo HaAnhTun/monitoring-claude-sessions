@@ -1,7 +1,8 @@
 // One live terminal in a folder of the Workspace sidebar (design 04 6.2): a link that selects the session, the name and the state in a
 // word, and under them what the monitor knows (tokens, age, errors) or why it knows nothing yet. The state is never colour alone:
 // the badge always carries its word. A session with a title the person allows (the preference `workspaceTitles`) shows it on a
-// muted line of its own, as text of the server, one line with an ellipsis.
+// muted line of its own, as text of the server, one line with an ellipsis. A note of a script looks much the same, so words of the
+// UI in front of it say what it is.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -184,8 +185,11 @@ export function SessionRow(props: SessionRowProps) {
           </span>
         )}
         {note === null ? null : (
-          <span className="workspace-session__title" title={note} data-note="">
-            <ServerText>{note}</ServerText>
+          <span className="workspace-session__title" title={note}>
+            <span className="workspace-session__note-label">{t('control.row.note')}</span>{' '}
+            <bdi data-note="">
+              <ServerText>{note}</ServerText>
+            </bdi>
           </span>
         )}
       </Link>

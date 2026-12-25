@@ -288,6 +288,32 @@ describe('SessionRow', () => {
     expect(link().textContent).not.toContain(msg('control.row.delegated'));
   });
 
+  it.each(['en', 'vi'] as const)(
+    'TC-UI-77 says in words that a script wrote the note, so it cannot pass for the title of the session (%s)',
+    (locale) => {
+      const summary = makeSession({ id: sessionId(1), label: 'FIXTURE named title', labelSource: 'custom_title' });
+      // a note that imitates a title, on a row that shows both
+      renderWithIntl(
+        <ul>
+          <SessionRow
+            model={modelOf(makeLinkedTerminalSession(1), [summary])}
+            titles="named"
+            note="Fix the login page"
+          />
+        </ul>,
+        { locale },
+      );
+      const label = msg('control.row.note', undefined, locale);
+      const line = within(link()).getByTitle('Fix the login page');
+      // the words stand in front of the note, where the cut of the line never reaches them, and are words of the UI
+      expect(line.textContent).toBe(`${label} Fix the login page`);
+      expect(within(line).getByText(label)).not.toHaveAttribute('lang');
+      // a screen reader hears them too, and the title of the session has none
+      expect(link()).toHaveAccessibleName(expect.stringContaining(`${label} Fix the login page`));
+      expect(within(link()).getByTitle('FIXTURE named title').textContent).toBe('FIXTURE named title');
+    },
+  );
+
   it('TC-UI-72 draws a hostile note as text', () => {
     const hostile = `<img src=x onerror=alert(1)>\u202E${'a'.repeat(1000)}`;
     renderWithIntl(

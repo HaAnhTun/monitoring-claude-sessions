@@ -1544,4 +1544,5 @@ export const viMessages: Record<MessageKey, string> = {
   'control.row.delegated': 'được giao',
   'control.row.prompted': 'vừa nhận lời nhắc',
   // @wp-end CTL-WEB
+  'control.row.note': 'ghi chú của tập lệnh:',
 };
