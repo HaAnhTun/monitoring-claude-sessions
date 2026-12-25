@@ -226,6 +226,75 @@ describe('check-text: private data', () => {
   });
 });
 
+describe('check-text: a name found elsewhere', () => {
+  const local = MAIL.slice(0, MAIL.indexOf('@'));
+  const token = TOKENS[1] ?? '';
+  const home = HOME_PATHS[1] ?? '';
+
+  /** The whole report in both formats, lower case: what a person or a log sees. */
+  function printed(): string {
+    return [run(), run(['--json'])]
+      .map((output) => output.stdout + output.stderr)
+      .join('')
+      .toLowerCase();
+  }
+
+  it('is blanked in the excerpts and paths of other lines and other files, whichever comes first', () => {
+    // The files that only show the names sort before the one where the rules find them.
+    put('a.txt', `key ${token} of ${PERSON.toUpperCase()} and ${local}\n`);
+    put(`b/${PERSON}_notes.txt`, `${LONG_HEX}\n`);
+    put('z.txt', `${home}\nkey ${token} kept by ${PERSON}\nwrite to ${MAIL}\n`);
+    expect(runJson().report.findings).toHaveLength(5);
+    const text = printed();
+    for (const value of [PERSON, local]) expect(text).not.toContain(value);
+    expect(run().stdout).toContain('of [redacted] and [redacted]');
+    expect(run().stdout).toContain('b/[redacted]_notes.txt:1:1 long-hex');
+  });
+
+  it('is blanked in another piece of a very long line', () => {
+    // A line over 4 MiB is judged in pieces: the home path and the token land in different ones.
+    put('min.js', `${home} ${'w '.repeat(3 * 1024 * 1024)}${PERSON} ${token}`);
+    const { report } = runJson();
+    expect(report.findings.map((f) => `${f.rule} ${f.line}`)).toEqual(['home-path 1', 'secret 1']);
+    expect(printed()).not.toContain(PERSON);
+  });
+
+  it('leaves no part of it where the excerpt window cuts it', () => {
+    // The window of the token starts inside the name, or ends inside it.
+    const gap = 'w'.repeat(26);
+    put('a.txt', `${PERSON} ${gap} ${token}\n${token} ${gap} ${PERSON}\n`);
+    put('z.txt', `${home}\n`);
+    const { report } = runJson();
+    const excerpts = report.findings.filter((f) => f.path === 'a.txt').map((f) => f.excerpt ?? '');
+    expect(excerpts).toHaveLength(2);
+    expect(excerpts[0]).toMatch(/^\[redacted\] w+ \[redacted\]$/);
+    expect(excerpts[1]).toMatch(/^\[redacted\] w+ \[redacted\]$/);
+  });
+
+  it('is blanked in an unused allow entry', () => {
+    put('z.txt', `${home}\n`);
+    put(ALLOW, `long-hex notes/${PERSON}.txt the file was removed\n`);
+    expect(runJson().report.unused).toEqual([{ line: 1, rule: 'long-hex', path: 'notes/[redacted].txt' }]);
+    expect(printed()).not.toContain(PERSON);
+  });
+
+  it('is left alone on other lines when an allow entry accepts the value that holds it', () => {
+    put('a.txt', `key ${token} of ${local}\n`);
+    put('z.txt', `write to ${MAIL}\n`);
+    put(ALLOW, 'email z.txt a sample address\n');
+    expect(runJson().report.findings).toMatchObject([{ path: 'a.txt', excerpt: `key [redacted] of ${local}` }]);
+  });
+
+  it('is left alone inside a longer word, and when it is too short or a placeholder', () => {
+    const short = ['jq', 'corp-domain.com'].join('@');
+    const plain = ['test', 'corp-domain.com'].join('@');
+    put('a.txt', `key ${token} ${PERSON}s jq test\n`);
+    put('z.txt', `${home}\n${short}\n${plain}\n`);
+    const [first] = runJson().report.findings;
+    expect(first).toMatchObject({ path: 'a.txt', excerpt: `key [redacted] ${PERSON}s jq test` });
+  });
+});
+
 describe('check-text: what is read', () => {
   it('scans a 5 MB single line in under 2 s', () => {
     const filler = 'var a={b:1,c:"d/e",f:"@g",h:"i:\\\\j",k:/x-y/}; home users ';

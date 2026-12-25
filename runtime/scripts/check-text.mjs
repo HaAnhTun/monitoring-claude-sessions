@@ -5,6 +5,9 @@
 // Usage: node scripts/check-text.mjs [--root <dir>] [--json]
 // Rules: email, home-path, secret, long-hex, vietnamese. `uuid-review` and `drive-path-review` are review items: counted, listed
 // with --json, and they do not fail.
+// A report shows no user name or address local part that a rule found: on its own line and path it is blanked wherever it
+// stands, on any other one as a whole word (as scan-private-data does; not a short or placeholder name, nor one that only
+// allowed values hold).
 // Allow file, one entry per line, `#` comments: `<rule> <path>[:<line>] <reason>`. `*` stands for one path segment (or a part
 // of one), `**` for any number of them. A `secret` entry names its line. An entry that allows nothing fails the run.
 // Exit codes: 0 clean, 1 a finding or an unused entry, 2 usage or input error.
@@ -14,7 +17,14 @@ import { pathToFileURL } from 'node:url';
 
 import { createGit, findGit, scanFile } from './git-scan.mjs';
 import { RUNTIME_ROOT } from './lib.mjs';
-import { findLongHex, findPrivate, findVietnamese, redact, REVIEW_RULES } from './private-patterns.mjs';
+import {
+  findLongHex,
+  findPrivate,
+  findVietnamese,
+  isPlaceholderUser,
+  redact,
+  REVIEW_RULES,
+} from './private-patterns.mjs';
 
 const SCHEMA = 'mcs.check-text/1';
 const ALLOW_FILE = 'runtime/scripts/check-text.allow';
@@ -24,6 +34,8 @@ const NEVER = new Set(['.git', 'node_modules', 'dist']);
 /** Also left out of a plain walk, where there is no git to say what it ignores. */
 const IGNORED_IN_WALK = new Set(['.dev', 'coverage', 'test-results', 'playwright-report']);
 const CONTEXT = 30; // characters of the line shown on each side of a finding
+/** The longest name that a rule takes, and the character that shows where a word ends. */
+const NAME_REACH = 65;
 const USAGE = 'usage: node scripts/check-text.mjs [--root <dir>] [--json]';
 
 /** A message written here, safe to print. */
@@ -122,35 +134,62 @@ function hitsOf(text) {
 /** The user names and address local parts of `hits`: a report must not show one anywhere else either. */
 const namesOf = (hits) => new Set(hits.flatMap((hit) => hit.name ?? []));
 
-/** A span for every place, without case, where `text` holds one of `names`; the lookahead also finds overlapping ones. */
-function nameSpans(text, names) {
-  if (names.size === 0) return [];
-  const source = [...names]
-    .sort((a, b) => b.length - a.length) // the longest first, or a name inside another one would leave its rest
+/** `names` as alternatives, the longest first: a name inside another one would leave its rest. */
+const alternation = (names) =>
+  [...names]
+    .sort((a, b) => b.length - a.length)
     .map((name) => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'))
     .join('|');
-  return Array.from(text.matchAll(new RegExp(`(?=(${source}))`, 'giu')), (match) => ({
-    start: match.index,
-    end: match.index + match[1].length,
-  }));
+
+/** Finds `names` wherever they stand, without case; the lookahead also finds overlapping places. Null without a name. */
+const anywhere = (names) => (names.size === 0 ? null : new RegExp(`(?=(${alternation(names)}))`, 'giu'));
+
+/** For names that another line or file gave: whole words, and none so short or common that it would blank plain text. */
+function asWords(names) {
+  const words = new Set([...names].filter((name) => name.length >= 3 && !isPlaceholderUser(name)));
+  if (words.size === 0) return null;
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?=(${alternation(words)})(?![\\p{L}\\p{N}]))`, 'giu');
+}
+
+/** A span for every place where `expression` (of `anywhere` or `asWords`) finds a name in `text`. */
+function nameSpans(text, expression) {
+  if (expression === null) return [];
+  return Array.from(text.matchAll(expression), (match) => ({ start: match.index, end: match.index + match[1].length }));
+}
+
+/**
+ * What the excerpt of a hit is made from, kept until every name of the tree is known: the window, the text around it that
+ * a name reaching into the window can take, and the spans of the line that touch it.
+ */
+function keptOf(text, hit, spans) {
+  const from = Math.max(0, hit.start - CONTEXT);
+  const to = Math.min(text.length, hit.end + CONTEXT);
+  const start = Math.max(0, from - NAME_REACH);
+  return {
+    around: text.slice(start, to + NAME_REACH),
+    from: from - start,
+    to: to - start,
+    spans: spans
+      .filter((span) => span.end > from && span.start < to)
+      .map((span) => ({ start: span.start - start, end: span.end - start })),
+  };
 }
 
 /** The text around a hit with every private value blanked, also one that the window would cut in two. */
-function excerptOf(text, hit, spans) {
-  const from = Math.max(0, hit.start - CONTEXT);
-  const to = Math.min(text.length, hit.end + CONTEXT);
-  const inside = spans
+function excerptOf({ around, from, to, spans }, words) {
+  const inside = [...spans, ...nameSpans(around, words)]
     .filter((span) => span.end > from && span.start < to)
     .map((span) => ({ start: Math.max(span.start, from) - from, end: Math.min(span.end, to) - from }));
-  return redact(text.slice(from, to), inside)
+  return redact(around.slice(from, to), inside)
     .replace(/\p{Cc}/gu, ' ')
     .trim();
 }
 
-/** A path as it may be shown: its own private parts blanked, and the names of the line that the finding is on. */
-function shownPath(path, lineNames = []) {
+/** A path as it may be shown: its own private parts blanked, the names of the finding's line, and those found elsewhere. */
+function shownPath(path, words, lineNames = []) {
   const own = [...findPrivate(path), ...findLongHex(path)];
-  const spans = [...own, ...nameSpans(path, new Set([...namesOf(own), ...lineNames]))];
+  const near = anywhere(new Set([...namesOf(own), ...lineNames]));
+  const spans = [...own, ...nameSpans(path, near), ...nameSpans(path, words)];
   return redact(path, spans).replace(/\p{Cc}/gu, '?');
 }
 
@@ -160,7 +199,8 @@ function shownPath(path, lineNames = []) {
  */
 export function checkTree(root) {
   const allow = readAllow(root);
-  const findings = [];
+  const found = []; // findings as they are read; what they show is made at the end
+  const seen = new Set(); // the names of every hit in the tree that no allow entry accepts
   let files = 0;
   let allowed = 0;
 
@@ -168,7 +208,7 @@ export function checkTree(root) {
     const hits = hitsOf(text);
     if (hits.length === 0) return;
     const names = namesOf(hits);
-    const spans = [...hits.filter((hit) => hit.rule !== 'vietnamese'), ...nameSpans(text, names)];
+    const spans = [...hits.filter((hit) => hit.rule !== 'vietnamese'), ...nameSpans(text, anywhere(names))];
     for (const hit of hits) {
       const covering = allow.filter(
         (entry) => entry.rule === hit.rule && (entry.at === null || entry.at === line) && entry.expression.test(path),
@@ -178,14 +218,16 @@ export function checkTree(root) {
         allowed += 1;
         continue;
       }
+      if (hit.name !== undefined) seen.add(hit.name);
       const review = REVIEW_RULES.has(hit.rule);
-      findings.push({
+      found.push({
         rule: hit.rule,
         severity: review ? 'review' : 'finding',
-        path: shownPath(path, names),
+        path,
         line,
         column: offset + hit.start + 1,
-        ...(review ? {} : { excerpt: excerptOf(text, hit, spans) }),
+        names,
+        kept: review ? null : keptOf(text, hit, spans),
       });
     }
   };
@@ -197,7 +239,7 @@ export function checkTree(root) {
       info = lstatSync(file);
     } catch (error) {
       if (error.code === 'ENOENT') continue; // listed by git, deleted from the folder
-      throw new UsageError(`cannot read ${shownPath(path)}`);
+      throw new UsageError(`cannot read ${shownPath(path, asWords(seen))}`);
     }
     if (info.isDirectory()) continue; // a submodule
     files += 1;
@@ -217,11 +259,22 @@ export function checkTree(root) {
       if (info.isSymbolicLink()) onLine(readlinkSync(file), 1);
       else scanFile(file, onLine);
     } catch {
-      throw new UsageError(`cannot read ${shownPath(path)}`);
+      throw new UsageError(`cannot read ${shownPath(path, asWords(seen))}`);
     }
   }
 
-  const unused = allow.filter((entry) => !entry.used).map(({ line, rule, path }) => ({ line, rule, path }));
+  const words = asWords(seen);
+  const findings = found.map(({ path, names, kept, ...finding }) => ({
+    rule: finding.rule,
+    severity: finding.severity,
+    path: shownPath(path, words, names),
+    line: finding.line,
+    column: finding.column,
+    ...(kept === null ? {} : { excerpt: excerptOf(kept, words) }),
+  }));
+  const unused = allow
+    .filter((entry) => !entry.used)
+    .map(({ line, rule, path }) => ({ line, rule, path: shownPath(path, words) }));
   return { schema: SCHEMA, files, findings, unused, allowed };
 }
 
