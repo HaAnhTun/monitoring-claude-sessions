@@ -85,7 +85,7 @@ evidence that completes a session, next to a finished daemon job.
 | `lifecycle.jobsPollMs` | 15000 | how often daemon job files are read |
 | `terminal.command` | `claude` | program of every terminal session: a name on PATH or an absolute path (no quotes, 1 to 260 characters) |
 | `terminal.args` | `[]` | extra arguments in front of `--resume` (at most 32), passed one by one and never through a shell |
-| `terminal.envKeep` | `[]` | names of the stripped child environment that are kept, for example `CLAUDE_CODE_USE_BEDROCK` (at most 32); see [Set in every terminal session](#set-in-every-terminal-session-not-read-by-the-server) |
+| `terminal.envKeep` | `[]` | names of the stripped child environment that are kept, for example `CLAUDE_CODE_USE_BEDROCK` (at most 32); see [Set in every terminal session](#set-in-every-terminal-session-not-read-by-the-app) |
 | `terminal.maxSessions` | 8 | terminal sessions at once (1 to 64); a new one over the limit is refused |
 | `terminal.replayBytes` | 1048576 | replay buffer of one session, 64 KiB to 16 MiB |
 | `terminal.maxInputBytes` | 262144 | largest single input to a terminal, 1 KiB to 256 KiB (the maximum is also the limit of the terminal socket) |
