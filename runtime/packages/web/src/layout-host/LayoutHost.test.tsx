@@ -185,6 +185,27 @@ const newSession = () => {
   return frame === null ? null : within(frame).queryByRole('button', { name: scopedMsg(messages, 'newSession') });
 };
 
+/** One session that waits for a permission: what makes the strip draw. */
+const WAITING: AttentionItem = {
+  key: `s:${sessionId(2)}`,
+  sessionId: sessionId(2),
+  terminal: 'fixture-term-2',
+  folderKey: 'fixture-app-1',
+  cls: { posture: 'needs_you', reason: 'permission', family: 'S-6' },
+  since: iso(-60),
+  label: 'fixture-term-2',
+  labelSource: 'custom_title',
+  level: 'needs_you',
+  unseen: true,
+};
+
+/** The "Needs you" strip of the host frame for that one session. */
+const strip = () => {
+  const frame = chrome();
+  const name = msg('workspace.attention.heading', { count: 1 });
+  return frame === null ? null : within(frame).queryByRole('region', { name });
+};
+
 const PROCESS_CALLS = ['terminalCreateSession', 'terminalKillSession', 'terminalResume'] as const;
 const processCalls = (rig: WorkspaceRig) => PROCESS_CALLS.flatMap((id) => rig.api.callsTo(id));
 
@@ -602,22 +623,24 @@ describe('LH-18 a project list that cannot be used', () => {
     expect(toggle()).toBeNull();
   });
 
-  it('has the New session control while the list shows a crash card that can still be retried', async () => {
+  it('has the strip and the New session control while the list shows a crash card that can still be retried', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     crash.list = true;
     const user = userEvent.setup();
-    const { rig } = renderHost();
+    const { rig } = renderHost({ attention: [WAITING] });
     await live(rig);
     expect(await screen.findByRole('button', { name: scopedMsg(messages, 'crash.retry') })).toBeInTheDocument();
     await waitFor(() => {
       expect(newSession()).not.toBeNull();
     });
+    expect(strip()).not.toBeNull();
     crash.list = false;
     await user.click(screen.getByRole('button', { name: scopedMsg(messages, 'crash.retry') }));
     await drawnList();
     await waitFor(() => {
       expect(newSession()).toBeNull();
     });
+    expect(strip()).toBeNull();
     expect(openSockets(rig)).toHaveLength(1);
   });
 
@@ -638,28 +661,9 @@ describe('LH-18 a project list that cannot be used', () => {
   });
 });
 
-/** One session that waits for a permission: what makes the strip draw. */
-const WAITING: AttentionItem = {
-  key: `s:${sessionId(2)}`,
-  sessionId: sessionId(2),
-  terminal: 'fixture-term-2',
-  folderKey: 'fixture-app-1',
-  cls: { posture: 'needs_you', reason: 'permission', family: 'S-6' },
-  since: iso(-60),
-  label: 'fixture-term-2',
-  labelSource: 'custom_title',
-  level: 'needs_you',
-  unseen: true,
-};
-
 describe('LH-18 a terminal whose crash card stands where its header was', () => {
   const retry = () => screen.getByRole('button', { name: scopedMsg(messages, 'crash.retry') });
   const crashed = () => screen.findByText(scopedMsg(messages, 'crash.title'));
-  const strip = () => {
-    const frame = chrome();
-    const name = msg('workspace.attention.heading', { count: 1 });
-    return frame === null ? null : within(frame).queryByRole('region', { name });
-  };
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     crash.terminal = true;
