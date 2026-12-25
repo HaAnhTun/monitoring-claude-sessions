@@ -29,15 +29,18 @@ const RULE_TIP = {
 
 export interface WorkItemCardProps {
   item: WorkItem;
+  /** The level of the title heading: one under the column heading. */
+  headingLevel?: 3 | 4 | undefined;
 }
 
 /**
  * One work item (04 4.4.5): title, where it comes from (source and rule), its state, why the board put it there (server text, with
  * the evidence behind it), the sessions that belong to it, since when, the last activity and the token figures. Read-only.
  */
-export function WorkItemCard({ item }: WorkItemCardProps) {
+export function WorkItemCard({ item, headingLevel = 3 }: WorkItemCardProps) {
   const t = useT();
   const titleId = useId();
+  const Heading = headingLevel === 3 ? 'h3' : 'h4';
   const evidenceId = useId();
   const display = boardDisplay(item.state);
   const shown = item.sessionIds.slice(0, MAX_SESSION_LINKS);
@@ -46,9 +49,9 @@ export function WorkItemCard({ item }: WorkItemCardProps) {
   return (
     <article className="card work-card" aria-labelledby={titleId} data-state={item.state}>
       <header className="work-card__head">
-        <h3 id={titleId} className="work-card__title">
+        <Heading id={titleId} className="work-card__title">
           {item.title}
-        </h3>
+        </Heading>
         <div className="work-card__tags">
           <span className={`badge badge--state badge--sm ${display.toneClass}`}>
             <span className="state-dot state-dot--solid" aria-hidden="true" />

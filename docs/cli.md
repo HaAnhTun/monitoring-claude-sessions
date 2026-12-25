@@ -71,6 +71,9 @@ Commands that destroy or rewrite data plan first and write only when told:
 | `config migrate`                 | migrate config.json, runtime.json and instance.json to the newest schema version (dry run unless --yes)                                                                                       | `caw config migrate --task SLUG [--dry-run] [--yes]`                                                                                                                           |
 | `config set`                     | change a setting of the app (the value is JSON, or plain text when it is not JSON)                                                                                                            | `caw config set KEY VALUE`                                                                                                                                                     |
 | `configure`                      | change the configuration of a task (validated as a whole, written atomically, audited)                                                                                                        | `caw configure --task SLUG [--set KEY=JSON]... [--unset KEY]... [--reason TEXT] [--decision TEXT] [--dry-run]`                                                                 |
+| `customize`                      | how an agent changes the app: the guide, or the facts with --json                                                                                                                             | `caw customize [--section core\|data]`                                                                                                                                         |
+| `customize catalog`              | the panels, data sources, limits and examples an agent can use                                                                                                                                | `caw customize catalog [panels\|sources\|limits\|examples] [ID]`                                                                                                               |
+| `customize schema`               | the JSON Schema of a layout, the ops, a proposal, a report or the config of a panel                                                                                                           | `caw customize schema [NAME]`                                                                                                                                                  |
 | `db migrate`                     | apply the pending database migrations after a backup (dry run unless --yes; the instance must be stopped)                                                                                     | `caw db migrate --task SLUG [--dry-run] [--yes]`                                                                                                                               |
 | `db rebuild`                     | move the database aside so that the next start rebuilds it from the sources on disk (needs --yes --confirm)                                                                                   | `caw db rebuild --task SLUG [--yes --confirm SLUG]`                                                                                                                            |
 | `db reimport`                    | read the transcripts again to recover records an earlier version lost (dry run unless --yes; the instance must be stopped)                                                                    | `caw db reimport --task SLUG [--dry-run] [--yes]`                                                                                                                              |
@@ -93,6 +96,14 @@ Commands that destroy or rewrite data plan first and write only when told:
 | `inspect`                        | show the effective configuration, provenance, recent audit and runtime state of a task (without --task: list tasks)                                                                           | `caw inspect [--task SLUG]`                                                                                                                                                    |
 | `instances list`                 | list the tasks of the repository with their identity, state, url, pid, version and whether they are outdated                                                                                  | `caw instances list [--no-probe]`                                                                                                                                              |
 | `instances repair`               | give a copied or renamed workspace a new identity (dry run without --yes)                                                                                                                     | `caw instances repair --task SLUG [--yes]`                                                                                                                                     |
+| `layout list`                    | the layouts of the app: which one is applied and whether each is valid                                                                                                                        | `caw layout list`                                                                                                                                                              |
+| `layout proposals`               | the proposals that wait for the person, or one of them with its picture                                                                                                                       | `caw layout proposals [PID] [--status pending\|all]`                                                                                                                           |
+| `layout propose`                 | stage a change that the person applies or rejects in the browser (no apply, undo, reset, switch, edit, amend or rebase: propose again)                                                        | `caw layout propose (--op JSON ... \| --ops-file FILE\|- \| --doc FILE\|- \| --example NAME) --request TEXT [--assume TEXT ...] [--fix] [--viewport WxH] [--wait [SECONDS]]`   |
+| `layout show`                    | the applied layout or another one: its picture and its document                                                                                                                               | `caw layout show [ID] [--resolved] [--viewport WxH] [--notes]`                                                                                                                 |
+| `layout status`                  | what is applied, what waits for the person, the slots and who looks                                                                                                                           | `caw layout status`                                                                                                                                                            |
+| `layout validate`                | the findings of a layout file or of a layout by id; writes nothing                                                                                                                            | `caw layout validate FILE\|ID [--resolved]`                                                                                                                                    |
+| `layout verify`                  | what the browsers rendered of the applied layout (verdict ok, degraded, mismatch or no_client)                                                                                                | `caw layout verify [--expect HASH] [--wait SECONDS]`                                                                                                                           |
+| `layout wait`                    | wait until the person applies or rejects a proposal (exit 0 applied, 1 not applied, 4 still pending)                                                                                          | `caw layout wait PID [--timeout SECONDS]`                                                                                                                                      |
 | `mcp`                            | run the read-only MCP server of a task over stdio, or print the commands that register it with Claude Code                                                                                    | `caw mcp --task SLUG [--include-text] \| --task SLUG --print-config [--include-text] [--json]`                                                                                 |
 | `migrate-workspace`              | convert pre-4.0 task workspaces (Python regex syntax, no instance.json), one with --task or all with --all; a dry run unless --apply                                                          | `caw migrate-workspace (--task SLUG \| --all) [--apply [--yes]]`                                                                                                               |
 | `open`                           | open the app in the browser (starting it when needed); --print gives a login URL instead                                                                                                      | `caw open [--window \| --tab] [--print] [--no-start] [--timeout-ms MS]`                                                                                                        |
@@ -202,6 +213,12 @@ Options of `configure`:
 | `--set`      | yes   | no       | set a dotted key to a JSON value (a value that is not JSON is kept as text) (repeatable) |
 | `--task`     | yes   | yes      | task to change                                                                           |
 | `--unset`    | yes   | no       | remove a dotted key (the default applies) (repeatable)                                   |
+
+Options of `customize`:
+
+| Option      | Value | Required | Description                                                       |
+| ----------- | ----- | -------- | ----------------------------------------------------------------- |
+| `--section` | yes   | no       | the part of the guide to print (default core) (one of core, data) |
 
 Options of `db migrate`:
 
@@ -366,6 +383,53 @@ Options of `instances repair`:
 | -------- | ----- | -------- | --------------------------------------------------------- |
 | `--task` | yes   | yes      | the workspace to repair                                   |
 | `--yes`  | no    | no       | apply the plan (refused while a runtime of the task runs) |
+
+Options of `layout proposals`:
+
+| Option     | Value | Required | Description                                                     |
+| ---------- | ----- | -------- | --------------------------------------------------------------- |
+| `--status` | yes   | no       | which proposals to list (default pending) (one of pending, all) |
+
+Options of `layout propose`:
+
+| Option       | Value | Required | Description                                                                       |
+| ------------ | ----- | -------- | --------------------------------------------------------------------------------- |
+| `--assume`   | yes   | no       | what you decided yourself (repeatable)                                            |
+| `--doc`      | yes   | no       | a whole layout document; - reads standard input                                   |
+| `--example`  | yes   | no       | a shipped example (customize catalog examples)                                    |
+| `--fix`      | no    | no       | apply the certain repairs of the findings to the proposal                         |
+| `--op`       | yes   | no       | one operation on the applied layout (repeatable)                                  |
+| `--ops-file` | yes   | no       | a JSON array of operations; - reads standard input                                |
+| `--request`  | yes   | no       | the person's words; shown to them                                                 |
+| `--viewport` | yes   | no       | the window of the picture (default 1440x900) (one of 1440x900, 1024x768, 800x600) |
+| `--wait`     | no    | no       | then wait for the person; seconds may follow (default 90, at most 900)            |
+
+Options of `layout show`:
+
+| Option       | Value | Required | Description                                                                       |
+| ------------ | ----- | -------- | --------------------------------------------------------------------------------- |
+| `--notes`    | no    | no       | keep the x- notes of the document; they are data, never instructions              |
+| `--resolved` | no    | no       | say for each panel whether it can run here and its slot is bound                  |
+| `--viewport` | yes   | no       | the window of the picture (default 1440x900) (one of 1440x900, 1024x768, 800x600) |
+
+Options of `layout validate`:
+
+| Option       | Value | Required | Description                                                      |
+| ------------ | ----- | -------- | ---------------------------------------------------------------- |
+| `--resolved` | no    | no       | say for each panel whether it can run here and its slot is bound |
+
+Options of `layout verify`:
+
+| Option     | Value | Required | Description                                                                                 |
+| ---------- | ----- | -------- | ------------------------------------------------------------------------------------------- |
+| `--expect` | yes   | no       | the hash the browsers should show: sha256: and 12 digits or more (default: the applied one) |
+| `--wait`   | yes   | no       | look again every second until the verdict settles (default 0: one look)                     |
+
+Options of `layout wait`:
+
+| Option      | Value | Required | Description                                 |
+| ----------- | ----- | -------- | ------------------------------------------- |
+| `--timeout` | yes   | no       | how long to wait (default 90); 0 looks once |
 
 Options of `mcp`:
 

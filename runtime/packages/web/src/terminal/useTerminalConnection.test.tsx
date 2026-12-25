@@ -339,6 +339,45 @@ describe('4 live: fit and send our size (TC-UI-06)', () => {
     expect(rig.result.current.status).toEqual({ kind: 'live' });
   });
 
+  it('sends no size over a socket that is open before its ready, and sends the fitted size once at live', async () => {
+    const rig = mount();
+    await settle();
+    const socket = rig.fake.sockets.last();
+    act(() => {
+      socket.open();
+    });
+    // the host is measured while the server has said nothing yet
+    rig.ro.trigger();
+    await settle(100);
+    expect(resizeFrames(socket)).toEqual([]);
+    act(() => {
+      socket.message({ type: 'ready', v: 1, cols: 120, rows: 30, replayBytes: 0, viewers: 1 });
+      socket.message({ type: 'live' });
+    });
+    expect(resizeFrames(socket)).toEqual([encodeResize(100, 30)]);
+  });
+
+  it('sends no size over a new connection before its ready either (a reconnect)', async () => {
+    const rig = await mountLive();
+    act(() => {
+      rig.socket.closeFromServer(1006);
+    });
+    await settle();
+    const second = rig.fake.sockets.last();
+    act(() => {
+      second.open();
+    });
+    rig.fake.engine.last().fit.proposed = { cols: 90, rows: 25 };
+    rig.ro.trigger();
+    await settle(100);
+    expect(resizeFrames(second)).toEqual([]);
+    act(() => {
+      second.message({ type: 'ready', v: 1, cols: 100, rows: 30, replayBytes: 0, viewers: 1 });
+      second.message({ type: 'live' });
+    });
+    expect(resizeFrames(second)).toEqual([encodeResize(90, 25)]);
+  });
+
   it('does not focus the terminal when the page did not ask (a reconnect is not a selection)', async () => {
     const rig = await mountLive({ focusOnLive: false });
     expect(terminalOf(rig).focusCount).toBe(0);

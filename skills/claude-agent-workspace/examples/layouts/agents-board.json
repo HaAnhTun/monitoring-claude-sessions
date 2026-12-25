@@ -1,0 +1,45 @@
+{
+  "schema": "caw.layout/1",
+  "id": "agents-board",
+  "title": "Agents board",
+  "root": {
+    "type": "split",
+    "dir": "column",
+    "children": [
+      {
+        "size": { "weight": 3 },
+        "node": {
+          "type": "split",
+          "dir": "row",
+          "children": [
+            { "size": { "px": 320 }, "node": { "type": "panel", "id": "projects" } },
+            { "size": { "weight": 1 }, "node": { "type": "panel", "id": "terminal" } }
+          ]
+        }
+      },
+      { "size": { "px": 260 }, "node": { "type": "panel", "id": "agents" } }
+    ]
+  },
+  "panels": {
+    "projects": { "use": "caw.projects" },
+    "terminal": { "use": "caw.terminal", "config": { "bind": "selected" } },
+    "agents": {
+      "use": "caw.data",
+      "config": {
+        "source": "agents",
+        "query": { "state": "active", "limit": 20 },
+        "view": {
+          "kind": "table",
+          "columns": [
+            { "field": "label", "render": "text", "title": "Agent", "link": { "session": "sessionId" } },
+            { "field": "kind", "render": "badge", "title": "Kind" },
+            { "field": "state.state", "render": "state", "title": "State" },
+            { "field": "lastActivityAt", "render": "relative-time", "title": "Last activity" },
+            { "field": "usage.total", "render": "tokens", "title": "Tokens" }
+          ]
+        },
+        "empty": "No agent is active"
+      }
+    }
+  }
+}

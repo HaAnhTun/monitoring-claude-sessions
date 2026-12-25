@@ -1,0 +1,25 @@
+{
+  "source": "sessions",
+  "view": {
+    "kind": "stats",
+    "tiles": [
+      {
+        "label": "Figure",
+        "value": {
+          "agg": "sum",
+          "field": "label"
+        }
+      },
+      {
+        "label": "Figure",
+        "value": {
+          "agg": "count"
+        },
+        "where": {
+          "field": "errorCount",
+          "equals": "many"
+        }
+      }
+    ]
+  }
+}

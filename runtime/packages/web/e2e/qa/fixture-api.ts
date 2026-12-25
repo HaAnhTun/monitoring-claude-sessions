@@ -63,6 +63,7 @@ import {
   makeWorkItem,
   makeWorkItemBoard,
 } from '../../src/test/fixtures/index.ts';
+import { makeLayoutSnapshot } from '../../src/test/fixtures/layout.ts';
 import { routeTerminalSocket, type TerminalFixture } from './terminal-fixture.ts';
 import type { SampleName } from './terminal-sample.ts';
 
@@ -518,6 +519,8 @@ function terminalHandlers(world: FixtureTerminal, sessions: readonly SessionSumm
       return { authenticated: false };
     },
     terminalState: () => refusal() ?? terminalState(),
+    // the Workspace asks for the layout; customization is off, as on a new instance
+    layoutGet: () => refusal() ?? makeLayoutSnapshot({ enabled: false }),
     controlState: () => refusal() ?? makeControlView(),
     listFolders: () => refusal() ?? makeFolderList(world.state === 'empty' ? [] : world.folders),
     addFolder: (_query, request) => {

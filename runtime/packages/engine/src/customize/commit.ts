@@ -103,18 +103,47 @@ const pointerOf = (revision: Revision): ActivePointer => ({
   ...(revision.proposal === undefined ? {} : { proposal: revision.proposal }),
 });
 
-async function writeAll(env: CommitEnv, input: CommitInput, revision: Revision, copy: WorkingCopyStep): Promise<void> {
+/** Keeps what the working copy holds when that is needed, then writes the applied document over it. */
+async function writeWorkingCopy(env: CommitEnv, revision: Revision, copy: WorkingCopyStep): Promise<void> {
   const { io, clock } = env;
+  if (!copy.write) return;
+  if (copy.keep === 'move') await io.moveToTrash(revision.layout, clock.now());
+  else if (copy.keep !== 'nothing') await io.copyToTrash(revision.layout, copy.keep, clock.now());
+  await io.writeLayout(revision.doc);
+}
+
+/** Up to and including the commit point. Returns whether the working copy was written. */
+async function writeAll(
+  env: CommitEnv,
+  input: CommitInput,
+  revision: Revision,
+  copy: WorkingCopyStep,
+): Promise<boolean> {
+  const { io } = env;
   await io.sweepTemporaries();
   await removeUncommitted(io, revision.seq);
   await io.keepBadPointer(input.state.pointer);
   await io.writeRevision(revision);
-  if (copy.write) {
-    if (copy.keep === 'move') await io.moveToTrash(revision.layout, clock.now());
-    else if (copy.keep !== 'nothing') await io.copyToTrash(revision.layout, copy.keep, clock.now());
-    await io.writeLayout(revision.doc);
+  let written = copy.write;
+  try {
+    await writeWorkingCopy(env, revision, copy);
+  } catch (error) {
+    // as in `leftAlone`: a file that is read-only or held by another program does not keep the broken layout applied, and
+    // one whose text could not be kept in `trash/` is not written over
+    if (input.kind !== 'rollback') throw error;
+    written = false;
   }
   await io.writePointer(pointerOf(revision));
+  return written;
+}
+
+/**
+ * A rollback is the store's own repair: a working copy that cannot be written over stays as it is and does not keep the
+ * broken layout applied.
+ */
+function leftAlone(error: unknown): WorkingCopyStep {
+  if (error instanceof CustomizeError) return { write: false };
+  throw error;
 }
 
 /** Runs the protocol and returns the state after it. A failure before the commit point is `state_unwritable`. */
@@ -139,11 +168,13 @@ export async function commitRevision(env: CommitEnv, input: CommitInput): Promis
     ...(input.rollbackOf === undefined ? {} : { rollbackOf: input.rollbackOf }),
     doc,
   };
-  const copy: WorkingCopyStep =
-    input.workingCopy === 'write' ? await planWorkingCopy(io, input.state, doc) : { write: false };
+  const planned: Promise<WorkingCopyStep> =
+    input.workingCopy === 'write' ? planWorkingCopy(io, input.state, doc) : Promise.resolve({ write: false });
+  const copy = await (input.kind === 'rollback' ? planned.catch(leftAlone) : planned);
 
+  let written: boolean;
   try {
-    await writeAll(env, input, revision, copy);
+    written = await writeAll(env, input, revision, copy);
   } catch (error) {
     if (error instanceof CustomizeError) throw error;
     throw new CustomizeError('state_unwritable', undefined, error);
@@ -159,7 +190,7 @@ export async function commitRevision(env: CommitEnv, input: CommitInput): Promis
       seq,
       by: revision.by,
       warnings: input.warnings,
-      workingCopy: copy.write || input.movedWorkingCopy === true,
+      workingCopy: written || input.movedWorkingCopy === true,
     },
     clock.now(),
   ).catch(() => {

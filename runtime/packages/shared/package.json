@@ -29,6 +29,11 @@
       "types": "./dist/layout/index.d.ts",
       "default": "./dist/layout/index.js"
     },
+    "./customize": {
+      "@mcs/source": "./src/customize/index.ts",
+      "types": "./dist/customize/index.d.ts",
+      "default": "./dist/customize/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

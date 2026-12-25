@@ -470,6 +470,25 @@ const REGISTRY: readonly RegistryEntry[] = [
   { names: ['term audit'], load: async () => ({ command: (await import('./commands/term.ts')).auditCommand }) },
   { names: ['term pause'], load: async () => ({ command: (await import('./commands/term.ts')).pauseCommand }) },
   // @wp-end CAW-101
+
+  // @wp-begin CAW-127
+  // how an agent looks at the layout of the app (ADR 0129): the guide and catalogues, then the reading verbs of `layout`.
+  // All read only and on the app; none applies, undoes, resets or switches anything.
+  { names: ['customize'], load: () => import('./commands/customize.ts') },
+  { names: ['customize catalog'], load: () => import('./commands/customize-catalog.ts') },
+  { names: ['customize schema'], load: () => import('./commands/customize-schema.ts') },
+  { names: ['layout list'], load: () => import('./commands/layout/list.ts') },
+  { names: ['layout show'], load: () => import('./commands/layout/show.ts') },
+  { names: ['layout validate'], load: () => import('./commands/layout/validate.ts') },
+  { names: ['layout status'], load: () => import('./commands/layout/status.ts') },
+  // @wp-end CAW-127
+  // @wp-begin CAW-128
+  // the one way to propose a change, and the person's decision and the render reports looked at; nothing here applies
+  { names: ['layout propose'], load: () => import('./commands/layout/propose.ts') },
+  { names: ['layout proposals'], load: () => import('./commands/layout/proposals.ts') },
+  { names: ['layout wait'], load: () => import('./commands/layout/wait.ts') },
+  { names: ['layout verify'], load: () => import('./commands/layout/verify.ts') },
+  // @wp-end CAW-128
 ];
 
 /** The options of every command (01 6.2). `--config FILE` is not here: it is the legacy flat-config flag, or `init`'s seed. */
@@ -912,7 +931,10 @@ function helpHint(): string {
  */
 const LEGACY_NAME_NOTE = `without --task, --repo or --root this command now acts on the ${PRODUCT_NAME} app (before it acted on the task 'default'); pass --task default to keep the old behaviour`;
 
-/** Commands that came with the app: they never acted on the task `default`, so the note would be untrue for them. */
+/**
+ * Commands with a `task` option that came with the app: they never acted on the task `default`, so the note would be untrue
+ * for them. A command of the app only (`userOnly`) needs no row: it has no `--task` to go back to.
+ */
 const NEW_WITH_THE_APP: ReadonlySet<string> = new Set(['events', 'wait']);
 
 /** The result with the note appended to its warnings, when the program is `mcs` and nobody chose the app: the default did. */
@@ -924,7 +946,7 @@ function withScopeNote(
 ): CommandResult {
   const program = paths.program ?? 'mcs';
   if (program !== 'mcs' || resolution.scope !== 'user' || !resolution.defaulted) return result;
-  if (NEW_WITH_THE_APP.has(def.name) || def.name.startsWith('term ')) return result;
+  if (def.userOnly === true || NEW_WITH_THE_APP.has(def.name)) return result;
   return { ...result, warnings: [...(result.warnings ?? []), LEGACY_NAME_NOTE] };
 }
 

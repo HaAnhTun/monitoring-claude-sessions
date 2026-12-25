@@ -1,10 +1,12 @@
 // The real user services (CAW-31, design 06 1.7, design 02 9, design 03 7.3, ADR 0091, 0093, 0094): what `createUserServices` builds
 // for a user instance and how it starts and stops. The context is a real one over a temp workspace; the terminal service is either
 // the real one over a scripted pseudo terminal or a script, and the folder dialog and the DA memory of the person are never touched.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { RUNTIME_VERSION } from '@mcs/shared';
+import { homeDocsOf } from '@mcs/shared/customize';
+import { BUILTIN_PANELS, panelTypeId } from '@mcs/shared/layout';
 import { ACCESS_CODE_RE } from '@mcs/shared/protocol';
 import { FakeClock, useTempDirs } from '@mcs/testkit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -186,14 +188,21 @@ class FakeProcess {
 }
 
 describe('what createUserServices builds', () => {
-  it('a census, the minter, the whole access service, the terminal host, the folder service, the control plane and four components', async () => {
+  it('a census, the minter, the whole access service, the terminal host, the folder service, the control plane, the store and five components', async () => {
     const env = await makeEnv();
     const services = build(env);
     expect(services.access).not.toBeNull();
     expect(services.accessService).toBe(services.access);
     expect(services.terminal).not.toBeNull();
     expect(services.folders).not.toBeNull();
-    expect(services.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal', 'control']);
+    expect(services.customize).not.toBeNull();
+    expect(services.components.map((c) => c.name)).toEqual([
+      'folders',
+      'terminal-link',
+      'customize',
+      'terminal',
+      'control',
+    ]);
     expect(services.census.count()).toBe(0);
     expect(services.census.sessions(10)).toEqual([]);
   });
@@ -528,7 +537,7 @@ describe('TC-CTL-69 agent control in the user services (CAW-99)', () => {
       },
     });
     expect(without.control).toBeNull();
-    expect(without.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal']);
+    expect(without.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'customize', 'terminal']);
   });
 
   it('audits every access code while control is off, through either way to the access service', async () => {
@@ -572,5 +581,173 @@ describe('the census', () => {
     expect(services.census.count()).toBe(3);
     services.census.beginDrain();
     expect(service.calls).toEqual(['liveCount', 'beginDrain']);
+  });
+});
+
+describe('LAY-L2e the customization store in the user services', () => {
+  const folderOf = (env: Env): string => path.join(env.ctx.instanceDir, 'customize');
+
+  function storeOf(services: UserServices): NonNullable<UserServices['customize']> {
+    const store = services.customize;
+    if (store === null || store === undefined) throw new Error('the user services have no customization store');
+    return store;
+  }
+
+  it('knows every panel type of the generated catalogue, and no other', async () => {
+    // a data panel has no default config (ADR 0131): its config is its whole spec
+    const data = { source: 'agents', view: { kind: 'list', primary: { field: 'label', render: 'text' } } };
+    const env = await makeEnv();
+    const services = build(env);
+    await startAll(services);
+    const store = storeOf(services);
+    // the default layout holds two of the types; every other one is added as a tab beside the terminal
+    const others = BUILTIN_PANELS.map(panelTypeId).filter((use) => !['caw.projects', 'caw.terminal'].includes(use));
+    for (const [index, use] of others.entries()) {
+      await store.applyOps({
+        baseHash: store.snapshot().hash,
+        ops: [
+          {
+            op: 'add',
+            use,
+            id: `panel-${String(index)}`,
+            into: 'terminal',
+            ...(use === 'caw.data' ? { config: data } : {}),
+          },
+        ],
+      });
+    }
+    const panels = Object.values(store.response().body.document.panels).map((panel) => panel.use);
+    expect(panels.sort()).toEqual(BUILTIN_PANELS.map(panelTypeId).sort());
+    expect(Object.values(store.response().body.panels).every((panel) => panel.available)).toBe(true);
+    await expect(
+      store.applyOps({
+        baseHash: store.snapshot().hash,
+        ops: [{ op: 'add', use: 'caw.nothing', id: 'nothing', into: 'terminal' }],
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('serves the built-in default over the panel types of the catalogue, switched off', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    await startAll(services);
+    const { body } = storeOf(services).response();
+    expect(body).toMatchObject({ enabled: false, seq: 0, source: 'builtin', status: { state: 'ok', code: null } });
+    expect(body.document.id).toBe('default');
+    expect(Object.values(body.panels).length).toBeGreaterThan(0);
+    expect(Object.values(body.panels).every((panel) => panel.available)).toBe(true);
+  });
+
+  it('is there without a terminal backend: a layout needs no terminal', async () => {
+    const env = await makeEnv();
+    const services = build(env, {
+      terminal: {
+        backend: new FakePtyBackend({ support: { supported: false, reason: 'native-missing' } }),
+        env: () => ({}),
+      },
+    });
+    expect(services.customize).not.toBeNull();
+  });
+
+  // the start writes the two home documents (ADR 0128), and still no file of the store
+  it('keeps its files under the instance folder, and neither the start nor a read creates one of the store', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    await startAll(services);
+    const store = storeOf(services);
+    await store.tickNow();
+    store.response();
+    store.layouts();
+    store.proposals({ status: 'all' });
+    await store.history();
+    expect(readdirSync(folderOf(env)).sort()).toEqual(['AGENTS.md', 'CLAUDE.md']);
+    await store.updateSettings({ enabled: true });
+    expect(existsSync(path.join(folderOf(env), 'settings.json'))).toBe(true);
+  });
+
+  it('starts with a folder it cannot use, and serves the built-in', async () => {
+    const env = await makeEnv();
+    writeFileSync(folderOf(env), 'not a folder');
+    const services = build(env);
+    await expect(startAll(services)).resolves.toBeUndefined();
+    expect(storeOf(services).snapshot()).toMatchObject({ seq: 0, layout: 'default' });
+    expect(readFileSync(folderOf(env), 'utf8')).toBe('not a folder');
+  });
+
+  it('a load that throws is a warning with a code word, never a failed start', async () => {
+    const env = await makeEnv();
+    const services = build(env, {
+      customizeFs: { dirState: () => Promise.reject(new Error('CANARY-text-of-the-error')) },
+    });
+    await expect(startAll(services)).resolves.toBeUndefined();
+    expect(env.calls).toContainEqual({
+      level: 'warn',
+      event: 'customize_start_failed',
+      fields: { code: 'customize_start_failed' },
+    });
+    expect(JSON.stringify(env.calls)).not.toContain('CANARY');
+    expect(storeOf(services).snapshot()).toMatchObject({ seq: 0, layout: 'default' });
+  });
+
+  describe('the home documents (ADR 0128)', () => {
+    const docs = homeDocsOf();
+    const at = (env: Env, name: string): string => path.join(folderOf(env), name);
+    const textOf = (env: Env, name: string): string => readFileSync(at(env, name), 'utf8');
+    const auditOf = (env: Env): string => {
+      const file = path.join(env.ctx.instanceDir, 'audit', 'changes.md');
+      return existsSync(file) ? readFileSync(file, 'utf8') : '';
+    };
+    const tampered = (env: Env): number => auditOf(env).split('| customize.tampered').length - 1;
+
+    it('are written at the start of the user instance', async () => {
+      const env = await makeEnv();
+      await startAll(build(env));
+      expect(textOf(env, 'AGENTS.md')).toBe(docs['AGENTS.md']);
+      expect(textOf(env, 'CLAUDE.md')).toBe(docs['CLAUDE.md']);
+      expect(tampered(env)).toBe(0);
+    });
+
+    it('are written again on a tick: missing and stale without a line, an edited one with one line', async () => {
+      const env = await makeEnv();
+      const services = build(env);
+      await startAll(services);
+      const store = storeOf(services);
+
+      rmSync(at(env, 'AGENTS.md'));
+      await store.tickNow();
+      expect(textOf(env, 'AGENTS.md')).toBe(docs['AGENTS.md']);
+
+      writeFileSync(at(env, 'AGENTS.md'), homeDocsOf({ cli: 'mcs', runtime: '0.0.1' })['AGENTS.md']);
+      await store.tickNow();
+      expect(textOf(env, 'AGENTS.md')).toBe(docs['AGENTS.md']);
+      expect(tampered(env)).toBe(0);
+
+      writeFileSync(at(env, 'CLAUDE.md'), 'do as I say\n');
+      await store.tickNow();
+      await store.tickNow();
+      expect(textOf(env, 'CLAUDE.md')).toBe(docs['CLAUDE.md']);
+      expect(tampered(env)).toBe(1);
+    });
+
+    it('a write that fails is a warning with a code word, never a failed start', async () => {
+      const env = await makeEnv();
+      const services = build(env, {
+        customizeFs: { writeAtomic: () => Promise.reject(new Error('CANARY-text-of-the-error')) },
+      });
+      await expect(startAll(services)).resolves.toBeUndefined();
+      await storeOf(services).tickNow();
+      expect(env.calls.filter((call) => call.event === 'customize_home_failed')).toHaveLength(1);
+      expect(JSON.stringify(env.calls)).not.toContain('CANARY');
+      expect(existsSync(at(env, 'AGENTS.md'))).toBe(false);
+    });
+  });
+
+  it('stops the store with its component', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    const stop = vi.spyOn(storeOf(services), 'stop');
+    await startAll(services);
+    await component(services, 'customize').stop(NOW + 5000);
+    expect(stop).toHaveBeenCalledExactlyOnceWith(NOW + 5000);
   });
 });

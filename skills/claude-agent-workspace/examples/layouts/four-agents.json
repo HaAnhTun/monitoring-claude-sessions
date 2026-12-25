@@ -1,0 +1,41 @@
+{
+  "schema": "caw.layout/1",
+  "id": "four-agents",
+  "title": "Four agents",
+  "root": {
+    "type": "split",
+    "dir": "column",
+    "children": [
+      {
+        "size": { "weight": 3 },
+        "node": {
+          "type": "split",
+          "dir": "row",
+          "children": [
+            {
+              "size": { "weight": 3 },
+              "node": {
+                "type": "split",
+                "dir": "column",
+                "children": [
+                  { "size": { "weight": 1 }, "node": { "type": "tabs", "active": "term-a", "items": ["term-a", "term-c"] } },
+                  { "size": { "weight": 1 }, "node": { "type": "tabs", "active": "term-b", "items": ["term-b", "term-d"] } }
+                ]
+              }
+            },
+            { "size": { "weight": 2 }, "min": { "px": 280 }, "node": { "type": "panel", "id": "monitor" } }
+          ]
+        }
+      },
+      { "size": { "px": 220 }, "min": { "px": 120 }, "node": { "type": "panel", "id": "tokens" } }
+    ]
+  },
+  "panels": {
+    "term-a": { "use": "caw.terminal", "title": "Agent A", "config": { "bind": "slot", "slot": "a" } },
+    "term-b": { "use": "caw.terminal", "title": "Agent B", "config": { "bind": "slot", "slot": "b" } },
+    "term-c": { "use": "caw.terminal", "title": "Agent C", "config": { "bind": "slot", "slot": "c" } },
+    "term-d": { "use": "caw.terminal", "title": "Agent D", "config": { "bind": "slot", "slot": "d" } },
+    "monitor": { "use": "caw.monitor", "config": { "states": ["running", "waiting_input"], "limit": 20 } },
+    "tokens": { "use": "caw.tokens.usage", "config": { "range": "24h" } }
+  }
+}

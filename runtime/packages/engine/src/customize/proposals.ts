@@ -144,8 +144,8 @@ async function isStale(proposal: Proposal, view: LayoutView): Promise<boolean> {
     const stored = await view.file(proposal.base.id);
     if (stored.state !== 'link' && stored.state !== 'unreadable' && !holdsProposal(stored, proposal)) return true;
   }
-  // a new layout replaces none
-  if (proposal.as !== undefined) return false;
+  // a new layout replaces none; the document says whether it is one, not the `as` its file claims
+  if (proposal.doc !== null && proposal.doc.id !== proposal.base.id) return false;
   const current = await view.current(proposal.base.id);
   return current.state === 'absent' || (current.state === 'known' && current.hash !== proposal.base.hash);
 }
@@ -157,6 +157,28 @@ export async function settle(proposal: Proposal, nowMs: number, view: LayoutView
   return (await isStale(proposal, view)) ? { ...proposal, status: 'stale', resolvedAt: isoMsZ(nowMs) } : proposal;
 }
 
+/**
+ * `changes`, `permissions` and `findings` of a proposal file are claims of whoever wrote it. What the person reads before
+ * Apply is derived here from the document, against what is served now: that is what Apply replaces.
+ */
+export async function describedFromDocument(
+  proposal: Proposal,
+  view: LayoutView,
+  catalogue: PanelCatalogue,
+): Promise<Proposal> {
+  if (proposal.status !== 'pending') return proposal;
+  const { doc } = proposal;
+  // nothing to apply: the findings are all there is to say about an edit that cannot be used
+  if (doc === null) return { ...proposal, changes: [], permissions: [] };
+  const base = await view.current(proposal.base.id);
+  return {
+    ...proposal,
+    changes: changesOf(view.served.doc, doc),
+    permissions: addedPermissions(view.served.doc, doc, catalogue),
+    findings: validateLayout(doc, catalogue, { base: base.state === 'known' ? base.doc : view.served.doc }),
+  };
+}
+
 // ---- the files ---------------------------------------------------------------------------------------------------------
 
 const proposalFile = (io: FilesIo, id: string): string => path.join(io.paths.proposals, `${id}.json`);
@@ -166,6 +188,17 @@ const proposalIdOfFile = (name: string): string | null => {
   return ProposalIdSchema.safeParse(id).success ? id : null;
 };
 
+/**
+ * `as` of a proposal file is a claim too: the person and the agent are told the name Apply writes, which is the one of the
+ * document. There is one exactly when the document is of another layout than the base.
+ */
+function namedAfterDocument(proposal: Proposal): Proposal {
+  const named = { ...proposal };
+  delete named.as;
+  if (named.doc !== null && named.doc.id !== named.base.id) named.as = named.doc.id;
+  return named;
+}
+
 /** `null` for a file that is not there, cannot be used or does not agree with itself. */
 export async function readProposal(io: FilesIo, id: string): Promise<Proposal | null> {
   if (!ProposalIdSchema.safeParse(id).success) return null;
@@ -174,7 +207,7 @@ export async function readProposal(io: FilesIo, id: string): Promise<Proposal | 
   if (stored.state !== 'ok') return null;
   const proposal = stored.value;
   const hash = proposal.doc === null ? null : layoutHashOf(proposal.doc);
-  return proposal.id === id && proposal.candidateHash === hash ? proposal : null;
+  return proposal.id === id && proposal.candidateHash === hash ? namedAfterDocument(proposal) : null;
 }
 
 /** The newest first. */

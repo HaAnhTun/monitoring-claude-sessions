@@ -3,7 +3,8 @@
 Status: measured on 2026-12-24, **verdicts given by the owner on 2026-12-25** (recorded by the lead from the owner answer). The owner writes `pass` or `fail` in the verdict column; a package never does.
 `pending` means unverified, and a package that depends on a row takes its safe default until then.
 
-These are measurements, not product code. No `package.json` or lockfile holds the splitter library.
+These are measurements, not product code. When these were measured no `package.json` or lockfile held the splitter library; CAW-119
+added it later (ADR 0125).
 
 ## What was measured
 

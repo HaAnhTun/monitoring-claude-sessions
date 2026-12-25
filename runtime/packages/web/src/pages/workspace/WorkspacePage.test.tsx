@@ -17,7 +17,13 @@ import { createToastStore, ToastStoreContext, type ToastStore } from '../../stat
 import { MQ_LIST_OVERLAY } from '../../state/use-media-query.ts';
 import { createFakeApi, errorResponse, type FakeApi, type FakeHandlers } from '../../test/fake-api.ts';
 import { createFakeEventSources, type FakeEventSources } from '../../test/fake-event-source.ts';
-import { fakeSeams, handshake, stubResizeObserver, type FakeTerminalSeams } from '../../test/fake-terminal.ts';
+import {
+  fakeSeams,
+  handshake,
+  stubResizeObserver,
+  stubTerminalGates,
+  type FakeTerminalSeams,
+} from '../../test/fake-terminal.ts';
 import {
   FIXTURE_EPOCH,
   FIXTURE_INSTANCE_ID,
@@ -95,6 +101,7 @@ function stubOverlay(matches: boolean): void {
 
 function renderPage(options: Options = {}): Rig {
   stubResizeObserver();
+  stubTerminalGates();
   const fake = fakeSeams();
   const sources = createFakeEventSources();
   function FakeEventSourceConstructor(url: string) {

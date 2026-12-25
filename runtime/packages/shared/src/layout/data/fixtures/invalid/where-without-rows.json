@@ -1,0 +1,19 @@
+{
+  "source": "usage",
+  "view": {
+    "kind": "stats",
+    "tiles": [
+      {
+        "label": "Figure",
+        "value": {
+          "agg": "value",
+          "field": "totals.sessions"
+        },
+        "where": {
+          "field": "key",
+          "equals": "model-a"
+        }
+      }
+    ]
+  }
+}

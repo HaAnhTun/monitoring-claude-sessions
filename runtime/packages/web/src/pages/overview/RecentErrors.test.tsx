@@ -51,6 +51,11 @@ describe('RecentErrors', () => {
     expect(RECENT_ERRORS_CAP).toBe(10);
   });
 
+  it('shows at most the limit it is given', () => {
+    renderWithIntl(<RecentErrors events={[error(1), error(2), error(3)]} limit={2} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('links to the activity page filtered to errors', () => {
     renderWithIntl(<RecentErrors events={[error(1)]} />);
     expect(screen.getByRole('link', { name: msg('overview.errors.viewAll') })).toHaveAttribute(

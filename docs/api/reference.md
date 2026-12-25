@@ -79,11 +79,27 @@ sent. The contract rules (versioning, errors, pagination) are in `docs/decisions
 | [`controlKill`](#controlkill) | POST | `/api/v3/control/sessions/:name/kill` | grant | Ends a session that this grant started. |
 | [`controlNote`](#controlnote) | POST | `/api/v3/control/sessions/:name/note` | grant | Puts a short note of the agent on a session row, shown as untrusted text. |
 | [`explainCompletion`](#explaincompletion) | GET | `/api/v3/completion` | open | Whether an unattended run really finished: the outcome (completed, failed or not terminal), the lifecycle state and the evidence. Give exactly one of session (a session id), label (an exact, case-sensitive label, 1..200 characters) and attemptPart (0..512 characters; the empty part is allowed). A terminal outcome rests on observed evidence only. |
+| [`layoutGet`](#layoutget) | GET | `/api/v3/layout` | reader | The applied layout, what waits for Apply and which slots are bound (no session name); it has a weak ETag, and a matching If-None-Match answers 304 with no body. |
+| [`layoutList`](#layoutlist) | GET | `/api/v3/layout/layouts` | reader | The built-in layouts and the layout files, each with whether it is valid and which one is applied. |
+| [`layoutProposals`](#layoutproposals) | GET | `/api/v3/layout/proposals` | reader | The proposed changes, the newest first: those that wait for Apply, or all of them with status=all. |
+| [`layoutProposalGet`](#layoutproposalget) | GET | `/api/v3/layout/proposals/:pid` | reader | One proposed change with its document, its changes and its findings. |
+| [`layoutProposalApply`](#layoutproposalapply) | POST | `/api/v3/layout/proposals/:pid/apply` | session | Applies the proposal that the person saw: the hash of its candidate has to be the one in the body. |
+| [`layoutProposalReject`](#layoutproposalreject) | POST | `/api/v3/layout/proposals/:pid/reject` | session | Rejects a proposal; with restoreFile an edited layout file gets the applied layout back. |
+| [`layoutOps`](#layoutops) | POST | `/api/v3/layout/ops` | session | Applies the operations of a gesture of the person to the layout with the hash the browser saw. |
+| [`layoutSwitch`](#layoutswitch) | POST | `/api/v3/layout/switch` | session | Applies another layout, a built-in or a layout file; switching to the applied one changes nothing. |
+| [`layoutUndo`](#layoutundo) | POST | `/api/v3/layout/undo` | session | Applies the revision before the applied one, or the revision `to`, as a new revision; with `baseHash`, only while that is the applied layout. |
+| [`layoutReset`](#layoutreset) | POST | `/api/v3/layout/reset` | session | Gives a built-in layout back: its edited file moves to the trash folder of the store. |
+| [`layoutSlots`](#layoutslots) | GET | `/api/v3/layout/slots` | session | Which live terminal session fills which slot of the layout. |
+| [`layoutSlotBind`](#layoutslotbind) | POST | `/api/v3/layout/slots/:slot/bind` | session | Shows a live terminal session in a slot; a session is in one slot at most, so it leaves the other one. |
+| [`layoutSlotClear`](#layoutslotclear) | POST | `/api/v3/layout/slots/:slot/clear` | session | Empties a slot; its terminal session keeps running. |
+| [`layoutReportPost`](#layoutreportpost) | POST | `/api/v3/layout/report` | session | What a browser rendered; a layout that a browser which had rendered it can no longer render is rolled back once. |
+| [`layoutReportGet`](#layoutreportget) | GET | `/api/v3/layout/report` | reader | What the browsers reported in the last two minutes, with the hash of the applied layout; with hash, only the reports of that layout. |
+| [`layoutSettings`](#layoutsettings) | POST | `/api/v3/layout/settings` | session | Turns layout customization on or off, at once and with no restart. |
 
 ## Access
 
-Each route section names who may call it (`Access:`). The access and terminal routes and the folder routes exist on the user
-instance only; a task instance answers `route_not_found` for them.
+Each route section names who may call it (`Access:`). The access and terminal routes, the folder routes and the layout routes
+exist on the user instance only; a task instance answers `route_not_found` for them.
 The agent control routes (ADR 0116) are served only by a user instance that has a control plane; without one they answer `route_not_found`.
 
 - `open`: any local client that passes the Host and Origin checks.
@@ -921,6 +937,199 @@ Whether an unattended run really finished: the outcome (completed, failed or not
 - Query parameters: `session`, `label`, `attemptPart` ([`api/explainCompletion.query.schema.json`](../../schemas/api/explainCompletion.query.schema.json))
 - Response: [`api/explainCompletion.response.schema.json`](../../schemas/api/explainCompletion.response.schema.json)
 - Specific errors: `completion_target_not_found`
+
+## layoutGet
+
+`GET /api/v3/layout`
+
+The applied layout, what waits for Apply and which slots are bound (no session name); it has a weak ETag, and a matching If-None-Match answers 304 with no body.
+
+- Success: 200 `application/json`
+- Access: reader
+- Response: [`api/layoutGet.response.schema.json`](../../schemas/api/layoutGet.response.schema.json)
+- Specific errors: none
+
+## layoutList
+
+`GET /api/v3/layout/layouts`
+
+The built-in layouts and the layout files, each with whether it is valid and which one is applied.
+
+- Success: 200 `application/json`
+- Access: reader
+- Response: [`api/layoutList.response.schema.json`](../../schemas/api/layoutList.response.schema.json)
+- Specific errors: none
+
+## layoutProposals
+
+`GET /api/v3/layout/proposals`
+
+The proposed changes, the newest first: those that wait for Apply, or all of them with status=all.
+
+- Success: 200 `application/json`
+- Access: reader
+- Query parameters: `status`, `limit` ([`api/layoutProposals.query.schema.json`](../../schemas/api/layoutProposals.query.schema.json))
+- Response: [`api/layoutProposals.response.schema.json`](../../schemas/api/layoutProposals.response.schema.json)
+- Specific errors: none
+
+## layoutProposalGet
+
+`GET /api/v3/layout/proposals/:pid`
+
+One proposed change with its document, its changes and its findings.
+
+- Success: 200 `application/json`
+- Access: reader
+- Path parameters: `pid` (required) ([`api/layoutProposalGet.params.schema.json`](../../schemas/api/layoutProposalGet.params.schema.json))
+- Response: [`api/layoutProposalGet.response.schema.json`](../../schemas/api/layoutProposalGet.response.schema.json)
+- Specific errors: `proposal_not_found`
+
+## layoutProposalApply
+
+`POST /api/v3/layout/proposals/:pid/apply`
+
+Applies the proposal that the person saw: the hash of its candidate has to be the one in the body.
+
+- Success: 200 `application/json`
+- Access: session
+- Path parameters: `pid` (required) ([`api/layoutProposalApply.params.schema.json`](../../schemas/api/layoutProposalApply.params.schema.json))
+- Body: `candidateHash` (required) ([`api/layoutProposalApply.body.schema.json`](../../schemas/api/layoutProposalApply.body.schema.json))
+- Response: [`api/layoutProposalApply.response.schema.json`](../../schemas/api/layoutProposalApply.response.schema.json)
+- Specific errors: `proposal_not_found`, `proposal_stale`, `layout_disabled`, `layout_invalid`, `layout_busy`
+
+## layoutProposalReject
+
+`POST /api/v3/layout/proposals/:pid/reject`
+
+Rejects a proposal; with restoreFile an edited layout file gets the applied layout back.
+
+- Success: 200 `application/json`
+- Access: session
+- Path parameters: `pid` (required) ([`api/layoutProposalReject.params.schema.json`](../../schemas/api/layoutProposalReject.params.schema.json))
+- Body: `restoreFile` ([`api/layoutProposalReject.body.schema.json`](../../schemas/api/layoutProposalReject.body.schema.json))
+- Response: [`api/layoutProposalReject.response.schema.json`](../../schemas/api/layoutProposalReject.response.schema.json)
+- Specific errors: `proposal_not_found`, `layout_disabled`, `layout_invalid`, `layout_busy`
+
+## layoutOps
+
+`POST /api/v3/layout/ops`
+
+Applies the operations of a gesture of the person to the layout with the hash the browser saw.
+
+- Success: 200 `application/json`
+- Access: session
+- Body: `baseHash` (required), `ops` (required) ([`api/layoutOps.body.schema.json`](../../schemas/api/layoutOps.body.schema.json))
+- Response: [`api/layoutOps.response.schema.json`](../../schemas/api/layoutOps.response.schema.json)
+- Specific errors: `layout_stale`, `layout_disabled`, `layout_invalid`, `layout_busy`
+
+## layoutSwitch
+
+`POST /api/v3/layout/switch`
+
+Applies another layout, a built-in or a layout file; switching to the applied one changes nothing.
+
+- Success: 200 `application/json`
+- Access: session
+- Body: `id` (required) ([`api/layoutSwitch.body.schema.json`](../../schemas/api/layoutSwitch.body.schema.json))
+- Response: [`api/layoutSwitch.response.schema.json`](../../schemas/api/layoutSwitch.response.schema.json)
+- Specific errors: `layout_not_found`, `layout_disabled`, `layout_invalid`, `layout_busy`
+
+## layoutUndo
+
+`POST /api/v3/layout/undo`
+
+Applies the revision before the applied one, or the revision `to`, as a new revision; with `baseHash`, only while that is the applied layout.
+
+- Success: 200 `application/json`
+- Access: session
+- Body: `to`, `baseHash` ([`api/layoutUndo.body.schema.json`](../../schemas/api/layoutUndo.body.schema.json))
+- Response: [`api/layoutUndo.response.schema.json`](../../schemas/api/layoutUndo.response.schema.json)
+- Specific errors: `layout_not_found`, `layout_stale`, `layout_disabled`, `layout_invalid`, `layout_busy`
+
+## layoutReset
+
+`POST /api/v3/layout/reset`
+
+Gives a built-in layout back: its edited file moves to the trash folder of the store.
+
+- Success: 200 `application/json`
+- Access: session
+- Body: `id` (required) ([`api/layoutReset.body.schema.json`](../../schemas/api/layoutReset.body.schema.json))
+- Response: [`api/layoutReset.response.schema.json`](../../schemas/api/layoutReset.response.schema.json)
+- Specific errors: `layout_not_found`, `layout_disabled`, `layout_invalid`, `layout_busy`
+
+## layoutSlots
+
+`GET /api/v3/layout/slots`
+
+Which live terminal session fills which slot of the layout.
+
+- Success: 200 `application/json`
+- Access: session
+- Response: [`api/layoutSlots.response.schema.json`](../../schemas/api/layoutSlots.response.schema.json)
+- Specific errors: none
+
+## layoutSlotBind
+
+`POST /api/v3/layout/slots/:slot/bind`
+
+Shows a live terminal session in a slot; a session is in one slot at most, so it leaves the other one.
+
+- Success: 200 `application/json`
+- Access: session
+- Path parameters: `slot` (required) ([`api/layoutSlotBind.params.schema.json`](../../schemas/api/layoutSlotBind.params.schema.json))
+- Body: `session` (required) ([`api/layoutSlotBind.body.schema.json`](../../schemas/api/layoutSlotBind.body.schema.json))
+- Response: [`api/layoutSlotBind.response.schema.json`](../../schemas/api/layoutSlotBind.response.schema.json)
+- Specific errors: `terminal_not_found`, `layout_disabled`
+
+## layoutSlotClear
+
+`POST /api/v3/layout/slots/:slot/clear`
+
+Empties a slot; its terminal session keeps running.
+
+- Success: 200 `application/json`
+- Access: session
+- Path parameters: `slot` (required) ([`api/layoutSlotClear.params.schema.json`](../../schemas/api/layoutSlotClear.params.schema.json))
+- Body ([`api/layoutSlotClear.body.schema.json`](../../schemas/api/layoutSlotClear.body.schema.json))
+- Response: [`api/layoutSlotClear.response.schema.json`](../../schemas/api/layoutSlotClear.response.schema.json)
+- Specific errors: `layout_disabled`
+
+## layoutReportPost
+
+`POST /api/v3/layout/report`
+
+What a browser rendered; a layout that a browser which had rendered it can no longer render is rolled back once.
+
+- Success: 200 `application/json`
+- Access: session
+- Body ([`api/layoutReportPost.body.schema.json`](../../schemas/api/layoutReportPost.body.schema.json))
+- Response: [`api/layoutReportPost.response.schema.json`](../../schemas/api/layoutReportPost.response.schema.json)
+- Specific errors: `layout_disabled`
+
+## layoutReportGet
+
+`GET /api/v3/layout/report`
+
+What the browsers reported in the last two minutes, with the hash of the applied layout; with hash, only the reports of that layout.
+
+- Success: 200 `application/json`
+- Access: reader
+- Query parameters: `hash` ([`api/layoutReportGet.query.schema.json`](../../schemas/api/layoutReportGet.query.schema.json))
+- Response: [`api/layoutReportGet.response.schema.json`](../../schemas/api/layoutReportGet.response.schema.json)
+- Specific errors: none
+
+## layoutSettings
+
+`POST /api/v3/layout/settings`
+
+Turns layout customization on or off, at once and with no restart.
+
+- Success: 200 `application/json`
+- Access: session
+- Body: `enabled` (required) ([`api/layoutSettings.body.schema.json`](../../schemas/api/layoutSettings.body.schema.json))
+- Response: [`api/layoutSettings.response.schema.json`](../../schemas/api/layoutSettings.response.schema.json)
+- Specific errors: `layout_invalid`, `layout_busy`
 
 ## Stream
 

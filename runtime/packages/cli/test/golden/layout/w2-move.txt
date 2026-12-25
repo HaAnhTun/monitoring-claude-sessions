@@ -1,0 +1,27 @@
+proposal p-00000002  pending (expires in 24 h)  layout "dev" base sha256:f2dd1fd126ae
+request:     Move Token Analytics to the right side of the terminal.
+assumed:     three panels do not fit side by side, so it goes under the project list
+changes:     moved terminal; moved tokens; resized projects
+findings:    0 errors, 0 warnings
+  info    i18n_missing             /title  A title has no text for one of the languages.
+wireframe 1440x900:
++--------------+-------------------------------------------------------+
+|projects      |terminal                                               |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
++--------------+                                                       |
+|tokens        |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
+|              |                                                       |
++--------------+-------------------------------------------------------+
+preview: none while the app is not running (mcs start --no-open)
+next:    mcs layout wait p-00000002 --timeout 90   (the person applies or rejects it in the browser)

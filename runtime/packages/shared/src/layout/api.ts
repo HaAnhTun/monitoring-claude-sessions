@@ -122,8 +122,11 @@ export const LayoutOpsBodySchema = z.strictObject({
 export type LayoutOpsBody = z.infer<typeof LayoutOpsBodySchema>;
 
 export const LayoutSwitchBodySchema = z.strictObject({ id: LayoutIdSchema });
-/** `to`: an earlier revision; without it the one before. */
-export const LayoutUndoBodySchema = z.strictObject({ to: z.int().min(1).optional() });
+/** `to`: an earlier revision; without it the one before. `baseHash`: of the layout the undo takes a change back from. */
+export const LayoutUndoBodySchema = z.strictObject({
+  to: z.int().min(1).optional(),
+  baseHash: HashPrefixSchema.optional(),
+});
 export const LayoutResetBodySchema = z.strictObject({ id: LayoutIdSchema });
 export const LayoutSettingsBodySchema = z.strictObject({ enabled: z.boolean() });
 

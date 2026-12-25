@@ -465,6 +465,81 @@ describe('createApiClient: post (ADR 0099)', () => {
   });
 });
 
+describe('createApiClient: the body limit of one call (LH-21, ADR 0127)', () => {
+  const bodyOfBytes = (bytes: number): { text: string } => ({ text: 'a'.repeat(bytes - '{"text":""}'.length) });
+
+  it('accepts a body up to the limit of the call and refuses one byte more before any request', async () => {
+    const { client, fetchImpl } = clientWith(() => Promise.resolve(json({ n: 1 })));
+    await client.post(endpoint('layoutOps'), '/x', bodyOfBytes(16_384), thingSchema, { maxBodyBytes: 16_384 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await expect(
+      client.post(endpoint('layoutOps'), '/x', bodyOfBytes(16_385), thingSchema, { maxBodyBytes: 16_384 }),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps 4096 bytes for a call that names no limit', async () => {
+    const { client, fetchImpl } = clientWith(() => Promise.resolve(json({ n: 1 })));
+    await expect(client.post(endpoint('layoutOps'), '/x', bodyOfBytes(4097), thingSchema)).rejects.toBeInstanceOf(
+      TypeError,
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('createApiClient: getIfChanged (LH-21, ADR 0127)', () => {
+  const TAG = 'W/"7-000000000001"';
+  const sentTag = (init: RequestInit | undefined): string | null => new Headers(init?.headers).get('If-None-Match');
+
+  it('sends no condition without a tag and gives the body with the tag of the answer', async () => {
+    const { client, fetchImpl } = clientWith(() => Promise.resolve(json({ n: 1 }, 200, { ETag: TAG })));
+    expect(await client.getIfChanged(endpoint('layoutGet'), '/api/v3/layout', thingSchema, null)).toEqual({
+      notModified: false,
+      data: { n: 1 },
+      etag: TAG,
+    });
+    const init = fetchImpl.mock.calls[0]?.[1];
+    expect(sentTag(init)).toBeNull();
+    expect(init).toMatchObject({ cache: 'no-store', credentials: 'same-origin' });
+  });
+
+  it('gives a null tag for an answer without one', async () => {
+    const { client } = clientWith(() => Promise.resolve(json({ n: 2 })));
+    expect(await client.getIfChanged(endpoint('layoutGet'), '/api/v3/layout', thingSchema, null)).toMatchObject({
+      etag: null,
+    });
+  });
+
+  it('sends the tag as If-None-Match and reads a 304 as not modified, which counts as a success', async () => {
+    const { client, fetchImpl } = clientWith(
+      () => Promise.resolve(new Response(null, { status: 304, headers: { ETag: TAG } })),
+      { now: () => 42 },
+    );
+    expect(await client.getIfChanged(endpoint('layoutGet'), '/api/v3/layout', thingSchema, TAG)).toEqual({
+      notModified: true,
+    });
+    expect(sentTag(fetchImpl.mock.calls[0]?.[1])).toBe(TAG);
+    expect(client.tracker.get(endpoint('layoutGet'))).toMatchObject({ lastSuccess: 42, failures: 0 });
+  });
+
+  it('treats a 304 to a request without a condition as a failure', async () => {
+    const { client } = clientWith(() => Promise.resolve(new Response(null, { status: 304 })));
+    const error = await failureOf(client.getIfChanged(endpoint('layoutGet'), '/x', thingSchema, null));
+    expect(error.info).toMatchObject({ kind: 'http', status: 304 });
+  });
+
+  it('keeps the error kinds of get: an envelope and a broken contract', async () => {
+    const locked = clientWith(() => Promise.resolve(envelope('access_required', 'm', 401)));
+    expect(
+      (await failureOf(locked.client.getIfChanged(endpoint('layoutGet'), '/x', thingSchema, TAG))).info,
+    ).toMatchObject({ kind: 'http', status: 401, code: 'access_required' });
+    const broken = clientWith(() => Promise.resolve(json({ n: 'x' }, 200, { ETag: TAG })));
+    expect(
+      (await failureOf(broken.client.getIfChanged(endpoint('layoutGet'), '/x', thingSchema, null))).info.kind,
+    ).toBe('contract');
+  });
+});
+
 describe('endpoint tracker', () => {
   it('counts concurrent in-flight requests per endpoint', async () => {
     const releases: (() => void)[] = [];

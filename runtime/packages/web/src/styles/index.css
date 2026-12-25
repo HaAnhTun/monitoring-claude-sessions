@@ -20,6 +20,8 @@
 @import './session-tabs.css' layer(pages);
 @import './terminal.css' layer(pages);
 @import './workspace.css' layer(pages);
+@import './layout-host.css' layer(pages);
+@import './data-views.css' layer(pages);
 /* Page stylesheets: each work package adds its own import inside its block, in the pages layer. */
 /* @wp-begin WP-53 */
 @import './activity.css' layer(pages);

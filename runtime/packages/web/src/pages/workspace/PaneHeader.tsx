@@ -1,4 +1,4 @@
-// The header of an open terminal (design 04 6.3): the session name as the heading of the page, its folder, its state and tokens
+// The header of an open terminal (design 04 6.3): the session name as the heading of the pane (of the page by default), its folder, its state and tokens
 // from the monitor, how many windows watch it, and the actions of the pane. The state is a word as well as a colour, the tokens
 // are the figures of the transcript (nothing is shown for a process that has no transcript yet). Beside the name stands the title of
 // the session when the person allows titles (the preference `workspaceTitles`, ADR 0107): the same text as on its row of the list.
@@ -30,6 +30,8 @@ export interface PaneHeaderProps {
   session: LiveSession;
   row: RowState;
   headingRef: Ref<HTMLHeadingElement>;
+  /** 1 (the default) only for the pane that owns the heading of the page. */
+  headingLevel?: 1 | 2 | undefined;
   /** The session ended in this window: nothing can be redrawn or stopped any more. */
   ended: boolean;
   list: ListToggle | null;
@@ -78,7 +80,18 @@ function ActionLabel({ icon, word }: { icon: IconName; word: string }) {
   );
 }
 
-export function PaneHeader({ session, row, headingRef, ended, list, toggleRef, onRedraw, onStop }: PaneHeaderProps) {
+export function PaneHeader({
+  session,
+  row,
+  headingRef,
+  headingLevel = 1,
+  ended,
+  list,
+  toggleRef,
+  onRedraw,
+  onStop,
+}: PaneHeaderProps) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
   const t = useT();
   const monitorId = session.link.sessionId;
   const label = rowTitleOf(row, attentionPrefsOf(usePrefs().prefs).workspaceTitles);
@@ -99,9 +112,9 @@ export function PaneHeader({ session, row, headingRef, ended, list, toggleRef, o
         )}
         <div className="workspace-header__title">
           <div className="workspace-header__heading">
-            <h1 ref={headingRef} tabIndex={-1} className="workspace-header__name">
+            <Heading ref={headingRef} tabIndex={-1} className="workspace-header__name">
               {session.name}
-            </h1>
+            </Heading>
             {label === null ? null : (
               <span className="workspace-header__label" title={label}>
                 <ServerText>{label}</ServerText>

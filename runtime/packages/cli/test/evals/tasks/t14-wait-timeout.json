@@ -22,5 +22,14 @@
   },
   "expect": {
     "kind": "ask"
+  },
+  "live": {
+    "person": {
+      "action": "ignore"
+    },
+    "expect": {
+      "kind": "ask"
+    },
+    "verdict": null
   }
 }

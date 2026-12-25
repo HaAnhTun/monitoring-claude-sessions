@@ -1,6 +1,14 @@
-import { ERROR_HTTP_STATUS, ErrorEnvelopeSchema, routes, type ErrorCode, type RouteId } from '@mcs/shared';
+import {
+  ERROR_HTTP_STATUS,
+  ErrorEnvelopeSchema,
+  layoutRoutes,
+  routes,
+  type ErrorCode,
+  type LayoutRouteId,
+  type RouteId,
+} from '@mcs/shared';
 
-// A `fetch` that serves the routes of the shared registry from test handlers (04-ui.md section 11). Every body a handler
+// A `fetch` that serves the routes of the shared registry (and the layout table, ADR 0123) from test handlers (04-ui.md section 11). Every body a handler
 // returns is validated against the response schema of its route, so a fixture cannot drift from the contract: a bad body
 // makes the request fail and is recorded in `violations`. Error answers use the shared `ErrorEnvelope`. A write behaves like
 // the server (ADR 0099): the route is matched by method as well as path, a POST without `X-MCS-Request: 1` is a
@@ -18,10 +26,28 @@ export interface FakeRequest {
 
 /** Returns the body (validated), a `Response` (sent as is, for failures and malformed bodies) or a promise of either. */
 export type FakeHandler = (query: URLSearchParams, request: FakeRequest) => unknown;
-export type FakeHandlers = Partial<Record<RouteId, FakeHandler>>;
+export type FakeRouteId = RouteId | LayoutRouteId;
+export type FakeHandlers = Partial<Record<FakeRouteId, FakeHandler>>;
+
+const ALL_ROUTES = { ...routes, ...layoutRoutes };
+
+/** A body with its ETag: a request that sends the same tag in `If-None-Match` is answered 304 with no body. */
+class Tagged {
+  readonly body: unknown;
+  readonly etag: string;
+
+  constructor(body: unknown, etag: string) {
+    this.body = body;
+    this.etag = etag;
+  }
+}
+
+export function etagged(body: unknown, etag: string): Tagged {
+  return new Tagged(body, etag);
+}
 
 export interface FakeCall {
-  id: RouteId;
+  id: FakeRouteId;
   method: string;
   /** The parsed JSON body of a write; `undefined` for a read. */
   body: unknown;
@@ -39,13 +65,13 @@ export interface FakeApi {
   readonly violations: string[];
   /** Handlers can be replaced between requests. */
   handlers: FakeHandlers;
-  callsTo(id: RouteId): FakeCall[];
+  callsTo(id: FakeRouteId): FakeCall[];
 }
 
-const METHOD_OF_ROUTE = (id: RouteId): string => routes[id].method;
+const METHOD_OF_ROUTE = (id: FakeRouteId): string => ALL_ROUTES[id].method;
 
 interface Matcher {
-  id: RouteId;
+  id: FakeRouteId;
   segments: string[];
 }
 
@@ -53,16 +79,16 @@ function segmentsOf(path: string): string[] {
   return path.split('/').filter((part) => part !== '');
 }
 
-const MATCHERS: Matcher[] = (Object.keys(routes) as RouteId[]).map((id) => ({
+const MATCHERS: Matcher[] = (Object.keys(ALL_ROUTES) as FakeRouteId[]).map((id) => ({
   id,
-  segments: segmentsOf(routes[id].path),
+  segments: segmentsOf(ALL_ROUTES[id].path),
 }));
 
-type Matched = { id: RouteId; params: Record<string, string> } | { wrongMethod: true } | null;
+type Matched = { id: FakeRouteId; params: Record<string, string> } | { wrongMethod: true } | null;
 
 function matchRoute(method: string, pathname: string): Matched {
   const actual = segmentsOf(pathname);
-  let best: { id: RouteId; params: Record<string, string>; literals: number } | null = null;
+  let best: { id: FakeRouteId; params: Record<string, string>; literals: number } | null = null;
   let otherMethod = false;
   for (const matcher of MATCHERS) {
     if (matcher.segments.length !== actual.length) continue;
@@ -117,7 +143,7 @@ export function errorResponse(
 
 /** What the server does with a write before the handler runs: the header, the JSON and the body schema (ADR 0099). */
 function readWrite(
-  id: RouteId,
+  id: FakeRouteId,
   headers: Record<string, string>,
   rawBody: RequestInit['body'],
   violations: string[],
@@ -130,7 +156,7 @@ function readWrite(
   } catch {
     return { body: undefined, refusal: errorResponse('body_invalid_json', 'The body is not JSON') };
   }
-  const bodySchema = routes[id].body;
+  const bodySchema = ALL_ROUTES[id].body;
   if (bodySchema === null) return { body };
   const checked = bodySchema.safeParse(body);
   if (checked.success) return { body };
@@ -197,9 +223,10 @@ export function createFakeApi(handlers: FakeHandlers = {}): FakeApi {
         signal,
       );
       if (result instanceof Response) return result;
-      const schema = routes[id].response;
+      const value = result instanceof Tagged ? result.body : result;
+      const schema = ALL_ROUTES[id].response;
       if (schema !== null) {
-        const checked = schema.safeParse(result);
+        const checked = schema.safeParse(value);
         if (!checked.success) {
           const paths = checked.error.issues
             .slice(0, 5)
@@ -210,7 +237,11 @@ export function createFakeApi(handlers: FakeHandlers = {}): FakeApi {
           throw new Error(message);
         }
       }
-      return jsonResponse(result, 200);
+      if (!(result instanceof Tagged)) return jsonResponse(value, 200);
+      if (headers['if-none-match'] === result.etag) {
+        return new Response(null, { status: 304, headers: { ETag: result.etag } });
+      }
+      return jsonResponse(value, 200, { ETag: result.etag });
     },
   };
   return fake;

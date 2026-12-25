@@ -1,7 +1,8 @@
 // The real user services (CAW-31, design 06 1.7, design 02 sections 8 and 9, design 03 7.3, ADR 0084, 0091, 0093, 0094): what a user
 // instance has that a task instance does not. `createInstanceRuntime` calls this factory only when `ctx.kind` is `user`; the result is
 // `InstanceRuntime.user`, which the server reads for the census (stop guard, control op `terminals`), the access service (control op
-// `access`, the cookie, the Bearer token of the reader routes), the terminal host (routes, socket, event feed) and the folder service.
+// `access`, the cookie, the Bearer token of the reader routes), the terminal host (routes, socket, event feed), the folder service and
+// the store of the layout (the layout routes).
 //
 // It joins the pieces that no single area owns:
 //   - the terminal service (`createDefaultTerminalService`: the addon backend, the orphan registry under `ctx.mcsHome`);
@@ -14,9 +15,14 @@
 //     backend. It opens its run after the sweep, then hears the terminals and the linker; a stop freezes it before anything is ended;
 //   - the plane of agent control (ADR 0116), where a terminal can run: over the host (a session it starts is linked), the linker,
 //     the query layer, the folder list and a read of the registry of its own. It is off at the start; a drain of the census drains
-//     it too, and every access code that is made is a line of its audit, also while it is off.
-// The components start in this order and stop in the reverse order: `folders`, `terminal-link`, `terminal`, and `control` where
-// there is a plane. The terminal one
+//     it too, and every access code that is made is a line of its audit, also while it is off;
+//   - the store of the layout (ADR 0121, `<instanceDir>/customize/`), over the panel types of the generated catalogue
+//     `BUILTIN_PANELS` (ADR 0124). It is given nothing of the terminals: a layout never touches a process. A store that
+//     cannot read its folder serves the built-in layout, and its start never fails the start of the app;
+//   - the writer of the home documents (ADR 0128, `customize/AGENTS.md` and `CLAUDE.md`): it runs before the store starts
+//     and then on every tick of the store, so a file that is missing, stale or edited is written again.
+// The components start in this order and stop in the reverse order: `folders`, `terminal-link`, `customize`, `terminal`, and
+// `control` where there is a plane. The terminal one
 // sweeps the registry of a dead run first (at most 10 s; a failing or slow sweep never keeps the app down), registers the
 // synchronous kill of every process at `process.on('exit')`, and at stop kills every session (`shutdown`), then takes the hook off
 // when no process is left (CAW-156: an exit during the shutdown, or after a session that could not be ended, still kills) and
@@ -25,6 +31,11 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { BUILTIN_PANELS, catalogueFromDefinitions } from '@mcs/shared/layout';
+
+import type { CustomizeFs } from '../customize/fs.ts';
+import { createHomeDocsWriter } from '../customize/home.ts';
+import { openCustomizeStore } from '../customize/store.ts';
 import type { Stmt } from '../db/driver.ts';
 import { onCommitted } from '../db/write.ts';
 import { createRegistrySnapshot, type RegistrySnapshot } from '../external/registry.ts';
@@ -45,6 +56,7 @@ import { createControlPlane, type ControlPlane } from '../terminal-control/contr
 import { createFolderPort } from '../terminal-control/folder-scope.ts';
 import { createMonitorAdapter, createRegistryStatusProbe } from '../terminal-control/monitor-adapter.ts';
 import { assertNotLink } from '../workspace/fsio.ts';
+import { resolveWorkspace } from '../workspace/paths.ts';
 import { createAccessService, type AccessService } from './access-service.ts';
 import type { InstanceContext } from './context.ts';
 import type { IngestService, RuntimeComponent } from './instance-runtime.ts';
@@ -83,6 +95,8 @@ export interface CreateUserServicesOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Replaces pieces of the folder service (the DA memory, the file system). */
   readonly folders?: FolderServiceDeps;
+  /** Replaces single members of the file access of the layout store. */
+  readonly customizeFs?: Partial<CustomizeFs>;
   /** The registry of the Claude home, shared by the linker and the folder service. Default: a snapshot over `ctx.claudeHome`. */
   readonly registry?: Pick<RegistrySnapshot, 'read'>;
   /** The process table of the linker. Default: `listDescendantPids`. */
@@ -258,6 +272,39 @@ export function createUserServices(
   }
   const control = controlPlane();
 
+  const panelTypes = catalogueFromDefinitions(BUILTIN_PANELS);
+  const customizeWs = resolveWorkspace(path.dirname(ctx.instanceDir), path.basename(ctx.instanceDir));
+  const homeDocs = createHomeDocsWriter({
+    ws: customizeWs,
+    clock: ctx.clock,
+    logger: ctx.logger,
+    errors: ctx.errors,
+    fs: options.customizeFs,
+  });
+  const customize = openCustomizeStore({
+    ws: customizeWs,
+    clock: ctx.clock,
+    catalogue: () => panelTypes,
+    logger: ctx.logger,
+    errors: ctx.errors,
+    fs: options.customizeFs,
+    tickJobs: [() => homeDocs.ensure()],
+  });
+
+  /** A layout is never worth the app: a store that could not start serves the built-in layout. */
+  async function startCustomize(): Promise<void> {
+    // here as well as on the ticks: a store that cannot start never ticks
+    await homeDocs.ensure();
+    try {
+      await customize.start();
+    } catch {
+      // a code word only: the text of an error may hold a path
+      const code = 'customize_start_failed';
+      ctx.logger.warn(code, { code });
+      ctx.errors.push({ source: 'customize', code, where: null, message: code });
+    }
+  }
+
   const accessService = createAccessService({
     clock: ctx.clock,
     controlToken: options.controlToken ?? controlTokenOf(path.join(ctx.instanceDir, 'run', 'control.token')),
@@ -314,6 +361,7 @@ export function createUserServices(
       },
       stop: () => linker.stop(),
     },
+    { name: customize.name, start: startCustomize, stop: (deadlineMs) => customize.stop(deadlineMs) },
     {
       name: 'terminal',
       start: async () => {
@@ -370,6 +418,7 @@ export function createUserServices(
     terminal: host,
     folders,
     control,
+    customize,
     components,
   };
 }

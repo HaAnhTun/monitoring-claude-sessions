@@ -34,6 +34,7 @@ export * from './api/restore.ts';
 export * from './api/control.ts';
 export * from './api/export.ts';
 export * from './api/routes.ts';
+export * from './api/layout-routes.ts';
 
 export * from './schemas/ingest.ts';
 

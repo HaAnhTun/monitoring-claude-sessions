@@ -1,0 +1,20 @@
+{
+  "schema": "caw.layout/1",
+  "id": "terminal-focus",
+  "title": "Terminal focus",
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": [
+      { "size": { "px": 240 }, "node": { "type": "panel", "id": "projects" } },
+      { "size": { "weight": 1 }, "node": { "type": "panel", "id": "terminal" } }
+    ]
+  },
+  "panels": {
+    "projects": { "use": "caw.projects" },
+    "terminal": { "use": "caw.terminal", "config": { "bind": "selected" } },
+    "monitor": { "use": "caw.monitor" },
+    "errors": { "use": "caw.errors" },
+    "tokens": { "use": "caw.tokens.usage" }
+  }
+}

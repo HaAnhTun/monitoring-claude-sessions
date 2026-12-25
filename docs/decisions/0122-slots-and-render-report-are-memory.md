@@ -17,7 +17,10 @@ so neither belongs in a file. A layout that no browser can render must not stay 
    A session-class panel reports `attached`, the live sockets of its view on that client, not a count of mounts.
 3. **Ring** (`engine/src/customize/report.ts`): the newest report of each client, 8 clients, 2 minutes. A restart empties it.
 4. **Verdict** (`evaluateReport`): only visible clients with a fresh report count, and none gives `no_client`. `mismatch`: one shows another layout, or a mounted session-class panel
-   has not exactly one socket. `degraded`: a page fell back, or a panel is not mounted. Else `ok`.
+   has not exactly one socket. `degraded`: a page fell back, or a panel is not mounted. A panel behind a tab is not mounted by design
+   (0125) and does not count (CAW-134): `suspended` without an error, in a tab group of the judged layout of which that client drew another
+   panel. Which tab the person looks at is not in the document, so any item of the group may be the drawn one. A client whose viewport is narrower than 900 px shows the whole layout
+   as one tab group (0125), so for that client all its reported panels are one group. Else `ok`.
 5. **Guarded rollback** (invariant I8). A report with `ok: false` for the applied hash rolls the layout back only when the same client id sent, within the last 2 minutes, a report
    with `ok: true` for that hash from a visible tab. At most one rollback per 60 seconds. The store commits the newest earlier revision that did not fail and is still valid, else
    the built-in, as a revision of kind `rollback` by `system`, with `rollbackOf`, and audits it.
@@ -48,6 +51,7 @@ so neither belongs in a file. A layout that no browser can render must not stay 
   rollback, and only its own fallback helps.
 - A caller of the session tier can still roll a layout back with two reports, at most once a minute and once per layout. It applies only a layout that was applied before, or the
   built-in.
-- A terminal panel that shows no session has no socket. Reported as `mounted` it gives `mismatch`, so the poster (CAW-125) and `verify` (CAW-128) have to settle how such a panel is
-  reported.
+- A terminal panel that shows no session has no socket and no view to attach. The browser (CAW-125) reports it as `suspended` with `attached: 0`: the verdict is `degraded`, not
+  `mismatch`, because the page does show this layout. A view that has not had its socket yet is `loading`; one that lost it is `mounted` with `attached: 0`, which is `mismatch`.
+- The browser posts at once when the applied hash changes, before it draws the layout, and then after a panel changed, debounced.
 - The marker lasts as long as the history holds the failed revision (the newest 50).

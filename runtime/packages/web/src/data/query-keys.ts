@@ -24,6 +24,8 @@ export const qk = {
   analytics: (iid: string, kind: 'usage' | 'series' | 'tools', q: ApiQuery) =>
     ['mcs', iid, 'analytics', kind, q] as const,
   config: (iid: string) => ['mcs', iid, 'config'] as const,
+  /** One source of the data panels (ADR 0132): the route and the query text as sent, so equal panels share one entry. */
+  dataSource: (iid: string, routeId: string, queryText: string) => ['mcs', iid, 'data', routeId, queryText] as const,
   panel: (iid: string, key: PanelKey) => ['mcs', iid, 'panel', key] as const,
   // ---- access, terminal, folders and resume (ADR 0099, design 04 4.2) ---------------------------------------------------
   /** `GET /auth/session`: whether this browser holds the session cookie. Set to `false` by `markLocked`. */
@@ -41,4 +43,11 @@ export const qk = {
   folderSessions: (iid: string, folderKey: string) =>
     ['mcs', iid, 'sessions', { recent: true, folder: folderKey }] as const,
   resumeEligibility: (iid: string, sid: string) => ['mcs', iid, 'resume', sid] as const,
+  // ---- the layout of the Workspace page (ADR 0127). The list and the proposals sit under the layout key, so what drops or
+  // refreshes the layout does the same to them; the layout entry itself is addressed exactly.
+  layout: (iid: string) => ['mcs', iid, 'layout'] as const,
+  layoutList: (iid: string) => ['mcs', iid, 'layout', 'list'] as const,
+  layoutProposal: (iid: string, pid: string) => ['mcs', iid, 'layout', 'proposal', pid] as const,
+  // the revision of the layout grows with every change of a binding, so a new one reads the slots again
+  layoutSlots: (iid: string, revision: number) => ['mcs', iid, 'layout', 'slots', revision] as const,
 };

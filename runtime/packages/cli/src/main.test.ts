@@ -440,6 +440,13 @@ describe('main: the note for people who still type mcs', () => {
     expect((await run(['help'], MCS)).out).toContain('verify, doctor, check, events and wait act on the app instance');
   });
 
+  it('is not shown for a command of the app only: it has no --task to go back to', async () => {
+    const ran = await run(['open'], MCS);
+    expect(ran.code).toBe(0);
+    expect(ran.lines).toEqual([]);
+    expect(warningsOf(await run(['open', '--json'], MCS))).toEqual([]);
+  });
+
   it('is not shown for a command that defaults to a task', async () => {
     const ran = await run(['inspect'], MCS);
     expect(ran.code).toBe(0);

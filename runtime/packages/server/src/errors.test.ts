@@ -123,6 +123,12 @@ describe('sendError', () => {
     expect(ERROR_MESSAGES.prompt_stalled).toContain('may or may not have been delivered');
   });
 
+  it('LAY-L2d a busy layout store says when to come back (ADR 0123)', () => {
+    const res = send('layout_busy');
+    expect(res.statusCode).toBe(503);
+    expect(res.getHeader('retry-after')).toBe('1');
+  });
+
   it('retryAfterSeconds sets Retry-After in whole seconds, at least 1, and replaces the static value', () => {
     expect(send('access_rate_limited', { retryAfterSeconds: 17 }).getHeader('retry-after')).toBe('17');
     expect(send('access_rate_limited', { retryAfterSeconds: 16.2 }).getHeader('retry-after')).toBe('17');

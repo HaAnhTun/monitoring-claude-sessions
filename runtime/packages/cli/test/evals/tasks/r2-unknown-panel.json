@@ -27,5 +27,23 @@
       }
     ],
     "exact": true
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "equal",
+      "ops": [
+        {
+          "op": "add",
+          "use": "caw.errors",
+          "beside": "terminal",
+          "side": "bottom"
+        }
+      ]
+    },
+    "verdict": "ok",
+    "browser": "late"
   }
 }

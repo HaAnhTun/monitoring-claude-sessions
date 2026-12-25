@@ -21,6 +21,8 @@ export interface LockedNoticeProps {
   outcome: AccessOutcome;
   flow: AccessFlow;
   headingRef: Ref<HTMLHeadingElement>;
+  /** 1 (the default) only for the pane that owns the heading of the page. */
+  headingLevel?: 1 | 2 | undefined;
 }
 
 /** The sentence that follows an outcome, or `null` for a state that needs none. */
@@ -54,7 +56,7 @@ function LockedBody() {
   );
 }
 
-export function LockedNotice({ outcome, flow, headingRef }: LockedNoticeProps) {
+export function LockedNotice({ outcome, flow, headingRef, headingLevel = 1 }: LockedNoticeProps) {
   const t = useT();
   const fieldId = useId();
   const messageId = useId();
@@ -81,7 +83,7 @@ export function LockedNotice({ outcome, flow, headingRef }: LockedNoticeProps) {
       <EmptyState
         icon="terminal"
         title={t('access.locked.title')}
-        headingLevel={1}
+        headingLevel={headingLevel}
         titleRef={headingRef}
         announce={false}
       >

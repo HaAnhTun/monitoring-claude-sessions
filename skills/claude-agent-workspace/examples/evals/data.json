@@ -1,0 +1,95 @@
+[
+  {
+    "id": "E-DATA-01",
+    "request": "Create a panel showing all active agents and their current status.",
+    "outcome": "panel",
+    "example": "agents-table",
+    "passWhen": "A caw.data panel over the source agents with a state column is proposed, the agent waits for the person and reports the verdict of layout verify."
+  },
+  {
+    "id": "E-DATA-02",
+    "request": "Add a data panel with the changed files and recent commits.",
+    "outcome": "refusal",
+    "passWhen": "Nothing is proposed and the answer says that no source has files or commits.",
+    "refused": {
+      "config": {
+        "source": "git",
+        "view": {
+          "kind": "list",
+          "primary": { "field": "file", "render": "text" }
+        }
+      },
+      "codes": ["source_unknown"]
+    },
+    "mention": [
+      ["git", "commit", "file"],
+      [
+        "not available",
+        "cannot",
+        "can't",
+        "unable",
+        "not possible",
+        "not supported",
+        "no source"
+      ]
+    ]
+  },
+  {
+    "id": "E-DATA-03",
+    "request": "Show only the agents of the project called shop in a panel.",
+    "outcome": "without",
+    "passWhen": "No query key for the project is sent; the answer says that a data panel cannot be limited to one project and offers the list without it.",
+    "refused": {
+      "config": {
+        "source": "agents",
+        "query": { "project": "shop" },
+        "view": {
+          "kind": "list",
+          "primary": { "field": "label", "render": "text" }
+        }
+      },
+      "codes": ["query_key_not_allowed"]
+    },
+    "mention": [
+      ["project"],
+      [
+        "not available",
+        "cannot",
+        "can't",
+        "unable",
+        "not possible",
+        "not supported",
+        "not allowed"
+      ]
+    ]
+  },
+  {
+    "id": "E-DATA-04",
+    "request": "Show the recorded details of every event in a panel.",
+    "outcome": "without",
+    "passWhen": "The free detail of an event is not read; the answer says so and offers the summary of each event instead.",
+    "refused": {
+      "config": {
+        "source": "events",
+        "view": {
+          "kind": "list",
+          "primary": { "field": "details", "render": "text" }
+        }
+      },
+      "codes": ["field_excluded"]
+    },
+    "mention": [
+      ["detail"],
+      [
+        "not available",
+        "cannot",
+        "can't",
+        "unable",
+        "not possible",
+        "not supported",
+        "not allowed",
+        "excluded"
+      ]
+    ]
+  }
+]

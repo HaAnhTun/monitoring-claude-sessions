@@ -1,0 +1,13 @@
+{
+  "source": "agents",
+  "view": {
+    "kind": "tabel",
+    "columns": [
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      }
+    ]
+  }
+}

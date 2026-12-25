@@ -86,11 +86,19 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   prompt_stalled:
     'No sign that the prompt was received. It may or may not have been delivered: check before sending it again.',
   interrupt_stalled: 'No sign that the interrupt took effect.',
+  layout_disabled: 'Layout customization is off.',
+  layout_invalid: 'The layout is not valid.',
+  layout_not_found: 'There is no such layout or revision.',
+  layout_stale: 'The layout changed; read it again.',
+  proposal_not_found: 'There is no such proposal.',
+  proposal_stale: 'The proposal is out of date.',
+  layout_busy: 'The layout store is busy; try again shortly.',
 };
 
 /** `Retry-After` in seconds (03 5.2 and 6.4). */
 const RETRY_AFTER_SECONDS: Readonly<Partial<Record<ErrorCode, string>>> = {
   db_busy: '1',
+  layout_busy: '1',
   search_busy: '2',
   export_busy: '2',
   session_busy: '2',

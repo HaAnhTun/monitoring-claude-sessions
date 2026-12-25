@@ -1,0 +1,33 @@
+{
+  "schema": "caw.layout/1",
+  "id": "four-agents-first-draft",
+  "title": "Four agents, first draft",
+  "x-expects": ["panel_type_unknown", "terminals_visible_limit"],
+  "root": {
+    "type": "split",
+    "dir": "column",
+    "children": [
+      {
+        "size": { "weight": 3 },
+        "node": {
+          "type": "split",
+          "dir": "column",
+          "children": [
+            { "size": { "weight": 1 }, "node": { "type": "panel", "id": "term-a" } },
+            { "size": { "weight": 1 }, "node": { "type": "panel", "id": "term-b" } },
+            { "size": { "weight": 1 }, "node": { "type": "panel", "id": "term-c" } },
+            { "size": { "weight": 1 }, "node": { "type": "panel", "id": "term-d" } }
+          ]
+        }
+      },
+      { "size": { "px": 220 }, "node": { "type": "panel", "id": "tokens" } }
+    ]
+  },
+  "panels": {
+    "term-a": { "use": "caw.terminal", "config": { "bind": "slot", "slot": "a" } },
+    "term-b": { "use": "caw.terminal", "config": { "bind": "slot", "slot": "b" } },
+    "term-c": { "use": "caw.terminal", "config": { "bind": "slot", "slot": "c" } },
+    "term-d": { "use": "caw.terminal", "config": { "bind": "slot", "slot": "d" } },
+    "tokens": { "use": "caw.token-analytics" }
+  }
+}

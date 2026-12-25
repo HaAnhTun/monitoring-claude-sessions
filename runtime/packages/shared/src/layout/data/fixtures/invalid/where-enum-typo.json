@@ -1,0 +1,18 @@
+{
+  "source": "agents",
+  "view": {
+    "kind": "stats",
+    "tiles": [
+      {
+        "label": "Figure",
+        "value": {
+          "agg": "count"
+        },
+        "where": {
+          "field": "state.state",
+          "equals": "runing"
+        }
+      }
+    ]
+  }
+}

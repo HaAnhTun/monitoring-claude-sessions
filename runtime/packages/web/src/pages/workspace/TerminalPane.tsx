@@ -2,7 +2,7 @@
 // notice, or a session: header, the ended banner when the process left, and the terminal itself. The terminal view is a lazy chunk
 // (it brings the seam of the engine, xterm loads on its own import from there) and exists once per instance and session name.
 // An ended session keeps its last output under the banner until another session is selected.
-import { lazy, Suspense, type Ref, type RefObject } from 'react';
+import { lazy, Suspense, useId, type Ref, type RefObject } from 'react';
 
 import { Button } from '../../components/Button.tsx';
 import type { AccessFlow, AccessOutcome } from '../../data/access-flow.ts';
@@ -43,6 +43,12 @@ export interface TerminalPaneProps {
   onRetry: () => void;
   onOtherFolder?: (() => void) | undefined;
   onOpenList?: (() => void) | undefined;
+  /** The level of the heading of the pane: 1 (the default) only for the pane that owns the heading of the page. */
+  headingLevel?: 1 | 2 | undefined;
+  /** The id of the root of the terminal view, or of what stands in for it; `terminal`, the target of the skip link, when left out. */
+  domId?: string | undefined;
+  /** A preview: nothing can be used, and no terminal view is mounted, so nothing reaches a process. */
+  inert?: boolean | undefined;
 }
 
 function EndedBanner({
@@ -55,6 +61,7 @@ function EndedBanner({
   onResume: (sessionId: string) => void;
 }) {
   const t = useT();
+  const titleId = useId();
   const sessionId = info.session.link.sessionId;
   const why = info.killed
     ? t('terminal.ended.killed')
@@ -62,9 +69,9 @@ function EndedBanner({
       ? t('terminal.ended.exited')
       : t('terminal.ended.exitCode', { code: info.exitCode });
   return (
-    <section className="workspace-ended" aria-labelledby="workspace-ended-title">
+    <section className="workspace-ended" aria-labelledby={titleId}>
       <div className="workspace-ended__text">
-        <h2 id="workspace-ended-title" className="workspace-ended__title">
+        <h2 id={titleId} className="workspace-ended__title">
           {t('terminal.ended.title')}
         </h2>
         <p>{why}</p>
@@ -87,10 +94,10 @@ function EndedBanner({
   );
 }
 
-function LoadingView() {
+function LoadingView({ domId }: { domId: string }) {
   const t = useT();
   return (
-    <p id="terminal" tabIndex={-1} className="workspace-pane__loading" role="status">
+    <p id={domId} tabIndex={-1} className="workspace-pane__loading" role="status">
       {t('terminal.status.loadingEngine')}
     </p>
   );
@@ -111,12 +118,15 @@ export function TerminalPane({
   onRetry,
   onOtherFolder,
   onOpenList,
+  headingLevel = 1,
+  domId = 'terminal',
+  inert = false,
 }: TerminalPaneProps) {
   const iid = useIid();
   let body;
   switch (state.kind) {
     case 'locked':
-      body = <LockedNotice outcome={state.outcome} flow={flow} headingRef={headingRef} />;
+      body = <LockedNotice outcome={state.outcome} flow={flow} headingRef={headingRef} headingLevel={headingLevel} />;
       break;
     case 'terminal': {
       const { session, row, ended } = state;
@@ -126,6 +136,7 @@ export function TerminalPane({
             session={session}
             row={row}
             headingRef={headingRef}
+            headingLevel={headingLevel}
             ended={ended !== null}
             list={list}
             toggleRef={toggleRef}
@@ -147,16 +158,19 @@ export function TerminalPane({
               onResume={onResume}
             />
           )}
-          <Suspense fallback={<LoadingView />}>
-            <TerminalView
-              key={`${iid}:${session.name}`}
-              ref={viewRef}
-              session={session}
-              gone={gone}
-              focusOnLive={state.focus}
-              onEnded={onEnded}
-            />
-          </Suspense>
+          {inert ? null : (
+            <Suspense fallback={<LoadingView domId={domId} />}>
+              <TerminalView
+                key={`${iid}:${session.name}`}
+                ref={viewRef}
+                session={session}
+                gone={gone}
+                focusOnLive={state.focus}
+                onEnded={onEnded}
+                domId={domId}
+              />
+            </Suspense>
+          )}
         </>
       );
       break;
@@ -170,6 +184,7 @@ export function TerminalPane({
         <TerminalNotice
           state={state}
           headingRef={headingRef}
+          headingLevel={headingLevel}
           onRetry={onRetry}
           onOtherFolder={onOtherFolder}
           onOpenList={onOpenList}
@@ -181,7 +196,8 @@ export function TerminalPane({
     <div
       className="workspace-pane"
       data-pane={state.kind}
-      {...(state.kind === 'terminal' ? {} : { id: 'terminal', tabIndex: -1 })}
+      inert={inert}
+      {...(state.kind === 'terminal' ? {} : { id: domId, tabIndex: -1 })}
     >
       {body}
     </div>

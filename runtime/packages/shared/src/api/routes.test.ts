@@ -7,6 +7,7 @@ import { IngestHealthSchema, type IngestHealth } from '../schemas/ingest.ts';
 import { ERROR_CODES, RESERVED_ERROR_CODES, type ErrorCode } from './errors.ts';
 import { FolderListResponseSchema, FolderSchema, ResumeEligibilitySchema } from './folders.ts';
 import { PanelResponseSchema } from './panels.ts';
+import { LAYOUT_ACCESS_POLICY, LAYOUT_WRITE_ROUTE_IDS, layoutRoutes, type LayoutRouteId } from './layout-routes.ts';
 import {
   ACCESS_POLICY,
   COMMON_ERROR_CODES,
@@ -503,6 +504,7 @@ describe('route registry (03 6.1, 13)', () => {
   it('every error code except the reserved one is listed by some route (DA-T-API-3 meta-test; no code is pending any more)', () => {
     const listed = new Set<ErrorCode>(COMMON_ERROR_CODES);
     for (const id of ROUTE_IDS) for (const code of routeErrors(routes[id])) listed.add(code);
+    for (const route of Object.values(layoutRoutes)) for (const code of routeErrors(route)) listed.add(code);
     // completion_target_not_found belongs to the explainCompletion row that WP-29 adds
     const pending: ErrorCode[] = 'explainCompletion' in routes ? [] : ['completion_target_not_found'];
     const missing = ERROR_CODES.filter(
@@ -1221,6 +1223,131 @@ describe('defineRoute', () => {
     const post = { ...get, method: 'POST', body: z.strictObject({}), access: 'session' } as const;
     for (const bad of [0, -1, 1.5, Number.NaN]) {
       expect(() => defineRoute({ ...post, maxBodyBytes: bad }), String(bad)).toThrow(/maxBodyBytes/);
+    }
+  });
+});
+
+// ---- the layout routes (ADR 0123) ------------------------------------------------------------------------------------
+
+/** `id method path access bodyLimit`, spelled out as the independent expectation of `layoutRoutes`. */
+const LAYOUT_ROWS: readonly (readonly [LayoutRouteId, 'GET' | 'POST', string, RouteAccess, number])[] = [
+  ['layoutGet', 'GET', '/api/v3/layout', 'reader', 0],
+  ['layoutList', 'GET', '/api/v3/layout/layouts', 'reader', 0],
+  ['layoutProposals', 'GET', '/api/v3/layout/proposals', 'reader', 0],
+  ['layoutProposalGet', 'GET', '/api/v3/layout/proposals/:pid', 'reader', 0],
+  ['layoutProposalApply', 'POST', '/api/v3/layout/proposals/:pid/apply', 'session', 4096],
+  ['layoutProposalReject', 'POST', '/api/v3/layout/proposals/:pid/reject', 'session', 4096],
+  ['layoutOps', 'POST', '/api/v3/layout/ops', 'session', 16_384],
+  ['layoutSwitch', 'POST', '/api/v3/layout/switch', 'session', 4096],
+  ['layoutUndo', 'POST', '/api/v3/layout/undo', 'session', 4096],
+  ['layoutReset', 'POST', '/api/v3/layout/reset', 'session', 4096],
+  ['layoutSlots', 'GET', '/api/v3/layout/slots', 'session', 0],
+  ['layoutSlotBind', 'POST', '/api/v3/layout/slots/:slot/bind', 'session', 4096],
+  ['layoutSlotClear', 'POST', '/api/v3/layout/slots/:slot/clear', 'session', 4096],
+  ['layoutReportPost', 'POST', '/api/v3/layout/report', 'session', 8192],
+  ['layoutReportGet', 'GET', '/api/v3/layout/report', 'reader', 0],
+  ['layoutSettings', 'POST', '/api/v3/layout/settings', 'session', 4096],
+];
+
+describe('LAY-L2d: the layout routes (ADR 0123)', () => {
+  const ids = Object.keys(layoutRoutes) as LayoutRouteId[];
+
+  it('has exactly the 16 rows, each with its method, path, tier and body limit', () => {
+    expect(ids).toHaveLength(16);
+    expect(
+      ids.map((id) => {
+        const { method, path, access, maxBodyBytes } = layoutRoutes[id];
+        return [id, method, path, access, maxBodyBytes];
+      }),
+    ).toEqual(LAYOUT_ROWS);
+    for (const id of ids) expect(layoutRoutes[id].id).toBe(id);
+  });
+
+  it('shares no id and no method and path with the other routes, and stays out of the routes of an agent', () => {
+    for (const id of ids) {
+      expect(ROUTE_IDS as readonly string[], id).not.toContain(id);
+      expect(layoutRoutes[id].path.startsWith('/api/v3/layout'), id).toBe(true);
+    }
+    const all = [...Object.values(routes), ...Object.values(layoutRoutes)];
+    expect(new Set(all.map((route) => `${route.method} ${route.path}`)).size).toBe(all.length);
+  });
+
+  it('is not in `routes`: the web client imports that object as a whole, and no page calls a layout route yet', () => {
+    expect(Object.keys(routes).filter((id) => id.startsWith('layout'))).toEqual([]);
+  });
+
+  it('writes the tiers a second time: five reader GETs, the rest behind the session cookie', () => {
+    expect(Object.keys(LAYOUT_ACCESS_POLICY).sort()).toEqual([...ids].sort());
+    for (const id of ids) expect(LAYOUT_ACCESS_POLICY[id], id).toBe(layoutRoutes[id].access);
+    expect(ids.filter((id) => LAYOUT_ACCESS_POLICY[id] === 'reader').sort()).toEqual([
+      'layoutGet',
+      'layoutList',
+      'layoutProposalGet',
+      'layoutProposals',
+      'layoutReportGet',
+    ]);
+    // a session name is data of the session tier: the only reads and writes that carry one are behind the cookie
+    for (const id of ['layoutSlots', 'layoutSlotBind', 'layoutSlotClear'] as const) {
+      expect(LAYOUT_ACCESS_POLICY[id], id).toBe('session');
+    }
+  });
+
+  it('has ten write routes, every one a POST behind the session cookie with a body', () => {
+    expect([...LAYOUT_WRITE_ROUTE_IDS].sort()).toEqual([
+      'layoutOps',
+      'layoutProposalApply',
+      'layoutProposalReject',
+      'layoutReportPost',
+      'layoutReset',
+      'layoutSettings',
+      'layoutSlotBind',
+      'layoutSlotClear',
+      'layoutSwitch',
+      'layoutUndo',
+    ]);
+    expect(ids.filter((id) => layoutRoutes[id].method === 'POST').sort()).toEqual([...LAYOUT_WRITE_ROUTE_IDS].sort());
+    for (const id of LAYOUT_WRITE_ROUTE_IDS) {
+      expect(layoutRoutes[id].access, id).toBe('session');
+      expect(layoutRoutes[id].body, id).not.toBeNull();
+      expect(routeErrors(layoutRoutes[id]), id).toEqual(
+        expect.arrayContaining(['access_required', 'csrf_rejected', 'payload_too_large', 'body_invalid_json']),
+      );
+    }
+  });
+
+  it('answers JSON with 200 on every route and lists the refusals of the store on the routes that can give them', () => {
+    for (const id of ids) {
+      const route = layoutRoutes[id];
+      expect([route.successStatus, route.contentType], id).toEqual([200, 'application/json']);
+      expect(route.response, id).not.toBeNull();
+      expect(route.summary.length, id).toBeGreaterThan(20);
+    }
+    const listing = (code: ErrorCode): LayoutRouteId[] =>
+      ids.filter((id) => layoutRoutes[id].errors.includes(code)).sort();
+    // every write but the switch of `settings.json` itself is refused while customization is off
+    expect(listing('layout_disabled')).toEqual(LAYOUT_WRITE_ROUTE_IDS.filter((id) => id !== 'layoutSettings').sort());
+    expect(listing('layout_stale')).toEqual(['layoutOps', 'layoutUndo']);
+    expect(listing('proposal_stale')).toEqual(['layoutProposalApply']);
+    expect(listing('proposal_not_found')).toEqual(['layoutProposalApply', 'layoutProposalGet', 'layoutProposalReject']);
+    expect(listing('layout_not_found')).toEqual(['layoutReset', 'layoutSwitch', 'layoutUndo']);
+    const committing: LayoutRouteId[] = [
+      'layoutOps',
+      'layoutProposalApply',
+      'layoutProposalReject',
+      'layoutReset',
+      'layoutSettings',
+      'layoutSwitch',
+      'layoutUndo',
+    ];
+    expect(listing('layout_busy')).toEqual(committing);
+    expect(listing('layout_invalid')).toEqual(committing);
+    expect(listing('terminal_not_found')).toEqual(['layoutSlotBind']);
+  });
+
+  it('takes no path, command, argument or environment in any body', () => {
+    for (const id of LAYOUT_WRITE_ROUTE_IDS) {
+      const keys = Object.keys(layoutRoutes[id].body?.shape ?? {});
+      for (const key of keys) expect(['path', 'cwd', 'argv', 'env', 'command', 'autostart'], id).not.toContain(key);
     }
   });
 });

@@ -249,7 +249,16 @@ async function bodyOf(
     }
     value = json.value;
   }
-  const checked = schema.safeParse(value);
+  // a recursive schema (the config of a layout operation) overflows the stack near 2,000 levels, and Zod throws: a body that
+  // is nested so deeply is the client's mistake, not a failure of the server
+  let checked: ReturnType<typeof schema.safeParse>;
+  try {
+    checked = schema.safeParse(value);
+  } catch (error: unknown) {
+    if (!(error instanceof RangeError)) throw error;
+    sendError(res, 'validation_failed', { details: [{ path: '', issue: 'too_big' }] });
+    return { ok: false };
+  }
   if (!checked.success) {
     sendError(res, 'validation_failed', { details: detailsOf(checked.error.issues) });
     return { ok: false };

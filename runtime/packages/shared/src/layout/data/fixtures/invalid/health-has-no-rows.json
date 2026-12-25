@@ -1,0 +1,13 @@
+{
+  "source": "health",
+  "view": {
+    "kind": "table",
+    "columns": [
+      {
+        "field": "status",
+        "render": "text",
+        "title": "Column"
+      }
+    ]
+  }
+}

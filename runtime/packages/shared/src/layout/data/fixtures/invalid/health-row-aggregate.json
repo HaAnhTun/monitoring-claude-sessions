@@ -1,0 +1,21 @@
+{
+  "source": "health",
+  "view": {
+    "kind": "stats",
+    "tiles": [
+      {
+        "label": "Figure",
+        "value": {
+          "agg": "count"
+        }
+      },
+      {
+        "label": "Figure",
+        "value": {
+          "agg": "value",
+          "field": "status"
+        }
+      }
+    ]
+  }
+}

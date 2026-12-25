@@ -26,6 +26,7 @@
     "lucide-react": "1.55.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-resizable-panels": "4.23.0",
     "react-router": "8.4.0"
   },
   "devDependencies": {

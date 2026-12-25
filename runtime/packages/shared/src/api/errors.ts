@@ -68,6 +68,14 @@ export const ERROR_CODES = [
   'prompt_unverified',
   'prompt_stalled',
   'interrupt_stalled',
+  // the layout routes (ADR 0123)
+  'layout_disabled',
+  'layout_invalid',
+  'layout_not_found',
+  'layout_stale',
+  'proposal_not_found',
+  'proposal_stale',
+  'layout_busy',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -139,6 +147,13 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   prompt_unverified: 503,
   prompt_stalled: 504,
   interrupt_stalled: 504,
+  layout_disabled: 409,
+  layout_invalid: 400,
+  layout_not_found: 404,
+  layout_stale: 409,
+  proposal_not_found: 404,
+  proposal_stale: 409,
+  layout_busy: 503,
 };
 
 /**

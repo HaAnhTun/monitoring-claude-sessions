@@ -1,0 +1,23 @@
+[
+  {
+    "op": "add",
+    "use": "caw.data",
+    "beside": "terminal",
+    "side": "right",
+    "config": {
+      "source": "agents",
+      "query": { "state": "active", "limit": 20 },
+      "view": {
+        "kind": "table",
+        "columns": [
+          { "field": "label", "render": "text", "title": "Agent", "link": { "session": "sessionId" } },
+          { "field": "kind", "render": "badge", "title": "Kind" },
+          { "field": "state.state", "render": "state", "title": "State" },
+          { "field": "lastActivityAt", "render": "relative-time", "title": "Last activity" },
+          { "field": "usage.total", "render": "tokens", "title": "Tokens" }
+        ]
+      },
+      "empty": "No agent is active"
+    }
+  }
+]

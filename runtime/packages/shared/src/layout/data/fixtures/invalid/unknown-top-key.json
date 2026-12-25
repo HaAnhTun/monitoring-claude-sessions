@@ -1,0 +1,14 @@
+{
+  "source": "agents",
+  "view": {
+    "kind": "table",
+    "columns": [
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      }
+    ]
+  },
+  "refreshSecond": 30
+}

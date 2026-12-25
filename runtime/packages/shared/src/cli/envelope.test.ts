@@ -57,6 +57,13 @@ describe('CliErrorCode (98 7.2, C19)', () => {
     expect(CLI_ERROR_CODES).not.toContain('E_ATTEMPTS_TIME_FORMAT');
   });
 
+  it('has the four codes of the layout commands, which exit 1', () => {
+    for (const code of ['LAYOUT_INVALID', 'LAYOUT_NOT_FOUND', 'PROPOSAL_NOT_FOUND', 'PROPOSAL_STALE'] as const) {
+      expect(CLI_ERROR_CODES).toContain(code);
+      expect(cliExitCode(code), code).toBe(1);
+    }
+  });
+
   it('exits 2 for USAGE, 3 for TERMINALS_LIVE, 20 to 29 for the control codes and 1 for everything else', () => {
     expect(cliExitCode('USAGE')).toBe(2);
     expect(cliExitCode('TERMINALS_LIVE')).toBe(3);

@@ -1,0 +1,285 @@
+/* The layout host: the box of the renderer, its slots, tab groups and separators, the frame of a panel instance (the `frame`
+   chrome) and the plain box of a `bare` one. Every selector starts with `.lhost` (`--lh-*` already names the line heights) and
+   every colour is a token or a system colour. Panels fill their slot and scroll inside it. The frame is a `.card`, and the
+   status line in it is the one of the workspace panels (panels.css). The splitter library ships no style sheet and sets the
+   sizes through the CSSOM. */
+
+.lhost,
+.lhost-slot,
+.lhost-tabs,
+.lhost-tabs__panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lhost,
+.lhost-tabs,
+.lhost-tabs__panel {
+  flex: 1 1 auto;
+}
+.lhost-tabs__panel {
+  overflow: auto;
+}
+.lhost-tabs__list {
+  display: flex;
+  flex: none;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  border-bottom: var(--border-w) solid var(--border);
+}
+.lhost-tab {
+  flex: none;
+  padding: var(--sp-3) var(--sp-4);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lhost-tab[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+.lhost-tab:focus-visible,
+.lhost-tabs__panel:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* A separator stands upright between the panels of a row and lies flat between those of a column. */
+.lhost-separator {
+  background: var(--border);
+}
+.lhost-separator[aria-orientation='vertical'] {
+  width: var(--sp-2);
+}
+.lhost-separator[aria-orientation='horizontal'] {
+  height: var(--sp-2);
+}
+.lhost-separator[data-separator='hover'],
+.lhost-separator[data-separator='active'] {
+  background: var(--accent);
+}
+.lhost-separator:focus-visible {
+  background: var(--accent);
+  outline: var(--focus-ring);
+}
+@media (forced-colors: active) {
+  .lhost-separator {
+    background: CanvasText;
+  }
+  /* A separator is its background alone, and the accent of the rules above would be drawn as Canvas. */
+  .lhost-separator[data-separator='hover'],
+  .lhost-separator[data-separator='active'],
+  .lhost-separator:focus-visible {
+    background: Highlight;
+  }
+  .lhost-tab[aria-selected='true'] {
+    border-color: Highlight;
+  }
+}
+
+.lhost-frame,
+.lhost-bare {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The slot of a terminal: the bar above the pane takes its own height, the size floor measures what is left. */
+.lhost-termslot {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.lhost-note {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  color: var(--text-muted);
+}
+.lhost-slot__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  padding: var(--sp-1) var(--sp-3);
+}
+
+.lhost-frame {
+  padding: 0;
+  overflow: hidden;
+}
+/* The trend grid of work.css follows the width of the screen; in a panel it follows the width of the panel. */
+.lhost-bare .trend__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.lhost-frame__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.lhost-frame__title {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-md);
+  overflow-wrap: anywhere;
+}
+.lhost-frame__asof {
+  flex: none;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  white-space: nowrap;
+}
+.lhost-frame__body,
+.lhost-bare {
+  gap: var(--sp-3);
+  overflow: auto;
+}
+.lhost-frame__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-3) var(--sp-5) var(--sp-4);
+}
+
+.lhost-frame[data-status='error'] .panel-status,
+.lhost-bare[data-status='error'] > .panel-status {
+  color: var(--failed-fg);
+}
+.lhost-frame[data-status='stale'] .panel-status,
+.lhost-bare[data-status='stale'] > .panel-status {
+  color: var(--stale-fg);
+}
+.lhost-frame[data-status='partial'] .panel-status,
+.lhost-bare[data-status='partial'] > .panel-status {
+  color: var(--partial-fg);
+}
+
+/* The host frame (ADR 0126): what stands above the layout, the box of each instance, and the panels that are side by side
+   when the splitter library cannot draw them. */
+.lhost-chrome {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.lhost-chrome:empty {
+  display: none;
+}
+.lhost-host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lhost-host > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.lhost--plain {
+  flex-direction: row;
+  gap: var(--sp-3);
+}
+/* The layout bar (ADR 0127): the menu in one row, then the change that waits or the preview banner; the undo notice stands
+   under the layout. */
+.lhost-bar {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.lhost-bar__row,
+.lhost-notice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.lhost-bar p,
+.lhost-notice p {
+  margin: 0;
+}
+.lhost-bar .lhost-bar__title {
+  margin-inline-end: auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lhost-bar__error,
+.lhost-proposal__warning {
+  color: var(--failed-fg);
+}
+.lhost-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 40vh;
+  padding: var(--sp-3) var(--sp-4);
+  overflow: auto;
+  border: var(--border-w) solid var(--accent);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.lhost-proposal__from {
+  font-weight: var(--fw-semibold);
+}
+.lhost-proposal__text {
+  white-space: pre-wrap;
+}
+.lhost-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.lhost-notice {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: var(--border-w) solid var(--border);
+}
+
+/* The column of the project list is drawn by its own border; the separator beside it is the line. */
+.lhost .workspace-sidebar {
+  border-inline-end: 0;
+}
+/* A folded panel and the drawer keep their content and take no room: the list is hidden by the page or lies over it. The
+   library writes `display: flex` into the style of a panel, so the rule needs its weight. */
+.lhost-group > :has(> .lhost-slot--folded),
+.lhost-slot--folded,
+.lhost-slot--folded > .lhost-host,
+.lhost-slot--folded .lhost-bare,
+.lhost-drawer,
+.lhost-drawer > .lhost-host,
+.lhost-drawer .lhost-bare {
+  display: contents !important;
+}
+.lhost-separator--folded {
+  display: none;
+}

@@ -1,4 +1,5 @@
-import { ACTIVE_STATES, type SessionSummary } from '@mcs/shared';
+import { ACTIVE_STATES, LIFECYCLE_STATES, type LifecycleState, type SessionSummary } from '@mcs/shared';
+import { useId } from 'react';
 import { Link } from 'react-router';
 
 import { EvidenceLine } from '../../components/EvidenceLine.tsx';
@@ -18,8 +19,20 @@ const ACTIVE: ReadonlySet<string> = new Set(ACTIVE_STATES);
 export interface RunningSelection {
   /** At most `cap` sessions, the newest activity first. */
   items: SessionSummary[];
-  /** How many of the given sessions are active. */
+  /** How many of the given sessions are in one of the states. */
   total: number;
+}
+
+/** Whether these are exactly the active states, so the words "running now" and the link of the Overview fit. */
+export function isActiveStates(states: readonly LifecycleState[]): boolean {
+  const chosen = new Set<string>(states);
+  return chosen.size === ACTIVE.size && [...chosen].every((state) => ACTIVE.has(state));
+}
+
+/** The Sessions list filtered to the states of the section. */
+function listOfStates(states: readonly LifecycleState[]): string {
+  if (isActiveStates(states)) return '/sessions?state=active';
+  return `/sessions?state=${LIFECYCLE_STATES.filter((state) => states.includes(state)).join(',')}`;
 }
 
 function activityOf(session: SessionSummary): number {
@@ -27,11 +40,28 @@ function activityOf(session: SessionSummary): number {
   return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
 }
 
-/** The sessions in an active state (running, working, waiting for a tool or a subagent), the newest activity first. */
-export function selectRunning(sessions: readonly SessionSummary[], cap = RUNNING_CAP): RunningSelection {
-  const active = sessions.filter((session) => ACTIVE.has(session.state.state));
-  const ordered = [...active].sort((a, b) => activityOf(b) - activityOf(a));
-  return { items: ordered.slice(0, cap), total: active.length };
+/**
+ * The sessions in one of the states (by default the active ones: running, working, waiting for a tool or a subagent), the newest
+ * activity first.
+ */
+export function selectRunning(
+  sessions: readonly SessionSummary[],
+  cap = RUNNING_CAP,
+  states: readonly LifecycleState[] = ACTIVE_STATES,
+): RunningSelection {
+  const chosen = new Set<string>(states);
+  const matching = sessions.filter((session) => chosen.has(session.state.state));
+  const ordered = [...matching].sort((a, b) => activityOf(b) - activityOf(a));
+  return { items: ordered.slice(0, cap), total: matching.length };
+}
+
+/** The words of the section that speak of the states it shows. */
+export interface RunningWords {
+  title: string;
+  loading: string;
+  empty: string;
+  caption: string;
+  viewAll: string;
 }
 
 export interface RunningSessionsProps {
@@ -41,6 +71,12 @@ export interface RunningSessionsProps {
   complete: boolean;
   /** The first page is still on its way. */
   loading?: boolean;
+  /** The states to list; the active ones by default. */
+  states?: readonly LifecycleState[];
+  /** The most sessions to list. */
+  cap?: number;
+  /** For other states than the active ones, whose words would not be true. */
+  words?: RunningWords | undefined;
 }
 
 function Row({ session }: { session: SessionSummary }) {
@@ -77,34 +113,49 @@ function Row({ session }: { session: SessionSummary }) {
  * "Running now" (ADR 0073 decision 9): the sessions in an active state with their last activity, Output and Input (new), each a
  * link to the session. Figures include the subagents, like the Sessions list.
  */
-export function RunningSessions({ sessions, complete, loading = false }: RunningSessionsProps) {
+export function RunningSessions({
+  sessions,
+  complete,
+  loading = false,
+  states = ACTIVE_STATES,
+  cap = RUNNING_CAP,
+  words,
+}: RunningSessionsProps) {
   const t = useT();
   const format = useFormat();
-  const { items, total } = selectRunning(sessions);
+  const titleId = useId();
+  const { items, total } = selectRunning(sessions, cap, states);
+  const said = words ?? {
+    title: t('overview.running.title'),
+    loading: t('overview.running.loading'),
+    empty: t('overview.running.empty'),
+    caption: t('overview.running.caption'),
+    viewAll: t('overview.running.viewAll'),
+  };
   return (
-    <section className="card overview-section" aria-labelledby="overview-running-title">
+    <section className="card overview-section" aria-labelledby={titleId}>
       <header className="overview-section__head">
-        <h2 id="overview-running-title">{t('overview.running.title')}</h2>
+        <h2 id={titleId}>{said.title}</h2>
         {total > items.length || (!complete && items.length > 0) ? (
-          <Link to="/sessions?state=active" className="overview-section__action">
-            {t('overview.running.viewAll')}
+          <Link to={listOfStates(states)} className="overview-section__action">
+            {said.viewAll}
           </Link>
         ) : null}
       </header>
       {loading ? (
         <div className="overview-section__body">
-          <Skeleton variant="list" rows={SKELETON_ROWS} label={t('overview.running.loading')} />
+          <Skeleton variant="list" rows={SKELETON_ROWS} label={said.loading} />
         </div>
       ) : items.length === 0 ? (
         <p className="overview-section__empty">
           <Icon name="sessions" />
-          <span>{t('overview.running.empty')}</span>
+          <span>{said.empty}</span>
         </p>
       ) : (
         <>
           <div className="overview-table-wrap">
             <table className="overview-table">
-              <caption className="sr-only">{t('overview.running.caption')}</caption>
+              <caption className="sr-only">{said.caption}</caption>
               <thead>
                 <tr>
                   <th scope="col">{t('sessions.col.session')}</th>

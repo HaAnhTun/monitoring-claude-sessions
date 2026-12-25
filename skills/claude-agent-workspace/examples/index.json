@@ -1,0 +1,208 @@
+[
+  {
+    "id": "dev",
+    "kind": "layout",
+    "file": "layouts/dev.json",
+    "title": "Development",
+    "summary": "Projects and terminal, token charts below",
+    "covers": [],
+    "bytes": 783,
+    "sha256": "ec59ed1abaecb4582d4dc756cf699e3466e5af23ce33dc8cd1c96a5b3e80ac35"
+  },
+  {
+    "id": "pr-review",
+    "kind": "layout",
+    "file": "layouts/pr-review.json",
+    "title": "Pull request review",
+    "summary": "Compact review: projects, terminal, activity",
+    "covers": [
+      "3"
+    ],
+    "bytes": 796,
+    "sha256": "2bc8bc499547418e171ab933b1bb0e7977695bdaa75fc0b133e1369a22c6a2e2"
+  },
+  {
+    "id": "four-agents",
+    "kind": "layout",
+    "file": "layouts/four-agents.json",
+    "title": "Four agents",
+    "summary": "Four terminals in two tab groups, sessions, tokens",
+    "covers": [
+      "6"
+    ],
+    "bytes": 1625,
+    "sha256": "7b2eef97a611d45cdf682764c046c4bcdb69fe8e6fe9273e1b310af61d661c6a"
+  },
+  {
+    "id": "terminal-focus",
+    "kind": "layout",
+    "file": "layouts/terminal-focus.json",
+    "title": "Terminal focus",
+    "summary": "Large terminal, other panels parked",
+    "covers": [
+      "5"
+    ],
+    "bytes": 590,
+    "sha256": "b1b80b0d7524783fdb1bd9fda73028dcb478a5b4e1b55cf7f53182bcee09820e"
+  },
+  {
+    "id": "monitor-only",
+    "kind": "layout",
+    "file": "layouts/monitor-only.json",
+    "title": "Monitor only",
+    "summary": "Sessions, activity and errors, no terminal",
+    "covers": [
+      "1"
+    ],
+    "bytes": 804,
+    "sha256": "b243954562e1c9da4566221f7b0dc77bc37df3f7c4c2f6b4ab18d3a9824d6089"
+  },
+  {
+    "id": "agents-board",
+    "kind": "layout",
+    "file": "layouts/agents-board.json",
+    "title": "Agents board",
+    "summary": "A table of the active agents below the terminal",
+    "covers": [
+      "1"
+    ],
+    "bytes": 1428,
+    "sha256": "b46097a61e139094dd5cffd30fef5b4a693487c604d04d9adaffe06aacce8ca6"
+  },
+  {
+    "id": "move-tokens-right",
+    "kind": "ops",
+    "file": "ops/move-tokens-right.json",
+    "title": "Move the token panel",
+    "summary": "Token panel right of the terminal (on dev)",
+    "covers": [
+      "2"
+    ],
+    "base": "dev",
+    "bytes": 77,
+    "sha256": "27370608b44e8db68612c29a8761254789a64b9d00f51aab1f0710d51bf440c6"
+  },
+  {
+    "id": "larger-terminal-hide-panels",
+    "kind": "ops",
+    "file": "ops/larger-terminal-hide-panels.json",
+    "title": "Larger terminal",
+    "summary": "Hide tokens, narrow the projects (on dev)",
+    "covers": [
+      "5"
+    ],
+    "base": "dev",
+    "bytes": 108,
+    "sha256": "985b5a5667a6b0fdcf22cac8968f87a9be3779ee86410f0662f3b1a8ba23279d"
+  },
+  {
+    "id": "set-monitor-limit",
+    "kind": "ops",
+    "file": "ops/set-monitor-limit.json",
+    "title": "Monitor rows",
+    "summary": "Show 20 sessions (on monitor-only)",
+    "covers": [],
+    "base": "monitor-only",
+    "bytes": 65,
+    "sha256": "ac0f83c955f2f76d32bdbddee1c889ba953086fa3911f7d85ee4b46be36f4036"
+  },
+  {
+    "id": "add-agents-panel",
+    "kind": "ops",
+    "file": "ops/add-agents-panel.json",
+    "title": "Add the session table",
+    "summary": "Sessions and their states (on dev)",
+    "covers": [
+      "1"
+    ],
+    "base": "dev",
+    "bytes": 77,
+    "sha256": "57a6a3485ad8319f1d3f04716afd424d934eff60e555108f76c2998bafda79d9"
+  },
+  {
+    "id": "add-agents-data-panel",
+    "kind": "ops",
+    "file": "ops/add-agents-data-panel.json",
+    "title": "Add the agents table",
+    "summary": "Active agents in a data panel (on dev)",
+    "covers": [
+      "1"
+    ],
+    "base": "dev",
+    "bytes": 731,
+    "sha256": "4ff0fb511e96be32b4b0d05950f1b5ce0572c069e06f07b44a027db3a198e120"
+  },
+  {
+    "id": "move-a-panel",
+    "kind": "recipe",
+    "file": "recipes/move-a-panel.md",
+    "title": "Move a panel",
+    "summary": "Where a panel can go and when it does not fit",
+    "covers": [
+      "2"
+    ],
+    "bytes": 872,
+    "sha256": "36a40720818ee839b028442c34fa95ce75538d3811579ac85d698de8ce85e2c8"
+  },
+  {
+    "id": "resize-and-hide",
+    "kind": "recipe",
+    "file": "recipes/resize-and-hide.md",
+    "title": "Resize and hide",
+    "summary": "More room for the terminal",
+    "covers": [
+      "5"
+    ],
+    "bytes": 895,
+    "sha256": "9a412fea051684155f983cadaea21ca27a933d2b05a532aafb124b4a138a082a"
+  },
+  {
+    "id": "workspace-for-pr-review",
+    "kind": "recipe",
+    "file": "recipes/workspace-for-pr-review.md",
+    "title": "Review workspace",
+    "summary": "A compact layout for pull requests",
+    "covers": [
+      "3"
+    ],
+    "bytes": 839,
+    "sha256": "a56e9c84f37cfef8226a956610cec80153649fba8772614086e04d1dd26c1c32"
+  },
+  {
+    "id": "workspace-for-multiple-agents",
+    "kind": "recipe",
+    "file": "recipes/workspace-for-multiple-agents.md",
+    "title": "Agents workspace",
+    "summary": "Several terminals in one layout",
+    "covers": [
+      "6"
+    ],
+    "bytes": 842,
+    "sha256": "3b3239320afaa114ecd170d2b7768095f306edf91d4ddfeb569ef0809879a51d"
+  },
+  {
+    "id": "refused-requests",
+    "kind": "recipe",
+    "file": "recipes/refused-requests.md",
+    "title": "Refused requests",
+    "summary": "Git panel and themes: what to say",
+    "covers": [
+      "4",
+      "7"
+    ],
+    "bytes": 854,
+    "sha256": "33294302b995da6aacbf5f34917bc02d1401006637bb5f0ae07a5de5fcdb5cbb"
+  },
+  {
+    "id": "panel-from-data",
+    "kind": "recipe",
+    "file": "recipes/panel-from-data.md",
+    "title": "Panel from data",
+    "summary": "A table of the active agents (a data panel)",
+    "covers": [
+      "1"
+    ],
+    "bytes": 1737,
+    "sha256": "13d90b153ab2a23204d9d9f70461f9f222571d44bb10db016691d103d38f96b0"
+  }
+]

@@ -48,6 +48,8 @@ export interface TerminalViewProps {
   onEnded: (info: EndedInfo) => void;
   /** The process runs under ConPTY. Left out when the page does not know: the wire contract carries no host platform today. */
   windowsHost?: boolean | undefined;
+  /** The id of the root: `terminal`, the target of the skip link, when left out. A second terminal of a page needs its own. */
+  domId?: string | undefined;
   ref?: Ref<TerminalViewHandle> | undefined;
 }
 
@@ -116,7 +118,15 @@ function statusLineOf({ status, sizeOwner, typingPaused, t, retryNow, takeSize }
   }
 }
 
-export default function TerminalView({ session, gone, focusOnLive, onEnded, windowsHost, ref }: TerminalViewProps) {
+export default function TerminalView({
+  session,
+  gone,
+  focusOnLive,
+  onEnded,
+  windowsHost,
+  domId = 'terminal',
+  ref,
+}: TerminalViewProps) {
   const t = useT();
   const announce = useAnnounce();
   const hintId = useId();
@@ -160,7 +170,7 @@ export default function TerminalView({ session, gone, focusOnLive, onEnded, wind
   const line = statusLineOf({ status, sizeOwner, typingPaused, t, retryNow, takeSize: handle.takeSize });
   const action = line?.action ?? null;
 
-  // `#terminal` is where the skip link lands: that focus belongs to the terminal. A focus that arrives from inside does not bounce.
+  // The root (`#terminal` for the first one) is where the skip link lands: that focus belongs to the terminal. A focus that arrives from inside does not bounce.
   function onRootFocus(event: FocusEvent<HTMLDivElement>): void {
     if (event.target === event.currentTarget) handle.focus();
   }
@@ -179,7 +189,7 @@ export default function TerminalView({ session, gone, focusOnLive, onEnded, wind
   }
 
   return (
-    <div id="terminal" className="terminal-view" tabIndex={-1} onFocus={onRootFocus}>
+    <div id={domId} className="terminal-view" tabIndex={-1} onFocus={onRootFocus}>
       <div className="terminal-bar">
         {/* the banner of the pane says how the session ended: here the sentence is for assistive technology only */}
         <p className={status.kind === 'ended' ? 'terminal-status sr-only' : 'terminal-status'} role="status">

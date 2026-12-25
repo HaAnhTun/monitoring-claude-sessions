@@ -19,6 +19,9 @@ export const MAX_VISIBLE_TERMINALS = 2;
 /** About 80 columns. */
 export const TERMINAL_MIN_WIDTH_PX = 600;
 
+/** A window at most this wide shows the whole layout as one tab group (ADR 0125): the narrow query of the app. */
+export const NARROW_MAX_WIDTH_PX = 899;
+
 /** Largest `config` of one panel instance, as compact JSON in UTF-8 bytes. */
 export const CONFIG_MAX_BYTES = 4_096;
 /** All `x-` notes of one document together, as compact JSON in UTF-8 bytes. */

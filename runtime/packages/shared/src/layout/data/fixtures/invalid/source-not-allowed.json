@@ -1,0 +1,13 @@
+{
+  "source": "transcript",
+  "view": {
+    "kind": "table",
+    "columns": [
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      }
+    ]
+  }
+}

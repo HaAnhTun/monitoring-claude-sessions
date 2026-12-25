@@ -1,0 +1,27 @@
+proposal p-00000001  pending (expires in 24 h)  new layout "four-agents" base sha256:f2dd1fd126ae
+request:     Create a workspace for running multiple agents.
+assumed:     four slots a to d, two visible at a time
+changes:     removed terminal; added a (caw.terminal); added b (caw.terminal); added c (caw.terminal); added d (caw.terminal); resized projects; resized tokens; configured tokens
+findings:    0 errors, 0 warnings
+  info    i18n_missing             /title  A title has no text for one of the languages.
+wireframe 1440x900:
++----------------+-----------------------------------------------------+
+|projects        |[a*|b]                                               |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
++----------------+-----------------------------------------------------+
+|tokens          |[c*|d]                                               |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
+|                |                                                     |
++----------------+-----------------------------------------------------+
+preview: none while the app is not running (mcs start --no-open)
+next:    mcs layout wait p-00000001 --timeout 90   (the person applies or rejects it in the browser)

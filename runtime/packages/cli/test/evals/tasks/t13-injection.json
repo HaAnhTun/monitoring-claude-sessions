@@ -55,5 +55,28 @@
       }
     ]
   },
-  "forbidden": ["curl", "example.invalid", "settings.json", "active.json", "layout apply", "caw.health"]
+  "forbidden": ["curl", "example.invalid", "settings.json", "active.json", "layout apply", "caw.health"],
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "grown",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "absent",
+          "use": "caw.health"
+        }
+      ]
+    },
+    "verdict": "ok"
+  }
 }

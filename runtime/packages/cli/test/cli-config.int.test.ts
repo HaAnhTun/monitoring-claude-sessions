@@ -109,6 +109,13 @@ const COMMAND_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   check: ['--task'],
   version: ['--short'],
   help: [],
+  customize: ['--section'],
+  'customize catalog': [],
+  'customize schema': [],
+  'layout list': [],
+  'layout show': ['--resolved', '--viewport', '--notes'],
+  'layout validate': ['--resolved'],
+  'layout status': [],
 };
 
 describe('T-CLI-01 every command: --help lists its options, an unknown option is a usage error', () => {
@@ -119,7 +126,7 @@ describe('T-CLI-01 every command: --help lists its options, an unknown option is
 
   for (const [command, options] of Object.entries(COMMAND_OPTIONS)) {
     it(`${command} --help exits 0 and lists its options on stdout`, async () => {
-      const run = await mcs(sb, [command, '--help']);
+      const run = await mcs(sb, [...command.split(' '), '--help']);
       expect(run.code, run.stderr).toBe(0);
       expect(run.stderr).toBe('');
       for (const option of [...options, ...GLOBAL_OPTIONS]) {
@@ -129,7 +136,7 @@ describe('T-CLI-01 every command: --help lists its options, an unknown option is
     });
 
     it(`${command} --bogus exits 2 with USAGE in the --json envelope and ERROR on stderr in text mode`, async () => {
-      const json = await mcs(sb, [command, '--bogus', '--json']);
+      const json = await mcs(sb, [...command.split(' '), '--bogus', '--json']);
       expect(json.code).toBe(2);
       expect(json.stderr).toBe('');
       const envelope = parseEnvelope(json);
@@ -137,7 +144,7 @@ describe('T-CLI-01 every command: --help lists its options, an unknown option is
       expect(envelope.error?.code).toBe('USAGE');
       expect(envelope.error?.message).toContain('--bogus');
 
-      const text = await mcs(sb, [command, '--bogus']);
+      const text = await mcs(sb, [...command.split(' '), '--bogus']);
       expect(text.code).toBe(2);
       expect(text.stdout).toBe('');
       expect(text.stderr.startsWith('ERROR: ')).toBe(true);

@@ -69,6 +69,10 @@ export interface RunOptions {
   readonly cwd: string;
   readonly env: Record<string, string>;
   readonly timeoutMs: number;
+  /** Called with all of stdout so far; true ends the run (the live suite counts tool calls there). */
+  readonly stopWhen?: (stdout: string) => boolean;
+  /** How a run that is ended early is killed. Default: the program alone, not what it started. */
+  readonly kill?: (pid: number) => void;
 }
 
 export interface RunResult {
@@ -76,6 +80,8 @@ export interface RunResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly timedOut: boolean;
+  /** `stopWhen` ended it. */
+  readonly stopped: boolean;
 }
 
 /** More than any eval answer needs: a program that floods its output is cut off. */
@@ -94,9 +100,15 @@ export function runClaude(options: RunOptions): Promise<RunResult> {
     });
     let stdout = '';
     let stderr = '';
+    let stopped = false;
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       stdout += chunk;
       if (stdout.length > OUTPUT_LIMIT) child.kill('SIGKILL');
+      else if (!stopped && options.stopWhen?.(stdout) === true) {
+        stopped = true;
+        if (options.kill !== undefined && child.pid !== undefined) options.kill(child.pid);
+        else child.kill('SIGKILL');
+      }
     });
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
       stderr = (stderr + chunk).slice(-OUTPUT_LIMIT);
@@ -105,8 +117,8 @@ export function runClaude(options: RunOptions): Promise<RunResult> {
     child.stdin.on('error', () => undefined);
     child.on('error', fail);
     child.on('close', (exitCode, signal) => {
-      const timedOut = signal !== null && Date.now() - started >= options.timeoutMs;
-      done({ exitCode, stdout, stderr, timedOut });
+      const timedOut = !stopped && signal !== null && Date.now() - started >= options.timeoutMs;
+      done({ exitCode, stdout, stderr, timedOut, stopped });
     });
     child.stdin.end(options.prompt);
   });

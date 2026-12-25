@@ -44,6 +44,16 @@ const LAYOUT_CODES = [
   'no_session_entry',
   'i18n_missing',
   'source_unknown',
+  // data panels
+  'collection_unknown',
+  'query_key_not_allowed',
+  'query_invalid',
+  'field_excluded',
+  'render_mismatch',
+  'link_invalid',
+  'agg_invalid',
+  'view_invalid',
+  'findings_truncated',
   // operations and pipeline
   'op_invalid',
   'op_target_missing',

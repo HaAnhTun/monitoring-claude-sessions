@@ -44,8 +44,11 @@ export const LAYOUT_JSON_SCHEMAS: readonly LayoutJsonSchemaEntry[] = [
 
 const NOTES_MARKER = 'x-caw-notes';
 
-/** An object that keeps notes takes `x-` keys and no other key, which the validator checks and zod cannot say. */
-function withNoteProperties(object: Record<string, unknown>): Record<string, unknown> {
+/**
+ * An object that keeps notes takes `x-` keys and no other key, which the validator checks and zod cannot say: the marker of
+ * a JSON Schema that zod printed becomes that rule, at every depth.
+ */
+export function withNoteProperties(object: Record<string, unknown>): Record<string, unknown> {
   const { [NOTES_MARKER]: marker, ...rest } = Object.fromEntries(
     Object.entries(object).map(([key, value]) => [key, rewritten(value)]),
   );

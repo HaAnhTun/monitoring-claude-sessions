@@ -142,6 +142,48 @@ describe('LAY-L1d: evaluateReport', () => {
     }
   });
 
+  it('AUD-20 counts a panel behind a tab as expected, and only that one', () => {
+    const tabGroups = [['projects', 'errors']];
+    const errors: PanelReport = { id: 'errors', use: 'caw.errors', status: 'suspended' };
+    const judged = (panels: PanelReport[], groups: readonly (readonly string[])[] | undefined = tabGroups) =>
+      evaluateReport({ clients: [client({ panels })] }, { activeHash: HASH, catalogue, tabGroups: groups });
+    expect(judged([projects, errors, terminal])).toBe('ok');
+    // the person looks at the other tab than the document says
+    expect(judged([{ ...projects, status: 'suspended' }, { ...errors, status: 'mounted' }, terminal])).toBe('ok');
+    // nothing of the group is drawn
+    expect(judged([{ ...projects, status: 'suspended' }, errors, terminal])).toBe('degraded');
+    // switched off after it crashed
+    const off: PanelReport = { ...errors, error: { code: 'panel_crash_loop', count: 3 } };
+    expect(judged([projects, off, terminal])).toBe('degraded');
+    expect(judged([projects, { ...errors, status: 'inert' }, terminal])).toBe('degraded');
+    expect(judged([projects, errors, terminal], [['health', 'errors']])).toBe('degraded');
+    expect(judged([projects, errors, terminal], [])).toBe('degraded');
+    // another client that drew nothing of the group does not borrow the tab of the first
+    const second = client({ clientId: 'c-bbbb', panels: [errors, terminal] });
+    const both = evaluateReport(
+      { clients: [client({ panels: [projects, errors, terminal] }), second] },
+      { activeHash: HASH, catalogue, tabGroups },
+    );
+    expect(both).toBe('degraded');
+  });
+
+  it('AUD-25 judges a window below 900 px as one tab group over its panels', () => {
+    const errors: PanelReport = { id: 'errors', use: 'caw.errors', status: 'suspended' };
+    const picked: PanelReport[] = [{ ...projects, status: 'suspended' }, errors, { ...terminal, attached: 1 }];
+    const narrow = client({ clientId: 'c-bbbb', viewport: [800, 600], panels: picked });
+    expect(verdict([narrow])).toBe('ok');
+    expect(verdict([client({ viewport: [899, 600], panels: picked })])).toBe('ok');
+    expect(verdict([client({ viewport: [900, 600], panels: picked })])).toBe('degraded');
+    // the narrow window does not spoil the verdict of a wide one that is fine
+    expect(verdict([client(), narrow])).toBe('ok');
+    // nothing is drawn
+    const nothing = picked.map((panel) => ({ ...panel, status: 'suspended' as const }));
+    expect(verdict([client({ viewport: [800, 600], panels: nothing })])).toBe('degraded');
+    // switched off after it crashed
+    const off: PanelReport = { ...errors, error: { code: 'panel_crash_loop', count: 3 } };
+    expect(verdict([client({ viewport: [800, 600], panels: [projects, off] })])).toBe('degraded');
+  });
+
   it('says mismatch before degraded', () => {
     const broken = client({ clientId: 'c-bbbb', ok: false });
     expect(verdict([broken, client({ layoutHash: OTHER })])).toBe('mismatch');

@@ -24,7 +24,7 @@ import {
   type RuntimeFactories,
 } from '@mcs/engine';
 import { FakePtyBackend } from '@mcs/engine/testing';
-import { RUNTIME_VERSION, StateFileSchema, routes } from '@mcs/shared';
+import { RUNTIME_VERSION, StateFileSchema, layoutRoutes, routes } from '@mcs/shared';
 import {
   allocatePort,
   assertPortClosed,
@@ -780,6 +780,8 @@ describe('the user instance wires the terminal side (CAW-32, design 02 section 9
       routes.addFolder.path,
       routes.removeFolder.path.replace(':key', 'demo'),
       routes.sessionResume.path.replace(':sessionId', randomUUID()),
+      layoutRoutes.layoutGet.path,
+      layoutRoutes.layoutSettings.path,
       '/api/v3/folders/demo/remove/extra',
       '/api/v3/terminal',
       '/api/v3/terminal/',
@@ -860,6 +862,9 @@ describe('the user instance wires the terminal side (CAW-32, design 02 section 9
     expect(state.sessions).toEqual([]);
     const created = await postWith(port, routes.terminalCreateSession.path, cookie, { path: f.work });
     expect(JSON.parse(created.body)).toMatchObject({ error: { code: 'terminal_unavailable' } });
+    // a layout needs no terminal: its routes are mounted all the same, with no session to bind
+    const slots = await getWith(port, layoutRoutes.layoutSlots.path, { Cookie: cookie });
+    expect(JSON.parse(slots.body)).toEqual({ slots: {} });
   });
 
   it('spends a code once and ends the cookie at logout', async () => {

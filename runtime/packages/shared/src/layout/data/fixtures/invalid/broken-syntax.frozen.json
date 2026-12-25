@@ -1,0 +1,6 @@
+{
+  "schema": "caw.layout/1",
+  "id": "broken",
+  "root": { "type": "panel", "id": "data" },
+  "panels": { "data": { "use": "caw.data", "config": { "source": "agents", } } }
+}

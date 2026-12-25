@@ -24,6 +24,7 @@ import { allocatePort, assertPortClosed, httpRequest, makeTempDir } from '@mcs/t
 import { createApp, createHttpServer } from '../../../src/app.ts';
 import { createControlServer, type ControlServer } from '../../../src/control/index.ts';
 import { createAccessVerifier } from '../../../src/http/access-guard.ts';
+import type { RouteModule } from '../../../src/route-adapter.ts';
 import { createTerminalServer } from '../../../src/terminal/index.ts';
 import { mintAndExchange, pageOrigin, writeHeaders } from './auth.ts';
 
@@ -103,6 +104,8 @@ export interface ControlStackOptions {
   readonly appendAudit?: ControlPlaneDeps['appendAudit'];
   /** An instance where no terminal can run: the control side is built without a plane. */
   readonly noPlane?: boolean;
+  /** Route modules mounted after those of the terminal and the control server. */
+  readonly extraModules?: readonly RouteModule[];
 }
 
 const open: ControlStack[] = [];
@@ -212,7 +215,7 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
     nudge: () => undefined,
     task: null,
     access: createAccessVerifier(access, ctx.instanceId, control.verifier),
-    extraModules: [...terminal.modules, ...control.modules],
+    extraModules: [...terminal.modules, ...control.modules, ...(options.extraModules ?? [])],
   });
   const server: Server = createHttpServer(app, options.requestTimeoutMs ?? ctx.config.runtime.server.requestTimeoutMs, {
     checkIntervalMs: 100,

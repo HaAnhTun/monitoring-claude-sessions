@@ -1,0 +1,28 @@
+{
+  "schema": "caw.layout/1",
+  "id": "pr-review",
+  "title": "Pull request review",
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": [
+      { "size": { "px": 260 }, "node": { "type": "panel", "id": "projects" } },
+      {
+        "size": { "weight": 1 },
+        "node": {
+          "type": "split",
+          "dir": "column",
+          "children": [
+            { "size": { "weight": 3 }, "node": { "type": "panel", "id": "terminal" } },
+            { "size": { "weight": 1 }, "node": { "type": "panel", "id": "activity" } }
+          ]
+        }
+      }
+    ]
+  },
+  "panels": {
+    "projects": { "use": "caw.projects" },
+    "terminal": { "use": "caw.terminal", "config": { "bind": "selected" } },
+    "activity": { "use": "caw.activity", "config": { "limit": 15 } }
+  }
+}

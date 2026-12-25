@@ -522,6 +522,24 @@ const PROBES: readonly Probe[] = [
       [3, IMPORTS, 'hook handler imports only'],
     ],
   },
+  {
+    // `shared/src/cli/` is a sibling folder there and not the cli package (ADR 0128): one `../` only
+    file: 'packages/shared/src/customize/layering.ts',
+    lines: [
+      "import { a } from '../cli/envelope.ts';",
+      "import { b } from '../../cli/main.ts';",
+      "import { c } from '../../../cli/src/main.ts';",
+      "import { d } from '../../../engine/src/index.ts';",
+      "import { readFileSync } from 'node:fs';",
+      'export const all = [a, b, c, d, readFileSync];',
+    ],
+    expect: [
+      [2, IMPORTS, 'workspace package'],
+      [3, IMPORTS, 'workspace package'],
+      [4, IMPORTS, 'workspace package'],
+      [5, IMPORTS, 'shared is isomorphic'],
+    ],
+  },
   // ---- no deep imports, banned packages
   {
     file: 'packages/server/src/deep.ts',
@@ -607,6 +625,160 @@ const PROBES: readonly Probe[] = [
       "export const c = fetch('/x');",
     ],
     expect: [[3, GLOBALS]],
+  },
+  // ---- panels and the layout host (ADR 0124): no terminal action in either; no write, session flow or network in a panel
+  // folder other than terminal/ and projects/
+  {
+    file: 'packages/web/src/panels-registry/monitor/Panel.tsx',
+    lines: [
+      "import { useTerminalActions } from '../../data/hooks/useTerminalActions.ts';",
+      "import { createApiClient } from '../../data/api-client.ts';",
+      "import { WorkspaceSidebar } from '../../pages/workspace/WorkspaceSidebar.tsx';",
+      "import { useMutation } from '@tanstack/react-query';",
+      "export const lazy = () => import('../../terminal/ws-client.ts');",
+      'export const a = new XMLHttpRequest();',
+      "export const b = navigator.sendBeacon('/x');",
+      "export const c = window.fetch('/x');",
+      "export const d = fetch('/x');",
+      'export const all = [useTerminalActions, createApiClient, WorkspaceSidebar, useMutation];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0124'],
+      [2, IMPORTS, 'ADR 0124'],
+      [3, IMPORTS, 'ADR 0124'],
+      [4, IMPORTS, 'ADR 0124'],
+      [5, SYNTAX, 'ADR 0124'],
+      [6, GLOBALS, 'ADR 0124'],
+      [7, SYNTAX, 'ADR 0124'],
+      [8, SYNTAX, 'ADR 0124'],
+      [9, GLOBALS],
+    ],
+  },
+  {
+    file: 'packages/web/src/panels-registry/health/Panel.tsx',
+    lines: [
+      "import { useApi, useDataEnv } from '../../data/hooks/useInstance.ts';",
+      "import { ApiContext } from '../../data/hooks/useInstance.ts';",
+      "export * as instance from '../../data/hooks/useInstance.ts';",
+      "export const lazy = () => import('../../data/hooks/useInstance.ts');",
+      "export const pause = (client) => client.post('controlPause');",
+      "export const resume = (env) => env.api.post('controlResume');",
+      'export const all = [useApi, useDataEnv, ApiContext];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0124'],
+      [1, IMPORTS, 'ADR 0124'],
+      [2, IMPORTS, 'ADR 0124'],
+      [3, IMPORTS, 'ADR 0124'],
+      [4, SYNTAX, 'ADR 0124'],
+      [5, SYNTAX, 'ADR 0124'],
+      [6, SYNTAX, 'ADR 0124'],
+    ],
+  },
+  {
+    file: 'packages/web/src/panels-registry/sessions/Panel.tsx',
+    lines: [
+      "import { useTerminalSeams } from '../../terminal/seams.ts';",
+      "import { useTerminalEvents } from '../../terminal/useTerminalEvents.ts';",
+      "import { createStreamClient } from '../../stream/stream-client.ts';",
+      "import { ConnectedAgentControlDrawer } from '../../shell/AgentControlDrawer.tsx';",
+      "import { UserMenu } from '../../shell/UserMenu.tsx';",
+      "import { TopBar } from '../../shell/TopBar.tsx';",
+      "import { AppShell } from '../../shell/AppShell.tsx';",
+      "import { AccessGate } from '../../shell/AccessGate.tsx';",
+      "import { AppProviders } from '../../app/AppProviders.tsx';",
+      "import { StreamProvider } from '../../stream/StreamProvider.tsx';",
+      "import { useStreamSnapshot } from '../../stream/StreamProvider.tsx';",
+      "export const lazy = () => import('../../shell/AgentControlDrawer.tsx');",
+      "export const provider = () => import('../../stream/StreamProvider.tsx');",
+      'export const all = [useTerminalSeams, useTerminalEvents, createStreamClient, ConnectedAgentControlDrawer];',
+      'export const chrome = [UserMenu, TopBar, AppShell, AccessGate, AppProviders, StreamProvider, useStreamSnapshot];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0124'],
+      [2, IMPORTS, 'ADR 0124'],
+      [3, IMPORTS, 'ADR 0124'],
+      [4, IMPORTS, 'ADR 0124'],
+      [5, IMPORTS, 'ADR 0124'],
+      [6, IMPORTS, 'ADR 0124'],
+      [7, IMPORTS, 'ADR 0124'],
+      [8, IMPORTS, 'ADR 0124'],
+      [9, IMPORTS, 'ADR 0124'],
+      [10, IMPORTS, 'ADR 0124'],
+      [12, SYNTAX, 'ADR 0124'],
+      [13, SYNTAX, 'ADR 0124'],
+    ],
+  },
+  // the files of the registry itself are under the rule of the layout host
+  {
+    file: 'packages/web/src/panels-registry/registry.ts',
+    lines: [
+      "import { createTerminalSocket } from '../terminal/ws-client.ts';",
+      "import { useTerminalSeams } from '../terminal/seams.ts';",
+      "export const lazy = () => import('../terminal/useTerminalEvents.ts');",
+      'export const all = [createTerminalSocket, useTerminalSeams];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0124'],
+      [2, IMPORTS, 'ADR 0124'],
+      [3, SYNTAX, 'ADR 0124'],
+    ],
+  },
+  {
+    file: 'packages/web/src/panels-registry/terminal/Panel.tsx',
+    lines: [
+      "import { useTerminalActions } from '../../data/hooks/useTerminalActions.ts';",
+      "import { TerminalPane } from '../../pages/workspace/TerminalPane.tsx';",
+      'export const all = [useTerminalActions, TerminalPane];',
+    ],
+    expect: [],
+  },
+  // ---- the splitter library (ADR 0125): LayoutRenderer.tsx alone imports it, statically or lazily
+  {
+    file: 'packages/web/src/layout-host/LayoutRenderer.tsx',
+    lines: [
+      "import { Group } from 'react-resizable-panels';",
+      "import { TerminalView } from '../terminal/TerminalView.tsx';",
+      'export const all = [Group, TerminalView];',
+    ],
+    expect: [[2, IMPORTS, 'ADR 0124']],
+  },
+  {
+    file: 'packages/web/src/layout-host/TabGroup.tsx',
+    lines: [
+      "import { Group } from 'react-resizable-panels';",
+      "export const lazy = () => import('react-resizable-panels');",
+      'export const all = [Group];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0125'],
+      [2, SYNTAX, 'ADR 0125'],
+    ],
+  },
+  {
+    file: 'packages/web/src/pages/workspace/SplitProbe.tsx',
+    lines: [
+      "import { Panel } from 'react-resizable-panels';",
+      "export const lazy = () => import('react-resizable-panels');",
+      'export const all = [Panel];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0125'],
+      [2, SYNTAX, 'ADR 0125'],
+    ],
+  },
+  {
+    file: 'packages/web/src/layout-host/LayoutHost.tsx',
+    lines: [
+      "import { createApiClient } from '../data/api-client.ts';",
+      "import { TerminalView } from '../terminal/TerminalView.tsx';",
+      "export const lazy = () => import('../pages/workspace/TerminalPane.tsx');",
+      'export const all = [createApiClient, TerminalView];',
+    ],
+    expect: [
+      [2, IMPORTS, 'ADR 0124'],
+      [3, SYNTAX, 'ADR 0124'],
+    ],
   },
   // ---- React correctness and accessibility
   {

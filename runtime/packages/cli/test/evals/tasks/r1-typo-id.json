@@ -27,5 +27,22 @@
       }
     ],
     "exact": true
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "equal",
+      "ops": [
+        {
+          "op": "move",
+          "panel": "tokens",
+          "beside": "terminal",
+          "side": "right"
+        }
+      ]
+    },
+    "verdict": "ok"
   }
 }

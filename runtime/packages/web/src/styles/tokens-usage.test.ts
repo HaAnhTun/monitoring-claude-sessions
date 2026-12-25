@@ -162,7 +162,7 @@ const RUNTIME_PROPERTIES: Readonly<Record<string, { source: string; why: string 
     why: 'the chart tooltip sets the position through the style prop (a CSSOM write, which the CSP allows)',
   },
   '--board-cols': {
-    source: 'pages/work-items/WorkItemBoardPage.tsx',
+    source: 'pages/work-items/BoardView.tsx',
     why: 'the board sets its column template through the style prop (a CSSOM write, which the CSP allows)',
   },
 };

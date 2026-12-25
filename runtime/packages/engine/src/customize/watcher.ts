@@ -5,7 +5,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { createWatchHint, type WatchHint } from '../platform/watch-hint.ts';
-import type { CustomizePaths } from './paths.ts';
+import { layoutFileName, type CustomizePaths } from './paths.ts';
 
 /** Runs on every tick, after the store looked at its files. It must not call `tickNow`: that call would wait for it. */
 export type TickJob = () => void | Promise<void>;
@@ -22,9 +22,13 @@ async function stamp(file: string): Promise<string> {
   }
 }
 
-/** One string that changes when `settings.json`, `active.json`, a working copy or a proposal does. */
-export async function scanSignature(paths: CustomizePaths): Promise<string> {
+/**
+ * One string that changes when `settings.json`, `active.json`, a working copy or a proposal does. The working copy of the
+ * `served` layout is always looked at: files that sort before it never push it past the bound.
+ */
+export async function scanSignature(paths: CustomizePaths, served?: string): Promise<string> {
   const files = [paths.settings, paths.active];
+  if (served !== undefined) files.push(path.join(paths.layouts, layoutFileName(served)));
   for (const folder of [paths.layouts, paths.proposals]) {
     const names = await readdir(folder).catch(() => []);
     files.push(

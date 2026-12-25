@@ -64,7 +64,19 @@ const DEEP_IMPORTS = [
   },
 ];
 
+// `shared/src/cli/` is a folder of shared that has the name of a package: from `shared/src/customize/` one `../` reaches
+// it without leaving shared (ADR 0128). Every longer path is still refused.
+const DEEP_IMPORTS_BESIDE_SHARED_CLI = DEEP_IMPORTS.map((pattern) =>
+  pattern.regex === undefined ? pattern : { ...pattern, regex: `^(?!\\.\\./cli/)${pattern.regex.slice(1)}` },
+);
+
 const forbid = (names, message) => ({ group: names, message });
+
+/** What `shared` may not import. */
+const SHARED_PATTERNS = () => [
+  nodeBuiltins('shared is isomorphic: no Node built-ins.'),
+  forbid(['@mcs/*', 'express', 'better-sqlite3', 'react', 'react-*'], 'shared depends only on zod.'),
+];
 
 /**
  * The terminal addon (ADR 0080, 0082). Only `import type` of `@lydell/node-pty` can exist: the engine loads the package by
@@ -94,13 +106,13 @@ const TERMINAL_ADDON_PATTERNS = [
  * Builds one complete `no-restricted-imports` entry. Flat config replaces a rule per block, so every
  * block must carry the global bans plus its own. `allow` names global bans that this block lifts.
  */
-function restrictImports({ paths = [], patterns = [], allow = [] } = {}) {
+function restrictImports({ paths = [], patterns = [], allow = [], deepImports = DEEP_IMPORTS } = {}) {
   const banned = BANNED_PACKAGES.filter(({ name }) => !allow.includes(name));
   return [
     'error',
     {
       paths: [...banned, ...TERMINAL_ADDON_PATHS, ...paths],
-      patterns: [...DEEP_IMPORTS, ...TERMINAL_ADDON_PATTERNS, ...patterns],
+      patterns: [...deepImports, ...TERMINAL_ADDON_PATTERNS, ...patterns],
     },
   ];
 }
@@ -179,11 +191,49 @@ const WEB_SYNTAX = [
 
 const XTERM_MESSAGE = 'xterm.js is imported only by src/terminal/xterm-loader.ts (ADR 0097).';
 
+const SPLITTER_MESSAGE =
+  'The splitter library is imported only by src/layout-host/LayoutRenderer.tsx, so it can be replaced there (ADR 0125).';
+const SPLITTER_IMPORT_SYNTAX = [
+  { selector: 'ImportExpression[source.value=/^react-resizable-panels/]', message: SPLITTER_MESSAGE },
+];
+
 /** A lazy `import('@xterm/...')` is an import too: no-restricted-imports does not see it (esquery has no `/` in a regex, so `.`). */
 const XTERM_IMPORT_SYNTAX = [{ selector: 'ImportExpression[source.value=/^@xterm./]', message: XTERM_MESSAGE }];
 
+/**
+ * The boundary of the panel registry and the layout host (ADR 0124): a module that acts on a terminal, or hands out what
+ * does (`seams`, `useTerminalEvents`), is not imported by the host or by the registry's own files; a panel folder other than
+ * `terminal/` and `projects/` also imports no module that writes, opens a connection or runs a session flow (the app chrome
+ * that does so included) and reaches no network global. `panels-registry/boundary.test.ts` reads the sources for the same.
+ */
+const TERMINAL_ACTION_MODULES =
+  'useTerminalActions|ws-client|events-client|useTerminalConnection|TerminalView|TerminalPane|seams|useTerminalEvents';
+const WRITE_MODULES =
+  'api-client|access-flow|useAuth|useControlActions|useRestorable|useLayoutOps|useLayoutMutations|useSlotBindings|useReportPoster|stream-client';
+const WRITE_UI_MODULES = 'AgentControlDrawer|UserMenu|TopBar|AppShell|AccessGate|AppProviders';
+const PANEL_BANNED_MODULES = `${TERMINAL_ACTION_MODULES}|${WRITE_MODULES}|${WRITE_UI_MODULES}|WorkspaceSessionContext|useWorkspaceSession`;
+const TERMINAL_MESSAGE = 'The layout host and the panels never act on a terminal (ADR 0124).';
+const PANEL_MESSAGE =
+  'A panel neither writes nor runs a session flow; only panels-registry/terminal and projects may (ADR 0124).';
+const PANEL_GLOBAL_MESSAGE = 'A panel reads through the data hooks and opens no connection (ADR 0124).';
+/** `import()` is not seen by no-restricted-imports; esquery has no `/` in a regex, so `.` stands for the separator. */
+const lazyImportOf = (modules, message) => ({
+  selector: `ImportExpression[source.value=/(^|.)(${modules})(.tsx?)?$/]`,
+  message,
+});
+const PANEL_NETWORK_SYNTAX = {
+  selector: 'MemberExpression[property.name=/^(fetch|WebSocket|EventSource|XMLHttpRequest|sendBeacon)$/]',
+  message: PANEL_GLOBAL_MESSAGE,
+};
+/** The module of the data hooks also hands out the API client, whose write method a panel never calls. */
+const API_CLIENT_HOLDER = 'useInstance';
+const API_CLIENT_NAMES = ['useApi', 'useDataEnv', 'ApiContext'];
+/** The stream module hands out read hooks and the provider, which opens the stream: a panel takes the hooks only. */
+const STREAM_PROVIDER = 'StreamProvider';
+const PANEL_WRITE_SYNTAX = { selector: "MemberExpression[property.name='post']", message: PANEL_MESSAGE };
+
 /** Web import rule; flags lift single exceptions owned by one file (04-ui.md section 8). */
-function webImports({ lucide = false, xterm = false, extra = [] } = {}) {
+function webImports({ lucide = false, xterm = false, splitter = false, extra = [] } = {}) {
   return restrictImports({
     paths: [{ name: 'react-router-dom', message: 'Use react-router (v8 single package).' }],
     patterns: [
@@ -198,6 +248,7 @@ function webImports({ lucide = false, xterm = false, extra = [] } = {}) {
       ),
       ...(lucide ? [] : [forbid(['lucide-react'], 'Icons come from src/components/icons.ts only.')]),
       ...(xterm ? [] : [forbid(['@xterm/*'], XTERM_MESSAGE)]),
+      ...(splitter ? [] : [forbid(['react-resizable-panels', 'react-resizable-panels/*'], SPLITTER_MESSAGE)]),
       forbid(['**/test/**', '**/fixtures/**'], 'Production code never imports test code or fixtures.'),
       ...extra,
     ],
@@ -285,10 +336,16 @@ export default defineConfig(
     languageOptions: { globals: {} },
     rules: {
       'no-restricted-imports': restrictImports({
-        patterns: [
-          nodeBuiltins('shared is isomorphic: no Node built-ins.'),
-          forbid(['@mcs/*', 'express', 'better-sqlite3', 'react', 'react-*'], 'shared depends only on zod.'),
-        ],
+        patterns: SHARED_PATTERNS(),
+      }),
+    },
+  },
+  {
+    files: ['packages/shared/src/customize/**/*.ts'],
+    rules: {
+      'no-restricted-imports': restrictImports({
+        patterns: SHARED_PATTERNS(),
+        deepImports: DEEP_IMPORTS_BESIDE_SHARED_CLI,
       }),
     },
   },
@@ -437,7 +494,13 @@ export default defineConfig(
       'no-script-url': 'error',
       'no-restricted-imports': webImports(),
       'no-restricted-globals': webGlobals(),
-      'no-restricted-syntax': ['error', ...UNSAFE_HTML_SYNTAX, ...WEB_SYNTAX, ...XTERM_IMPORT_SYNTAX],
+      'no-restricted-syntax': [
+        'error',
+        ...UNSAFE_HTML_SYNTAX,
+        ...WEB_SYNTAX,
+        ...XTERM_IMPORT_SYNTAX,
+        ...SPLITTER_IMPORT_SYNTAX,
+      ],
     },
   },
   { files: ['packages/web/src/components/icons.ts'], rules: { 'no-restricted-imports': webImports({ lucide: true }) } },
@@ -453,7 +516,7 @@ export default defineConfig(
     files: ['packages/web/src/terminal/xterm-loader.ts'],
     rules: {
       'no-restricted-imports': webImports({ xterm: true }),
-      'no-restricted-syntax': ['error', ...UNSAFE_HTML_SYNTAX, ...WEB_SYNTAX],
+      'no-restricted-syntax': ['error', ...UNSAFE_HTML_SYNTAX, ...WEB_SYNTAX, ...SPLITTER_IMPORT_SYNTAX],
     },
   },
   {
@@ -468,6 +531,61 @@ export default defineConfig(
           forbid(['react', 'react-dom', 'react-router', '@tanstack/*'], 'lib/ is pure: no React, router or query.'),
         ],
       }),
+    },
+  },
+  // ---- panels and the layout host (ADR 0124); a test file of them keeps the rules of the test block below
+  {
+    // the host, and the files of the registry itself, which belong to no panel folder
+    files: ['packages/web/src/layout-host/**/*.{ts,tsx}', 'packages/web/src/panels-registry/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': webImports({
+        extra: [{ regex: `(^|/)(${TERMINAL_ACTION_MODULES})(\\.tsx?)?$`, message: TERMINAL_MESSAGE }],
+      }),
+      'no-restricted-syntax': [
+        'error',
+        ...UNSAFE_HTML_SYNTAX,
+        ...WEB_SYNTAX,
+        ...XTERM_IMPORT_SYNTAX,
+        ...SPLITTER_IMPORT_SYNTAX,
+        lazyImportOf(TERMINAL_ACTION_MODULES, TERMINAL_MESSAGE),
+      ],
+    },
+  },
+  {
+    // the one module that draws with the splitter library (ADR 0125); the other rules of the host stay
+    files: ['packages/web/src/layout-host/LayoutRenderer.tsx'],
+    rules: {
+      'no-restricted-imports': webImports({
+        splitter: true,
+        extra: [{ regex: `(^|/)(${TERMINAL_ACTION_MODULES})(\\.tsx?)?$`, message: TERMINAL_MESSAGE }],
+      }),
+    },
+  },
+  {
+    files: ['packages/web/src/panels-registry/*/**/*.{ts,tsx}'],
+    ignores: ['packages/web/src/panels-registry/{terminal,projects}/**', '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': webImports({
+        extra: [
+          { regex: `(^|/)(${PANEL_BANNED_MODULES})(\\.tsx?)?$`, message: PANEL_MESSAGE },
+          { regex: '(^|/)pages/workspace/', message: PANEL_MESSAGE },
+          { group: ['@tanstack/react-query'], importNames: ['useMutation'], message: PANEL_MESSAGE },
+          { regex: `(^|/)${API_CLIENT_HOLDER}(\\.tsx?)?$`, importNames: API_CLIENT_NAMES, message: PANEL_MESSAGE },
+          { regex: `(^|/)${STREAM_PROVIDER}(\\.tsx?)?$`, importNames: [STREAM_PROVIDER], message: PANEL_MESSAGE },
+        ],
+      }),
+      'no-restricted-globals': [...webGlobals(), { name: 'XMLHttpRequest', message: PANEL_GLOBAL_MESSAGE }],
+      'no-restricted-syntax': [
+        'error',
+        ...UNSAFE_HTML_SYNTAX,
+        ...WEB_SYNTAX,
+        ...XTERM_IMPORT_SYNTAX,
+        ...SPLITTER_IMPORT_SYNTAX,
+        lazyImportOf(`${PANEL_BANNED_MODULES}|${API_CLIENT_HOLDER}|${STREAM_PROVIDER}`, PANEL_MESSAGE),
+        PANEL_NETWORK_SYNTAX,
+        PANEL_WRITE_SYNTAX,
+      ],
     },
   },
   // ---- tests: assertions allowed, no sleeps, fixtures from testkit

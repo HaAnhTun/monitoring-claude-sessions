@@ -1,0 +1,11 @@
+{
+  "source": "agents",
+  "view": {
+    "kind": "list",
+    "rowKey": "sesionId",
+    "primary": {
+      "field": "label",
+      "render": "text"
+    }
+  }
+}

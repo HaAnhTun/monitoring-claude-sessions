@@ -3,7 +3,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { DEFAULT_LAYOUT } from '@mcs/shared/layout';
 import { describe, expect, it } from 'vitest';
+
+import { LIST_COLUMN_COMPACT_PX, LIST_COMPACT_QUERY } from '../layout-host/constants.ts';
 
 // Style architecture of ADR 0071 decision 10: one file per feature, each imported once from index.css in a fixed layer, no
 // selector defined in two files, no work-package marker left in a stylesheet (index.css keeps the marked import blocks of the
@@ -37,6 +40,8 @@ const EXPECTED_LAYER: Record<string, (typeof LAYERS)[number]> = {
   'terminal.css': 'pages',
   'workspace.css': 'pages',
   'control.css': 'pages',
+  'layout-host.css': 'pages',
+  'data-views.css': 'pages',
 };
 
 /** Marked blocks that index.css keeps for the work packages that add a page stylesheet. */
@@ -216,6 +221,9 @@ const OWNERS: [RegExp, string][] = [
   [/^\.terminal(?![a-z0-9])/, 'terminal.css'],
   // `.workspace-panels` is the monitor's own panel strip (panels.css), not the Workspace page
   [/^\.workspace(?![a-z0-9])(?!-panels)/, 'workspace.css'],
+  // `lhost`, not `lh`: `--lh-*` already names the line heights
+  [/^\.lhost(?![a-z0-9])/, 'layout-host.css'],
+  [/^\.dp(?![a-z0-9])/, 'data-views.css'],
 ];
 
 /**
@@ -322,6 +330,29 @@ describe('style architecture (ADR 0071 decision 10)', () => {
     );
   });
 
+  it('keeps layout-host.css to `.lhost` selectors, in the pages layer', () => {
+    const own = selectorsOf(sources['layout-host.css'] ?? '');
+    expect(own.filter((selector) => !/^\.lhost(?![a-z0-9])/.test(selector))).toEqual([]);
+    expect(own).toEqual(expect.arrayContaining(['.lhost-frame', '.lhost-bare']));
+    expect(EXPECTED_LAYER['layout-host.css']).toBe('pages');
+  });
+
+  // the hover and focus rules of the separator outrank a plain media rule, and their accent turns into Canvas there
+  it('keeps a separator of the layout host visible in forced colours, also while hovered, dragged or focused', () => {
+    const forced = (selector: string): string | undefined =>
+      declarationsOf(sources['layout-host.css'] ?? '', selector, '@media (forced-colors: active)').get('background');
+    expect(forced('.lhost-separator')).toBe('CanvasText');
+    for (const state of ["[data-separator='hover']", "[data-separator='active']", ':focus-visible']) {
+      expect(forced(`.lhost-separator${state}`), state).toBe('Highlight');
+    }
+  });
+
+  // the media rules of work.css follow the screen; a panel is as wide as its slot, whatever the screen
+  it('lets the trend charts of a bare panel follow the width of the panel', () => {
+    const grid = declarationsOf(sources['layout-host.css'] ?? '', '.lhost-bare .trend__grid');
+    expect(grid.get('grid-template-columns')).toBe('repeat(auto-fit, minmax(min(100%, 16rem), 1fr))');
+  });
+
   it('declares the reduced-motion rule once in base.css', () => {
     expect(sources['base.css']).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
   });
@@ -426,17 +457,19 @@ describe('style architecture (ADR 0071 decision 10)', () => {
       const workspace = (selector: string, property: string, media: string | null = null): string =>
         declared('workspace.css', selector, property, media);
 
-      it('is a grid of the list column and the pane, the column from --list-w and 280 px from 1024 to 1279 px', () => {
-        expect(workspace('.workspace', 'display')).toBe('grid');
-        expect(workspace('.workspace', 'grid-template-columns')).toBe('var(--list-w) minmax(0, 1fr)');
-        expect(workspace('.workspace', 'grid-template-columns', '@media (max-width: 1279px)')).toBe(
-          'min(var(--list-w), 280px) minmax(0, 1fr)',
-        );
+      // the columns are those of the built-in layout, which the layout host draws (ADR 0126)
+      it('has the list column and the pane, the column from --list-w and 280 px from 1024 to 1279 px', () => {
+        expect(workspace('.workspace', 'display')).toBe('flex');
+        const [column] = DEFAULT_LAYOUT.root.type === 'split' ? DEFAULT_LAYOUT.root.children : [];
+        expect(column?.size).toEqual({ px: Number.parseInt(declared('tokens.css', ':root', '--list-w'), 10) });
+        expect(LIST_COMPACT_QUERY).toBe('(max-width: 1279px)');
+        expect(LIST_COLUMN_COMPACT_PX).toBe(280);
       });
 
       it('gives the pane the whole width below 1024 px and leaves the list as an overlay', () => {
         const below = '@media (max-width: 1023px)';
-        expect(workspace('.workspace', 'grid-template-columns', below)).toBe('minmax(0, 1fr)');
+        // the host folds the slot of the list, so the pane has the whole width
+        expect(declared('layout-host.css', '.lhost-slot--folded', 'display')).toBe('contents !important');
         expect(workspace(".workspace-sidebar[data-overlay='true']", 'position', below)).toBe('absolute');
         expect(workspace(".workspace-sidebar[data-overlay='true']", 'width', below)).toBe('min(20rem, 100%)');
         expect(workspace(".workspace-sidebar[data-overlay='true']", 'box-shadow', below)).toBe('var(--elev-2)');
@@ -445,8 +478,11 @@ describe('style architecture (ADR 0071 decision 10)', () => {
 
       it('collapses the column from 1024 px on the data-list attribute', () => {
         const wide = '@media (min-width: 1024px)';
-        expect(workspace(".workspace[data-list='collapsed']", 'grid-template-columns', wide)).toBe('minmax(0, 1fr)');
-        expect(workspace(".workspace[data-list='collapsed'] .workspace-sidebar", 'display', wide)).toBe('none');
+        expect(declared('layout-host.css', '.lhost-separator--folded', 'display')).toBe('none');
+        // only in the slot the host folded: elsewhere there would be no button to bring the list back (ADR 0126)
+        const folded = ".workspace[data-list='collapsed'] .lhost-slot--folded .workspace-sidebar";
+        expect(workspace(folded, 'display', wide)).toBe('none');
+        expect(sources['workspace.css']).not.toContain("[data-list='collapsed'] .workspace-sidebar");
       });
 
       it('draws the activity mark from the recency tokens: a disc, half a disc and a ring', () => {
@@ -506,7 +542,9 @@ describe('style architecture (ADR 0071 decision 10)', () => {
       });
 
       it('gives a pane without a project column the whole width', () => {
-        expect(workspace('.workspace-pane:first-child', 'grid-column')).toBe('1 / -1');
+        // the slot of the absent column and its box take no room (ADR 0126)
+        const slot = '.lhost-group > :has(> .lhost-slot--folded)';
+        expect(declared('layout-host.css', slot, 'display')).toBe('contents !important');
       });
 
       it('makes the overlay a sheet over the Menu bar below 900 px', () => {

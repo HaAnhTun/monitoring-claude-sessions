@@ -104,8 +104,17 @@ const RAISED_ELSEWHERE = [
   'layout_stale',
   'proposal_stale',
   'layout_exists',
-  // the validator of data panels, through `checkConfig`
+  // the validator of data panels, through `checkConfig` (data/corpus.test.ts)
   'source_unknown',
+  'collection_unknown',
+  'query_key_not_allowed',
+  'query_invalid',
+  'field_excluded',
+  'render_mismatch',
+  'link_invalid',
+  'agg_invalid',
+  'view_invalid',
+  'findings_truncated',
 ];
 
 const expected = JSON.parse(read('expected.json')) as Record<string, [string, string][]>;

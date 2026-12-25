@@ -38,6 +38,8 @@ export interface ActivityFeedProps {
   mode: ActivityMode;
   /** Compact mode: the number of rows (default 10). */
   limit?: number;
+  /** Compact mode: the line of an empty list, when the filter makes "no recent activity" untrue. */
+  emptyText?: string | undefined;
   /** Page mode: a filter is on, so an empty list says "no match" and offers `onClearFilters`. */
   filtered?: boolean;
   onClearFilters?: (() => void) | undefined;
@@ -190,7 +192,7 @@ function useLiveBuffer(
   return { store, scheduleReload };
 }
 
-function Feed({ filter, mode, limit = COMPACT_LIMIT, filtered = false, onClearFilters }: ActivityFeedProps) {
+function Feed({ filter, mode, limit = COMPACT_LIMIT, emptyText, filtered = false, onClearFilters }: ActivityFeedProps) {
   const t = useT();
   const announce = useAnnounce();
   const showToast = useShowToast();
@@ -306,7 +308,7 @@ function Feed({ filter, mode, limit = COMPACT_LIMIT, filtered = false, onClearFi
     );
   } else if (visible.length === 0) {
     if (!page) {
-      body = <p className="muted">{t('activity.emptyCompact')}</p>;
+      body = <p className="muted">{emptyText ?? t('activity.emptyCompact')}</p>;
     } else if (filtered) {
       body = (
         <EmptyState

@@ -74,12 +74,14 @@ const CLAUDE_SETTINGS_READ_BY = ['packages/engine/src/terminal-control/launch-se
  * The layout store (ADR 0121) has a switch file of its own, `<instance>/customize/settings.json`. These files name that one
  * and no settings file of Claude Code; the tests of the layout code below prove it. A file is added here only for that
  * switch.
+ * `customize/guide.ts` names it in the list of the app's own files that nobody reads or edits by hand.
  */
 const LAYOUT_SWITCH_NAMED_IN = [
   'packages/engine/src/customize/paths.ts',
   'packages/engine/src/customize/settings.ts',
   'packages/engine/src/customize/store.ts',
   'packages/engine/src/customize/watcher.ts',
+  'packages/shared/src/customize/guide.ts',
   'packages/shared/src/layout/files.ts',
   'packages/shared/src/layout/json-schema.ts',
 ];
@@ -91,6 +93,7 @@ const LAYOUT_SWITCH_NAMED_IN = [
 const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
   'packages/engine/src/customize': [
     '@mcs/shared',
+    '@mcs/shared/customize',
     '@mcs/shared/layout',
     'node:crypto',
     'node:fs',
@@ -104,11 +107,45 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
     '../runtime/error-ring.ts',
     '../workspace/paths.ts',
   ],
-  'packages/shared/src/layout': ['zod', '../api/ids.ts', '../api/terminal.ts', '../api/time.ts', '../ids.ts'],
+  'packages/shared/src/layout': [
+    'zod',
+    '../api/entities.ts',
+    // a data source of a panel reads its query keys from the schema of the route it asks (ADR 0131)
+    '../api/filters.ts',
+    '../api/ids.ts',
+    '../api/routes.ts',
+    '../api/terminal.ts',
+    '../api/time.ts',
+    '../ids.ts',
+  ],
+  // the guide of `customize` (ADR 0128), which the layout writer of the engine imports
+  'packages/shared/src/customize': [
+    'zod',
+    '../product.ts',
+    '../version.ts',
+    '../cli/customize-results.ts',
+    '../cli/watch.ts',
+    '../api/entities.ts',
+    '../api/ids.ts',
+    '../layout/builtin.ts',
+    '../layout/builtin-panels.generated.ts',
+    '../layout/catalogue.ts',
+    '../layout/document.ts',
+    '../layout/fields.ts',
+    '../layout/findings.ts',
+    '../layout/json.ts',
+    '../layout/json-schema.ts',
+    '../layout/limits.ts',
+    '../layout/local-text.ts',
+    '../layout/ops.ts',
+    '../layout/ops-catalogue.ts',
+    '../layout/panel-definition.ts',
+    '../layout/parse.ts',
+  ],
 };
-/** A module of the same folder. */
-const OWN_MODULE = /^\.\/[\w-]+\.ts$/;
-const IMPORTED = /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
+// `from` not after a quote or a dot: the query keys 'from' and 'window.from' in quotes are not the keyword. Only `from`:
+// `import` and `require` follow a dot in `module.require(...)`, `import.meta.require(...)` and a spread.
+const IMPORTED = /(?:(?<!['".])\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
 /**
  * What code needs to find a Claude config directory without an import (the environment, its name, a loader that hides the
  * module it loads), and the other settings file of Claude Code.
@@ -420,6 +457,27 @@ describe('secrets and real settings are never read (SEC-24)', () => {
     expect(naming).toEqual([...CLAUDE_SETTINGS_NAMED_IN, ...CLAUDE_SETTINGS_READ_BY, ...LAYOUT_SWITCH_NAMED_IN].sort());
   });
 
+  // the two tests below scan with IMPORTED: this holds it to what it has to see and what it must not take for an import
+  it('reads an import in every form, also right after a dot, and no quoted query key', () => {
+    const imported = (text: string): string[] => [...text.matchAll(IMPORTED)].map((match) => match[1] ?? '');
+    for (const text of [
+      "import { x } from 'node:os';",
+      "export * from'node:os';",
+      "import 'node:os';",
+      "await import('node:os')",
+      "require('node:os')",
+      "module.require('node:os')",
+      "import.meta.require('node:os')",
+      "{ ...require('node:os') }",
+      "[...require('node:os').constants]",
+    ]) {
+      expect(imported(text), text).toEqual(['node:os']);
+    }
+    for (const text of ["['from', 'to']", "fields('iso', 'window.from', 'window.to')"]) {
+      expect(imported(text), text).toEqual([]);
+    }
+  });
+
   it('gives the launch safety no way to write a settings file', () => {
     for (const file of CLAUDE_SETTINGS_READ_BY) {
       const text = readFileSync(join(RUNTIME_DIR, file), 'utf8');
@@ -444,14 +502,23 @@ describe('secrets and real settings are never read (SEC-24)', () => {
       [],
     );
     for (const [folder, allowed] of Object.entries(LAYOUT_CODE)) {
-      const sources = sourcesBelow(join(RUNTIME_DIR, folder));
+      const root = join(RUNTIME_DIR, folder);
+      const sources = sourcesBelow(root);
       expect(sources.length, folder).toBeGreaterThan(5);
+      // a module of the folder or of a folder below it is one of the sources, and is scanned like the others
+      const own = new Set(sources.map((source) => resolve(source)));
+      /** A relative import as the folder itself would write it, so the list above holds for every depth. */
+      const fromFolder = (file: string, from: string): string | null => {
+        if (!from.startsWith('.')) return from;
+        const target = resolve(dirname(file), from);
+        return own.has(target) ? null : relative(root, target).split(sep).join('/');
+      };
       for (const file of sources) {
         const text = readFileSync(file, 'utf8');
         expect(FINDS_CLAUDE_HOME.exec(text)?.[0], fromRuntime(file)).toBeUndefined();
         const outside = [...text.matchAll(IMPORTED)]
-          .map((match) => match[1] ?? '')
-          .filter((from) => !OWN_MODULE.test(from) && !allowed.includes(from));
+          .map((match) => fromFolder(file, match[1] ?? ''))
+          .filter((from) => from !== null && !allowed.includes(from));
         expect(outside, fromRuntime(file)).toEqual([]);
       }
     }

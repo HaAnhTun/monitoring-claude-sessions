@@ -1,0 +1,5 @@
+proposal: 1 error, 0 warnings, 1 info
+  error   config_invalid           /panels/terminal/config/theme  The config of a panel is not valid for its type.
+          hint {"issue":"unknown_key","allowed":["bind","slot"]}
+  info    i18n_missing             /title  A title has no text for one of the languages.
+nothing was staged
