@@ -58,6 +58,18 @@
     "sha256": "b243954562e1c9da4566221f7b0dc77bc37df3f7c4c2f6b4ab18d3a9824d6089"
   },
   {
+    "id": "agents-board",
+    "kind": "layout",
+    "file": "layouts/agents-board.json",
+    "title": "Agents board",
+    "summary": "A table of the active agents below the terminal",
+    "covers": [
+      "1"
+    ],
+    "bytes": 1428,
+    "sha256": "b46097a61e139094dd5cffd30fef5b4a693487c604d04d9adaffe06aacce8ca6"
+  },
+  {
     "id": "move-tokens-right",
     "kind": "ops",
     "file": "ops/move-tokens-right.json",
@@ -106,6 +118,19 @@
     "base": "dev",
     "bytes": 77,
     "sha256": "57a6a3485ad8319f1d3f04716afd424d934eff60e555108f76c2998bafda79d9"
+  },
+  {
+    "id": "add-agents-data-panel",
+    "kind": "ops",
+    "file": "ops/add-agents-data-panel.json",
+    "title": "Add the agents table",
+    "summary": "Active agents in a data panel (on dev)",
+    "covers": [
+      "1"
+    ],
+    "base": "dev",
+    "bytes": 731,
+    "sha256": "4ff0fb511e96be32b4b0d05950f1b5ce0572c069e06f07b44a027db3a198e120"
   },
   {
     "id": "move-a-panel",

@@ -83,6 +83,8 @@ function walk(value: unknown, keys: string[], texts: string[]): void {
   if (typeof value !== 'object' || value === null) return;
   for (const [key, child] of Object.entries(value)) {
     keys.push(key);
+    // the link of a data panel names the field that holds the session id: it is no session
+    if (key === 'link' && JSON.stringify(child) === '{"session":"sessionId"}') continue;
     walk(child, keys, texts);
   }
 }
@@ -101,8 +103,8 @@ afterEach(() => {
 describe('the layouts', () => {
   const layouts = filesOf('layouts', '.json').map(nameOf);
 
-  it('are the five of the corpus, each with its wireframe', () => {
-    expect(layouts).toEqual(['dev', 'four-agents', 'monitor-only', 'pr-review', 'terminal-focus']);
+  it('are the six of the corpus, each with its wireframe', () => {
+    expect(layouts).toEqual(['agents-board', 'dev', 'four-agents', 'monitor-only', 'pr-review', 'terminal-focus']);
     expect(filesOf('layouts', '.wireframe.txt')).toEqual(layouts.map((name) => `layouts/${name}.wireframe.txt`));
   });
 
@@ -127,8 +129,9 @@ describe('the layouts', () => {
 describe('the op files', () => {
   const ops = filesOf('ops', '.json');
 
-  it('are the four of the corpus', () => {
+  it('are the five of the corpus', () => {
     expect(ops.map(nameOf)).toEqual([
+      'add-agents-data-panel',
       'add-agents-panel',
       'larger-terminal-hide-panels',
       'move-tokens-right',

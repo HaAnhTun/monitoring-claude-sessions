@@ -1,17 +1,23 @@
 // CAW-140 (ADR 0128, 0130, 0131): the documents an agent reads about data panels. The guide section, the recipe and the
 // eval cases are checked against the real source tables and the real config validator: every printed form keeps its byte
 // budget, the example that is copied is the one of `EXAMPLE_DATA_PANELS`, and each refused case is refused for the reason
-// it names. No layout is validated here: that needs the `caw.data` panel type in the catalogue.
+// it names. The recipe, the example layout and the op file are applied and validated against the built-in catalogue.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { CUSTOMIZE_BUDGETS, DATA_SOURCES, renderGuide, renderSourceList, utf8ByteLength } from '@mcs/shared/customize';
 import {
+  BUILTIN_PANELS,
   DATA_SOURCE_IDS,
   EXAMPLE_DATA_PANELS,
+  applyOps,
+  catalogueFromDefinitions,
   parseLayoutOp,
+  parseLayoutText,
   validateDataPanelConfig,
+  validateLayout,
   type DataPanelConfig,
+  type LayoutDocument,
 } from '@mcs/shared/layout';
 import { describe, expect, it } from 'vitest';
 
@@ -58,6 +64,14 @@ function accepted(config: unknown): DataPanelConfig {
   expect(findings).toEqual([]);
   if (taken === null) throw new Error('the config was not taken');
   return taken;
+}
+
+const catalogue = catalogueFromDefinitions(BUILTIN_PANELS);
+
+function exampleLayout(name: string): LayoutDocument {
+  const parsed = parseLayoutText(read(join(EXAMPLES, 'layouts', `${name}.json`)));
+  if (!parsed.ok) throw new Error(`${name} is not a layout`);
+  return parsed.doc;
 }
 
 /** Every field a view shows, links or counts. */
@@ -137,14 +151,29 @@ describe('DP-15 the example that is copied', () => {
     expect(op?.['config']).toEqual(agentsTable?.config);
     accepted(printed);
   });
+
+  it('is the config of the data panel in the example layout and in the op file', () => {
+    const panels = Object.values(exampleLayout('agents-board').panels).filter((panel) => panel.use === 'caw.data');
+    expect(panels.map((panel) => panel.config)).toEqual([agentsTable?.config]);
+    accepted(panels[0]?.config);
+    expect(JSON.parse(read(join(EXAMPLES, 'ops', 'add-agents-data-panel.json')))).toEqual(recipeOps());
+  });
 });
 
 describe('DP-16 the walkthrough of a panel of all active agents, from the recipe alone', () => {
-  it('has an add op that parses, on the layout the recipe starts from', () => {
+  it('has an add op that applies to the layout the recipe starts from, with no error and no warning', () => {
     const [op] = recipeOps();
     expect(parseLayoutOp(op, 0).ok).toBe(true);
     expect(op).toMatchObject({ op: 'add', use: 'caw.data', beside: 'terminal', side: 'right' });
     expect(recipe).toContain('`layouts/dev.json`');
+
+    const base = exampleLayout('dev');
+    const parsed = parseLayoutOp(op, 0);
+    const applied = applyOps(base, parsed.ok ? [parsed.value] : [], catalogue);
+    if (!applied.ok) throw new Error(JSON.stringify(applied.findings));
+    const serious = validateLayout(applied.doc, catalogue, { base }).filter((one) => one.severity !== 'info');
+    expect(serious).toEqual([]);
+    expect(Object.values(applied.doc.panels).map((panel) => panel.use)).toContain('caw.data');
   });
 
   it('names only fields and query keys that the source prints', () => {
