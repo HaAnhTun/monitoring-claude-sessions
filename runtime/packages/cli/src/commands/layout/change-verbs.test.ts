@@ -13,7 +13,16 @@ import {
   LayoutVerifyDataSchema,
   LayoutWaitDataSchema,
 } from '@mcs/shared/customize';
-import { ProposalSchema, applyFix, type ClientReport, type LayoutOp, type Proposal } from '@mcs/shared/layout';
+import {
+  ProposalSchema,
+  applyFix,
+  applyOps,
+  validateLayout,
+  type ClientReport,
+  type LayoutDocument,
+  type LayoutOp,
+  type Proposal,
+} from '@mcs/shared/layout';
 import { FakeClock } from '@mcs/testkit';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
@@ -29,6 +38,7 @@ import {
   type FakeScript,
 } from '../../../test/support/fake-layout-ops.ts';
 import { WAIT_POLL_MS } from '../../layout/approval-wait.ts';
+import { PANEL_TYPES } from '../../layout/ops-port.ts';
 import type { CommandDefinition, CommandResult } from '../../main.ts';
 import { makeProposalsCommand } from './proposals.ts';
 import { makeProposeCommand } from './propose.ts';
@@ -227,13 +237,38 @@ describe('layout propose: what is staged', () => {
     expect(fixed.data.autofixed.map((finding) => finding.code)).toEqual(['field_unknown']);
   });
 
-  it('lets a warning pass', async () => {
-    // a second terminal that shows the selected session as well is an error; a title in one language only is not
-    const { data, ops } = await propose(staged(), {
-      strings: { op: op({ op: 'set', panel: 'terminal', title: { en: 'Mine' } }), ...WORDS },
+  // without the list of projects nothing can start the session that the terminal follows
+  const hidden = (): LayoutDocument => {
+    const applied = applyOps(builtinDocument(), [{ op: 'hide', panel: 'projects' }], PANEL_TYPES);
+    if (!applied.ok) throw new Error('the operation was refused');
+    return applied.doc;
+  };
+  // the list of projects is fixed at less than its minimum
+  const narrowed = (): LayoutDocument => {
+    const doc = builtinDocument();
+    const column = doc.root.type === 'split' ? doc.root.children[0] : undefined;
+    if (column === undefined) throw new Error('no first column');
+    column.size = { px: 200 };
+    return doc;
+  };
+
+  it.each([
+    ['no_session_entry', hidden, () => ({ op: op({ op: 'hide', panel: 'projects' }) })],
+    ['size_below_min', narrowed, () => ({ doc: fileOf('narrowed.json', JSON.stringify(narrowed())) })],
+  ])('stages a change with the warning %s', async (code, candidate, source) => {
+    const findings = validateLayout(candidate(), PANEL_TYPES, { base: builtinDocument() });
+    // the built-in titles add findings of severity info; the change itself brings one warning and no error
+    const notable = findings.filter((finding) => finding.severity !== 'info');
+    expect(notable).toEqual([expect.objectContaining({ code, severity: 'warning' })]);
+
+    const { ops, result, data } = await propose(staged({ doc: candidate(), findings }), {
+      strings: { ...source(), ...WORDS },
     });
     expect(ops.staged).toHaveLength(1);
     expect(data.staged).toBe(true);
+    expect(data.findings).toContainEqual(expect.objectContaining({ code, severity: 'warning' }));
+    expect(textOf(result)).toContain('findings:    0 errors, 1 warning');
+    expect(result.exitCode ?? 0).toBe(0);
   });
 
   it('says that there is nothing to change', async () => {
@@ -280,6 +315,20 @@ describe('layout propose: what is staged', () => {
     expect(data.wait).toMatchObject({ status: 'applied', history: 4, waitedMs: WAIT_POLL_MS });
     expect(data.next).toBeNull();
     expect(result.exitCode).toBe(0);
+  });
+
+  it('names the wait, not itself, when the deadline passes', async () => {
+    const { clock, sleep } = timing();
+    const ops = fakeLayoutOps({ ...staged(), instance: RUNNING, reads: [proposalOf()] });
+    const command = makeProposeCommand(ops, { sleep });
+    const context = contextOf({ strings: { op: TITLE, ...WORDS }, flags: ['wait'], positionals: ['2'], clock });
+    const result = await command.run(context);
+    const data = checked(command, result, LayoutStageDataSchema);
+    expect(data.wait).toMatchObject({ status: 'waiting', waitedMs: 2_000 });
+    expect(data.next).toBe(`mcs layout wait ${ID} --timeout 90`);
+    expect(textOf(result)).toContain(`next:    mcs layout wait ${ID} --timeout 90`);
+    expect(textOf(result)).not.toContain('same command');
+    expect(result.exitCode).toBe(4);
   });
 
   it('keeps the proposal it staged when nobody can decide', async () => {
@@ -345,9 +394,11 @@ describe('layout wait: the states', () => {
     expect(textOf(result)).toContain('mcs layout verify --wait 15');
   });
 
-  it('asks for the same command again at the deadline', async () => {
+  it('names the wait to run again at the deadline', async () => {
     const { result } = await wait({ reads: [proposalOf()] }, '90');
     expect(textOf(result)).toContain(`proposal ${ID}  still pending after 90 s (exit 4)`);
+    expect(textOf(result)).toContain(`next:    mcs layout wait ${ID} --timeout 90`);
+    expect(textOf(result)).not.toContain('same command');
   });
 
   it('does not know a proposal that is not there', async () => {

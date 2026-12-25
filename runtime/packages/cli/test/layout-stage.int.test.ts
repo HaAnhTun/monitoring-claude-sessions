@@ -293,6 +293,16 @@ describe('the walkthroughs, byte for byte', () => {
 });
 
 describe('the verbs with the app stopped', () => {
+  it('stages a change that has a warning', async () => {
+    const sb = await sandbox();
+    const hide = ['--op', op({ op: 'hide', panel: 'projects' }), '--request', 'Hide the project list.'];
+    const run = await caw(sb, ['layout', 'propose', ...hide, '--json']);
+    expect(run.code, run.stderr).toBe(0);
+    const data = dataOf(run.stdout, LayoutStageDataSchema);
+    expect(data).toMatchObject({ staged: true, proposal: { status: 'pending' } });
+    expect(data.findings).toContainEqual(expect.objectContaining({ code: 'no_session_entry', severity: 'warning' }));
+  });
+
   it('lists and shows proposals, never applies, and prints no login URL or code', async () => {
     const sb = await sandbox();
     const staged = await caw(sb, W1);

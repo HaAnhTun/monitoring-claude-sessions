@@ -220,7 +220,7 @@ export function makeProposeCommand(ops: LayoutOps = REAL_LAYOUT_OPS, deps: Propo
         viewport,
         wireframe,
         preview: { url },
-        next: wait === null ? next : null,
+        next: wait === null || wait.status === 'waiting' ? next : null,
         wait,
       };
       return { data, text, warnings, exitCode };

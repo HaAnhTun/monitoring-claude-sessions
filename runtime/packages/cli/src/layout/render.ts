@@ -246,7 +246,8 @@ export function renderWait(data: LayoutWaitData): string[] {
     case 'waiting':
       return [
         `${head}  still pending after ${seconds} (exit 4)`,
-        'The person has not decided. Run the same command once more; after a second exit 4 stop and ask them.',
+        `next:    ${waitCommandOf(data.proposal)}`,
+        'The person has not decided. Run that wait once more; after a second exit 4 stop and ask them. Do not propose again.',
       ];
   }
 }

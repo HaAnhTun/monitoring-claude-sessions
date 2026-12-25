@@ -31,7 +31,7 @@ an argument.
    an error stages and writes nothing; warnings pass. `--fix` applies the certain fix of a finding to the candidate only and lists each one. There is no `edit`, `--amend` or
    `--rebase`: a stale proposal is answered by proposing again, a past revision with `--doc`. `layout proposals [PID]` lists and shows.
 10. **`layout wait PID` leaves the decision to the person.** It reads the proposal from the store every 500 ms (90 s by default, 900 at most) and asks the app whether it runs. Exit 0
-    applied; 1 rejected, stale or expired (the status is in `data`, there is no error object); 4 still pending at the deadline: the same command is run again. A pending proposal with
+    applied; 1 rejected, stale or expired (the status is in `data`, there is no error object); 4 still pending at the deadline: the wait is run again (its output names `layout wait PID`, and `propose --wait` gives it as `next`), never the proposal. A pending proposal with
     the app stopped is `INSTANCE_NOT_RUNNING`. Apply commits before it marks the proposal, so a `stale` reading is read once more before it is reported.
 11. **`layout verify` judges the render reports** with `verdictOf` (`@mcs/shared/customize`), which takes its word from `evaluateReport` (0122) and adds the problems. Exit 0 only for
     `ok`; 4 when `--wait` passed and the answer could still have changed.

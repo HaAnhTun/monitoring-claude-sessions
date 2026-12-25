@@ -80,7 +80,7 @@ export async function waitForDecision(
   }
 }
 
-/** What `wait` and `propose --wait` print, and their exit code: 4 asks to run the same command again. */
+/** What `wait` and `propose --wait` print, and their exit code: 4 asks to run `layout wait` again. */
 export function waitDataOf({ status, proposal, waitedMs }: Decision): LayoutWaitData {
   const hash = status === 'applied' ? proposal.candidateHash : null;
   return {
