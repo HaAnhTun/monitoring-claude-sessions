@@ -4,9 +4,9 @@
 /** The product's display name. */
 export const PRODUCT_NAME = 'Claude Agent Workspace';
 
-// The command line name is typed `string`, not the literal `'mcs'`, so that changing the value later is one line and no
+// The command line name is typed `string`, not the literal `'caw'`, so that changing the value is one line and no
 // literal type breaks a comparison (neither a type assertion nor an annotation on the literal passes the lint rules).
-const COMMAND: { readonly cli: string } = { cli: 'mcs' };
+const COMMAND: { readonly cli: string } = { cli: 'caw' };
 
 /** The command line name. */
 export const CLI_NAME = COMMAND.cli;

@@ -81,7 +81,7 @@ export function chooseMode(forced, hasBundle, hasDist, skillDir, name) {
 }
 
 /**
- * The line of the version fast path, `mcs <version>`, from the text of `bundle/.mcs-build.json` (bundle, `runtimeVersion`) or
+ * The line of the version fast path, `caw <version>`, from the text of `bundle/.mcs-build.json` (bundle, `runtimeVersion`) or
  * `runtime/package.json` (dev, `version`); null when the text holds no usable version.
  */
 export function versionLine(mode, jsonText) {
@@ -93,7 +93,7 @@ export function versionLine(mode, jsonText) {
   }
   if (parsed === null || typeof parsed !== 'object') return null;
   const version = mode === 'bundle' ? parsed.runtimeVersion : parsed.version;
-  return typeof version === 'string' && version !== '' ? `mcs ${version}` : null;
+  return typeof version === 'string' && version !== '' ? `caw ${version}` : null;
 }
 
 /** True for the argument lists that the fast path answers: `--version` and `version --short`. */

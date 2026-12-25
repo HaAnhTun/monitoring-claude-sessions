@@ -4,7 +4,7 @@
 // take them as optional dependencies and report "unknown" without them; they never guess.
 import path from 'node:path';
 
-import { McsError, RUNTIME_VERSION, StateFileSchema, type Clock, type StateFile } from '@mcs/shared';
+import { CLI_NAME, McsError, RUNTIME_VERSION, StateFileSchema, type Clock, type StateFile } from '@mcs/shared';
 
 import type { Logger } from '../log/logger.ts';
 import { globFiles } from '../platform/glob.ts';
@@ -296,7 +296,7 @@ export async function discover(ctx: OpContext, deps: DiscoverDeps = {}): Promise
     buildStatus === undefined
       ? 'unknown'
       : await optionalPiece<'current' | 'stale' | 'unknown'>(ctx, 'build', buildStatus, 'unknown');
-  lines.push(`runtime: mcs ${RUNTIME_VERSION} (build ${build})`);
+  lines.push(`runtime: ${CLI_NAME} ${RUNTIME_VERSION} (build ${build})`);
   const hooksSummary = deps.hooksSummary;
   const hooks = hooksSummary === undefined ? null : await optionalPiece(ctx, 'hooks', hooksSummary, null);
   lines.push(`hooks: ${hooks ?? 'not installed'}`);
@@ -348,7 +348,7 @@ export interface VersionResult {
   readonly code: string | null;
   readonly node: string;
   readonly build: 'current' | 'stale' | 'unknown';
-  /** `mcs <version> (code <code>, node <node>, build <build>)`. */
+  /** `caw <version> (code <code>, node <node>, build <build>)`. */
   readonly text: string;
 }
 
@@ -366,6 +366,6 @@ export async function version(ctx: OpContext, deps: VersionDeps = {}): Promise<V
     code,
     node,
     build,
-    text: `mcs ${RUNTIME_VERSION} (code ${code ?? 'unknown'}, node ${node}, build ${build})`,
+    text: `${CLI_NAME} ${RUNTIME_VERSION} (code ${code ?? 'unknown'}, node ${node}, build ${build})`,
   };
 }

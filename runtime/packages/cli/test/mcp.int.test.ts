@@ -665,7 +665,7 @@ describe(`${CLI_NAME} mcp over a real instance`, { timeout: 120_000 }, () => {
       const before = snapshotTree(live.repo, { exclude });
       const text = await live.mcs(['mcp', '--task', SLUG, '--print-config']);
       expect(text.code, text.stderr).toBe(0);
-      expect(text.stdout).toContain('claude mcp add --transport stdio mcs-mcpint --');
+      expect(text.stdout).toContain(`claude mcp add --transport stdio ${CLI_NAME}-mcpint --`);
       expect(text.stdout).toContain('"mcpServers"');
       const json = await live.mcs(['mcp', '--task', SLUG, '--print-config', '--include-text', '--json']);
       expect(json.code, json.stderr).toBe(0);

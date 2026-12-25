@@ -162,6 +162,8 @@ describe('launcher helpers', () => {
   });
 
   it('builds the version line from the build stamp or the package file', () => {
+    // the name is spelled out once: the launcher holds its own copy of it, next to `CLI_NAME`
+    expect(launcher.versionLine('bundle', '{"runtimeVersion":"4.0.0"}')).toBe('caw 4.0.0');
     expect(launcher.versionLine('bundle', '{"runtimeVersion":"4.0.0"}')).toBe(`${CLI_NAME} 4.0.0`);
     expect(launcher.versionLine('dev', '{"version":"4.1.0"}')).toBe(`${CLI_NAME} 4.1.0`);
     expect(launcher.versionLine('bundle', '{"version":"4.1.0"}')).toBeNull();

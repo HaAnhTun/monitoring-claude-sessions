@@ -19,7 +19,7 @@ Every command of the CLI with its options, taken from `help <command> --json`. R
 check task workspaces (identity, schema, configuration, audit trail, links, transcript copies); exit 1 on problems
 
 ```text
-mcs audit [--task SLUG]
+caw audit [--task SLUG]
 ```
 
 | Option   | Value | Required | Description                         |
@@ -31,7 +31,7 @@ mcs audit [--task SLUG]
 remove the Startup shortcut
 
 ```text
-mcs autostart disable
+caw autostart disable
 ```
 
 No options of its own.
@@ -41,7 +41,7 @@ No options of its own.
 start the app at sign-in (a Startup shortcut, Windows only; it starts without a browser)
 
 ```text
-mcs autostart enable
+caw autostart enable
 ```
 
 No options of its own.
@@ -51,7 +51,7 @@ No options of its own.
 show whether the app starts at sign-in, and what the shortcut runs
 
 ```text
-mcs autostart status
+caw autostart status
 ```
 
 No options of its own.
@@ -63,7 +63,7 @@ back up the database and the reference files of a task into data/backups/ (works
 Alias: `backup create`.
 
 ```text
-mcs backup --task SLUG [--label TEXT]
+caw backup --task SLUG [--label TEXT]
 ```
 
 | Option    | Value | Required | Description                                                   |
@@ -76,7 +76,7 @@ mcs backup --task SLUG [--label TEXT]
 list the backups of a task (id, reason, time, versions, size); --verify re-checks every sha256
 
 ```text
-mcs backup list --task SLUG [--verify]
+caw backup list --task SLUG [--verify]
 ```
 
 | Option     | Value | Required | Description                                                       |
@@ -89,7 +89,7 @@ mcs backup list --task SLUG [--verify]
 restore the database from a backup (dry run unless --yes; the instance must be stopped)
 
 ```text
-mcs backup restore --task SLUG --id BACKUP_ID [--include-runtime-config] [--yes]
+caw backup restore --task SLUG --id BACKUP_ID [--include-runtime-config] [--yes]
 ```
 
 | Option                     | Value | Required | Description                                                                |
@@ -104,7 +104,7 @@ mcs backup restore --task SLUG --id BACKUP_ID [--include-runtime-config] [--yes]
 check what the app needs to run (Node, the runtime, claude, the terminal, the port); with --task, validate the configuration of a task (every file, every regex) and print a one-line summary
 
 ```text
-mcs check [--task SLUG]
+caw check [--task SLUG]
 ```
 
 | Option   | Value | Required | Description                                                                                      |
@@ -116,7 +116,7 @@ mcs check [--task SLUG]
 delete stale state, init leftovers, old logs, old backups, drained spool segments or old data (dry run unless --yes)
 
 ```text
-mcs cleanup --scope stale-state|init-leftovers|logs|backups|spool|data [--task SLUG] [--older-than DAYS] [--keep N] [--dry-run] [--yes [--confirm SLUG]]
+caw cleanup --scope stale-state|init-leftovers|logs|backups|spool|data [--task SLUG] [--older-than DAYS] [--keep N] [--dry-run] [--yes [--confirm SLUG]]
 ```
 
 | Option         | Value | Required | Description                                                                                                                                                                                                                                           |
@@ -134,7 +134,7 @@ mcs cleanup --scope stale-state|init-leftovers|logs|backups|spool|data [--task S
 show the value and the source of a setting of the app (or of all seven)
 
 ```text
-mcs config get [KEY]
+caw config get [KEY]
 ```
 
 No options of its own.
@@ -144,7 +144,7 @@ No options of its own.
 migrate config.json, runtime.json and instance.json to the newest schema version (dry run unless --yes)
 
 ```text
-mcs config migrate --task SLUG [--dry-run] [--yes]
+caw config migrate --task SLUG [--dry-run] [--yes]
 ```
 
 | Option      | Value | Required | Description                                                   |
@@ -158,7 +158,7 @@ mcs config migrate --task SLUG [--dry-run] [--yes]
 change a setting of the app (the value is JSON, or plain text when it is not JSON)
 
 ```text
-mcs config set KEY VALUE
+caw config set KEY VALUE
 ```
 
 No options of its own.
@@ -168,7 +168,7 @@ No options of its own.
 change the configuration of a task (validated as a whole, written atomically, audited)
 
 ```text
-mcs configure --task SLUG [--set KEY=JSON]... [--unset KEY]... [--reason TEXT] [--decision TEXT] [--dry-run]
+caw configure --task SLUG [--set KEY=JSON]... [--unset KEY]... [--reason TEXT] [--decision TEXT] [--dry-run]
 ```
 
 | Option       | Value | Required | Description                                                                              |
@@ -185,7 +185,7 @@ mcs configure --task SLUG [--set KEY=JSON]... [--unset KEY]... [--reason TEXT] [
 apply the pending database migrations after a backup (dry run unless --yes; the instance must be stopped)
 
 ```text
-mcs db migrate --task SLUG [--dry-run] [--yes]
+caw db migrate --task SLUG [--dry-run] [--yes]
 ```
 
 | Option      | Value | Required | Description                                                   |
@@ -199,7 +199,7 @@ mcs db migrate --task SLUG [--dry-run] [--yes]
 move the database aside so that the next start rebuilds it from the sources on disk (needs --yes --confirm)
 
 ```text
-mcs db rebuild --task SLUG [--yes --confirm SLUG]
+caw db rebuild --task SLUG [--yes --confirm SLUG]
 ```
 
 | Option      | Value | Required | Description                                  |
@@ -213,7 +213,7 @@ mcs db rebuild --task SLUG [--yes --confirm SLUG]
 read the transcripts again to recover records an earlier version lost (dry run unless --yes; the instance must be stopped)
 
 ```text
-mcs db reimport --task SLUG [--dry-run] [--yes]
+caw db reimport --task SLUG [--dry-run] [--yes]
 ```
 
 | Option      | Value | Required | Description                                                   |
@@ -227,7 +227,7 @@ mcs db reimport --task SLUG [--dry-run] [--yes]
 record a decision (and the alternatives rejected) in audit/decisions.md of a task
 
 ```text
-mcs decide --task SLUG --title TEXT --decision TEXT [--rejected TEXT]
+caw decide --task SLUG --title TEXT --decision TEXT [--rejected TEXT]
 ```
 
 | Option       | Value | Required | Description                                              |
@@ -242,7 +242,7 @@ mcs decide --task SLUG --title TEXT --decision TEXT [--rejected TEXT]
 write a diagnostics report (checks, status, health, redacted configuration, log tail) that is safe to share
 
 ```text
-mcs diagnostics [--task SLUG] [--out FILE]
+caw diagnostics [--task SLUG] [--out FILE]
 ```
 
 | Option   | Value | Required | Description                                                                                   |
@@ -255,7 +255,7 @@ mcs diagnostics [--task SLUG] [--out FILE]
 show the transcripts, recent sessions, log candidates, tasks and runtime of this repository
 
 ```text
-mcs discover [--repo PATH]
+caw discover [--repo PATH]
 ```
 
 No options of its own.
@@ -265,7 +265,7 @@ No options of its own.
 check Node, the runtime, the Claude home, the app prerequisites and its workspace; with --task, the workspace, configuration, database and port of a task
 
 ```text
-mcs doctor [--task SLUG]
+caw doctor [--task SLUG]
 ```
 
 | Option   | Value | Required | Description                                                                         |
@@ -277,7 +277,7 @@ mcs doctor [--task SLUG]
 show the recent errors of a task, newest first (ingestion errors; a running monitor adds its own)
 
 ```text
-mcs errors --task SLUG [--since 24h|ISO-TIME] [--limit N]
+caw errors --task SLUG [--since 24h|ISO-TIME] [--limit N]
 ```
 
 | Option    | Value | Required | Description                                                                                |
@@ -291,7 +291,7 @@ mcs errors --task SLUG [--since 24h|ISO-TIME] [--limit N]
 print the changes of an instance as lines (NDJSON caw.event/1 with --json); read-only
 
 ```text
-mcs events [--task SLUG] [--follow] [--since SEQ] [--kind session[,agent,...]|all]
+caw events [--task SLUG] [--follow] [--since SEQ] [--kind session[,agent,...]|all]
 ```
 
 | Option     | Value | Required | Description                                                                                                                                                               |
@@ -306,7 +306,7 @@ mcs events [--task SLUG] [--follow] [--since SEQ] [--kind session[,agent,...]|al
 write the data of a task to a new .ndjson file (metadata only unless --include-content)
 
 ```text
-mcs export --task SLUG --out FILE [--since 7d|ISO-TIME] [--until ISO-TIME] [--session ID]... [--include TYPES] [--redaction standard|strict] [--include-content] [--force]
+caw export --task SLUG --out FILE [--since 7d|ISO-TIME] [--until ISO-TIME] [--session ID]... [--include TYPES] [--redaction standard|strict] [--include-content] [--force]
 ```
 
 | Option              | Value | Required | Description                                                                                                                                              |
@@ -327,7 +327,7 @@ mcs export --task SLUG --out FILE [--since 7d|ISO-TIME] [--until ISO-TIME] [--se
 show the commands, or the options of one command
 
 ```text
-mcs help [command]
+caw help [command]
 ```
 
 No options of its own.
@@ -337,7 +337,7 @@ No options of its own.
 disable hook routing for a task (writes instance.json and the route file, never a settings file)
 
 ```text
-mcs hooks disable --task SLUG
+caw hooks disable --task SLUG
 ```
 
 | Option   | Value | Required | Description                   |
@@ -349,7 +349,7 @@ mcs hooks disable --task SLUG
 enable hook routing for a task (writes instance.json and the route file, never a settings file)
 
 ```text
-mcs hooks enable --task SLUG
+caw hooks enable --task SLUG
 ```
 
 | Option   | Value | Required | Description                  |
@@ -361,7 +361,7 @@ mcs hooks enable --task SLUG
 install the hook entries into a settings file (dry run unless --yes; asks on a terminal)
 
 ```text
-mcs hooks install [--scope project-local|user | --settings-file FILE] [--task SLUG] [--sync-tool-events] [--dry-run] [--yes] [--no-prompt]
+caw hooks install [--scope project-local|user | --settings-file FILE] [--task SLUG] [--sync-tool-events] [--dry-run] [--yes] [--no-prompt]
 ```
 
 | Option               | Value | Required | Description                                                                                                                                                                              |
@@ -379,7 +379,7 @@ mcs hooks install [--scope project-local|user | --settings-file FILE] [--task SL
 show where the hooks are installed, the state of the script copy and the handler log (writes nothing)
 
 ```text
-mcs hooks status [--task SLUG]
+caw hooks status [--task SLUG]
 ```
 
 | Option   | Value | Required | Description                                |
@@ -391,7 +391,7 @@ mcs hooks status [--task SLUG]
 remove the hook entries from a settings file (dry run unless --yes; asks on a terminal)
 
 ```text
-mcs hooks uninstall [--scope project-local|user | --settings-file FILE] [--task SLUG] [--dry-run] [--yes] [--no-prompt]
+caw hooks uninstall [--scope project-local|user | --settings-file FILE] [--task SLUG] [--dry-run] [--yes] [--no-prompt]
 ```
 
 | Option            | Value | Required | Description                                                                                                                                                                              |
@@ -408,7 +408,7 @@ mcs hooks uninstall [--scope project-local|user | --settings-file FILE] [--task 
 check the settings file, the paths, the handler version, the route file and a synthetic probe (writes no settings)
 
 ```text
-mcs hooks verify --task SLUG [--scope project-local|user | --settings-file FILE]
+caw hooks verify --task SLUG [--scope project-local|user | --settings-file FILE]
 ```
 
 | Option            | Value | Required | Description                                                                                                                                                                              |
@@ -422,7 +422,7 @@ mcs hooks verify --task SLUG [--scope project-local|user | --settings-file FILE]
 read the spool segments of a task again (dry run unless --yes; duplicates are ignored by event_uid)
 
 ```text
-mcs ingest replay --task SLUG [--from SEGMENT] [--yes]
+caw ingest replay --task SLUG [--from SEGMENT] [--yes]
 ```
 
 | Option   | Value | Required | Description                                                                                       |
@@ -438,7 +438,7 @@ create a task workspace (or reuse the existing one, adding the Node runtime file
 Alias: `init-task`.
 
 ```text
-mcs init (--name NAME | --slug SLUG) [--slug SLUG] [--description TEXT] [--port N] [--config FILE]
+caw init (--name NAME | --slug SLUG) [--slug SLUG] [--description TEXT] [--port N] [--config FILE]
 ```
 
 | Option          | Value | Required | Description                                                                  |
@@ -454,7 +454,7 @@ mcs init (--name NAME | --slug SLUG) [--slug SLUG] [--description TEXT] [--port 
 show the effective configuration, provenance, recent audit and runtime state of a task (without --task: list tasks)
 
 ```text
-mcs inspect [--task SLUG]
+caw inspect [--task SLUG]
 ```
 
 | Option   | Value | Required | Description                               |
@@ -466,7 +466,7 @@ mcs inspect [--task SLUG]
 list the tasks of the repository with their identity, state, url, pid, version and whether they are outdated
 
 ```text
-mcs instances list [--no-probe]
+caw instances list [--no-probe]
 ```
 
 | Option       | Value | Required | Description                                                           |
@@ -478,7 +478,7 @@ mcs instances list [--no-probe]
 give a copied or renamed workspace a new identity (dry run without --yes)
 
 ```text
-mcs instances repair --task SLUG [--yes]
+caw instances repair --task SLUG [--yes]
 ```
 
 | Option   | Value | Required | Description                                               |
@@ -491,7 +491,7 @@ mcs instances repair --task SLUG [--yes]
 run the read-only MCP server of a task over stdio, or print the commands that register it with Claude Code
 
 ```text
-mcs mcp --task SLUG [--include-text]  |  --task SLUG --print-config [--include-text] [--json]
+caw mcp --task SLUG [--include-text]  |  --task SLUG --print-config [--include-text] [--json]
 ```
 
 | Option           | Value | Required | Description                                                                                 |
@@ -505,7 +505,7 @@ mcs mcp --task SLUG [--include-text]  |  --task SLUG --print-config [--include-t
 convert pre-4.0 task workspaces (Python regex syntax, no instance.json), one with --task or all with --all; a dry run unless --apply
 
 ```text
-mcs migrate-workspace (--task SLUG | --all) [--apply [--yes]]
+caw migrate-workspace (--task SLUG | --all) [--apply [--yes]]
 ```
 
 | Option    | Value | Required | Description                                                                                                                    |
@@ -520,7 +520,7 @@ mcs migrate-workspace (--task SLUG | --all) [--apply [--yes]]
 open the app in the browser (starting it when needed); --print gives a login URL instead
 
 ```text
-mcs open [--window | --tab] [--print] [--no-start] [--timeout-ms MS]
+caw open [--window | --tab] [--print] [--no-start] [--timeout-ms MS]
 ```
 
 | Option         | Value | Required | Description                                                                                       |
@@ -536,7 +536,7 @@ mcs open [--window | --tab] [--print] [--no-start] [--timeout-ms MS]
 stop the app and start it again (loads new code; it refuses while terminals are live unless --force); with --task, restart the monitor of a task
 
 ```text
-mcs restart [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--allow-elevated] [--timeout-ms MS] [--force]
+caw restart [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--allow-elevated] [--timeout-ms MS] [--force]
 ```
 
 | Option             | Value | Required | Description                                                                                                           |
@@ -558,7 +558,7 @@ mcs restart [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [-
 run the app in the foreground (Ctrl+C stops it gracefully); with --task, run the monitor of a task
 
 ```text
-mcs serve [--task SLUG] [--port N] [--log-level LEVEL] [--open] [--allow-elevated] [--state-file FILE]
+caw serve [--task SLUG] [--port N] [--log-level LEVEL] [--open] [--allow-elevated] [--state-file FILE]
 ```
 
 | Option             | Value | Required | Description                                                                                                           |
@@ -576,7 +576,7 @@ mcs serve [--task SLUG] [--port N] [--log-level LEVEL] [--open] [--allow-elevate
 list the sessions of a task: id, label, state, basis, last activity, tokens and errors
 
 ```text
-mcs sessions list --task SLUG [--state STATE[,STATE]] [--since 24h|ISO-TIME] [--limit N] [--all]
+caw sessions list --task SLUG [--state STATE[,STATE]] [--since 24h|ISO-TIME] [--limit N] [--all]
 ```
 
 | Option    | Value | Required | Description                                                                                                                                                                           |
@@ -592,7 +592,7 @@ mcs sessions list --task SLUG [--state STATE[,STATE]] [--since 24h|ISO-TIME] [--
 show one session: state with basis and evidence, tokens, agents and the newest events
 
 ```text
-mcs sessions show --task SLUG --session ID [--events N] [--include-text]
+caw sessions show --task SLUG --session ID [--events N] [--include-text]
 ```
 
 | Option           | Value | Required | Description                                                                                           |
@@ -607,7 +607,7 @@ mcs sessions show --task SLUG --session ID [--events N] [--include-text]
 start the app in the background and open it in the browser; with --task, start the monitor of a task (or report the one that runs)
 
 ```text
-mcs start [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--allow-elevated] [--timeout-ms MS]
+caw start [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--allow-elevated] [--timeout-ms MS]
 ```
 
 | Option             | Value | Required | Description                                                                                                           |
@@ -628,7 +628,7 @@ mcs start [--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--w
 show whether the app runs: address, pid, uptime, live terminals, autostart; with --task, the monitor of a task (JSON)
 
 ```text
-mcs status [--task SLUG]
+caw status [--task SLUG]
 ```
 
 | Option   | Value | Required | Description                                                              |
@@ -640,7 +640,7 @@ mcs status [--task SLUG]
 stop the app (graceful; it refuses while terminals are live unless --force); with --task, stop the monitor of a task
 
 ```text
-mcs stop [--task SLUG] [--timeout-ms MS] [--force]
+caw stop [--task SLUG] [--timeout-ms MS] [--force]
 ```
 
 | Option         | Value | Required | Description                                                              |
@@ -784,7 +784,7 @@ mcs term wait NAME [--until ready,blocked,ended] [--after TOKEN] [--timeout DURA
 upgrade a task to this runtime: backup, database migrations, instance.json (dry run unless --yes)
 
 ```text
-mcs upgrade --task SLUG [--dry-run] [--yes] [--restart]
+caw upgrade --task SLUG [--dry-run] [--yes] [--restart]
 ```
 
 | Option      | Value | Required | Description                                                           |
@@ -799,7 +799,7 @@ mcs upgrade --task SLUG [--dry-run] [--yes] [--restart]
 token usage of a task by model, session, day or tool (with lower-bound and partial markers)
 
 ```text
-mcs usage --task SLUG [--by session|model|day|tool] [--session ID]... [--since 7d|ISO-TIME] [--until ISO-TIME]
+caw usage --task SLUG [--by session|model|day|tool] [--session ID]... [--since 7d|ISO-TIME] [--until ISO-TIME]
 ```
 
 | Option      | Value | Required | Description                                                              |
@@ -815,7 +815,7 @@ mcs usage --task SLUG [--by session|model|day|tool] [--session ID]... [--since 7
 check that the running app answers health, instance, sessions and overview with valid bodies; with --task, the monitor of a task
 
 ```text
-mcs verify [--task SLUG]
+caw verify [--task SLUG]
 ```
 
 | Option   | Value | Required | Description                                                             |
@@ -827,7 +827,7 @@ mcs verify [--task SLUG]
 check from observed evidence whether a run finished (exit 0 only when it matches --expect)
 
 ```text
-mcs verify-completion --task SLUG (--session ID | --label TEXT | --attempt PART) [--expect completed|failed|terminal]
+caw verify-completion --task SLUG (--session ID | --label TEXT | --attempt PART) [--expect completed|failed|terminal]
 ```
 
 | Option      | Value | Required | Description                                                                                         |
@@ -843,19 +843,19 @@ mcs verify-completion --task SLUG (--session ID | --label TEXT | --attempt PART)
 print the runtime version, code stamp, Node version and whether the build is current
 
 ```text
-mcs version [--short]
+caw version [--short]
 ```
 
 | Option    | Value | Required | Description                   |
 | --------- | ----- | -------- | ----------------------------- |
-| `--short` | no    | no       | print only "mcs &lt;version>" |
+| `--short` | no    | no       | print only "caw &lt;version>" |
 
 ## `wait`
 
 wait until a session reaches a condition (exit 0 met, 4 timeout, 5 ended another way, 6 no such session)
 
 ```text
-mcs wait [--task SLUG] --session ID --until needs_you|turn_ended|completed|failed|ended [--timeout DURATION] [--hold SECONDS] [--next] [--appear SECONDS]
+caw wait [--task SLUG] --session ID --until needs_you|turn_ended|completed|failed|ended [--timeout DURATION] [--hold SECONDS] [--next] [--appear SECONDS]
 ```
 
 | Option      | Value | Required | Description                                                                                                                                                              |

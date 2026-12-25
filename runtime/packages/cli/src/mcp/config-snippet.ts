@@ -1,5 +1,5 @@
-// `mcs mcp --print-config` (ADR 0060 point 6): the two ways to register the server with Claude Code, printed and never applied.
-//   1. the `claude mcp add --transport stdio mcs-<slug> -- node <launcher> mcp --task <slug> --repo <repo>` command;
+// `caw mcp --print-config` (ADR 0060 point 6): the two ways to register the server with Claude Code, printed and never applied.
+//   1. the `claude mcp add --transport stdio caw-<slug> -- node <launcher> mcp --task <slug> --repo <repo>` command;
 //   2. the `.mcp.json` entry with the same command line.
 // The plugin ships no MCP configuration (a plugin server starts when the plugin is enabled and cannot know which task and repository
 // to serve), so the user pastes one of these. Pure functions: nothing here reads or writes a file.
@@ -7,7 +7,7 @@ import { formatCommand, hostPlatform } from '@mcs/engine';
 import { CLI_NAME, type McpConfigResult } from '@mcs/shared';
 
 export interface ConfigSnippetInput {
-  /** `<skill>/scripts/mcs.mjs` of the running install. */
+  /** `<skill>/scripts/caw.mjs` of the running install. */
   readonly launcherPath: string;
   /** The task slug (already checked). */
   readonly slug: string;
@@ -20,7 +20,7 @@ export interface ConfigSnippetInput {
 
 /** The name the server gets in the client: one per task, so that two tasks do not collide. */
 export function serverNameOf(slug: string): string {
-  return `mcs-${slug}`;
+  return `${CLI_NAME}-${slug}`;
 }
 
 /** The arguments after `node`: the launcher and the `mcp` command line. */
@@ -38,7 +38,7 @@ export function serverArgs(input: ConfigSnippetInput): string[] {
   ];
 }
 
-/** Both snippets for a task, as the result of `mcs mcp --print-config`. */
+/** Both snippets for a task, as the result of `caw mcp --print-config`. */
 export function configSnippets(input: ConfigSnippetInput): McpConfigResult {
   const name = serverNameOf(input.slug);
   const args = serverArgs(input);

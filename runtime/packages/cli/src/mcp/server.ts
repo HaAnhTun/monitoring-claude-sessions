@@ -1,9 +1,10 @@
-// The MCP server of `mcs mcp` (ADR 0060): the tool table of `tools.ts` served through the SDK seam `sdk.ts`. This file joins them:
+// The MCP server of `caw mcp` (ADR 0060): the tool table of `tools.ts` served through the SDK seam `sdk.ts`. This file joins them:
 // it lists the tools with their annotations and JSON Schemas, validates the arguments of a call, runs the handler, renders the
 // result (`render.ts`) and turns every failure into an `isError` result with a fixed message. It also builds the `ToolRuntime`
 // of an instance: a reader opened and closed for each call (so a start or stop of the monitor between two calls is seen), the
 // status operation, and the `showSession` operation. Nothing here writes a file, starts a process or opens a socket.
 import { opsData, opsLifecycle, type DataDeps, type OpContext } from '@mcs/engine';
+import { CLI_NAME, PRODUCT_NAME } from '@mcs/shared';
 
 import { renderError, renderFailure, renderResult, DATA_NOTICE } from './render.ts';
 import { serve, createMcpServer, type McpServerHandle, type SdkToolResult } from './sdk.ts';
@@ -17,12 +18,12 @@ import {
   type ToolRuntime,
 } from './tools.ts';
 
-export const SERVER_NAME = 'mcs';
+export const SERVER_NAME = CLI_NAME;
 
 /** The `instructions` of the initialize result: what the server is, and the data notice. */
 export const SERVER_INSTRUCTIONS =
-  'Read-only view of one Claude Code session monitor: sessions, usage, errors, alerts and completion evidence. No tool changes ' +
-  `anything. ${DATA_NOTICE}`;
+  `Read-only view of one ${PRODUCT_NAME} monitor task: sessions, usage, errors, alerts and completion evidence. ` +
+  `No tool changes anything. ${DATA_NOTICE}`;
 
 /** At most this many tool calls run at once; the others wait (each call opens its own reader). */
 export const MAX_CONCURRENT_CALLS = 4;

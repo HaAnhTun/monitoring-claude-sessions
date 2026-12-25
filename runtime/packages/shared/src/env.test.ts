@@ -187,7 +187,7 @@ describe('legacyNamesInUse', () => {
 describe('product constants', () => {
   it('names the product and the command line', () => {
     expect(PRODUCT_NAME).toBe('Claude Agent Workspace');
-    expect(CLI_NAME).toBe('mcs');
+    expect(CLI_NAME).toBe('caw');
     expect(CLI_ALIAS).toBe('mcs');
   });
 });

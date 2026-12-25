@@ -787,7 +787,7 @@ describe('check', () => {
     const { ctx } = repoWith('alpha');
     const result = await check(ctx, {});
     expect(result.source).toBe('defaults');
-    expect(result.title).toBe('Claude sessions monitor');
+    expect(result.title).toBe('Claude Agent Workspace');
     expect(result.line).toContain('| source: defaults');
   });
 
@@ -894,7 +894,7 @@ describe('discover', () => {
       'log candidate: server.log',
       'ledger candidate: PROJECT-status.md',
       `tasks: alpha  [${ctx.root}]`,
-      expect.stringMatching(/^runtime: mcs \d+\.\d+\.\d+ \(build unknown\)$/),
+      expect.stringMatching(new RegExp(`^runtime: ${CLI_NAME} \\d+\\.\\d+\\.\\d+ \\(build unknown\\)$`)),
       'hooks: not installed',
       'instances:',
       '  alpha engine=node state=stopped -',
@@ -1172,7 +1172,9 @@ describe('version', () => {
     expect(result.version).toMatch(/^\d+\.\d+\.\d+/);
     expect(result.node).toBe(process.versions.node);
     expect(result.code).toBeNull();
-    expect(result.text).toBe(`mcs ${result.version} (code unknown, node ${process.versions.node}, build unknown)`);
+    expect(result.text).toBe(
+      `${CLI_NAME} ${result.version} (code unknown, node ${process.versions.node}, build unknown)`,
+    );
   });
 
   it('reports an unknown build when the build info cannot be read, and never fails (01 6.3)', async () => {
@@ -1184,14 +1186,18 @@ describe('version', () => {
     );
     expect(result.code).toBeNull();
     expect(result.build).toBe('unknown');
-    expect(result.text).toBe(`mcs ${result.version} (code unknown, node ${process.versions.node}, build unknown)`);
+    expect(result.text).toBe(
+      `${CLI_NAME} ${result.version} (code unknown, node ${process.versions.node}, build unknown)`,
+    );
     expect(debug).toHaveBeenCalledWith('version.degraded', { phase: 'build-info', code: 'INTERNAL' });
   });
 
   it('uses the injected build info', async () => {
     const { ctx } = repoWith();
     const result = await version(ctx, { buildInfo: () => Promise.resolve({ code: 'abcdef0123', build: 'current' }) });
-    expect(result.text).toBe(`mcs ${result.version} (code abcdef0123, node ${process.versions.node}, build current)`);
+    expect(result.text).toBe(
+      `${CLI_NAME} ${result.version} (code abcdef0123, node ${process.versions.node}, build current)`,
+    );
   });
 });
 

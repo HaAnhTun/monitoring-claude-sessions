@@ -39,7 +39,7 @@ function expectedCsp(host: string, nonce: string): string {
 }
 
 const INDEX_HTML =
-  '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Claude session monitor</title>' +
+  '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Claude Agent Workspace</title>' +
   '<meta name="csp-nonce" content="__CSP_NONCE__"><link rel="icon" href="data:,"><script src="/theme-init.js"></script>' +
   '<script type="module" src="/assets/index-abc123.js"></script></head><body><div id="root"></div></body></html>\n';
 

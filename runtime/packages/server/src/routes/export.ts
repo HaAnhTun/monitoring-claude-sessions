@@ -21,7 +21,7 @@ import {
   type ExportContext,
   type InstanceDb,
 } from '@mcs/engine';
-import { routes, type ErrorCode } from '@mcs/shared';
+import { CLI_NAME, routes, type ErrorCode } from '@mcs/shared';
 
 import { ApiError } from '../errors.ts';
 import { registerRoute, type AppContext, type RouteModule } from '../route-adapter.ts';
@@ -70,7 +70,7 @@ export function createExportRoutes(options: ExportRouteOptions = {}): RouteModul
       const header = (): void => {
         res.status(200);
         res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="mcs-export-${fileSafe(ctx.slug)}.jsonl"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${CLI_NAME}-export-${fileSafe(ctx.slug)}.jsonl"`);
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Accel-Buffering', 'no');
       };

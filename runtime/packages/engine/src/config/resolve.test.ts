@@ -73,7 +73,7 @@ describe('resolution without a workspace (legacy: shared defaults only)', () => 
     expect(r.effectivePort).toBe(8765);
     expect(r.monitor.port).toBe(8765);
     expect(r.monitor.repo).toBe(path.resolve(process.cwd()));
-    expect(r.monitor.title).toBe('Claude sessions monitor');
+    expect(r.monitor.title).toBe('Claude Agent Workspace');
     expect(r.runtime.logLevel).toBe('info');
     expect(r.files.map((f) => `${f.name}:${String(f.present)}`)).toEqual([
       'defaults.json:true',
@@ -743,6 +743,6 @@ describe('override: already parsed documents stand in for the files (CR-WP-14-4)
       cli: {},
       override: { config: doc(taskConfig({ title: 'x' })) },
     });
-    expect(r.monitor.title).toBe('Claude sessions monitor');
+    expect(r.monitor.title).toBe('Claude Agent Workspace');
   });
 });

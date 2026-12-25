@@ -600,7 +600,7 @@ export const enMessages = {
   'evidence.basisTip': '{basis}, {confidence}.',
   // @wp-end WP-113
   // @wp-begin WP-114
-  'shell.appTitle': 'Claude session monitor',
+  'shell.appTitle': 'Claude Agent Workspace',
   'shell.sidebar.label': 'Sidebar',
   'shell.skip.main': 'Skip to main content',
   'shell.skip.switcher': 'Skip to session switcher',

@@ -125,11 +125,11 @@ describe('--print-config', () => {
     const result = await makeCommand(neverLoaded).run(contextOf({ task: 'demo', 'print-config': true }, opOf(), true));
     const data = McpConfigResultSchema.parse(result.data);
     expect(data.task).toBe('demo');
-    expect(data.serverName).toBe('mcs-demo');
+    expect(data.serverName).toBe('caw-demo');
     expect(data.includeText).toBe(false);
-    expect(data.command).toContain('claude mcp add --transport stdio mcs-demo -- node');
+    expect(data.command).toContain('claude mcp add --transport stdio caw-demo -- node');
     expect(data.command).toContain('"');
-    const args = data.mcpJson.mcpServers['mcs-demo']?.args ?? [];
+    const args = data.mcpJson.mcpServers['caw-demo']?.args ?? [];
     expect(args.slice(1)).toEqual(['mcp', '--task', 'demo', '--repo', repo.split(path.sep).join('/')]);
     expect(args[0]).toContain('skill dir');
     expect((result.text ?? []).join('\n')).toContain('claude mcp add');

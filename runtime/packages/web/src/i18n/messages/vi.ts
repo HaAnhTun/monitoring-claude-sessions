@@ -618,7 +618,7 @@ export const viMessages: Record<MessageKey, string> = {
   'evidence.basisTip': '{basis}, {confidence}.',
   // @wp-end WP-113
   // @wp-begin WP-114
-  'shell.appTitle': 'Trình giám sát phiên Claude',
+  'shell.appTitle': 'Claude Agent Workspace',
   'shell.sidebar.label': 'Thanh bên',
   'shell.skip.main': 'Chuyển đến nội dung chính',
   'shell.skip.switcher': 'Chuyển đến danh sách chuyển phiên',

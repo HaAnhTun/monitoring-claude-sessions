@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "bin": {
+    "caw": "dist/main.js",
     "mcs": "dist/main.js"
   },
   "exports": {

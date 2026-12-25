@@ -289,7 +289,7 @@ describe('GET /api/v3/export', () => {
 
     expect(reply.status).toBe(200);
     expect(reply.headers['content-type']).toBe('application/x-ndjson; charset=utf-8');
-    expect(reply.headers['content-disposition']).toBe('attachment; filename="mcs-export-demo.jsonl"');
+    expect(reply.headers['content-disposition']).toBe('attachment; filename="caw-export-demo.jsonl"');
     expect(reply.headers['cache-control']).toBe('no-store');
     expect(reply.headers['x-content-type-options']).toBe('nosniff');
     expect(reply.headers['x-mcs-instance']).toBe(ID);

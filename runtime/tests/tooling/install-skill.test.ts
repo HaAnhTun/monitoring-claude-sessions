@@ -110,6 +110,27 @@ function siblingsOf(skills: string): string[] {
   return readdirSync(skills).sort();
 }
 
+describe('install.mjs: the version line of the self-check', () => {
+  const printing = (line: string): string => `process.stdout.write('${line}\\n');\n`;
+
+  it.each(['caw', 'mcs'])('accepts a launcher that prints `%s <version>`', (name) => {
+    const s = setup(`line-${name}`);
+    write(join(s.source, 'scripts', 'caw.mjs'), printing(`${name} 9.9.9-test`));
+    const r = run(s.installer, ['--dest', s.skills], s.env);
+    expect(r.stderr).toBe('');
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('(caw 9.9.9-test, ');
+  });
+
+  it('refuses a launcher that prints the version under another name', () => {
+    const s = setup('line-other');
+    write(join(s.source, 'scripts', 'caw.mjs'), printing('other 9.9.9-test'));
+    const r = run(s.installer, ['--dest', s.skills], s.env);
+    expect(r.code).toBe(1);
+    expect(existsSync(s.target)).toBe(false);
+  });
+});
+
 describe('install.mjs: install', () => {
   it('copies the real skill folder byte for byte and the copy answers --version', () => {
     const root = tempRoot('real');

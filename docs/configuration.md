@@ -38,7 +38,7 @@ Slugs match `[a-z0-9][a-z0-9-]{0,47}`. `init` on an existing slug reuses it and 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `schema_version` | int | 1 | required; other values are refused |
-| `title` | string | "Claude sessions monitor" | page title |
+| `title` | string | "Claude Agent Workspace" | page title |
 | `port` | int | 8765 | first port to try; the next free one (up to `server.portScan` above it) is used when busy |
 | `repo` | path | `.` | repository root |
 | `transcripts_dir` | `auto` or path | `auto` | Claude Code project folder of the repository; `auto` derives it from the repository path (under `CLAUDE_CONFIG_DIR` or `~/.claude`) |
@@ -165,7 +165,7 @@ Keys of `config.json`:
 | `session_ids`                             | list of session id strings                                              | `[]`                                                                                                                                  | -                               |
 | `session_rules`                           | list of {match, label, scope?}                                          | `[]`                                                                                                                                  | -                               |
 | `stop_file`                               | string or null                                                          | `null`                                                                                                                                | -                               |
-| `title`                                   | non-empty string                                                        | `"Claude sessions monitor"`                                                                                                           | -                               |
+| `title`                                   | non-empty string                                                        | `"Claude Agent Workspace"`                                                                                                            | -                               |
 | `transcripts_dir`                         | 'auto' or a path                                                        | `"auto"`                                                                                                                              | -                               |
 | `ui`                                      | object: theme auto\|light\|dark, density comfortable\|compact, booleans | `{"theme":"auto","density":"comfortable","newest_first":true,"show_tools":true,"show_thinking":false,"show_prompts":false}`           | -                               |
 | `ui.density`                              | string                                                                  | `"comfortable"`                                                                                                                       | one of `comfortable`, `compact` |

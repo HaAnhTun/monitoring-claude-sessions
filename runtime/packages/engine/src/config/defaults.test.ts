@@ -91,7 +91,7 @@ describe('the shipped files', () => {
     const loaded = await loadSkillDefaults(defaultSkillDir());
     const cfg = parseLegacyConfig(toPlain(loaded.doc));
     expect(cfg.port).toBe(8765);
-    expect(cfg.title).toBe('Claude sessions monitor');
+    expect(cfg.title).toBe('Claude Agent Workspace');
     expect(cfg.panels['git']).toBe(true);
     expect(cfg.ui.theme).toBe('auto');
     expect(cfg.ui.newest_first).toBe(true);

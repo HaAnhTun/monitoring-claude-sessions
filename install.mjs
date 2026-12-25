@@ -178,7 +178,8 @@ function selfCheck(dir) {
     windowsHide: true,
   });
   const out = typeof run.stdout === 'string' ? run.stdout.trim() : '';
-  const m = /^mcs (\S+)$/m.exec(out);
+  // `caw` since the rename; `mcs` is what the launcher of a release before it prints.
+  const m = /^(?:caw|mcs) (\S+)$/m.exec(out);
   if (run.status === 0 && m !== null) return { ok: true, version: m[1], detail: out };
   const err = typeof run.stderr === 'string' ? run.stderr.trim() : '';
   return { ok: false, version: null, detail: `exit ${String(run.status)}${err === '' ? '' : `: ${err}`}` };
@@ -297,7 +298,7 @@ function install(facts, options, say) {
   };
   writeFileSync(join(target, MARKER), JSON.stringify(marker, null, 2) + '\n');
   if (facts.exists) removeTree(backup);
-  say(`installed:   ${target} (mcs ${String(check.version)}, ${String(files.length)} files)`);
+  say(`installed:   ${target} (caw ${String(check.version)}, ${String(files.length)} files)`);
 }
 
 /** Runs the installer and returns the exit code. `io` carries `out` and `err` line writers. */

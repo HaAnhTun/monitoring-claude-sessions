@@ -2,10 +2,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 
+import { PRODUCT_NAME } from '@mcs/shared';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import { LITERAL_BASELINE } from './literal-baseline.ts';
+import { enMessages } from './messages/en.ts';
+import { viMessages } from './messages/vi.ts';
 
 // The audit of ADR 0072 decision 6: no user-facing text is written in a component. It parses every non-test source file of the
 // web package with the TypeScript compiler API and reports
@@ -425,6 +428,15 @@ function describeViolations(path: string, violations: readonly Violation[]): str
   return violations.map((v) => `${path}:${String(v.line)} [${v.rule}] ${v.excerpt}`);
 }
 
+describe('the product name', () => {
+  it('is the application title of both catalogues and of the page shell', () => {
+    expect(enMessages['shell.appTitle']).toBe(PRODUCT_NAME);
+    expect(viMessages['shell.appTitle']).toBe(PRODUCT_NAME);
+    const shell = readFileSync(resolve(import.meta.dirname, '..', '..', 'index.html'), 'utf8');
+    expect(shell).toContain('<title>' + PRODUCT_NAME + '</title>');
+  });
+});
+
 describe('no literal user-facing text in the sources', () => {
   const files = auditedFiles();
   const violations = new Map<string, Violation[]>();
@@ -589,7 +601,7 @@ describe('scan: positive probes (each of these is a violation)', () => {
     ],
     ['capitalised phrase in a table', 'phrase', 'a.ts', "export const NAMES = { tool: 'Tool calls' };"],
     ['capitalised phrase with a number', 'phrase', 'a.ts', "export const NAMES = ['Last 7 days'];"],
-    ['capitalised phrase as a title', 'phrase', 'a.ts', "export const APP_TITLE = 'Claude session monitor';"],
+    ['capitalised phrase as a title', 'phrase', 'a.ts', "export const APP_TITLE = 'Claude Agent Workspace';"],
   ];
 
   it.each(positives)('flags %s', (_label, rule, name, source) => {
