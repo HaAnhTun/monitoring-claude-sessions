@@ -34,7 +34,7 @@ import { RUNTIME_ROOT } from './lib.mjs';
 import { assertNoNpm, lifecycle, runCommand, scrubbedEnv, tailOf, tripwireLogOf } from './smoke-flow.mjs';
 
 const SKIP_EXIT = 77;
-const DEFAULT_MAX_MB = 8;
+const DEFAULT_MAX_MB = 15;
 const PORTS = [18850, 18899];
 const CLAUDE_TIMEOUT_MS = 180_000;
 const WINDOWS = process.platform === 'win32';

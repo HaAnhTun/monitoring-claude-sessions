@@ -352,12 +352,13 @@ describe('plugin-flow', () => {
   );
 
   it(
-    'has a default budget of 8 MB',
+    // 15 MB by the owner on 2026-12-26 (ADR 0076): CLI, server, web and two native terminal builds weigh 12.8 MB
+    'has a default budget of 15 MB',
     async () => {
-      const plant = [{ in: 'cache', path: 'bundle/big.bin', bytes: 8 * 1024 * 1024 + 1 }];
+      const plant = [{ in: 'cache', path: 'bundle/big.bin', bytes: 15 * 1024 * 1024 + 1 }];
       const run = await flow([], { plant });
       expect(run.failed).toEqual(['installed-folder']);
-      expect(run.detail).toMatch(/over the budget of 8 MB/);
+      expect(run.detail).toMatch(/over the budget of 15 MB/);
     },
     TIMEOUT,
   );

@@ -30,3 +30,5 @@ Owner decision 7: before the repository becomes public, the planning documents m
 ## Evidence
 - 2026-10-18 read-only: `git log` identity count (85 commits, one identity), `git grep` counts of scratch paths and archived-document citations, `claude plugin --help` and the help of `validate`, `marketplace add`, `install`, `uninstall`, `list` (all non-interactive with `--json`, scopes user, project, local), the plugin probe of the platform area (`plugin-probe`: marketplace add and install from a path under a temp config folder), the harness description in 0065.
 - The V3 text gate and checklist (05 5.3 S-LOG-5, 7.1) as the starting point of the pattern list.
+
+Amendment (2026-12-26, owner, CAW-220): the size budget of the installed plugin folder of decision 5 is 15 MB (it was 8 MB). The folder weighs 12.8 MB: CLI bundle 3.7 MB, native terminal builds for win32 x64 and arm64 3.2 MB, server bundle 3.2 MB, web assets 2.1 MB. Rejected: shrinking the bundles (not measured), dropping the arm64 build (still over 8 MB).
