@@ -37,6 +37,7 @@ const EXPECTED_LAYER: Record<string, (typeof LAYERS)[number]> = {
   'terminal.css': 'pages',
   'workspace.css': 'pages',
   'control.css': 'pages',
+  'layout-host.css': 'pages',
 };
 
 /** Marked blocks that index.css keeps for the work packages that add a page stylesheet. */
@@ -216,6 +217,8 @@ const OWNERS: [RegExp, string][] = [
   [/^\.terminal(?![a-z0-9])/, 'terminal.css'],
   // `.workspace-panels` is the monitor's own panel strip (panels.css), not the Workspace page
   [/^\.workspace(?![a-z0-9])(?!-panels)/, 'workspace.css'],
+  // `lhost`, not `lh`: `--lh-*` already names the line heights
+  [/^\.lhost(?![a-z0-9])/, 'layout-host.css'],
 ];
 
 /**
@@ -320,6 +323,13 @@ describe('style architecture (ADR 0071 decision 10)', () => {
         '.workspace-session__link',
       ]),
     );
+  });
+
+  it('keeps layout-host.css to `.lhost` selectors, in the pages layer', () => {
+    const own = selectorsOf(sources['layout-host.css'] ?? '');
+    expect(own.filter((selector) => !/^\.lhost(?![a-z0-9])/.test(selector))).toEqual([]);
+    expect(own).toEqual(expect.arrayContaining(['.lhost-frame', '.lhost-bare']));
+    expect(EXPECTED_LAYER['layout-host.css']).toBe('pages');
   });
 
   it('declares the reduced-motion rule once in base.css', () => {

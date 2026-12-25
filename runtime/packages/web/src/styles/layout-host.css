@@ -1,0 +1,64 @@
+/* The layout host: the frame of a panel instance (the `frame` chrome) and the plain box of a `bare` one. Every selector starts
+   with `.lhost` (`--lh-*` already names the line heights) and every colour is a token. Both fill their slot and scroll inside
+   it. The frame is a `.card`, and the status line in it is the one of the workspace panels (panels.css). */
+
+.lhost-frame,
+.lhost-bare {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lhost-frame {
+  padding: 0;
+  overflow: hidden;
+}
+.lhost-frame__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.lhost-frame__title {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-md);
+  overflow-wrap: anywhere;
+}
+.lhost-frame__asof {
+  flex: none;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  white-space: nowrap;
+}
+.lhost-frame__body,
+.lhost-bare {
+  gap: var(--sp-3);
+  overflow: auto;
+}
+.lhost-frame__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-3) var(--sp-5) var(--sp-4);
+}
+
+.lhost-frame[data-status='error'] .panel-status,
+.lhost-bare[data-status='error'] > .panel-status {
+  color: var(--failed-fg);
+}
+.lhost-frame[data-status='stale'] .panel-status,
+.lhost-bare[data-status='stale'] > .panel-status {
+  color: var(--stale-fg);
+}
+.lhost-frame[data-status='partial'] .panel-status,
+.lhost-bare[data-status='partial'] > .panel-status {
+  color: var(--partial-fg);
+}

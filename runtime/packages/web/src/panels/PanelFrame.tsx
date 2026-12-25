@@ -50,7 +50,7 @@ interface StatusLineProps {
   now: number;
 }
 
-function StatusLine({ status, errorDetail, now }: StatusLineProps) {
+export function StatusLine({ status, errorDetail, now }: StatusLineProps) {
   const t = useT();
   const format = useFormat();
   const ageOf = (instant: number): string => format.age(Math.max(0, (now - instant) / MS_PER_SECOND));

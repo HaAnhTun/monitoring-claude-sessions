@@ -9,6 +9,8 @@ export const LAYOUT_POLL_MS = 2000;
 /** Crashes of one panel within the window after which it stays off until the page is loaded again. */
 export const CRASH_LIMIT = 3;
 export const CRASH_WINDOW_MS = 60_000;
+/** Problems of an invalid config that the card shows before the rest is folded away. */
+export const CONFIG_FINDINGS_SHOWN = 5;
 export const PREVIEW_HOLD_MAX_MS = 300_000;
 export const UNDO_NOTICE_MS = 30_000;
 export const RESIZE_DEBOUNCE_MS = 600;
