@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   ALL_VERBS,
+  CONTROL_TOKEN,
   closeControlStacks,
   startControlStack,
   type ControlReply,
@@ -22,8 +23,6 @@ afterEach(closeControlStacks);
 const ESC = '\u001b';
 const PASTED = (text: string): string => `${ESC}[200~${text}${ESC}[201~`;
 const WAIT_MS = 20_000;
-/** A control token of the shape boot writes; invented. */
-const CONTROL_TOKEN = 'c0ffee'.repeat(10) + 'abcd';
 const PROMPT = `FIXTURE ${CANARY.prompt}`;
 
 function okOf<Id extends RouteId>(id: Id, reply: ControlReply) {

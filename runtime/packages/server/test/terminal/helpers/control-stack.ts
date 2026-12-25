@@ -33,6 +33,8 @@ const ESC = '\u001b';
 export const FOLDER_KEY = 'd--fixture-app';
 const ASKING = '{"permissions":{"defaultMode":"manual"}}\n';
 export const ALL_VERBS: readonly ControlVerb[] = ['observe', 'spawn', 'prompt', 'interrupt', 'kill', 'note'];
+/** The control token of the stack, of the shape boot writes; invented. It opens the `reader` routes and nothing else. */
+export const CONTROL_TOKEN = 'c0ffee'.repeat(10) + 'abcd';
 
 /** The registry word of a terminal as a test sets it; `undefined` follows the keys (idle, busy after a CR, idle after ESC). */
 export type Word = 'busy' | 'idle' | 'waiting' | null | undefined;
@@ -200,7 +202,7 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
   const plane = createControlPlane(deps);
   await plane.start();
 
-  const access = createAccessService({ clock: systemClock });
+  const access = createAccessService({ clock: systemClock, controlToken: CONTROL_TOKEN });
   const control = createControlServer({ plane: options.noPlane === true ? null : plane, now: () => systemClock.now() });
   const terminal = createTerminalServer({ ctx, ports: null, access, control: control.feed, logger: ctx.logger });
   const port = await allocatePort();

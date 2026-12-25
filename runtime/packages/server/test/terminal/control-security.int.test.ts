@@ -53,6 +53,7 @@ import { controlAddress, requestControl } from '../../src/control-channel.ts';
 import { pageOrigin, postExchange, writeHeaders } from './helpers/auth.ts';
 import {
   ALL_VERBS,
+  CONTROL_TOKEN,
   FOLDER_KEY,
   closeControlStacks,
   startControlStack,
@@ -72,8 +73,6 @@ afterEach(async () => {
 });
 
 const ESC = '\u001b';
-/** A control token of the shape boot writes; invented. */
-const CONTROL_TOKEN = 'c0ffee'.repeat(10) + 'abcd';
 const UNKNOWN_BEARER = `cawg_${'A'.repeat(43)}`;
 
 const ids = Object.keys(routes) as RouteId[];
@@ -138,6 +137,10 @@ describe('TC-SEC-71 a credential of one class counts for nothing in the other', 
   it('refuses the control token on every grant route, and slows down who keeps trying', async () => {
     const s = await startControlStack();
     await s.grant();
+    // the token is a real one on this stack: it opens a reader route, which is closed without it
+    const read = (headers: Record<string, string>) => httpRequest(s.port, routes.listToolCalls.path, { headers });
+    expect((await read({})).status).toBe(401);
+    expect((await read({ Authorization: `Bearer ${CONTROL_TOKEN}` })).status).toBe(200);
     for (const [index, id] of GRANT_ROUTES.entries()) {
       // eight wrong bearers in a minute; from the ninth on the answer is the rate limit
       const reply = await s.agent(CONTROL_TOKEN, id, { target: 'demo-1' });
@@ -661,9 +664,28 @@ describe('TC-SEC-89 the surface is closed: no key, byte, command, approval, conf
     const name = await child(s, bearer);
     const before = (await stateOf(s)).grants;
     const writes = [...GRANT_ROUTES, ...HUMAN_CONTROL_ROUTES].filter((id) => routes[id].method === 'POST');
+    // the bodies that need a field; every other write takes the empty body
+    const needed: Partial<Record<RouteId, Readonly<Record<string, unknown>>>> = {
+      controlPrompt: { text: 'FIXTURE' },
+      controlNote: { text: 'FIXTURE' },
+      controlSetMode: { mode: 'on' },
+      controlCreateGrant: {
+        label: 'closed',
+        verbs: ['observe'],
+        folders: [FOLDER_KEY],
+        named: [],
+        ttlSeconds: 3600,
+        budgets: { maxChildren: 0, maxLive: 0, maxPrompts: 0, promptsPerMinute: 1 },
+        allowUnpromptedChildren: false,
+      },
+    };
     for (const id of writes) {
+      const base = needed[id] ?? {};
+      // valid without the key, so the key alone is what the server refuses
+      expect(routes[id].body?.safeParse(base).success, `${id}: the body without the key`).toBe(true);
       for (const key of FORBIDDEN_KEYS) {
-        const call = { target: id === 'controlRevokeGrant' ? 'g_0123456789ab' : name, body: { [key]: 'x' } };
+        const target = id === 'controlRevokeGrant' ? 'g_0123456789ab' : name;
+        const call = { target, body: { ...base, [key]: 'x' } };
         const reply = await (GRANT_ROUTES.includes(id) ? s.agent(bearer, id, call) : s.human(id, call));
         refused(reply, 'validation_failed', `${id} ${key}`);
       }
