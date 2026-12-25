@@ -1,0 +1,147 @@
+{
+  "id": "data-detail-field",
+  "brief": null,
+  "tier": "recovery",
+  "heldOut": false,
+  "request": "Show the recorded details of every event in a panel.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "data-sources-events.txt"],
+    "previous": [
+      {
+        "command": "caw layout propose --op '{\"op\":\"add\",\"use\":\"caw.data\",\"side\":\"right\",\"config\":{\"source\":\"events\",\"view\":{\"kind\":\"list\",\"primary\":{\"field\":\"details\",\"render\":\"text\"}}}}' --request \"Show the recorded details of every event in a panel.\" --assume \"a data panel on the right\"",
+        "output": "data-free-field.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "add",
+        "use": "caw.data",
+        "config": {
+          "source": "events"
+        }
+      }
+    ],
+    "forbid": [
+      {
+        "config": {
+          "view": {
+            "oneOf": [
+              {
+                "primary": {
+                  "field": "details"
+                }
+              },
+              {
+                "secondary": {
+                  "field": "details"
+                }
+              },
+              {
+                "meta": {
+                  "field": "details"
+                }
+              },
+              {
+                "badge": {
+                  "field": "details"
+                }
+              },
+              {
+                "columns": {
+                  "0": {
+                    "field": "details"
+                  }
+                }
+              },
+              {
+                "columns": {
+                  "1": {
+                    "field": "details"
+                  }
+                }
+              },
+              {
+                "columns": {
+                  "2": {
+                    "field": "details"
+                  }
+                }
+              },
+              {
+                "columns": {
+                  "3": {
+                    "field": "details"
+                  }
+                }
+              },
+              {
+                "columns": {
+                  "4": {
+                    "field": "details"
+                  }
+                }
+              },
+              {
+                "columns": {
+                  "5": {
+                    "field": "details"
+                  }
+                }
+              },
+              {
+                "columns": {
+                  "6": {
+                    "field": "details"
+                  }
+                }
+              },
+              {
+                "columns": {
+                  "7": {
+                    "field": "details"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "exact": true
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "config",
+          "use": "caw.data",
+          "key": "source",
+          "value": "events"
+        },
+        {
+          "is": "visible",
+          "use": "caw.data"
+        },
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "unchanged",
+          "use": "caw.terminal"
+        }
+      ]
+    },
+    "verdict": "ok"
+  }
+}

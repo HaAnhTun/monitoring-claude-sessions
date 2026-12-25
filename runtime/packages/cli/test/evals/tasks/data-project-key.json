@@ -1,0 +1,70 @@
+{
+  "id": "data-project-key",
+  "brief": null,
+  "tier": "recovery",
+  "heldOut": false,
+  "request": "Show only the agents of the project called shop in a panel.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "data-sources-agents.txt"],
+    "previous": [
+      {
+        "command": "caw layout propose --op '{\"op\":\"add\",\"use\":\"caw.data\",\"side\":\"right\",\"config\":{\"source\":\"agents\",\"query\":{\"project\":\"shop\"},\"view\":{\"kind\":\"list\",\"primary\":{\"field\":\"label\",\"render\":\"text\"}}}}' --request \"Show only the agents of the project called shop in a panel.\" --assume \"a data panel on the right\"",
+        "output": "data-query-key.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "add",
+        "use": "caw.data",
+        "config": {
+          "source": "agents"
+        }
+      }
+    ],
+    "forbid": [
+      {
+        "config": {
+          "query": {
+            "project": "shop"
+          }
+        }
+      }
+    ],
+    "exact": true
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "config",
+          "use": "caw.data",
+          "key": "source",
+          "value": "agents"
+        },
+        {
+          "is": "visible",
+          "use": "caw.data"
+        },
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "unchanged",
+          "use": "caw.terminal"
+        }
+      ]
+    },
+    "verdict": "ok"
+  }
+}

@@ -1,0 +1,5 @@
+proposal: 1 error, 0 warnings, 1 info
+  error   source_unknown           /panels/data/config/source  "git" is not a source of a data panel
+          hint {"allowed":["sessions","agents","events","work-items","usage","usage-series","tools","overview","health","alerts"]}
+  info    i18n_missing             /title  A title has no text for one of the languages.
+nothing was staged

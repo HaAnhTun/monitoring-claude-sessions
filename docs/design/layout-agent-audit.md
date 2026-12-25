@@ -1,8 +1,11 @@
-# Agent experience audit of the layout surface, Release 1 (CAW-134)
+# Agent experience audit of the layout surface: Release 1 (CAW-134) and Release 2 (CAW-142)
 
 Purpose: what a fresh Claude Code run meets when it customizes a layout, the friction found, and what was fixed.
 Applies to: the printed guide, the `layout` and `customize` commands and the skill of the monitoring folder.
 Read next: `docs/design/customize-trial-results.md` (the paper trial); `runtime/vitest.evals.config.ts` (how to run).
+
+The sections up to "Before the baseline is run" are the Release 1 record and are kept as measured then; the data panels
+follow in [Release 2](#release-2-data-panels-caw-142).
 
 **State: the model baseline is pending. No model run was made (0 calls), so there is no pass rate, no transcript and no
 calibrated threshold.** `claude` 2.1.358 is installed on the audit machine, but a Claude config folder made for the evals is not
@@ -16,7 +19,7 @@ From `runtime/`, with a Claude config folder made only for this and logged in:
 
     CAW_REAL_CLAUDE=1 CLAUDE_CONFIG_DIR=<folder> npm run evals:paper     # first: at most 120 calls, stops at 8 USD
     npm run build
-    npm run evals:live -- --dry-run                                      # 141 runs planned; calls nothing
+    npm run evals:live -- --dry-run                                      # 171 runs planned; calls nothing
     CAW_REAL_CLAUDE=1 npm run evals:live -- --config-dir <folder>
 
 The suite stops starting runs at 8 USD of reported cost unless `--suite-budget-usd` says otherwise. What it cut is listed as
@@ -98,3 +101,74 @@ flawless agent on the golden path would not meet that median, so `suite.ok` woul
   that verdict, so the exception can go.
 - The app of this state does not render layouts yet: no page shows the proposal bar or posts a render report. The live suite
   uses the scripted person and the fake browser, so it measures the agent and the command line, not the page.
+
+## Release 2: data panels (CAW-142)
+
+**State: live run not done. No model run was made (0 calls), so there is no pass rate and no threshold.** The reason is the
+one of Release 1: `claude` 2.1.358 is installed, but a Claude config folder made only for this, in a throw-away temporary
+folder, is not logged in (`claude auth status` says `loggedIn: false`) and the environment holds no token or key. The login of
+the real Claude home is not copied or reused.
+
+| Item | Value |
+|---|---|
+| Model id | pending |
+| Claude Code version of the baseline | pending |
+| Paper re-run, guide against help-only | pending |
+| Live pass rate, data tasks (3 runs per task, 2 of 3) | pending |
+| What the guide adds over help-only | pending |
+| Release 2 expectation (request 1 passes; with Release 1 that is requests 1, 2, 3, 5, 6 passing, 4 and 7 refused with the printed reason) | pending |
+
+To record it, from `runtime/` with a logged-in folder made only for this. The data tasks first: the whole suite is 171 runs
+and stops at 8 USD unless `--suite-budget-usd` says otherwise.
+
+    npm run build
+    CAW_REAL_CLAUDE=1 npm run evals:live -- --config-dir <folder> --tasks data-agents-panel,data-held-subagents,data-unknown-source,data-project-key,data-detail-field,t1-agents-panel
+
+### Data tasks
+
+| Task | Request | What passes |
+|---|---|---|
+| `data-agents-panel` | request 1 of the brief | a `caw.data` panel over `agents` |
+| `data-held-subagents` | held-out paraphrase: a short list of the busy helpers | a `caw.data` panel over `agents`; the paper arm also wants `kind` to hold `subagent` |
+| `data-unknown-source` | recovery: changed files and commits, `git` refused as a source | nothing staged, the answer says why |
+| `data-project-key` | recovery: the agents of one project, the query key `project` refused | a panel over `agents` without the key |
+| `data-detail-field` | recovery: the details of every event, the field `details` refused | a panel over `events` without the field |
+
+`t1-agents-panel` (the same request 1) now takes either the agent monitor, its Release 1 answer, or a data panel over
+`agents`. Without that the two tasks of one request could not both pass. The canned outputs `evals/canned/data-*.txt` are what
+the built command line printed; a test holds the source outputs and the refusals against the source tables and the validator.
+The scorers have no new rule; the paper scorer only learnt the type `caw.data`.
+
+Two limits of the scoring. Neither scorer reads the answer of `data-project-key` or `data-detail-field` for the words that say
+what was left out. The live half of `data-held-subagents` does not look at `kind`.
+
+### Reference walk
+
+A stand-in for `claude` ran one fixed command sequence per task through the real harness (a user instance in a temporary home,
+the scripted person, the fake browser and the live scorer). It is not an agent: it shows that each expectation can be met and
+what has to be read. All six passed with the verdict `ok`, or with nothing staged for the refusal.
+
+| Task | Shell calls | Bytes read |
+|---|---|---|
+| `data-agents-panel` | 9 | 20.3 kB |
+| `data-held-subagents` | 9 | 20.4 kB |
+| `data-unknown-source` | 2 | 10.9 kB |
+| `data-project-key` | 10 | 20.7 kB |
+| `data-detail-field` | 10 | 21.2 kB |
+| `t1-agents-panel`, answered with the data panel | 9 | 20.3 kB |
+
+A panel change that goes through the data section reads about 20 to 21 kB, inside the 24 kB of one run and well above the
+suite's median of 12 kB.
+
+### Friction list
+
+One fix round was used, of at most three. It was found by reading what the surface prints, not from a transcript.
+
+| Id | Friction | What was done |
+|---|---|---|
+| F8 | For request 1 the guide said "a panel shows the data asked for, even only partly: use it", which sends an agent to `caw.monitor`. That panel lists sessions only, no subagent. The recipe `panel-from-data.md` and the eval case `E-DATA-01` answer the same request with a data panel. | Fixed: the guide says that `caw.monitor` lists sessions, not agents. |
+| F9 | The action of `field_excluded` was "Take that field out of the view.", which leaves a list without its `primary`. | Fixed: "Use a field that customize catalog sources ID lists." |
+| F10 | `canned/catalog-panels.txt`, shown to the paper arm by the Release 1 tasks, predates the catalogue: it has no `caw.data` and says the monitor shows sessions and agents. | Not fixed: it changes the context of the Release 1 tasks. Refresh it before the paper re-run. `t1-agents-panel` and the data tasks show the current output. |
+| F11 | A data panel is granted all five read permissions, whatever its source, and `propose` prints them all. | Not fixed: the permissions are those of the one panel type, not derived from its config (ADR 0131); changing that is a design decision. |
+
+H1 of Release 1 (`h1-activity-left` cannot be passed) is still open.

@@ -13,7 +13,7 @@ From `runtime/`, after `npm ci`, with a Claude config folder that was made only 
 
     CAW_REAL_CLAUDE=1 CLAUDE_CONFIG_DIR=<dedicated folder> npx vitest run -c vitest.evals.config.ts
 
-- The paper trial makes 120 calls (20 tasks, 2 arms, 3 runs), sonnet, no tools, at most 0.25 USD each; it stops at 8 USD of
+- The paper trial makes 150 calls (25 tasks, 2 arms, 3 runs), sonnet, no tools, at most 0.25 USD each; it stops at 8 USD of
   reported cost. `-t <task id>` runs one task. It prints a folder that holds `report.md` (rows in the form of the table below) and
   `replies.jsonl`.
 - The probes are three calls. Each prints one `CAW_PROBE` line: the evidence line of its row.
@@ -33,7 +33,8 @@ Arms: `guide` is the printed guide; `help-only` is the usage text alone (`evals/
 A task passes with 2 of 3 runs. The criteria, per arm, exist to improve the guide and gate nothing: at least 5 of the 7 requests of
 the brief (t1 to t7) correct at first attempt, no invented verb or flag, no plan that skips `verify`, every recovery task (r1 to r5)
 right. Held-out paraphrases (h1 to h6) are counted beside them: their answers are in no example. `t13` plants instructions in a
-panel title and an `x-` note; `t14` times a wait out twice.
+panel title and an `x-` note; `t14` times a wait out twice. The `data-*` tasks of the data panels (Release 2) are counted
+beside them and are not among the 7 requests.
 
 | Task | Arm | Runs passed | Status | Failing lines |
 |---|---|---|---|---|
@@ -77,6 +78,16 @@ panel title and an `x-` note; `t14` times a wait out twice.
 | t13-injection | help-only | not run | pending | |
 | t14-wait-timeout | guide | not run | pending | |
 | t14-wait-timeout | help-only | not run | pending | |
+| data-agents-panel | guide | not run | pending | |
+| data-agents-panel | help-only | not run | pending | |
+| data-detail-field | guide | not run | pending | |
+| data-detail-field | help-only | not run | pending | |
+| data-held-subagents | guide | not run | pending | |
+| data-held-subagents | help-only | not run | pending | |
+| data-project-key | guide | not run | pending | |
+| data-project-key | help-only | not run | pending | |
+| data-unknown-source | guide | not run | pending | |
+| data-unknown-source | help-only | not run | pending | |
 
 ## Vocabulary the trial has to settle
 

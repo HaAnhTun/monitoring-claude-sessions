@@ -1,0 +1,5 @@
+caw.data  Data panel   custom  available  instances many
+  A table, a list or figures over one data source of the monitor, set up in the layout.
+  size min 280x160, compact below 420   reads monitor.read.sessions, monitor.read.events, monitor.read.usage, monitor.read.health, monitor.read.work-items
+  add  {"op":"add","use":"caw.data","beside":"terminal","side":"bottom","config":{"source":"agents","query":{"state":"active","limit":20},"view":{"kind":"table","columns":[{"field":"label","render":"text","title":"Agent","link":{"session":"sessionId"}},{"field":"kind","render":"badge","title":"Kind"},{"field":"state.state","render":"state","title":"State"},{"field":"lastActivityAt","render":"relative-time","title":"Last activity"},{"field":"usage.total","render":"tokens","title":"Tokens"}]},"empty":"No agent is active"}}
+  set  {"op":"set","panel":"<instance id>","config":{"refreshSeconds":30}}

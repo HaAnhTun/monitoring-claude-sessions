@@ -1,0 +1,25 @@
+agents (D2: may carry prompt text), route listAgents
+main agents, subagents and workflow agents with their state and tokens
+rows: items, key id, at most 100
+query:
+  state: list of running|working|waiting_input|waiting_tool|waiting_agent|turn_ended|completed|failed|stale|unknown|active
+  kind: list of main|subagent|workflow_agent|teammate|internal
+  hasErrors: true or false
+  range: 1h|6h|24h|7d|30d|all
+  sort: lastActivity|started
+  dir: asc|desc
+  limit: int 1 to 100, default 50
+  includeInternal: true or false
+  q: text of 2 to 200 characters
+row fields (? can be empty):
+  id, sessionId (session link): id
+  label, workflow.name?: text
+  kind: enum main|subagent|workflow_agent|teammate|internal
+  depth, toolCallCount, errorCount: int
+  agentType?, model?, workflow.phase?: string
+  startedAt, lastActivityAt, endedAt?, state.since?: iso
+  state.state: state
+  state.presence: enum open|ended|unknown
+  state.waitReason?: enum user|permission|elicitation|agent_input|idle_prompt
+  usage.input?, usage.output?, usage.cacheCreation?, usage.cacheRead?, usage.total?: tokens
+  requestShape?: enum foreground|background

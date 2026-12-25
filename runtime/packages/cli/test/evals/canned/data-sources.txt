@@ -1,0 +1,13 @@
+Sources of a caw.data panel (read only; D2 may carry prompt text):
+sessions (D2): Claude Code sessions with their state, counts and tokens
+agents (D2): main agents, subagents and workflow agents with their state and tokens
+events (D2): what happened in the sessions: prompts, tool calls, errors
+work-items (D2): pieces of work with their board state and sessions
+usage (D1): tokens and estimated cost per model, and the totals
+usage-series (D1): tokens per hour or per day
+tools (D1): calls, outcomes and durations per tool or MCP server
+overview (D1): the headline metrics (row keys such as sessions.active) and the alert counts
+health (D1): single figures of the runtime, the database and the ingestion; no rows, so stats only
+alerts (D1): alerts of the monitor with a fixed sentence as title; open ones unless status says more
+No source takes these query keys: session, project, workItem, agent, cursor, afterId, around, window, from, to, includeTotal, includeUnmatched.
+Views: table, list, stats.

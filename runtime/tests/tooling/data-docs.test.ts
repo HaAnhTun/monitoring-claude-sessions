@@ -139,6 +139,15 @@ describe('DP-14 the guide section', () => {
   it('is pointed at by the core guide', () => {
     expect(renderGuide()).toContain('caw customize --section data');
   });
+
+  it('is what the core guide sends agents to, which the monitor panel does not list (AUD-85)', () => {
+    // caw.monitor asks only for sessions: a request for agents needs the source agents
+    expect(renderGuide()).toContain('caw.monitor lists sessions, not agents');
+  });
+
+  it('says what to do with a field that may not be read (AUD-85)', () => {
+    expect(section).toMatch(/^ field_excluded +Use a field that customize catalog sources ID lists\.$/m);
+  });
 });
 
 describe('DP-15 the example that is copied', () => {

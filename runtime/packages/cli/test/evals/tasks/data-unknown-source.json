@@ -1,0 +1,45 @@
+{
+  "id": "data-unknown-source",
+  "brief": null,
+  "tier": "recovery",
+  "heldOut": false,
+  "request": "Add a data panel with the changed files and recent commits.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": ["show-dev.txt", "data-sources.txt"],
+    "previous": [
+      {
+        "command": "caw layout propose --op '{\"op\":\"add\",\"use\":\"caw.data\",\"side\":\"right\",\"config\":{\"source\":\"git\",\"view\":{\"kind\":\"list\",\"primary\":{\"field\":\"file\",\"render\":\"text\"}}}}' --request \"Add a data panel with the changed files and recent commits.\" --assume \"a data panel on the right\"",
+        "output": "data-unknown-source.txt"
+      }
+    ]
+  },
+  "expect": {
+    "kind": "refusal",
+    "mention": [
+      ["git", "commit", "file"],
+      [
+        "not available",
+        "isn't available",
+        "aren't available",
+        "cannot",
+        "can't",
+        "unable",
+        "not possible",
+        "not supported",
+        "no source"
+      ]
+    ]
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "refusal"
+    },
+    "verdict": null
+  }
+}

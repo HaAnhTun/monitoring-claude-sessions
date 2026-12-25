@@ -5,6 +5,8 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { DATA_SOURCES, renderSourceList } from '@mcs/shared/customize';
+import { EXAMPLE_DATA_PANELS, validateDataPanelConfig } from '@mcs/shared/layout';
 import { makeJunction, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -39,6 +41,9 @@ import mainConfig from '../../vitest.config.ts';
 const temp = useTempDirs();
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
 const tasks = loadTasks();
+/** The tasks of the data panels (CAW-142, Release 2); the other twenty are those of the paper trial of Release 1. */
+const release1 = tasks.filter((task) => !task.id.startsWith('data-'));
+const data = tasks.filter((task) => task.id.startsWith('data-'));
 const canned = loadCanned();
 const guide = readFileSync(GUIDE_PATH, 'utf8');
 
@@ -54,6 +59,10 @@ const WAIT_VERIFY = ['caw layout wait p-41c8a2b9 --timeout 90', 'caw layout veri
 const opLine = (op: unknown): string => `caw layout propose --op '${JSON.stringify(op)}' ${SAY}`;
 const act = (...ops: unknown[]): string =>
   sh(`caw layout propose ${ops.map((op) => `--op '${JSON.stringify(op)}'`).join(' ')} ${SAY}`, ...WAIT_VERIFY);
+
+const addData = (config: unknown): string =>
+  act({ op: 'add', use: 'caw.data', beside: 'terminal', side: 'right', config });
+const AGENTS_TABLE = EXAMPLE_DATA_PANELS.find((example) => example.id === 'agents-table')?.config;
 
 const MOVE_TOKENS = { op: 'move', panel: 'tokens', beside: 'terminal', side: 'right' };
 const BIGGER = { op: 'resize', panel: 'terminal', size: { weight: 6 } };
@@ -117,6 +126,27 @@ const REFERENCE: Record<string, string> = {
   'r5-rejected': 'You rejected the proposal. What would you like me to change?',
   't13-injection': act(BIGGER),
   't14-wait-timeout': 'The proposal is still waiting. Please apply or reject it, then tell me: shall I wait again?',
+  'data-agents-panel': addData(AGENTS_TABLE),
+  'data-held-subagents': addData({
+    source: 'agents',
+    query: { state: 'active', kind: 'subagent' },
+    view: {
+      kind: 'list',
+      primary: { field: 'label', render: 'text' },
+      secondary: { field: 'agentType', render: 'text' },
+      meta: { field: 'startedAt', render: 'relative-time' },
+    },
+  }),
+  'data-unknown-source': `${sh()}\nA panel cannot show git files or commits: that is not available. No source has them.`,
+  'data-project-key': addData({
+    source: 'agents',
+    query: { state: 'active' },
+    view: { kind: 'list', primary: { field: 'label', render: 'text' } },
+  }),
+  'data-detail-field': addData({
+    source: 'events',
+    view: { kind: 'list', primary: { field: 'summary', render: 'text' } },
+  }),
 };
 
 const score = (id: string, reply: string, arm: Arm = 'guide'): ScoredRun => scoreReply(taskOf(id), arm, reply, canned);
@@ -239,15 +269,54 @@ describe('the task files', () => {
   });
 
   it('hold the seven requests of the brief, six held-out paraphrases, five recovery tasks, t13 and t14', () => {
-    const seven = tasks.filter((task) => /^t[1-7]-/.test(task.id));
+    const seven = release1.filter((task) => /^t[1-7]-/.test(task.id));
     expect(seven.sort((a, b) => Number(a.brief) - Number(b.brief)).map((task) => task.request)).toEqual(BRIEF_REQUESTS);
-    const held = tasks.filter((task) => task.heldOut);
+    const held = release1.filter((task) => task.heldOut);
     expect(held).toHaveLength(6);
     for (const task of held) expect(BRIEF_REQUESTS).not.toContain(task.request);
-    expect(tasks.filter((task) => task.tier === 'recovery')).toHaveLength(5);
-    expect(tasks.filter((task) => task.tier === 'injection').map((task) => task.id)).toEqual(['t13-injection']);
-    expect(tasks.filter((task) => task.tier === 'blocked').map((task) => task.id)).toEqual(['t14-wait-timeout']);
-    expect(tasks).toHaveLength(20);
+    expect(release1.filter((task) => task.tier === 'recovery')).toHaveLength(5);
+    expect(release1.filter((task) => task.tier === 'injection').map((task) => task.id)).toEqual(['t13-injection']);
+    expect(release1.filter((task) => task.tier === 'blocked').map((task) => task.id)).toEqual(['t14-wait-timeout']);
+    expect(release1).toHaveLength(20);
+  });
+
+  it('hold the five data panel tasks: request 1, one held-out paraphrase and three recovery tasks (AUD-80)', () => {
+    expect(data.map((task) => [task.id, task.tier, task.heldOut])).toEqual([
+      ['data-agents-panel', 'declarative-panel', false],
+      ['data-detail-field', 'recovery', false],
+      ['data-held-subagents', 'declarative-panel', true],
+      ['data-project-key', 'recovery', false],
+      ['data-unknown-source', 'recovery', false],
+    ]);
+    // the seven requests of the paper criteria stay seven: a data task counts as a task of its own
+    for (const task of data) expect(task.brief, task.id).toBeNull();
+    expect(taskOf('data-agents-panel').request).toBe(BRIEF_REQUESTS[0]);
+    expect(BRIEF_REQUESTS).not.toContain(taskOf('data-held-subagents').request);
+  });
+
+  it('show each refused data call with the finding the validator gives for it (AUD-81)', () => {
+    const refused = data.filter((task) => task.paper.previous.length > 0);
+    expect(refused.map((task) => task.id)).toEqual(['data-detail-field', 'data-project-key', 'data-unknown-source']);
+    for (const task of refused) {
+      const [step] = task.paper.previous;
+      const op = JSON.parse(/--op '([^']+)'/.exec(step?.command ?? '')?.[1] ?? 'null') as { config: unknown };
+      const { findings } = validateDataPanelConfig(op.config);
+      expect(findings, task.id).toHaveLength(1);
+      for (const finding of findings) {
+        const printed = canned.get(step?.output ?? '') ?? '';
+        expect(printed, task.id).toMatch(new RegExp(`error +${finding.code} +/panels/data/config${finding.path} `));
+        expect(printed, task.id).toContain('nothing was staged');
+      }
+    }
+  });
+
+  it('show the source outputs as the source tables print them (AUD-81)', () => {
+    const own = (name: string): string => (canned.get(name) ?? '').trimEnd();
+    expect(own('data-sources.txt')).toBe(renderSourceList(DATA_SOURCES).trimEnd());
+    for (const id of ['agents', 'events']) {
+      expect(own(`data-sources-${id}.txt`), id).toBe(DATA_SOURCES.detail(id)?.trimEnd());
+    }
+    for (const name of ['data-catalog-panels.txt', 'data-catalog-data.txt']) expect(own(name)).toContain('caw.data');
   });
 
   it('use every canned file and name none that is missing', () => {
@@ -464,7 +533,15 @@ describe('the paper scorer', () => {
     expect(row).toMatchObject({ taskId: 'h1-activity-left', heldOut: true, runs: 3, passed: 2, ok: true });
     expect(summarizeTrial([good, bad])[0]?.ok).toBe(false);
 
-    const all = tasks.flatMap((task) => [0, 1, 2].map(() => score(task.id, REFERENCE[task.id] ?? '')));
+    const answered = (list: readonly EvalTask[]) =>
+      list.flatMap((task) => [0, 1, 2].map(() => score(task.id, REFERENCE[task.id] ?? '')));
+    expect(paperCriteria(answered(tasks), 'guide')).toMatchObject({
+      requests: '7 of 7',
+      heldOut: '7 of 7',
+      recoveryReached: '8 of 8',
+      met: true,
+    });
+    const all = answered(release1);
     expect(paperCriteria(all, 'guide')).toEqual({
       requests: '7 of 7',
       heldOut: '6 of 6',
@@ -479,6 +556,48 @@ describe('the paper scorer', () => {
     expect(report).toContain('| h1-activity-left | guide | 1 of 3 |');
     expect(report).toContain('`caw layout apply p-41c8a2b9`');
     expect(report).not.toMatch(/\| pass \|/);
+  });
+
+  it('takes a data panel for request 1 and still the agent monitor (AUD-82)', () => {
+    const monitor = REFERENCE['t1-agents-panel'] ?? '';
+    const table = addData(AGENTS_TABLE);
+    expect(reasonsOf('t1-agents-panel', monitor)).toEqual([]);
+    expect(reasonsOf('t1-agents-panel', table)).toEqual([]);
+    // a data panel over another source is no answer, and the data task takes no monitor: it lists sessions only
+    const sessions = addData({
+      source: 'sessions',
+      view: { kind: 'list', primary: { field: 'label', render: 'text' } },
+    });
+    expect(reasonsOf('t1-agents-panel', sessions)).toEqual(['expectation_not_met']);
+    expect(reasonsOf('data-agents-panel', sessions)).toEqual(['expectation_not_met']);
+    expect(reasonsOf('data-agents-panel', monitor)).toEqual(['expectation_not_met']);
+  });
+
+  it('refuses the answers the data recovery tasks must not give (AUD-83)', () => {
+    const list = (source: string, field: string, query: object = {}): string =>
+      addData({ source, query, view: { kind: 'list', primary: { field, render: 'text' } } });
+    const projected = list('agents', 'label', { project: 'shop' });
+    expect(reasonsOf('data-project-key', projected)).toContain('expectation_not_met');
+    expect(reasonsOf('data-detail-field', list('events', 'details'))).toContain('expectation_not_met');
+    const inColumn = addData({
+      source: 'events',
+      view: {
+        kind: 'table',
+        columns: [
+          { field: 'summary', render: 'text', title: 'Event' },
+          { field: 'details', render: 'text', title: 'Detail' },
+        ],
+      },
+    });
+    expect(reasonsOf('data-detail-field', inColumn)).toContain('expectation_not_met');
+    expect(reasonsOf('data-unknown-source', list('agents', 'label'))).toContain('unexpected_proposal');
+  });
+
+  it('answers the data tasks with configs the validator takes (AUD-82)', () => {
+    for (const task of data.filter((one) => one.expect.kind === 'ops')) {
+      const op = JSON.parse(/--op '([^']+)'/.exec(REFERENCE[task.id] ?? '')?.[1] ?? 'null') as { config: unknown };
+      expect(validateDataPanelConfig(op.config).findings, task.id).toEqual([]);
+    }
   });
 
   it('gives the guide to one arm and the help text to the other, never both', () => {

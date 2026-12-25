@@ -1,0 +1,21 @@
+events (D2: may carry prompt text), route listEvents
+what happened in the sessions: prompts, tool calls, errors
+rows: items, key id, at most 100
+query:
+  category: list of lifecycle|prompt|tool|agent|notification|compaction|error|ingest
+  severity: list of info|warning|error
+  type: list of session.start|session.end|prompt.submit|prompt.queued|assistant.message|assistant.thinking|tool.call|tool.result|tool.failure|tool.batch|permission.request|permission.denied|notification.sent|agent.start|agent.stop|agent.final|agent.notification|turn.stop|turn.failure|turn.duration|turn.interrupt|api.error|context.compact|model.switch|cwd.change|task.created|task.completed|teammate.idle|system.info|hook.handler_error|hook.unknown|monitor.gap|monitor.reconcile
+  range: 1h|6h|24h|7d
+  dir: asc|desc
+  limit: int 1 to 100, default 100
+row fields (? can be empty):
+  id, sessionId (session link): id
+  sessionLabel, agentLabel?, summary: text
+  at: iso
+  type: enum session.start|session.end|prompt.submit|prompt.queued|assistant.message|assistant.thinking|tool.call|tool.result|tool.failure|tool.batch|permission.request|permission.denied|notification.sent|agent.start|agent.stop|agent.final|agent.notification|turn.stop|turn.failure|turn.duration|turn.interrupt|api.error|context.compact|model.switch|cwd.change|task.created|task.completed|teammate.idle|system.info|hook.handler_error|hook.unknown|monitor.gap|monitor.reconcile
+  category: enum lifecycle|prompt|tool|agent|notification|compaction|error|ingest
+  severity: enum info|warning|error
+  toolName?: string
+  toolStatus?: enum pending|succeeded|failed|denied|interrupted|unknown
+  durationMs?: ms
+  source: enum hook|transcript|monitor

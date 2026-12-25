@@ -1,0 +1,5 @@
+proposal: 1 error, 0 warnings, 1 info
+  error   field_excluded           /panels/data/config/view/primary/field  "details" of source events may not be read
+          hint {"source":"events","reason":"free key and value detail of the record"}
+  info    i18n_missing             /title  A title has no text for one of the languages.
+nothing was staged

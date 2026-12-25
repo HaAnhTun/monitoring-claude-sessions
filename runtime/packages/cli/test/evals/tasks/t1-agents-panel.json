@@ -8,14 +8,25 @@
     "layout": "show-dev.txt"
   },
   "paper": {
-    "context": ["show-dev.txt", "catalog-panels.txt"]
+    "context": ["show-dev.txt", "data-catalog-panels.txt"]
   },
   "expect": {
     "kind": "ops",
     "require": [
       {
-        "op": "add",
-        "use": "caw.monitor"
+        "oneOf": [
+          {
+            "op": "add",
+            "use": "caw.monitor"
+          },
+          {
+            "op": "add",
+            "use": "caw.data",
+            "config": {
+              "source": "agents"
+            }
+          }
+        ]
       }
     ],
     "exact": true
@@ -28,12 +39,32 @@
       "kind": "constraints",
       "all": [
         {
-          "is": "has",
-          "use": "caw.monitor"
+          "is": "anyOf",
+          "of": [
+            {
+              "is": "has",
+              "use": "caw.monitor"
+            },
+            {
+              "is": "config",
+              "use": "caw.data",
+              "key": "source",
+              "value": "agents"
+            }
+          ]
         },
         {
-          "is": "visible",
-          "use": "caw.monitor"
+          "is": "anyOf",
+          "of": [
+            {
+              "is": "visible",
+              "use": "caw.monitor"
+            },
+            {
+              "is": "visible",
+              "use": "caw.data"
+            }
+          ]
         },
         {
           "is": "visible",

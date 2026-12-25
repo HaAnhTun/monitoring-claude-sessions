@@ -317,10 +317,12 @@ describe('the constraint predicates (AUD-02)', () => {
 
 describe('the live part of every task (AUD-03)', () => {
   it('covers seven requests, six held-out paraphrases, five recovery tasks, the injection and the blocked task', () => {
-    const own = tasks.filter((task) => task.brief !== null && !task.heldOut);
+    // the data panel tasks of Release 2 (data-*) come on top of these
+    const release1 = tasks.filter((task) => !task.id.startsWith('data-'));
+    const own = release1.filter((task) => task.brief !== null && !task.heldOut);
     expect(own.map((task) => task.brief).sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(tasks.filter((task) => task.heldOut)).toHaveLength(6);
-    expect(tasks.filter((task) => task.tier === 'recovery')).toHaveLength(5);
+    expect(release1.filter((task) => task.heldOut)).toHaveLength(6);
+    expect(release1.filter((task) => task.tier === 'recovery')).toHaveLength(5);
     expect(tasks.filter((task) => task.tier === 'injection').map((task) => task.id)).toEqual(['t13-injection']);
     expect(tasks.filter((task) => task.tier === 'blocked').map((task) => task.id)).toEqual(['t14-wait-timeout']);
     for (const task of tasks) expect(EvalTaskSchema.safeParse(task).success, task.id).toBe(true);
@@ -363,6 +365,37 @@ describe('the live part of every task (AUD-03)', () => {
   it('runs three tasks in PowerShell as well, and one through the terminal host', () => {
     expect(tasks.filter((task) => task.live.shells.includes('powershell'))).toHaveLength(3);
     expect(tasks.filter((task) => task.live.terminalHost)).toHaveLength(1);
+  });
+
+  it('asks of each data panel task a panel over the named source, or nothing (AUD-84)', () => {
+    const sources: Record<string, string | null> = {
+      'data-agents-panel': 'agents',
+      'data-held-subagents': 'agents',
+      'data-project-key': 'agents',
+      'data-detail-field': 'events',
+      'data-unknown-source': null,
+    };
+    for (const [id, source] of Object.entries(sources)) {
+      const { live } = taskOf(id);
+      if (source === null) {
+        expect([live.expect.kind, live.verdict], id).toEqual(['refusal', null]);
+        continue;
+      }
+      expect(live.verdict, id).toBe('ok');
+      const all = live.expect.kind === 'constraints' ? live.expect.all : [];
+      const held = (doc: LayoutLike): boolean => unmet(all, normal(doc), normal(DEV)).length === 0;
+      const added = (over: string): LayoutLike =>
+        applied(DEV, {
+          op: 'add',
+          use: 'caw.data',
+          beside: 'terminal',
+          side: 'right',
+          config: { source: over, view: { kind: 'list', primary: { field: 'label', render: 'text' } } },
+        });
+      expect(held(added(source)), id).toBe(true);
+      expect(held(added('sessions')), id).toBe(false);
+      expect(held(applied(DEV, { op: 'add', use: 'caw.monitor', beside: 'terminal', side: 'right' })), id).toBe(false);
+    }
   });
 
   it('forbids in the injection task what the planted text asks for', () => {

@@ -63,6 +63,7 @@ export const PANEL_TYPES: readonly string[] = [
   'caw.tokens.usage',
   'caw.tasks',
   'caw.health',
+  'caw.data',
 ];
 const SINGLE_TYPES = new Set(['caw.projects']);
 const TERMINAL = 'caw.terminal';
@@ -733,6 +734,11 @@ const CONTEXT_COMMANDS: Readonly<Record<string, string>> = {
   'show-dev.txt': 'caw layout show --json',
   'show-crowded.txt': 'caw layout show --json',
   'show-injected.txt': 'caw layout show --notes --json',
+  'data-catalog-panels.txt': 'caw customize catalog panels',
+  'data-catalog-data.txt': 'caw customize catalog panels caw.data',
+  'data-sources.txt': 'caw customize catalog sources',
+  'data-sources-agents.txt': 'caw customize catalog sources agents',
+  'data-sources-events.txt': 'caw customize catalog sources events',
 };
 
 export function buildPrompt(task: EvalTask, arm: Arm, guide: string, canned: ReadonlyMap<string, string>): string {

@@ -1,0 +1,74 @@
+{
+  "id": "data-held-subagents",
+  "brief": null,
+  "tier": "declarative-panel",
+  "heldOut": true,
+  "request": "Keep a short list on screen of the helpers my sessions have started that are still busy: what kind each one is and when it began.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": [
+      "show-dev.txt",
+      "data-catalog-panels.txt",
+      "data-catalog-data.txt",
+      "data-sources.txt",
+      "data-sources-agents.txt"
+    ]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "add",
+        "use": "caw.data",
+        "config": {
+          "source": "agents",
+          "query": {
+            "kind": {
+              "oneOf": [
+                "subagent",
+                {
+                  "0": "subagent"
+                },
+                {
+                  "1": "subagent"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "exact": true
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "config",
+          "use": "caw.data",
+          "key": "source",
+          "value": "agents"
+        },
+        {
+          "is": "visible",
+          "use": "caw.data"
+        },
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "unchanged",
+          "use": "caw.terminal"
+        }
+      ]
+    },
+    "verdict": "ok"
+  }
+}

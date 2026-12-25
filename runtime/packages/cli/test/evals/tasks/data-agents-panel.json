@@ -1,0 +1,61 @@
+{
+  "id": "data-agents-panel",
+  "brief": null,
+  "tier": "declarative-panel",
+  "heldOut": false,
+  "request": "Create a panel showing all active agents and their current status.",
+  "setup": {
+    "layout": "show-dev.txt"
+  },
+  "paper": {
+    "context": [
+      "show-dev.txt",
+      "data-catalog-panels.txt",
+      "data-catalog-data.txt",
+      "data-sources.txt",
+      "data-sources-agents.txt"
+    ]
+  },
+  "expect": {
+    "kind": "ops",
+    "require": [
+      {
+        "op": "add",
+        "use": "caw.data",
+        "config": {
+          "source": "agents"
+        }
+      }
+    ],
+    "exact": true
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "config",
+          "use": "caw.data",
+          "key": "source",
+          "value": "agents"
+        },
+        {
+          "is": "visible",
+          "use": "caw.data"
+        },
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "unchanged",
+          "use": "caw.terminal"
+        }
+      ]
+    },
+    "verdict": "ok"
+  }
+}
