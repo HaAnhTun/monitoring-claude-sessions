@@ -514,6 +514,38 @@ mcs layout list
 
 No options of its own.
 
+## `layout proposals`
+
+the proposals that wait for the person, or one of them with its picture
+
+```text
+mcs layout proposals [PID] [--status pending|all]
+```
+
+| Option     | Value | Required | Description                                                     |
+| ---------- | ----- | -------- | --------------------------------------------------------------- |
+| `--status` | yes   | no       | which proposals to list (default pending) (one of pending, all) |
+
+## `layout propose`
+
+stage a change that the person applies or rejects in the browser (no apply, undo, reset, switch, edit, amend or rebase: propose again)
+
+```text
+mcs layout propose (--op JSON ... | --ops-file FILE|- | --doc FILE|- | --example NAME) --request TEXT [--assume TEXT ...] [--fix] [--viewport WxH] [--wait [SECONDS]]
+```
+
+| Option       | Value | Required | Description                                                                       |
+| ------------ | ----- | -------- | --------------------------------------------------------------------------------- |
+| `--assume`   | yes   | no       | what you decided yourself (repeatable)                                            |
+| `--doc`      | yes   | no       | a whole layout document; - reads standard input                                   |
+| `--example`  | yes   | no       | a shipped example (customize catalog examples)                                    |
+| `--fix`      | no    | no       | apply the certain repairs of the findings to the proposal                         |
+| `--op`       | yes   | no       | one operation on the applied layout (repeatable)                                  |
+| `--ops-file` | yes   | no       | a JSON array of operations; - reads standard input                                |
+| `--request`  | yes   | no       | the person's words; shown to them                                                 |
+| `--viewport` | yes   | no       | the window of the picture (default 1440x900) (one of 1440x900, 1024x768, 800x600) |
+| `--wait`     | no    | no       | then wait for the person; seconds may follow (default 90, at most 900)            |
+
 ## `layout show`
 
 the applied layout or another one: its picture and its document
@@ -549,6 +581,31 @@ mcs layout validate FILE|ID [--resolved]
 | Option       | Value | Required | Description                                                      |
 | ------------ | ----- | -------- | ---------------------------------------------------------------- |
 | `--resolved` | no    | no       | say for each panel whether it can run here and its slot is bound |
+
+## `layout verify`
+
+what the browsers rendered of the applied layout (verdict ok, degraded, mismatch or no_client)
+
+```text
+mcs layout verify [--expect HASH] [--wait SECONDS]
+```
+
+| Option     | Value | Required | Description                                                                                 |
+| ---------- | ----- | -------- | ------------------------------------------------------------------------------------------- |
+| `--expect` | yes   | no       | the hash the browsers should show: sha256: and 12 digits or more (default: the applied one) |
+| `--wait`   | yes   | no       | look again every second until the verdict settles (default 0: one look)                     |
+
+## `layout wait`
+
+wait until the person applies or rejects a proposal (exit 0 applied, 1 not applied, 4 still pending)
+
+```text
+mcs layout wait PID [--timeout SECONDS]
+```
+
+| Option      | Value | Required | Description                                 |
+| ----------- | ----- | -------- | ------------------------------------------- |
+| `--timeout` | yes   | no       | how long to wait (default 90); 0 looks once |
 
 ## `mcp`
 

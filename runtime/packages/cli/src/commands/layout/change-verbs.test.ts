@@ -331,6 +331,31 @@ describe('layout propose: what is staged', () => {
     expect(result.exitCode).toBe(4);
   });
 
+  it('keeps the proposal it staged when the app stops under the wait', async () => {
+    const { clock, sleep } = timing();
+    let running = true;
+    const fake = fakeLayoutOps({ ...staged(), reads: [proposalOf()] });
+    const command = makeProposeCommand(
+      { ...fake, instance: () => Promise.resolve(running ? RUNNING : STOPPED) },
+      {
+        sleep: (ms) => {
+          running = false;
+          return sleep(ms);
+        },
+      },
+    );
+    const context = contextOf({ strings: { op: TITLE, ...WORDS }, flags: ['wait'], positionals: ['2'], clock });
+    const result = await command.run(context);
+    const data = checked(command, result, LayoutStageDataSchema);
+    expect(data).toMatchObject({ staged: true, proposal: { id: ID }, wait: null });
+    expect(data.next).toBe(`mcs layout wait ${ID} --timeout 90`);
+    expect(textOf(result)).toContain(`proposal ${ID}  pending`);
+    expect(textOf(result)).toContain(`next:    mcs layout wait ${ID} --timeout 90`);
+    expect(result.warnings?.join(' ')).toContain('the app is not running');
+    expect(result.warnings?.join(' ')).toContain('start --no-open');
+    expect(result.exitCode).toBe(1);
+  });
+
   it('keeps the proposal it staged when nobody can decide', async () => {
     const { data, result } = await propose(
       { ...staged(), instance: STOPPED },

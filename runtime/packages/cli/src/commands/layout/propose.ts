@@ -197,20 +197,25 @@ export function makeProposeCommand(ops: LayoutOps = REAL_LAYOUT_OPS, deps: Propo
 
       let wait: LayoutWaitData | null = null;
       let exitCode: 0 | 1 | 4 = 0;
+      // the proposal is staged all the same, so a wait that cannot run or fails keeps the result, and its id is printed
       if (waitSeconds !== null && instance.running) {
         const timing = { clock: ctx.op.clock, sleep: deps.sleep ?? sleepFor };
-        const decision = await waitForDecision(ops, ctx.op, proposal.id, waitSeconds * 1_000, timing);
-        wait = waitDataOf(decision);
-        exitCode = waitExitCodeOf(decision.status);
-        text.push(...renderWait(wait));
-      } else {
-        text.push(`next:    ${next}   (the person applies or rejects it in the browser)`);
-        if (waitSeconds !== null) {
-          // the proposal is staged all the same, so its id is printed
-          warnings.push('not waiting: the app is not running, so nobody can apply or reject the proposal');
+        try {
+          const decision = await waitForDecision(ops, ctx.op, proposal.id, waitSeconds * 1_000, timing);
+          wait = waitDataOf(decision);
+          exitCode = waitExitCodeOf(decision.status);
+        } catch (error) {
+          if (!(error instanceof McsError)) throw error;
+          const hint = error.hint === undefined ? '' : ` (${error.hint})`;
+          warnings.push(`stopped waiting: ${error.message}${hint}`);
           exitCode = 1;
         }
+      } else if (waitSeconds !== null) {
+        warnings.push('not waiting: the app is not running, so nobody can apply or reject the proposal');
+        exitCode = 1;
       }
+      if (wait === null) text.push(`next:    ${next}   (the person applies or rejects it in the browser)`);
+      else text.push(...renderWait(wait));
       const data: LayoutStageData = {
         staged: true,
         unchanged: false,
