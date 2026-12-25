@@ -12,9 +12,6 @@ const RUNTIME = join(REPO, 'runtime');
 const SKILLDIR = skillFolder();
 const SKILL_NAME = basename(SKILLDIR);
 
-/** Files `SKILL.md` may reference before the work packages that create them land (none left since the launcher, WP-21). */
-const PENDING: readonly string[] = [];
-
 /** The fixed top-level file set of the committed bundle (ADR 0062 item 1, ADR 0063, `native/` of ADR 0082). */
 const BUNDLE_ENTRIES = [
   '.mcs-build.json',
@@ -245,7 +242,6 @@ describe('SKILL.md', () => {
     expect(refs.length).toBeGreaterThan(0);
     for (const ref of refs) {
       expect(ref.split('/'), ref).not.toContain('..');
-      if (PENDING.some((p) => ref === p || (p.endsWith('/') && ref.startsWith(p)))) continue;
       expect(existsSync(join(SKILLDIR, ref)), ref).toBe(true);
     }
     expect(text).not.toContain('${CLAUDE_PLUGIN_ROOT}');
@@ -410,6 +406,8 @@ describe('the reference of the skill and its twin in docs/', () => {
       'events-and-wait.md',
       'transcript-format.md',
       'delegate.md',
+      'session-states.md',
+      'consent.md',
     ]) {
       const text = readFileSync(reference(name), 'utf8');
       expect(text, name).not.toContain('$MCS');

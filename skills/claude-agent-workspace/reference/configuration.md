@@ -124,6 +124,18 @@ also get `y` (the match must start at the beginning of the line).
 
 `check --task <slug>` compiles every pattern and reports the first problem of each.
 
+### What a refusal says
+
+| Pattern or value                          | Result                                                                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `[a-z-]+` (an unescaped `-` in a class)   | refused: `invalid regex '[a-z-]+' (Invalid character class)`                                                               |
+| `(?P<step>[A-Z]+)` (a Python named group) | refused: ``Invalid group; this looks like Python regex syntax; run `caw migrate-workspace --task <slug>` (dry run first)`` |
+| `(?<=STEP=)[A-Z]+` (a lookbehind)         | accepted: it is JavaScript syntax                                                                                          |
+| `(?i)step` (a flag prefix)                | refused, with the same Python hint                                                                                         |
+| `%Q` in `attempts.time_format`            | refused: `unsupported directive %Q` and the list of the supported ones                                                     |
+
+A refused call writes nothing. Fix the value the message names and run it again; do not edit the files by hand.
+
 ### Session rules
 
 `{"match": REGEX, "label": TEXT, "scope": "any"}` (`scope` is optional). The pattern is matched against the first real
@@ -135,6 +147,17 @@ prompt of a session (with `"scope": "any"`: against any of the first 25 prompts)
 `effort`; `end` needs `time`, `part`, `exit` and `status`. `label_prefix` is put before `part` in the title of the attempt on the work item board.
 `time_format` is a subset of strftime: `%Y %m %d %H %M %S %f %y %b %B %a %A %I %p %j %z %Z %%`; without `%z` the time is local.
 
+## Changing a task, step by step
+
+1. `inspect --task <slug>`: read the effective value, its source and the last audit entries.
+2. `configure --task <slug> --set KEY=JSON --reason TEXT` (add `--dry-run` first when unsure). The reason says why the person
+   wanted it, without transcript text.
+3. `check --task <slug>`, then `restart --task <slug>` and `verify --task <slug>`. Report what changed and what did not.
+
+For history and cost a task also takes runtime keys: `retention.sessionsDays` and `retention.eventsDays` set the age that
+`cleanup --scope data` uses (setting them deletes nothing), and `pricing.models` adds a cost estimate. No price ships with
+the product: use only prices the person gave you.
+
 ## Examples
 
 ```bash
@@ -145,6 +168,8 @@ $CAW configure --task nightly-build --reason "match the build sessions" \
 $CAW configure --task nightly-build --reason "PASS or FAIL per step" --set 'chain_log="logs/chain.log"' \
   --set panels.attempts=true \
   --set 'attempts={"label_prefix":"build step ","time_format":"%Y-%m-%d %H:%M:%S","start":"(?<time>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) START part=(?<part>[A-Z0-9]+) n=(?<n>[0-9]+) model=(?<model>[a-z0-9.]+) effort=(?<effort>[a-z]+)","end":"(?<time>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) END part=(?<part>[A-Z0-9]+) exit=(?<exit>[0-9]+) status=(?<status>[A-Z]+)"}'
+$CAW configure --task nightly-build --reason "show the log files" --set panels.logs=true --set 'live_log_globs=["logs/*.log"]'
+$CAW configure --task nightly-build --reason "keep three months" --set retention.sessionsDays=90
 $CAW check --task nightly-build
 ```
 

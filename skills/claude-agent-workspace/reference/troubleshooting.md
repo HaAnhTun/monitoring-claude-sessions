@@ -8,6 +8,23 @@ failed or warned check prints a `fix:` line. All commands below run through the 
 Without `--task`, `--repo` or `--root`, the commands `start`, `stop`, `restart`, `status`, `serve`, `verify`, `doctor`,
 `check`, `events` and `wait` act on the app.
 
+## Decision list for an agent
+
+`$CAW` is the launcher of `SKILL.md`. Say first which one is broken: a task (`--task <slug>`; `$CAW instances list` names them) or
+the app (`--user`). Take one step at a time and report what each command said.
+
+1. **Nothing starts, or the page does not answer:** `$CAW doctor --task <slug>` and follow each `fix:` line, then
+   `$CAW status --task <slug>`. Still failing: read `logs/boot.log` of the workspace.
+2. **The page runs but sessions are missing:** `$CAW discover`, then `$CAW inspect --task <slug>` and fix the rule, the
+   window or the repository with `$CAW configure --task <slug> --set KEY=JSON --reason "<why>"`.
+3. **A state looks wrong:** `$CAW sessions show --task <slug> --session <id>` and `reference/session-states.md`. A state
+   that is only unproven is not a fault.
+4. **Tool calls or tokens are missing:** `$CAW errors --task <slug>`, then the row below that matches the code.
+5. **`status` says `outdated`:** `$CAW restart --task <slug>` (for the app ask first: it ends the live terminals).
+6. **Still unexplained:** `$CAW diagnostics --task <slug>` and give the person the file it names.
+
+A row below that deletes or rewrites something, or that touches hooks, needs the person first: `reference/consent.md`.
+
 ## All systems
 
 | Symptom | Cause | Fix |
