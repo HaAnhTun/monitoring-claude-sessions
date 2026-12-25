@@ -105,7 +105,8 @@ To start over, use "Reset to the built-in layout", or stop the app and remove `c
 
 This is release 1 of the layout system. What is proven, and what is still open, is in the tables of
 [customization-requirements.md](customization-requirements.md). In short: no agent run with a real model is recorded yet, and
-the browser probes of the security audit are not done.
+of the security audit the measurement of the load benchmark and finding F6 (many proposal files hide newer proposals) are
+still open.
 
 ## Safe to change independently
 
