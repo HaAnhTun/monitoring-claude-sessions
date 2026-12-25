@@ -1,6 +1,9 @@
-// The words of the activity panel, English and Vietnamese. The body is the activity feed, which brings its own text, so the
-// panel has none.
-export const messages = { en: {}, vi: {} } as const;
+// The words of the activity panel, English and Vietnamese. The body is the activity feed, which brings its own text; the
+// panel only replaces its empty line under "Errors only", where "no activity" would not be true.
+export const messages = {
+  en: { noErrors: 'No recent errors.' },
+  vi: { noErrors: 'Không có lỗi nào gần đây.' },
+} as const;
 
 /** What the catalogue prints: `definition.ts` reads it, so each entry carries both languages. */
 export const definitionText = {
