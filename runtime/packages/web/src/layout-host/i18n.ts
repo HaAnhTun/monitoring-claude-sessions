@@ -24,6 +24,8 @@ export const messages = {
     'slot.failed': 'The slot was not changed.',
     'resize.stale': 'The layout changed elsewhere; your size was not saved.',
     'resize.notSaved': 'Your size was not saved.',
+    'separator.label': 'Resize {first} and {second}',
+    'tabs.label': 'Panels',
   },
   vi: {
     'placeholder.title': 'Panel không khả dụng',
@@ -49,5 +51,7 @@ export const messages = {
     'slot.failed': 'Chưa đổi được ô.',
     'resize.stale': 'Bố cục đã đổi ở nơi khác; kích thước của bạn chưa được lưu.',
     'resize.notSaved': 'Kích thước của bạn chưa được lưu.',
+    'separator.label': 'Đổi kích thước {first} và {second}',
+    'tabs.label': 'Các panel',
   },
 } as const;

@@ -191,6 +191,12 @@ const WEB_SYNTAX = [
 
 const XTERM_MESSAGE = 'xterm.js is imported only by src/terminal/xterm-loader.ts (ADR 0097).';
 
+const SPLITTER_MESSAGE =
+  'The splitter library is imported only by src/layout-host/LayoutRenderer.tsx, so it can be replaced there (ADR 0125).';
+const SPLITTER_IMPORT_SYNTAX = [
+  { selector: 'ImportExpression[source.value=/^react-resizable-panels/]', message: SPLITTER_MESSAGE },
+];
+
 /** A lazy `import('@xterm/...')` is an import too: no-restricted-imports does not see it (esquery has no `/` in a regex, so `.`). */
 const XTERM_IMPORT_SYNTAX = [{ selector: 'ImportExpression[source.value=/^@xterm./]', message: XTERM_MESSAGE }];
 
@@ -227,7 +233,7 @@ const STREAM_PROVIDER = 'StreamProvider';
 const PANEL_WRITE_SYNTAX = { selector: "MemberExpression[property.name='post']", message: PANEL_MESSAGE };
 
 /** Web import rule; flags lift single exceptions owned by one file (04-ui.md section 8). */
-function webImports({ lucide = false, xterm = false, extra = [] } = {}) {
+function webImports({ lucide = false, xterm = false, splitter = false, extra = [] } = {}) {
   return restrictImports({
     paths: [{ name: 'react-router-dom', message: 'Use react-router (v8 single package).' }],
     patterns: [
@@ -242,6 +248,7 @@ function webImports({ lucide = false, xterm = false, extra = [] } = {}) {
       ),
       ...(lucide ? [] : [forbid(['lucide-react'], 'Icons come from src/components/icons.ts only.')]),
       ...(xterm ? [] : [forbid(['@xterm/*'], XTERM_MESSAGE)]),
+      ...(splitter ? [] : [forbid(['react-resizable-panels', 'react-resizable-panels/*'], SPLITTER_MESSAGE)]),
       forbid(['**/test/**', '**/fixtures/**'], 'Production code never imports test code or fixtures.'),
       ...extra,
     ],
@@ -487,7 +494,13 @@ export default defineConfig(
       'no-script-url': 'error',
       'no-restricted-imports': webImports(),
       'no-restricted-globals': webGlobals(),
-      'no-restricted-syntax': ['error', ...UNSAFE_HTML_SYNTAX, ...WEB_SYNTAX, ...XTERM_IMPORT_SYNTAX],
+      'no-restricted-syntax': [
+        'error',
+        ...UNSAFE_HTML_SYNTAX,
+        ...WEB_SYNTAX,
+        ...XTERM_IMPORT_SYNTAX,
+        ...SPLITTER_IMPORT_SYNTAX,
+      ],
     },
   },
   { files: ['packages/web/src/components/icons.ts'], rules: { 'no-restricted-imports': webImports({ lucide: true }) } },
@@ -503,7 +516,7 @@ export default defineConfig(
     files: ['packages/web/src/terminal/xterm-loader.ts'],
     rules: {
       'no-restricted-imports': webImports({ xterm: true }),
-      'no-restricted-syntax': ['error', ...UNSAFE_HTML_SYNTAX, ...WEB_SYNTAX],
+      'no-restricted-syntax': ['error', ...UNSAFE_HTML_SYNTAX, ...WEB_SYNTAX, ...SPLITTER_IMPORT_SYNTAX],
     },
   },
   {
@@ -534,8 +547,19 @@ export default defineConfig(
         ...UNSAFE_HTML_SYNTAX,
         ...WEB_SYNTAX,
         ...XTERM_IMPORT_SYNTAX,
+        ...SPLITTER_IMPORT_SYNTAX,
         lazyImportOf(TERMINAL_ACTION_MODULES, TERMINAL_MESSAGE),
       ],
+    },
+  },
+  {
+    // the one module that draws with the splitter library (ADR 0125); the other rules of the host stay
+    files: ['packages/web/src/layout-host/LayoutRenderer.tsx'],
+    rules: {
+      'no-restricted-imports': webImports({
+        splitter: true,
+        extra: [{ regex: `(^|/)(${TERMINAL_ACTION_MODULES})(\\.tsx?)?$`, message: TERMINAL_MESSAGE }],
+      }),
     },
   },
   {
@@ -557,6 +581,7 @@ export default defineConfig(
         ...UNSAFE_HTML_SYNTAX,
         ...WEB_SYNTAX,
         ...XTERM_IMPORT_SYNTAX,
+        ...SPLITTER_IMPORT_SYNTAX,
         lazyImportOf(`${PANEL_BANNED_MODULES}|${API_CLIENT_HOLDER}|${STREAM_PROVIDER}`, PANEL_MESSAGE),
         PANEL_NETWORK_SYNTAX,
         PANEL_WRITE_SYNTAX,

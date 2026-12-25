@@ -1,5 +1,6 @@
 // Bundle budget and index.html scan (04-ui.md section 12.3, ADR 0039; the terminal row and the xterm check: ADR 0097; the optional
-// GPU chunk, its own row and the WebGL checks: ADR 0135; the limits in force and the rule for changing them: ADR 0101).
+// GPU chunk, its own row and the WebGL checks: ADR 0135; the layout chunk, its row and the splitter library checks: ADR 0125; the
+// limits in force and the rule for changing them: ADR 0101).
 // Run after `vite build` (the vite config calls it).
 // Usage: node scripts/check-bundle-budget.mjs [--dist <dir>]   (default: ../dist next to this script)
 // Exit 0 within budget, 1 over budget or malformed output, 2 when dist is missing.
@@ -26,6 +27,9 @@ export const LIMITS = {
   // The optional WebGL renderer (`@xterm/addon-webgl` 0.19.0), a lazy chunk of its own that is fetched only when WebGL2 exists and the
   // preference is not "dom": 30.6 kB on a fresh build plus 10 percent (ADR 0135)
   terminalGpuJs: 34 * KB,
+  // The layout chunk: the layout renderer with the splitter library (`react-resizable-panels` 4.23.0), lazy; measured on a build
+  // that loads it (17.5 kB) plus 10 percent (ADR 0125). It counts in all JS too: this row cannot make room there.
+  layoutJs: 20 * KB,
   // ADR 0097 raises it from 25 kB: xterm.css is in the initial CSS
   css: 30 * KB,
 };
@@ -47,6 +51,12 @@ export const GPU_KEY = '/@xterm/addon-webgl/';
 
 /** A text that only the WebGL addon carries (the event it listens to when the browser takes the GPU context away). */
 export const WEBGL_MARKER = 'webglcontextlost';
+
+/** The manifest key of the module that opens the layout chunk: the renderer, the only importer of the splitter library. */
+export const LAYOUT_ENTRIES = ['src/layout-host/LayoutRenderer.tsx'];
+
+/** A text that only the splitter library carries (an attribute of its resize preview). */
+export const SPLITTER_MARKER = 'data-separator-overlay';
 
 /** What the server replaces with the style nonce of each HTML response (design 02 section 7, ADR 0086). */
 const NONCE_PLACEHOLDER = '__CSP_NONCE__';
@@ -119,8 +129,8 @@ function reachableKeys(manifest, roots, stop) {
 }
 
 /**
- * The keys of the pages that load a terminal entry lazily (the Workspace page) and every chunk they import statically: the first thing
- * the browser has fetched when the terminal chunk starts to load. The bundler leaves a module out of a shared chunk when the lazily
+ * The keys of the pages that load an entry of `roots` lazily (the Workspace page) and every chunk they import statically: the first
+ * thing the browser has fetched when that chunk starts to load. The bundler leaves a module out of a shared chunk when the lazily
  * loaded terminal page can count on its importer, so the terminal page imports the page's own chunk and its shared chunks.
  */
 function loaderKeys(manifest, roots) {
@@ -161,6 +171,13 @@ export function checkBudget(distDir) {
   );
   const terminalJs = terminalFiles.reduce((sum, file) => sum + gzipSize(join(dist, file)), 0);
   const gpuJs = gpuFiles.reduce((sum, file) => sum + gzipSize(join(dist, file)), 0);
+  // The layout chunk, by the same rule as the terminal chunk: what the renderer can fetch and nothing has fetched before it
+  const layoutRoots = LAYOUT_ENTRIES.filter((key) => manifest[key] !== undefined);
+  const beforeLayout = new Set([...initialSet, ...loaderKeys(manifest, layoutRoots), ...gpuKeys]);
+  const layoutFiles = jsFiles(manifest, reachableKeys(manifest, layoutRoots, beforeLayout)).filter(
+    (file) => !initialFiles.includes(file) && !gpuFiles.includes(file) && !terminalFiles.includes(file),
+  );
+  const layoutJs = layoutFiles.reduce((sum, file) => sum + gzipSize(join(dist, file)), 0);
   // all JS leaves the optional GPU chunk out (ADR 0135): it is fetched on some machines only and capped by its own row
   const allJs = files
     .filter((f) => f.endsWith('.js') && !gpuFiles.includes(f))
@@ -188,6 +205,16 @@ export function checkBudget(distDir) {
     .filter((file) => readFileSync(join(dist, file), 'utf8').includes(WEBGL_MARKER));
   for (const file of otherWebgl.sort()) problems.push(`the WebGL renderer is in the terminal chunk: ${file}`);
 
+  // The splitter library loads with the layout chunk only, so a page without a layout never pays for it
+  const hasSplitter = (file) => readFileSync(join(dist, file), 'utf8').includes(SPLITTER_MARKER);
+  for (const file of initialFiles.filter(hasSplitter).sort()) {
+    problems.push(`the splitter library is in the initial chunks: ${file}`);
+  }
+  const elsewhere = files.filter((f) => f.endsWith('.js') && !initialFiles.includes(f) && !layoutFiles.includes(f));
+  for (const file of elsewhere.filter(hasSplitter).sort()) {
+    problems.push(`the splitter library is outside the layout chunk: ${file}`);
+  }
+
   const rows = [
     { name: 'Initial JS (gzip)', size: initialJs, limit: LIMITS.initialJs },
     { name: 'All JS (gzip)', size: allJs, limit: LIMITS.allJs },
@@ -202,6 +229,12 @@ export function checkBudget(distDir) {
       size: gpuJs,
       limit: LIMITS.terminalGpuJs,
       ...(gpuFiles.length === 0 ? { note: 'no GPU chunk in this build' } : {}),
+    },
+    {
+      name: 'Layout chunk (gzip)',
+      size: layoutJs,
+      limit: LIMITS.layoutJs,
+      ...(layoutRoots.length === 0 ? { note: 'no layout entry in this build' } : {}),
     },
     { name: 'CSS total (gzip)', size: css, limit: LIMITS.css },
   ].map((row) => ({ ...row, ok: row.size <= row.limit }));

@@ -6,6 +6,7 @@ export declare const LIMITS: {
   readonly allJs: number;
   readonly terminalJs: number;
   readonly terminalGpuJs: number;
+  readonly layoutJs: number;
   readonly css: number;
 };
 
@@ -13,6 +14,8 @@ export declare const TERMINAL_ENTRIES: readonly string[];
 export declare const XTERM_MARKER: string;
 export declare const GPU_KEY: string;
 export declare const WEBGL_MARKER: string;
+export declare const LAYOUT_ENTRIES: readonly string[];
+export declare const SPLITTER_MARKER: string;
 
 export interface BudgetRow {
   name: string;

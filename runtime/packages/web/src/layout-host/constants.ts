@@ -27,3 +27,5 @@ export const NARROW_QUERY = MQ_SHEET;
 export const PREVIEW_PARAM = 'preview';
 export const SAFE_PARAM = 'safe';
 export const HOST_ATTR = 'data-instance';
+/** Starts every id the splitter library puts into the page; a dot is in no panel id and in no other id of the app. */
+export const LIBRARY_ID_PREFIX = 'lhost.';

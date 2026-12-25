@@ -33,16 +33,22 @@ interface Sizes {
   readonly initial?: number;
   readonly terminal?: number;
   readonly gpu?: number;
+  readonly layout?: number;
 }
 
-/** A build of three chunks: the entry, a lazy terminal page and the lazy GPU renderer. Random bytes do not shrink under gzip. */
-function makeDist({ initial = 40 * KB, terminal = 40 * KB, gpu = 20 * KB }: Sizes = {}): string {
+/** A build of four chunks: the entry and three lazy ones (the terminal page, the GPU renderer, the layout renderer). Random bytes do not shrink under gzip. */
+function makeDist({ initial = 40 * KB, terminal = 40 * KB, gpu = 20 * KB, layout = 10 * KB }: Sizes = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'mcs-budget-'));
   roots.push(root);
   const dist = join(root, 'dist');
   const gpuKey = `node_modules${GPU_KEY}lib/addon-webgl.mjs`;
   const manifest = {
-    'index.html': { file: 'assets/index.js', isEntry: true, dynamicImports: ['src/terminal/TerminalView.tsx'] },
+    'index.html': {
+      file: 'assets/index.js',
+      isEntry: true,
+      dynamicImports: ['src/terminal/TerminalView.tsx', 'src/layout-host/LayoutRenderer.tsx'],
+    },
+    'src/layout-host/LayoutRenderer.tsx': { file: 'assets/LayoutRenderer.js' },
     'src/terminal/TerminalView.tsx': { file: 'assets/TerminalView.js', dynamicImports: [gpuKey] },
     [gpuKey]: { file: 'assets/gpu.js' },
   };
@@ -52,6 +58,7 @@ function makeDist({ initial = 40 * KB, terminal = 40 * KB, gpu = 20 * KB }: Size
     'assets/index.js': randomBytes(initial),
     'assets/TerminalView.js': randomBytes(terminal),
     'assets/gpu.js': randomBytes(gpu),
+    'assets/LayoutRenderer.js': randomBytes(layout),
   };
   for (const [file, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dist, file)), { recursive: true });
@@ -81,6 +88,7 @@ describe('the bundle budget', () => {
   it.each([
     ['terminal chunk', { terminal: LIMITS.terminalJs + KB }, 'Terminal chunk (gzip)'],
     ['GPU chunk', { gpu: LIMITS.terminalGpuJs + KB }, 'Terminal GPU chunk (gzip)'],
+    ['layout chunk', { layout: LIMITS.layoutJs + KB }, 'Layout chunk (gzip)'],
   ])('fails when the %s is over its own cap, whatever the file is named', (_name, sizes, row) => {
     const result = checkBudget(makeDist(sizes));
     expect(over(result)).toEqual([row]);

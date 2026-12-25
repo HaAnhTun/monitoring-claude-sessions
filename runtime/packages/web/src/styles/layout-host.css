@@ -1,6 +1,83 @@
-/* The layout host: the frame of a panel instance (the `frame` chrome) and the plain box of a `bare` one. Every selector starts
-   with `.lhost` (`--lh-*` already names the line heights) and every colour is a token. Both fill their slot and scroll inside
-   it. The frame is a `.card`, and the status line in it is the one of the workspace panels (panels.css). */
+/* The layout host: the box of the renderer, its slots, tab groups and separators, the frame of a panel instance (the `frame`
+   chrome) and the plain box of a `bare` one. Every selector starts with `.lhost` (`--lh-*` already names the line heights) and
+   every colour is a token or a system colour. Panels fill their slot and scroll inside it. The frame is a `.card`, and the
+   status line in it is the one of the workspace panels (panels.css). The splitter library ships no style sheet and sets the
+   sizes through the CSSOM. */
+
+.lhost,
+.lhost-slot,
+.lhost-tabs,
+.lhost-tabs__panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lhost,
+.lhost-tabs,
+.lhost-tabs__panel {
+  flex: 1 1 auto;
+}
+.lhost-tabs__panel {
+  overflow: auto;
+}
+.lhost-tabs__list {
+  display: flex;
+  flex: none;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  border-bottom: var(--border-w) solid var(--border);
+}
+.lhost-tab {
+  flex: none;
+  padding: var(--sp-3) var(--sp-4);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lhost-tab[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+.lhost-tab:focus-visible,
+.lhost-tabs__panel:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* A separator stands upright between the panels of a row and lies flat between those of a column. */
+.lhost-separator {
+  background: var(--border);
+}
+.lhost-separator[aria-orientation='vertical'] {
+  width: var(--sp-2);
+}
+.lhost-separator[aria-orientation='horizontal'] {
+  height: var(--sp-2);
+}
+.lhost-separator[data-separator='hover'],
+.lhost-separator[data-separator='active'] {
+  background: var(--accent);
+}
+.lhost-separator:focus-visible {
+  background: var(--accent);
+  outline: var(--focus-ring);
+}
+@media (forced-colors: active) {
+  .lhost-separator {
+    background: CanvasText;
+  }
+  .lhost-separator[data-separator='hover'],
+  .lhost-separator[data-separator='active'],
+  .lhost-separator:focus-visible,
+  .lhost-tab[aria-selected='true'] {
+    border-color: Highlight;
+  }
+}
 
 .lhost-frame,
 .lhost-bare {

@@ -1,0 +1,120 @@
+// Draws a render tree of the adapter (ADR 0125). The only file that imports the splitter library, so a replacement of the
+// library changes this file alone. Sizes are defaults of a group: nothing here reads or writes the document. A panel is drawn
+// where its node stands and is mounted while it is visible; content is keyed by instance id, so no instance ever takes over
+// the state of another.
+import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Group, Panel, Separator, useGroupRef, type Layout } from 'react-resizable-panels';
+
+import { LIBRARY_ID_PREFIX } from './constants.ts';
+import { messages } from './i18n.ts';
+import { activeItem, resolveSizes, type RenderChild, type RenderGroupNode, type RenderNode } from './layout-adapter.ts';
+import { useScopedT } from './scoped-i18n.ts';
+import { TabGroup } from './TabGroup.tsx';
+
+export interface LayoutRendererProps {
+  readonly tree: RenderNode;
+  readonly renderPanel: (panelId: string) => ReactNode;
+  /** The tabs the person picked, by the id of the group: state of the page, never written to the document. */
+  readonly picks: ReadonlyMap<string, string>;
+  readonly onPick: (groupId: string, panelId: string) => void;
+}
+
+type Host = Omit<LayoutRendererProps, 'tree'>;
+
+/** The library puts its ids into the page, so they carry the path of their group: unique, and never an id of the app. */
+const libraryId = (group: RenderGroupNode, child: RenderChild): string =>
+  `${LIBRARY_ID_PREFIX}${group.path}.${child.id}`;
+
+/** The length the panels of a group share, which is the group without its separators. */
+function measuredLength(element: HTMLElement | null, horizontal: boolean): number {
+  const panels = element?.querySelectorAll<HTMLElement>(':scope > [data-panel]') ?? [];
+  return [...panels].reduce((sum, panel) => sum + (horizontal ? panel.offsetWidth : panel.offsetHeight), 0);
+}
+
+function SplitGroup({ node, host }: { node: RenderGroupNode; host: Host }) {
+  const t = useScopedT(messages);
+  const groupRef = useGroupRef();
+  const element = useRef<HTMLDivElement>(null);
+  const [sizes, setSizes] = useState<Layout>();
+
+  // once, and only when the group has a size: from then on the sizes are the person's
+  const resolve = (): void => {
+    if (!node.weighted || sizes !== undefined) return;
+    const shares = resolveSizes(node.children, measuredLength(element.current, node.orientation === 'horizontal'));
+    if (shares === undefined) return;
+    setSizes(Object.fromEntries(node.children.map((child) => [libraryId(node, child), shares[child.id] ?? 0])));
+  };
+  const resolveOnMount = useEffectEvent(resolve);
+  useLayoutEffect(() => {
+    resolveOnMount();
+  }, []);
+  // applied a render later: the library registers a group again once its panels are known, and would lose an earlier layout
+  useLayoutEffect(() => {
+    if (sizes !== undefined) groupRef.current?.setLayout(sizes);
+  }, [sizes, groupRef]);
+
+  return (
+    <Group
+      className="lhost-group"
+      orientation={node.orientation}
+      resizePreviewMode="separator"
+      groupRef={groupRef}
+      elementRef={element}
+      // a group that had no size when it mounted is measured by the library later
+      onLayoutChanged={(_layout, meta) => {
+        if (!meta.isUserInteraction) resolve();
+      }}
+    >
+      {node.children.map((child, index) => (
+        <Fragment key={child.id}>
+          {index === 0 ? null : (
+            <Separator
+              className="lhost-separator"
+              aria-label={t('separator.label', { first: node.children[index - 1]?.title ?? '', second: child.title })}
+            />
+          )}
+          <Panel
+            id={libraryId(node, child)}
+            className="lhost-slot"
+            groupResizeBehavior={child.resizeBehavior}
+            {...(child.defaultSize === undefined ? {} : { defaultSize: child.defaultSize })}
+            {...(child.minSize === undefined ? {} : { minSize: child.minSize })}
+          >
+            <LayoutNodeView node={child.node} host={host} />
+          </Panel>
+        </Fragment>
+      ))}
+    </Group>
+  );
+}
+
+function LayoutNodeView({ node, host }: { node: RenderNode; host: Host }) {
+  const t = useScopedT(messages);
+  switch (node.kind) {
+    case 'panel':
+      return <Fragment key={node.id}>{host.renderPanel(node.id)}</Fragment>;
+    case 'tabs':
+      return (
+        <TabGroup
+          key={node.id}
+          label={t('tabs.label')}
+          items={node.items}
+          active={activeItem(node, host.picks)}
+          onSelect={(id) => {
+            host.onPick(node.id, id);
+          }}
+          renderPanel={host.renderPanel}
+        />
+      );
+    case 'group':
+      return <SplitGroup key={node.key} node={node} host={host} />;
+  }
+}
+
+export function LayoutRenderer({ tree, renderPanel, picks, onPick }: LayoutRendererProps) {
+  return (
+    <div className="lhost">
+      <LayoutNodeView node={tree} host={{ renderPanel, picks, onPick }} />
+    </div>
+  );
+}

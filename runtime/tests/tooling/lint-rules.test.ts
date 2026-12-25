@@ -733,6 +733,40 @@ const PROBES: readonly Probe[] = [
     ],
     expect: [],
   },
+  // ---- the splitter library (ADR 0125): LayoutRenderer.tsx alone imports it, statically or lazily
+  {
+    file: 'packages/web/src/layout-host/LayoutRenderer.tsx',
+    lines: [
+      "import { Group } from 'react-resizable-panels';",
+      "import { TerminalView } from '../terminal/TerminalView.tsx';",
+      'export const all = [Group, TerminalView];',
+    ],
+    expect: [[2, IMPORTS, 'ADR 0124']],
+  },
+  {
+    file: 'packages/web/src/layout-host/TabGroup.tsx',
+    lines: [
+      "import { Group } from 'react-resizable-panels';",
+      "export const lazy = () => import('react-resizable-panels');",
+      'export const all = [Group];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0125'],
+      [2, SYNTAX, 'ADR 0125'],
+    ],
+  },
+  {
+    file: 'packages/web/src/pages/workspace/SplitProbe.tsx',
+    lines: [
+      "import { Panel } from 'react-resizable-panels';",
+      "export const lazy = () => import('react-resizable-panels');",
+      'export const all = [Panel];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0125'],
+      [2, SYNTAX, 'ADR 0125'],
+    ],
+  },
   {
     file: 'packages/web/src/layout-host/LayoutHost.tsx',
     lines: [

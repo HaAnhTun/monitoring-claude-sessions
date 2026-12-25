@@ -1,7 +1,8 @@
 // The bundle budget of the web build (design 04 section 7.1, ADR 0097; ADR 0039 for the first three rows; ADR 0135 for the GPU row;
-// ADR 0101 for the initial JS) on a throw-away `dist` with a manifest: every row, the terminal chunk computed from the manifest graph, the optional GPU chunk
-// partitioned out of it by manifest key, and the ways xterm.js and its WebGL renderer could end up in the first load or in the
-// terminal chunk. The script is the one `vite build` runs after every production build.
+// ADR 0101 for the initial JS; ADR 0125 for the layout row) on a throw-away `dist` with a manifest: every row, the terminal chunk
+// and the layout chunk computed from the manifest graph, the optional GPU chunk partitioned out of the terminal by manifest key,
+// and the ways xterm.js, its WebGL renderer and the splitter library could end up in a chunk that must not hold them. The script
+// is the one `vite build` runs after every production build.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,8 +36,17 @@ interface Chunk {
   dynamicImports?: string[];
 }
 interface BudgetModule {
-  LIMITS: { initialJs: number; allJs: number; terminalJs: number; terminalGpuJs: number; css: number };
+  LIMITS: {
+    initialJs: number;
+    allJs: number;
+    terminalJs: number;
+    terminalGpuJs: number;
+    layoutJs: number;
+    css: number;
+  };
   TERMINAL_ENTRIES: string[];
+  LAYOUT_ENTRIES: string[];
+  SPLITTER_MARKER: string;
   XTERM_MARKER: string;
   WEBGL_MARKER: string;
   GPU_KEY: string;
@@ -180,6 +190,8 @@ describe('LIMITS', () => {
     expect(budget.LIMITS.terminalJs).toBe(TERMINAL_LIMIT_KB * KB);
     expect(budget.LIMITS.terminalGpuJs).toBe(GPU_LIMIT_KB * KB);
     expect(budget.LIMITS.allJs).toBe(ALL_JS_LIMIT_KB * KB);
+    // 17.5 kB measured on a build that loads the renderer, plus ten percent (ADR 0125)
+    expect(budget.LIMITS.layoutJs).toBe(LAYOUT_LIMIT_KB * KB);
   });
 
   // 475 kB was the sum of ADR 0135, question 1; the owner raised it to 480 kB for the attention center (ADR 0107, 2026-11-23)
@@ -193,6 +205,14 @@ describe('LIMITS', () => {
     expect(budget.WEBGL_MARKER).toBe('webglcontextlost');
   });
 
+  it('names the module that opens the layout chunk, and the text only the splitter library carries', () => {
+    expect(budget.LAYOUT_ENTRIES).toEqual(['src/layout-host/LayoutRenderer.tsx']);
+    expect(budget.SPLITTER_MARKER).toBe('data-separator-overlay');
+    // the marker is in the pinned library, so the two checks on it do not pass on nothing
+    const library = join(RUNTIME, 'node_modules', 'react-resizable-panels', 'dist', 'react-resizable-panels.js');
+    expect(readFileSync(library, 'utf8')).toContain(budget.SPLITTER_MARKER);
+  });
+
   it('names the two files that open the terminal chunk', () => {
     expect(budget.TERMINAL_ENTRIES).toEqual(['src/terminal/TerminalView.tsx', 'src/terminal/xterm-loader.ts']);
   });
@@ -202,8 +222,9 @@ const INITIAL_JS_LIMIT_KB = 221;
 const ALL_JS_LIMIT_KB = 446;
 const TERMINAL_LIMIT_KB = 105;
 const GPU_LIMIT_KB = 34;
+const LAYOUT_LIMIT_KB = 20;
 
-describe('checkBudget: the five rows', () => {
+describe('checkBudget: the six rows', () => {
   it('passes a build within budget and prints the rows in order', () => {
     const result = budget.checkBudget(makeDist(standardFixture()));
     expect(result.problems).toEqual([]);
@@ -213,6 +234,7 @@ describe('checkBudget: the five rows', () => {
       'All JS (gzip)',
       'Terminal chunk (gzip)',
       'Terminal GPU chunk (gzip)',
+      'Layout chunk (gzip)',
       'CSS total (gzip)',
     ]);
     expect(result.rows.every((r) => r.ok)).toBe(true);
@@ -221,6 +243,7 @@ describe('checkBudget: the five rows', () => {
       budget.LIMITS.allJs,
       budget.LIMITS.terminalJs,
       budget.LIMITS.terminalGpuJs,
+      budget.LIMITS.layoutJs,
       budget.LIMITS.css,
     ]);
   });
@@ -460,6 +483,71 @@ describe('checkBudget: the GPU chunk (ADR 0135)', () => {
     const result = budget.checkBudget(makeDist({ ...fixture, files, manifest }));
     expect(result.problems).toContain('the WebGL renderer is in the terminal chunk: assets/xterm-f.js');
     expect(row(result, 'Terminal GPU chunk (gzip)').note).toBe('no GPU chunk in this build');
+  });
+});
+
+/** The standard build with a layout renderer that the Workspace page loads lazily, and that holds the splitter library. */
+function layoutFixture(size = 15 * KB): Fixture {
+  const fixture = standardFixture();
+  fixture.files['assets/LayoutRenderer-m.js'] = Buffer.concat([noise(size, 15), Buffer.from(budget.SPLITTER_MARKER)]);
+  fixture.manifest['src/layout-host/LayoutRenderer.tsx'] = {
+    file: 'assets/LayoutRenderer-m.js',
+    isDynamicEntry: true,
+    imports: ['_hooks-b.js', 'src/pages/WorkspacePage.tsx', 'index.html'],
+  };
+  const page = fixture.manifest['src/pages/WorkspacePage.tsx'];
+  if (page === undefined) throw new Error('fixture');
+  page.dynamicImports = [...(page.dynamicImports ?? []), 'src/layout-host/LayoutRenderer.tsx'];
+  return fixture;
+}
+
+describe('checkBudget: the layout chunk (ADR 0125)', () => {
+  it('weighs what the renderer fetches that the entry and the page before it have not', () => {
+    const fixture = layoutFixture();
+    const result = budget.checkBudget(makeDist(fixture));
+    const layout = row(result, 'Layout chunk (gzip)');
+    expect(layout.size).toBe(gz(fixture.files['assets/LayoutRenderer-m.js'] ?? ''));
+    expect(layout.ok).toBe(true);
+    expect(layout.note).toBeUndefined();
+    expect(result.problems).toEqual([]);
+    // the terminal row does not change, and all JS counts the layout chunk
+    const plain = budget.checkBudget(makeDist(standardFixture()));
+    expect(row(result, 'Terminal chunk (gzip)').size).toBe(row(plain, 'Terminal chunk (gzip)').size);
+    expect(row(result, 'All JS (gzip)').size).toBe(row(plain, 'All JS (gzip)').size + layout.size);
+  });
+
+  it('is zero, and says why, while nothing loads the renderer', () => {
+    const result = budget.checkBudget(makeDist(standardFixture()));
+    expect(row(result, 'Layout chunk (gzip)')).toMatchObject({
+      size: 0,
+      ok: true,
+      note: 'no layout entry in this build',
+    });
+  });
+
+  it('fails when the layout chunk is over its own cap, and only that row', () => {
+    const result = budget.checkBudget(makeDist(layoutFixture(budget.LIMITS.layoutJs + KB)));
+    expect(result.rows.filter((r) => !r.ok).map((r) => r.name)).toEqual(['Layout chunk (gzip)']);
+    expect(result.exitCode).toBe(1);
+  });
+
+  it('fails when the splitter library is in an initial chunk', () => {
+    const fixture = layoutFixture();
+    fixture.files['assets/hooks-b.js'] = Buffer.concat([noise(20 * KB, 2), Buffer.from(budget.SPLITTER_MARKER)]);
+    const result = budget.checkBudget(makeDist(fixture));
+    expect(result.problems).toContain('the splitter library is in the initial chunks: assets/hooks-b.js');
+    expect(result.exitCode).toBe(1);
+  });
+
+  it('fails when a page holds the splitter library because it imports the renderer statically', () => {
+    const fixture = standardFixture();
+    fixture.files['assets/WorkspacePage-c.js'] = Buffer.concat([
+      noise(10 * KB, 3),
+      Buffer.from(budget.SPLITTER_MARKER),
+    ]);
+    const result = budget.checkBudget(makeDist(fixture));
+    expect(result.problems).toContain('the splitter library is outside the layout chunk: assets/WorkspacePage-c.js');
+    expect(result.exitCode).toBe(1);
   });
 });
 
