@@ -15,7 +15,7 @@ with the fake claude behind a real pseudo console. All data is invented. The adv
 | AUD-60 to AUD-64 | `packages/server/test/data-panels-adversarial.int.test.ts` (needs `npm run build`) |
 | AUD-70, AUD-71 | `packages/web/e2e/terminal/specs/data-panels.spec.ts` |
 | AUD-72 to AUD-74 | `packages/web/e2e/terminal/specs/data-panels-security.spec.ts` |
-| AUD-40 to AUD-42 | `tests/tooling/layout-load.test.ts` |
+| AUD-40 to AUD-43 | `tests/tooling/layout-load.test.ts` |
 
 ## Findings that were fixed
 

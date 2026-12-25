@@ -19,7 +19,7 @@ import {
   validateLayout,
   type LayoutDocument,
 } from '@mcs/shared/layout';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 interface Row {
   id: string;
@@ -39,6 +39,14 @@ interface LoadModule {
   dataLayout: (id?: string) => unknown;
   dataUrls: () => string[];
   runLimited: (tasks: readonly (() => Promise<void>)[], slots: number) => Promise<void>;
+  measure: (
+    ctx: unknown,
+    sessions: unknown,
+    keys: number,
+    done: string,
+    pollMs: number,
+    options?: { data?: boolean },
+  ) => Promise<number[]>;
 }
 
 const FILE = resolve(import.meta.dirname, '..', '..', 'bench', 'layout-load.mjs');
@@ -161,5 +169,40 @@ describe('AUD-42: the data panels of the load benchmark', () => {
       2,
     );
     expect([done, peak]).toEqual([8, 2]);
+  });
+});
+
+describe('AUD-43: a phase of the load benchmark that fails', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('stops both of its polls when the flood session is gone', async () => {
+    const { measure } = await load();
+    vi.useFakeTimers();
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    let requests = 0;
+    const ctx = {
+      api: {
+        get: () => {
+          requests += 1;
+          return Promise.resolve({ status: 200, headers: {} });
+        },
+      },
+    };
+    const flood = { client: { until: () => Promise.reject(new Error('the socket closed')), send: () => undefined } };
+
+    const failed = expect(
+      measure(ctx, { flood, echo: { client: {} } }, 0, 'done', 2000, { data: true }),
+    ).rejects.toThrow('the socket closed');
+    await vi.runOnlyPendingTimersAsync();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failed;
+
+    const atTheEnd = requests;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requests).toBe(atTheEnd);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

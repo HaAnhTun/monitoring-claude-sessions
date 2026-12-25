@@ -303,7 +303,8 @@ async function echoTimes(client, keys) {
   return times;
 }
 
-async function measure(ctx, sessions, keys, done, pollMs, { data = false } = {}) {
+/** One phase: the echo times while one session floods and the page polls. Its polls end with it, also when it fails. */
+export async function measure(ctx, sessions, keys, done, pollMs, { data = false } = {}) {
   const stopPolling = pollLayout(ctx, pollMs);
   const stopData = data ? pollData(ctx) : null;
   const stopFlood = flood(sessions.flood.client, done);
@@ -311,8 +312,13 @@ async function measure(ctx, sessions, keys, done, pollMs, { data = false } = {})
     await sleep(WARMUP_MS);
     return await echoTimes(sessions.echo.client, keys);
   } finally {
-    log(`${String(await stopFlood())} bursts, ${String(await stopPolling())} layout reads`);
-    if (stopData !== null) log(`${String(await stopData())} data requests`);
+    try {
+      log(`${String(await stopFlood())} bursts`);
+    } finally {
+      // also after a flood that failed: a poll that goes on keeps the run, and its machine lock, alive for ever
+      log(`${String(await stopPolling())} layout reads`);
+      if (stopData !== null) log(`${String(await stopData())} data requests`);
+    }
   }
 }
 
