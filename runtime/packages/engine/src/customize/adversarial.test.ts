@@ -619,6 +619,41 @@ describe('AUD: rollback and reports', () => {
     expect(read(file)).toBe(left);
   });
 
+  it.each([
+    ['cannot be replaced', 'writeAtomic', false],
+    ['holds an edit that cannot be kept', 'keepCopy', true],
+  ] as const)('AUD-18 rolls back past a working copy that %s', async (_label, broken, edited) => {
+    const r = rig();
+    const real = createNodeCustomizeFs();
+    const errors: unknown[] = [];
+    let blocked = false;
+    const refuse = () => Promise.reject(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }));
+    // what a read-only file does on Windows, on every platform
+    const fs: CustomizeStoreOptions['fs'] =
+      broken === 'writeAtomic'
+        ? {
+            writeAtomic: (file, data) =>
+              blocked && file === at(r, 'layouts', 'default.json') ? refuse() : real.writeAtomic(file, data),
+          }
+        : { keepCopy: (copy, data) => (blocked ? refuse() : real.keepCopy(copy, data)) };
+    const store = await r.started({ fs, errors: { push: (entry: unknown) => void errors.push(entry) } });
+    await apply(store, resize(400));
+    const hash = served(store);
+    const file = at(r, 'layouts', 'default.json');
+    if (edited) writeFileSync(file, formatLayout(titled('Edited')));
+    const left = read(file);
+    blocked = true;
+    await store.postReport(report(hash, true));
+    expect(await store.postReport(report(hash, false))).toEqual({ rolledBack: true });
+    expect(served(store)).toBe(layoutHashOf(normalizeLayout(DEFAULT_LAYOUT)));
+    expect(read(file)).toBe(left);
+    expect(JSON.stringify(errors)).not.toContain('layout_rollback_failed');
+    // the audit names the pointer only: the working copy was not written
+    const rollback = auditText(r).slice(auditText(r).indexOf('customize.rollback'));
+    expect(rollback).toContain('customize/active.json');
+    expect(rollback).not.toContain('customize/layouts/');
+  });
+
   it('AUD-19 writes over no file of a newer version', async () => {
     const r = rig();
     const store = await r.started();
