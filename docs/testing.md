@@ -132,6 +132,15 @@ table is empty. It reads the titles of `it`, `test`, `describe`, `test.step` and
 the body of a test is test data, not a test. An id is the whole word (`TC-UI-74`, not `TC-UI-74a`), and every family needs
 its rows: there is no list of families that may be missing.
 
+The layout system and its data panels also use two families without the `TC-` prefix. They are outside the acceptance matrix
+and the check above; the rows of the data panels are in [customization-requirements.md](customization-requirements.md), which
+`tests/tooling/data-panel-docs.test.ts` holds against the titles.
+
+| Family | What                                                                                                                       | Where                                                                                                                                                                                     |
+| ------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DP`   | data panels: source tables against the routes, config and findings, data layer, views, agent and human documents           | `packages/shared/src/layout/data/`, `packages/web/src/layout-host/`, `packages/web/src/panels-registry/data/`, `tests/tooling/data-docs.test.ts`, `tests/tooling/data-panel-docs.test.ts` |
+| `AUD`  | audits of the layout system and of the data panels: hostile data, off-list sources, load, crash loop, lifecycle, the agent | next to the code each one probes                                                                                                                                                          |
+
 ## Flaky tests
 
 No retries and no silent quarantine. A failure in a whole run gets this treatment, recorded in the gate report:

@@ -63,6 +63,9 @@ and ends only the processes it started itself. The terminals work on Windows (x6
   model, day and tool, with a cost estimate.
 - **Pages.** Overview, Sessions, Session detail, Activity, Tasks, Analytics, Search over all transcripts and Settings with
   health. They follow live through server-sent events and show when their data is stale.
+- **Your own panels.** The Workspace page is laid out as a document that you or an agent can change; only you apply a
+  change, in the browser. A data panel adds a table, a list or figures over data the monitor already has, without code
+  ([docs/customization.md](docs/customization.md), [docs/data-panels.md](docs/data-panels.md)). It is off until you turn it on.
 - **Panels, alerts and export.** Git, machine, Docker, log, ledger and chain log panels, alert rules, `export` to an
   `.ndjson` file (metadata only unless asked) and retention through `cleanup`.
 - **Monitor tasks.** Besides the app, a repository can have its own monitor: one process, one database and one identity per
@@ -316,6 +319,7 @@ The environment variables that change how the product runs. When both names are 
 | change the settings               | [docs/configuration.md](docs/configuration.md), [docs/cli.md](docs/cli.md)                                                                                                       |
 | run it every day and repair it    | [docs/operations.md](docs/operations.md), [docs/troubleshooting.md](docs/troubleshooting.md)                                                                                     |
 | use the terminals and the signals | [docs/attention.md](docs/attention.md), [docs/session-restore.md](docs/session-restore.md), [docs/watching.md](docs/watching.md), [docs/agent-control.md](docs/agent-control.md) |
+| arrange the page, add panels      | [docs/customization.md](docs/customization.md), [docs/data-panels.md](docs/data-panels.md)                                                                                       |
 | connect Claude Code               | [docs/mcp.md](docs/mcp.md), [docs/hooks.md](docs/hooks.md)                                                                                                                       |
 | understand how it is built        | [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/instance-isolation.md](docs/instance-isolation.md), [docs/api.md](docs/api.md)     |
 | judge what it protects            | [docs/security.md](docs/security.md), [SECURITY.md](SECURITY.md)                                                                                                                 |

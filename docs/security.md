@@ -64,6 +64,23 @@ The test ids are in the named files. A claim without a test names the code that 
 | C28 | A script reaches a terminal only with the secret of a grant that a person created in the app window; the session cookie and the control token open no route of a grant, and such a route refuses every `Origin` | TC-SEC-70 to TC-SEC-74, `runtime/packages/server/test/terminal/control-security.int.test.ts`; ADR `docs/decisions/0116-agent-control-through-human-approved-grants.md` |
 | C29 | A grant reaches only the folders and sessions it names, within its budgets, and ends at the time the person approved | TC-SEC-74, TC-SEC-79 and TC-SEC-80, `runtime/packages/server/test/terminal/control-security.int.test.ts` |
 
+### Data panels
+
+A data panel (`caw.data`, [data-panels.md](data-panels.md)) draws data the monitor already has. An agent may write its config,
+so the limit is what a config can ask for. The adversary table and the limits for a person are in
+[customization/data-panels-security.md](customization/data-panels-security.md).
+
+| Id | Claim | Evidence |
+|---|---|---|
+| C30 | A data panel only sends `GET` requests, to ten routes that are open to every local client anyway, with a closed list of query keys and fields for each (default deny). A config past that list is refused at validate and at propose and is not drawn; no config names a session, a project or an agent | DP-01, `runtime/packages/shared/src/layout/data/sources-drift.test.ts`; AUD-50, `runtime/packages/engine/src/customize/data-adversarial.test.ts`; AUD-63, `runtime/packages/server/test/data-panels-adversarial.int.test.ts`; AUD-73, `runtime/packages/web/e2e/terminal/specs/data-panels-security.spec.ts` |
+| C31 | Every value of a source and of a config is drawn as text, cleaned of hidden characters and cut; no markup and no address of theirs acts | DP-11, `runtime/packages/web/src/panels-registry/data/Panel.test.tsx`; AUD-72, `runtime/packages/web/e2e/terminal/specs/data-panels-security.spec.ts` |
+| C32 | A proposed change waits for the person, and the bar says what each added or changed data panel reads; a layout file edited outside the app while it runs becomes a proposal and does not widen what is served | DP-12, `runtime/packages/web/src/layout-host/ProposalBar.test.tsx`; AUD-52, `runtime/packages/engine/src/customize/data-adversarial.test.ts`; AUD-64, `runtime/packages/server/test/data-panels-adversarial.int.test.ts` |
+| C33 | A data panel does not take the page or the terminals down: two requests of data panels in flight, a refresh of 5 seconds at least, nothing asked while hidden, and a panel that keeps crashing is switched off | DP-08, `runtime/packages/web/src/layout-host/data/use-data-source.test.ts`; AUD-71, `runtime/packages/web/e2e/terminal/specs/data-panels.spec.ts`; AUD-74, `runtime/packages/web/e2e/terminal/specs/data-panels-security.spec.ts` |
+
+**Approval is consent and audit, not a boundary.** A process of the same user can write the layout files before the app
+starts, or sign itself in and press Apply. The boundary is the ceiling of C30: a data panel reads at most what the ten open
+routes answer, which for some of them includes labels and summaries with prompt text, and it can send that nowhere.
+
 ### Privacy
 
 | Id | Claim | Evidence |
@@ -127,6 +144,7 @@ On a machine with other accounts, treat labels, folders and tool summaries as re
 - [watching.md](watching.md): `events` and `wait` read a running instance and change nothing.
 - [attention.md](attention.md): the notifications carry fixed text only.
 - [configuration.md](configuration.md): the keys of the terminal and the variables the code reads.
+- [data-panels.md](data-panels.md) and [customization.md](customization.md): what a layout and a data panel can hold.
 - Decisions: ADR [0045](decisions/0045-local-server-request-security.md) (request checks),
   [0079](decisions/0079-monitor-read-only-terminal-active.md) (read-only monitor, active terminal),
   [0084](decisions/0084-terminal-write-surface.md), [0085](decisions/0085-access-ticket-and-session-cookie.md),

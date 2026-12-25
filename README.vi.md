@@ -67,6 +67,10 @@ chưa được kiểm thử).
   trạng thái sức khỏe. Các trang cập nhật trực tiếp qua server-sent events và báo khi dữ liệu đã cũ.
 - **Panel, cảnh báo, xuất dữ liệu.** Panel Git, máy, Docker, log, ledger và chain log, luật cảnh báo, `export` ra file
   `.ndjson` (mặc định chỉ metadata) và dọn dữ liệu cũ bằng `cleanup`.
+- **Panel của riêng bạn.** Trang Workspace được bố trí theo một tài liệu mà bạn hoặc một tác tử có thể sửa; chỉ bạn mới áp
+  dụng thay đổi, ngay trên trình duyệt. Panel dữ liệu thêm một bảng, một danh sách hoặc các con số từ dữ liệu monitor đã có,
+  không cần viết code ([docs/customization.md](docs/customization.md), [docs/data-panels.md](docs/data-panels.md), tiếng Anh).
+  Tính năng này tắt cho đến khi bạn bật.
 - **Monitor task.** Ngoài ứng dụng, mỗi repository có thể có monitor riêng: mỗi task một tiến trình, một cơ sở dữ liệu và một
   danh tính, chỉ đọc, không có terminal.
 
@@ -321,6 +325,7 @@ Các biến môi trường làm thay đổi cách sản phẩm chạy. Khi đặ
 | đổi cấu hình                    | [docs/configuration.md](docs/configuration.md), [docs/cli.md](docs/cli.md)                                                                                                       |
 | vận hành hằng ngày và sửa sự cố | [docs/operations.md](docs/operations.md), [docs/troubleshooting.md](docs/troubleshooting.md)                                                                                     |
 | dùng terminal và các tín hiệu   | [docs/attention.md](docs/attention.md), [docs/session-restore.md](docs/session-restore.md), [docs/watching.md](docs/watching.md), [docs/agent-control.md](docs/agent-control.md) |
+| sắp xếp trang, thêm panel       | [docs/customization.md](docs/customization.md), [docs/data-panels.md](docs/data-panels.md)                                                                                       |
 | nối với Claude Code             | [docs/mcp.md](docs/mcp.md), [docs/hooks.md](docs/hooks.md)                                                                                                                       |
 | hiểu cách công cụ được xây      | [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/instance-isolation.md](docs/instance-isolation.md), [docs/api.md](docs/api.md)     |
 | đánh giá công cụ bảo vệ được gì | [docs/security.md](docs/security.md), [SECURITY.md](SECURITY.md)                                                                                                                 |

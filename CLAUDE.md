@@ -50,6 +50,10 @@ npx vitest run --project tooling tests/tooling/bundle.test.ts -t "bundles no nat
 - **Lifecycle rules and the attention table:** every `ruleId` of `engine/src/lifecycle/derive-session.ts` has a row in
   `ATTENTION_RULES` of `shared/src/attention.ts`; `engine/src/lifecycle/attention-rules.test.ts` fails when the two differ
   (ADR 0107). The web UI and the CLI read that one table.
+- **A new data source of the data panels** (ADR 0131) widens what every panel can read. It takes a table in
+  `shared/src/layout/data/sources/`, its id in `DATA_SOURCE_IDS` and in the reviewed list of the drift test
+  `shared/src/layout/data/sources-drift.test.ts`, its endpoint in `web/src/layout-host/data/source-endpoints.ts`, its row of
+  `server/test/data-panels-adversarial.int.test.ts` and a security review of its route. The page is `docs/data-panels.md`.
 - **Environment variables:** a runtime variable is named `CAW_<NAME>` and registered in `DOCUMENTED_ENV_VARS` of `shared/src/env.ts`; a renamed one keeps its `MCS_*` name as a fallback (read through `shared/src/protocol/env-names.ts`), and whoever builds a child environment sets both (`setEnvBoth`). Then `npm run docs:gen` (`docs:check` verifies).
 - **The name of the command:** a hint, fix line or usage text spells it through `CLI_NAME` of `@mcs/shared`, never as a literal; the product name is `PRODUCT_NAME`.
 - **Frozen identifiers (ADR 0105): never renamed by a sweep.** Old and new versions exchange them or they sit in a user's file: `--mcs-hook`, `--mcs-instance=`, the control address and mutex names `mcs-…`, the headers `x-mcs-instance`, `X-MCS-Request` and `X-MCS-Runtime`, `mcs.cli/1` and the other format ids, the schema `$id` host, `mcs.ui.v3`, the bundle file names, the per-user folder `mcs`, `.mcs-installed.json` and the `@mcs/*` package scope.

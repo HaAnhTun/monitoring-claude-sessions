@@ -39,6 +39,10 @@ Work after the 4.0.0 tag. The version number is still 4.0.0. The session monitor
   0119 and 0137).
 - **Audits of restore and agent control.** A settings file that changes after a grant was made now refuses the grant's next
   start and prompt (ADR 0137).
+- **Data panels.** A new panel type, `caw.data`, draws a table, a list or figures over one of ten read-only sources, set up in
+  the layout document by a person or an agent, with no code. The proposal bar says what each one reads before Apply
+  ([docs/data-panels.md](docs/data-panels.md), ADRs 0131 and 0132). Its security audit fixed hidden characters in a filter
+  value and a view that the keyboard could not scroll.
 - **Documents.** Guides for installing, running and repairing the product, documents on its architecture, data model and
   isolation, [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and screenshots on made-up data in both READMEs.
 
