@@ -13,13 +13,13 @@ on a budget with little room, and a library that fails later must be replaceable
 
 1. **The dependency.** `react-resizable-panels` **4.23.0**, exact, in `packages/web`.
 
-   | Fact        | Value                                                                                                                                     |
-   | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-   | Purpose     | `Group`, `Panel` and `Separator` of the Workspace layout; no other part of the package is imported                                        |
-   | Licence     | MIT                                                                                                                                       |
-   | Weight      | no dependencies (peers: `react`, `react-dom`); 2.7 MB unpacked; the layout chunk that holds it and our renderer is 17.5 kB gzip           |
-   | Maintenance | frequent releases: eight minor versions between 2026-10-31 and 2026-11-14                                                                 |
-   | Version     | published 2026-11-14, installed on 2026-12-25 with `--min-release-age=7` from the local npm cache; the registry was not asked for a newer |
+   | Fact        | Value                                                                                                                                      |
+   | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+   | Purpose     | `Group`, `Panel`, `Separator` and `useGroupRef` (with the type `Layout`) of the Workspace layout; no other part of the package is imported |
+   | Licence     | MIT                                                                                                                                        |
+   | Weight      | no dependencies (peers: `react`, `react-dom`); 2.7 MB unpacked; the layout chunk that holds it and our renderer is 17.5 kB gzip            |
+   | Maintenance | frequent releases: eight minor versions between 2026-10-31 and 2026-11-14                                                                  |
+   | Version     | published 2026-11-14, installed on 2026-12-25 with `--min-release-age=7` from the local npm cache; the registry was not asked for a newer  |
 
 2. **One importer.** Only `layout-host/LayoutRenderer.tsx` imports the library (ESLint, static and `import()`, and a test that reads the sources). If the library fails, that file
    gets our own renderer or another splitter; the adapter and the panels stay.

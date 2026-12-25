@@ -2,10 +2,11 @@
 // this folder into a scratch folder outside the repository, builds throw-away variants of the real web app, serves either of them
 // on the origin of a test instance under the real Content Security Policy of that instance, and writes what was measured.
 //
-// The splitter library is not a dependency of the repository. The person who runs a spike installs it once in the scratch folder
+// `packages/web` depends on a pinned version of the splitter library (ADR 0125), but the spikes still resolve it from
+// LAYOUT_SPIKE_DIR, so a candidate version can be measured. The person who runs a spike installs it once in a scratch folder
 // and names that folder in LAYOUT_SPIKE_DIR:
 //   npm install react-resizable-panels@<x.y.z> --ignore-scripts --legacy-peer-deps --save-exact     (run inside the folder)
-// Only the templates import it, so `check:deps`, lint and typecheck never see the import.
+// Only the templates and the code this module generates import that copy, so `check:deps`, lint and typecheck never see it.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
