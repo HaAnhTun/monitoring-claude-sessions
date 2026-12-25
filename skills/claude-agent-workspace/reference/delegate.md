@@ -3,12 +3,12 @@
 Use this only when the user wants a script or a chain to run **visible, steerable, interactive** sessions of the Claude Agent Workspace app, instead of
 `claude -p`, or wants to watch what you delegate. For parallel work inside one task, Claude Code's own subagents are the better tool.
 
-`$MCS` is the launcher of the skill. All of these commands act on the app, never on a task.
+`$CAW` is the launcher of the skill. All of these commands act on the app, never on a task.
 
 ## Before anything
 
 ```bash
-$MCS term status --json
+$CAW term status --json
 ```
 
 If `data.mode` is not `on`, or `data.whoami` is null, stop and tell the user: a person turns control on and creates a grant in the app window (the chip
@@ -20,16 +20,16 @@ Do not start the app, open it or ask for a sign-in link on your own.
 ## Commands
 
 ```bash
-$MCS term ls --json                                    # the sessions the grant may use, and whether each takes a prompt
-$MCS term new <folder> --prompt "Run the unit tests" --wait --json
-$MCS term prompt <name> - --key job-1 --wait --json    # the text from stdin
-$MCS term wait <name> --after <token> --timeout 30m --json
-$MCS term result <name> --turn <token> --json
-$MCS term interrupt <name> --json
-$MCS term kill <name> --json                           # only a session this grant started
-$MCS term note "reviewing" --name <name> --json
-$MCS term audit --last 20 --json
-$MCS term pause --json                                 # stop all control at once
+$CAW term ls --json                                    # the sessions the grant may use, and whether each takes a prompt
+$CAW term new <folder> --prompt "Run the unit tests" --wait --json
+$CAW term prompt <name> - --key job-1 --wait --json    # the text from stdin
+$CAW term wait <name> --after <token> --timeout 30m --json
+$CAW term result <name> --turn <token> --json
+$CAW term interrupt <name> --json
+$CAW term kill <name> --json                           # only a session this grant started
+$CAW term note "reviewing" --name <name> --json
+$CAW term audit --last 20 --json
+$CAW term pause --json                                 # stop all control at once
 ```
 
 Exit codes: 0 done, 4 timeout, 5 ended, 20 waits for a person, 23 replaced, 24 not observable, 25 busy, 26 denied, 27 scope or budget, 28 refused by a rule,

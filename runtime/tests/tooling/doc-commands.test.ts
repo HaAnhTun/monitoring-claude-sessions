@@ -100,6 +100,17 @@ describe('extractCommands', () => {
     ]);
   });
 
+  it('reads $CAW, the name SKILL.md gives the launcher, like $MCS', () => {
+    const markdown = [fence('sh', '$CAW discover'), 'Run `$CAW stop --bogus`.', '    ${CAW} frob'].join('\n');
+    expect(validator.extractCommands(markdown).map((c) => c.text)).toEqual([
+      '$CAW discover',
+      '$CAW stop --bogus',
+      '${CAW} frob',
+    ]);
+    expect(problems(markdown).join('\n')).toMatch(/unknown option --bogus[\s\S]*unknown command 'frob'/);
+    bad('$CAW configure --reason why', /configure needs --task/);
+  });
+
   it('takes a line outside a block that starts with $MCS or with node and the launcher', () => {
     const markdown = ['    $MCS frob', 'node scripts/caw.mjs status', 'caw is the program.'].join('\n');
     expect(validator.extractCommands(markdown).map((c) => c.line)).toEqual([1, 2]);

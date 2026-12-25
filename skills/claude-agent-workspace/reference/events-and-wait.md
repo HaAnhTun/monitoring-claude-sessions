@@ -1,7 +1,7 @@
 # Waiting for a session: `wait` and `events`
 
 Two read-only commands react to what sessions do without polling. They follow the change stream of a **running** monitor, never
-write to a transcript and never start, stop or signal a process. `$MCS` is the entry point of `SKILL.md`.
+write to a transcript and never start, stop or signal a process. `$CAW` is the entry point of `SKILL.md`.
 
 `--task <slug>` selects a task monitor (add `--repo` when you are not in its repository). Without it both commands act on the
 Claude Agent Workspace app instance, when that app runs.
@@ -9,8 +9,8 @@ Claude Agent Workspace app instance, when that app runs.
 ## The rule: wait, never poll
 
 ```bash
-$MCS sessions list --task <slug> --json                                  # the full session ids
-$MCS wait --task <slug> --session <id> --until turn_ended --timeout 2h   # blocks, then says how it ended
+$CAW sessions list --task <slug> --json                                  # the full session ids
+$CAW wait --task <slug> --session <id> --until turn_ended --timeout 2h   # blocks, then says how it ended
 ```
 
 - Do not call `status` or `sessions show` in a loop. `wait` blocks until the condition holds and the exit code says how it ended.
@@ -52,9 +52,9 @@ $MCS wait --task <slug> --session <id> --until turn_ended --timeout 2h   # block
 ## Events
 
 ```bash
-$MCS events --task <slug>                          # one hello line; its headSeq is a cursor to keep
-$MCS events --task <slug> --since 1200 --json      # replays the changes after that cursor, then an end line
-$MCS events --task <slug> --follow --json          # stays until Ctrl+C or until its output is no longer read
+$CAW events --task <slug>                          # one hello line; its headSeq is a cursor to keep
+$CAW events --task <slug> --since 1200 --json      # replays the changes after that cursor, then an end line
+$CAW events --task <slug> --follow --json          # stays until Ctrl+C or until its output is no longer read
 ```
 
 With `--json` every line is one `caw.event/1` object. Its `type` is `hello`, `change`, `reset` or `end`. A `reset` means the

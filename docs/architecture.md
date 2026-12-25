@@ -1,66 +1,103 @@
 # Architecture (4.0)
 
-A monitor of Claude Code sessions with a terminal for them. The monitoring never writes to transcripts and never starts, stops or signals a session; only the terminal part
-starts, writes to and kills the `claude` processes the application itself started (ADR 0079). It binds `127.0.0.1` only and has one engine: the Node runtime. Transcripts contain private data (prompts, file contents, possibly
-secrets): the page shows them, so the port must never be exposed. Decisions are recorded in [decisions/](decisions/).
+Claude Agent Workspace (CAW) is a local web app with two parts. The **monitor** reads the transcripts of Claude Code sessions and
+never writes to them and never starts, stops or signals a session. The **terminal** starts, writes to and kills the `claude`
+processes the application itself started, and nothing else (ADR 0079). Both bind `127.0.0.1` only and have one engine: the Node
+runtime. The skill (`skills/claude-agent-workspace/`) is an optional integration of the app; the CLI is `caw` (`mcs` is its alias,
+ADR 0105). Transcripts and terminal output contain private data (prompts, file contents, possibly secrets): the pages show them, so
+the port must never be exposed ([security.md](security.md)). Decisions are recorded in [decisions/](decisions/).
 
 ## Repository layout
 
 ```
-.claude-plugin/                 plugin.json and marketplace.json (the plugin "session-monitor", ADR 0061)
-install.mjs                     install path B: copies the skill folder into a skills folder
-skills/claude-agent-workspace/   the self-contained skill folder that both install paths ship (ADR 0062)
-  SKILL.md                      how an agent operates the monitor
-  scripts/mcs.mjs               the launcher (Node floor check, then the bundle or a checkout build)
-  scripts/mcs-hook.mjs          stable hook entry point (`mcs hooks install` is opt-in)
-  bundle/                       committed build: mcs-cli.mjs, mcs-server.mjs, mcs-hook.mjs, web/, migrations/, notices
+.claude-plugin/                 plugin.json and marketplace.json (the plugin "agent-workspace", ADR 0061 and 0105)
+install.mjs                     install path B: copies the skill folder into a skills folder, migrates an old one (ADR 0106)
+start.bat, stop.bat             start and stop the app on Windows; install-skill.bat runs install.mjs
+skills/claude-agent-workspace/  the self-contained skill folder that both install paths ship (ADR 0062)
+  SKILL.md                      how an agent operates the app and its monitor tasks
+  scripts/caw.mjs               the launcher (Node floor check, then the bundle or a checkout build)
+  scripts/mcs.mjs               alias of caw.mjs under the old name
+  scripts/mcs-hook.mjs          stable hook entry point (`caw hooks install` is opt-in)
+  compat/                       the two forwarding scripts that the installer puts at the old skill folder
+  bundle/                       committed build: mcs-cli.mjs, mcs-server.mjs, mcs-hook.mjs, web/, migrations/, native/, notices
   config/defaults.json          shared monitor defaults; runtime/defaults.json: runtime section defaults
-  reference/                    agent reference: configuration, troubleshooting, transcript format, events and wait, delegation
+  reference/                    agent reference: configuration, troubleshooting, transcript format, events and wait, commands, delegation
 runtime/                        npm workspace with the TypeScript sources (developers only)
   packages/shared               contracts: zod schemas, API route registry, protocol ids, environment variable list
-  packages/engine               configuration, workspaces, transcript ingestion, lifecycle, SQLite, queries, operations
-  packages/server               HTTP server (express), API routes, server-sent events, control channel, static web assets
-  packages/cli                  the `mcs` commands and the hook handler
-  packages/web                  the React web UI (built with Vite)
-  packages/testkit              test helpers: synthetic Claude homes, demo data, frozen fixtures
-  scripts/                      build, bundle, CI, Docker POSIX harness, schema generation
+  packages/engine               configuration, workspaces, transcript ingestion, lifecycle, SQLite, queries, operations,
+                                the terminal service (`terminal/`), folders and the terminal-to-session link
+  packages/server               HTTP server (express), API routes, server-sent events, the terminal WebSocket (`terminal/`),
+                                control channel, static web assets
+  packages/cli                  the `caw` commands, the MCP server and the hook handler
+  packages/web                  the React web UI (built with Vite), the Workspace page with xterm in `src/terminal/`
+  packages/testkit              test helpers: synthetic Claude homes, demo data, the fake claude, frozen fixtures
+  scripts/                      build, bundle, gates, Docker POSIX harness, schema and document generation
+  tests/                        isolation, resilience, security and tooling (repository rules) suites
+  bench/                        benchmarks
 schemas/                        generated JSON Schemas (CLI envelope, API, workspace files)
 docs/                           user and developer documentation, ADRs (decisions/), design notes (design/)
 ```
 
+The `mcs-*` file names of the bundle, the hook copy and the control channel are frozen identifiers, not the product name
+(ADR 0105).
+
 Task workspaces live in the monitored repository, not in the skill: `<repo>/.claude/monitor/tasks/<slug>/` (see
-[configuration.md](configuration.md)). A per-user folder `MCS_HOME` (default `%LOCALAPPDATA%/mcs` on Windows,
-`${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere) holds locks and route files shared by all tasks.
+[configuration.md](configuration.md)). A per-user folder `CAW_HOME` (default `%LOCALAPPDATA%/mcs` on Windows,
+`${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere) holds the workspace of the app (`instances/user/`), locks, route files and the
+hook copy.
 
 ## Process model
 
 ```
-node scripts/mcs.mjs <command>        launcher: Node >= 22.22.0, then imports bundle/mcs-cli.mjs in-process
-        │ start
-        ▼
-detached server process (bundle/mcs-server.mjs), one per task
-  ├── ingest service: tails transcripts, registry and job files ──> SQLite (<workspace>/data/monitor.db, node:sqlite)
-  ├── lifecycle: derives the state of every session, agent and workflow from facts
-  ├── HTTP API /api/v3/* + /api/v3/stream (SSE) + static web UI   on 127.0.0.1:<port>
-  └── control channel (named pipe or Unix socket) for stop, status and identity checks
+node scripts/caw.mjs <command>        launcher: Node >= 22.22.0, then imports bundle/mcs-cli.mjs in-process
+        | start
+        v
+detached server process (bundle/mcs-server.mjs): one for the app (the user instance), one per monitor task
+  |-- ingest service: tails transcripts, registry and job files --> SQLite (<workspace>/data/monitor.db, node:sqlite)
+  |-- lifecycle: derives the state of every session, agent and workflow from facts
+  |-- HTTP API /api/v3/* + /api/v3/stream (SSE) + static web UI   on 127.0.0.1:<port>
+  |-- control channel (named pipe or Unix socket) for stop, status, identity checks and the access code
+  `-- user instance only: access service, terminal service and terminal WebSocket
 ```
 
-`start` waits until the server answers its health route and writes `state.json`; a second `start` for the same task reports the
-running one. `stop` asks the server through the control channel and kills a process only after it verified the process identity.
-`status` compares the code stamp of the running server with the files on disk (`outdated`).
+**The user instance** (`caw start` without `--task`, ADR 0091) is an ordinary workspace of kind `user` in `<CAW_HOME>/instances/user/`,
+first port 7690. It reads every project folder of the Claude home and is the only instance that can start terminals. **A task
+instance** (`caw start --task <slug>`) watches one repository and is read-only. The same code serves both; what the server boots
+differs by kind.
+
+**The terminal bridge** (user instance, Windows):
+
+```
+browser (xterm.js)  <-- WebSocket caw.terminal.v1 -->  server/src/terminal  <-->  engine/src/terminal  <-- pseudo console -->  claude
+                        cookie, exact Origin             gateway, batching          manager, session,        @lydell/node-pty
+                                                                                    replay buffer
+```
+
+The engine owns the processes: it resolves `terminal.command`, builds the environment of the child, keeps a replay buffer in memory
+(1 MiB by default), records the root process ids in `<CAW_HOME>/terminals/` so that a later start can end what a crashed app left
+behind, and links a terminal to the session that `claude` then writes (ADR 0083, 0090). Closing a browser tab leaves the session
+running; stopping the app ends every terminal.
+
+`start` waits until the server answers its health route and writes `state.json`; a second `start` for the same workspace reports
+the running one. `stop` asks the server through the control channel and kills a process only after it verified the process
+identity; with live terminals it refuses with exit code 3 unless `--force`. `status` compares the code stamp of the running server
+with the files on disk (`outdated`).
 
 ## Data flow
 
 ```
-Claude Code ── writes ──> <claude home>/projects/<project>/<session>.jsonl, <session>/subagents/**, workflows
+Claude Code -- writes --> <claude home>/projects/<project>/<session>.jsonl, <session>/subagents/**, workflows
                           <claude home>/sessions/<pid>.json (registry), <claude home>/jobs/<id>/state.json (daemon jobs)
-        │ read-only, incremental (byte offsets, truncation and replacement detected)
-        ▼
-ingest writer: events, tool calls, token usage (deduplicated by message.id), file links, cursor ── one transaction
-        ▼
-lifecycle facts ──> session / agent / workflow state with evidence, basis and confidence
-        ▼
-query layer ──> HTTP API (docs/api.md) ──> web UI (polling plus server-sent events)
+        | read-only, incremental (byte offsets, truncation and replacement detected)
+        v
+ingest writer: events, tool calls, token usage (deduplicated by message.id), file links, cursor -- one transaction
+        v
+lifecycle facts --> session / agent / workflow state with evidence, basis and confidence
+        v
+query layer --> HTTP API (api.md) --> web UI (polling plus server-sent events)
+
+browser keys  --> terminal WebSocket --> terminal service --> claude          (never stored)
+claude output --> terminal service --> replay buffer (memory) --> WebSocket --> xterm.js
 ```
 
 The task board (`work_items`) is derived from the sessions, the attempts of the chain log and `board.items`: after every
@@ -69,8 +106,10 @@ committed change of a session or of the attempts, one job on the ingest writer d
 because its `workItemIds` are read from those links.
 
 The claude home is `CLAUDE_CONFIG_DIR` when set, else `~/.claude`. `transcripts_dir: "auto"` finds the project folder of the
-repository from its path. The database holds metadata only (ids, times, states, counts, file references): transcript text is read
-from the transcript file on request and is never copied into the database (ADR 0016, 0022).
+repository from its path; the user instance reads every project folder (`projects.scope`). The database holds metadata only (ids,
+times, states, counts, file references): transcript text is read from the transcript file on request and is never copied into the
+database (ADR 0016, 0022). Terminal input and output are never written to disk or to the database; the one file about terminals
+that survives a restart is the restore list of folders and session ids (`terminal.restore`, ADR 0113).
 
 ## State model
 
@@ -119,30 +158,45 @@ inside a terminal of the app.
 
 ## Security posture
 
-Loopback bind; `Host` and `Origin` validation against DNS rebinding and cross-site requests (not authentication); every monitoring route is
-read-only `GET` apart from a body-less ingest nudge. The terminal is the one active part (ADR 0079): it acts only on processes it started, its write routes and its
-WebSocket need the per-start access code (the routes of an agent need the secret of a grant instead, ADR 0116), the MCP server never touches a terminal, and the skill
-does so only through `term` under a grant a person created; ids are validated and resolved through directory listings, never joined from
-client input; the web UI is served with a strict Content Security Policy and loads nothing from the network; transcript text is
-rendered as text, never as HTML. No outbound network code. See ADR 0045.
+The full threat model, with the test or file behind each claim, is [security.md](security.md). In short:
+
+- Loopback bind only; `Host` and `Origin` validation against DNS rebinding and cross-site requests (a safeguard, not
+  authentication).
+- A task instance is read-only: every route is a `GET` apart from a body-less ingest nudge.
+- On the user instance, starting, typing into and ending a terminal, and reading transcript content, need a sign-in: a one-time
+  access code, minted over the control channel, is exchanged for an HttpOnly cookie (ADR 0084, 0085, 0094). Every route declares
+  who may call it (`open`, `reader`, `ticket`, `session`), and the route adapter builds the guard chain from that declaration.
+- The terminal acts only on processes it started. The MCP server never touches a terminal; the skill does so only through
+  `term`, under a grant of agent control that a person created. The routes of an agent need the secret of that grant instead
+  of the cookie (ADR 0116, [agent-control.md](agent-control.md)).
+- Ids are validated and resolved through directory listings, never joined from client input; the web UI is served with a strict
+  Content Security Policy and loads nothing from the network; transcript text is rendered as text, never as HTML. The product has
+  no outbound network code. See ADR 0045.
 
 ## Shipping
 
 Users run the committed bundle; they never run npm or a build. The bundle is built with rolldown from the sources and is
-deterministic: `npm run bundle:check` rebuilds it and compares (ADR 0063). There is one native dependency, the terminal's `@lydell/node-pty` (ADR 0080; Windows x64 and arm64 prebuilds, loaded by path, not part of the bundled code): SQLite is Node's
-built-in `node:sqlite` behind the single driver seam `engine/src/db/driver.ts` (ADR 0064), and the terminal WebSocket uses `ws` (ADR 0081).
+deterministic: `npm run bundle:check` rebuilds it and compares (ADR 0063). There is one native dependency, the terminal's
+`@lydell/node-pty` (ADR 0080): its Windows x64 and arm64 files ship in `bundle/native/<target>/`, are pinned by sha256 and are
+loaded by path, not part of the bundled code (ADR 0082). On every other system the monitor works and the terminal says that it is
+not supported. SQLite is Node's built-in `node:sqlite` behind the single driver seam `engine/src/db/driver.ts` (ADR 0064), and the
+terminal WebSocket uses `ws` (ADR 0081).
 
 ## Where to change what
 
 | Goal | Edit |
 |---|---|
 | New monitor config key | `skills/claude-agent-workspace/config/defaults.json`, the schema in `engine/src/config`, `docs/configuration.md` and the skill's `reference/configuration.md` |
-| New runtime section key | `shared/src/config/runtime/<section>.ts` |
+| New runtime section key | `shared/src/config/runtime/<section>.ts`, `npm run docs:gen`, the table in `docs/configuration.md` and the skill's `reference/configuration.md` |
+| New key of the `terminal`, `app` or `projects` section | `shared/src/config/runtime/terminal.ts`, `app.ts` or `projects.ts`; a key that `caw config set` should know also in `cli/src/commands/config-user.ts` |
+| New environment variable | `shared/src/env.ts` (`DOCUMENTED_ENV_VARS`), `npm run docs:gen` |
 | New state rule | `engine/src/lifecycle` and its tests, and its row of `ATTENTION_RULES` in `shared/src/attention.ts` |
 | New wait condition or event line | `shared/src/cli/watch.ts`, `shared/src/wait-machine.ts`, `npm run schemas`, the skill's `reference/events-and-wait.md` |
 | New foreign hook caller | `FOREIGN_CALLER_MARKERS` in `cli/src/hook/main.ts` and `cli/src/hook/foreign-callers.test.ts` |
-| New API route | `shared/src/api/routes.ts`, a handler in `server/src/routes`, `npm run schemas` |
-| New command | `cli/src/commands`, the `CLI_COMMANDS` list of `tests/tooling/plugin-layout.test.ts` when `SKILL.md` teaches it |
+| New API route | `shared/src/api/routes.ts` (with its `access` and its row of `ACCESS_POLICY`), a handler in `server/src/routes`, `npm run schemas` |
+| Folders of the Workspace | `engine/src/folders`, `engine/src/link` (terminal to session), `server/src/routes/folders.ts`, `shared/src/folders` |
+| Terminal behaviour | `engine/src/terminal`, `server/src/terminal`, `web/src/terminal`, the schemas `shared/src/api/terminal.ts`; the real-terminal tests are `npm run test:pty` |
+| New command | `cli/src/commands`, `npm run docs:gen`, the `CLI_COMMANDS` list of `tests/tooling/plugin-layout.test.ts` when `SKILL.md` teaches it |
 | New control operation or verb | `shared/src/api/control.ts` and `protocol/control-grants.ts`, `engine/src/terminal-control`, the route in `server/src`, an exit code in `shared/src/cli/term-results.ts`, the adversarial cases, `docs/agent-control.md` |
 | What the restore list keeps | `engine/src/terminal/restore-recorder.ts` and its tests, `shared/src/api/restore.ts` |
 | Web UI | `packages/web/src` |

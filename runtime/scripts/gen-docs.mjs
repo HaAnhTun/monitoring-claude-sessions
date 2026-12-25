@@ -166,7 +166,7 @@ function agentCommands({ commands, globals }) {
   const parts = [
     '# CLI command reference',
     'Every command of the CLI with its options, taken from `help <command> --json`. Run a command as ' +
-      '`node "${CLAUDE_SKILL_DIR}/scripts/mcs.mjs" <command>`.',
+      '`node "${CLAUDE_SKILL_DIR}/scripts/caw.mjs" <command>`.',
     '## Options of every command',
     globalTable(globals),
   ];

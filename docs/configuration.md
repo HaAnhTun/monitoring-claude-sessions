@@ -1,6 +1,7 @@
 # Configuration
 
-The same text ships to agents as `skills/claude-agent-workspace/reference/configuration.md`; keep both in step.
+The same text, without the generated tables, ships to agents as `skills/claude-agent-workspace/reference/configuration.md`;
+keep both in step (a test fails when the reference states a table row that this page does not).
 
 The configuration of a task lives in its workspace, `<repo>/.claude/monitor/tasks/<slug>/`. Change it with
 `configure --task <slug> --set KEY=JSON [--unset KEY] --reason TEXT` (validated as a whole, written atomically, audited;
@@ -32,6 +33,13 @@ whether it is a default or comes from the task.
 | `logs/` | the runtime's own logs (`boot.log`, `runtime.log`) |
 
 Slugs match `[a-z0-9][a-z0-9-]{0,47}`. `init` on an existing slug reuses it and overwrites nothing.
+
+## The app instance
+
+The app (`caw start` without `--task`) is one workspace per user, `instances/user/` in the per-user folder (`CAW_HOME`), with
+the same files as a task workspace. Its first port is 7690; the next free one is used when it is busy. It reads every project
+folder of the Claude home (`projects.scope` is `auto`, which is `all` there). Change it with `caw config set` (seven keys) or
+`caw configure --user`, then `caw restart`.
 
 ## Monitor keys (`config.json`)
 
@@ -300,14 +308,14 @@ prompt of a session (with `"scope": "any"`: against any of the first 25 prompts)
 ## Examples
 
 ```bash
-MCS='node "<skill dir>/scripts/mcs.mjs"'
-$MCS init --name "Nightly build" --description "unattended build steps A to E"
-$MCS configure --task nightly-build --reason "match the build sessions" \
+CAW='node "<skill dir>/scripts/caw.mjs"'
+$CAW init --name "Nightly build" --description "unattended build steps A to E"
+$CAW configure --task nightly-build --reason "match the build sessions" \
   --set 'session_rules=[{"match":"STEP=([A-Z0-9]+)","label":"build step {1}"}]' --set window_hours=24
-$MCS configure --task nightly-build --reason "PASS or FAIL per step" --set 'chain_log="logs/chain.log"' \
+$CAW configure --task nightly-build --reason "PASS or FAIL per step" --set 'chain_log="logs/chain.log"' \
   --set panels.attempts=true \
   --set 'attempts={"label_prefix":"build step ","time_format":"%Y-%m-%d %H:%M:%S","start":"(?<time>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) START part=(?<part>[A-Z0-9]+) n=(?<n>[0-9]+) model=(?<model>[a-z0-9.]+) effort=(?<effort>[a-z]+)","end":"(?<time>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) END part=(?<part>[A-Z0-9]+) exit=(?<exit>[0-9]+) status=(?<status>[A-Z]+)"}'
-$MCS check --task nightly-build
+$CAW check --task nightly-build
 ```
 
 A minimal `config.json`:
@@ -329,19 +337,23 @@ in the repository's `.claude/` folder, which is normally git-ignored (`doctor --
 
 ## Environment variables
 
-| Name | Meaning |
-|---|---|
-| `CLAUDE_CONFIG_DIR` | the Claude Code config folder to read transcripts from (default `~/.claude`) |
-| `CAW_HOME` | per-user folder for locks and route files (an absolute path; default `%LOCALAPPDATA%/mcs` on Windows, `${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere). The old name `MCS_HOME` is still read when `CAW_HOME` is not set ([ADR 0105](decisions/0105-claude-agent-workspace-names-and-compatibility.md)); a hook copy installed by an older version reads only `MCS_HOME`, so run `hooks install --yes` once after you set `CAW_HOME` |
-| `CAW_LOG_LEVEL` | log level of the server (`error`, `warn`, `info`, `debug`) |
-| `CAW_FS_WATCH` | `0` turns the file change hint off; polling stays the source of truth |
-| `CAW_LAUNCHER_MODE` | `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout build) |
-| `CAW_DEBUG` | `1` adds stacks to launcher and CLI errors |
-| `CAW_NODE_PATH` | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders |
-| `CAW_NO_PROMPT` | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live) |
-| `CAW_GRANT` | the bearer of a script grant of agent control, read by the `term` commands only. A person creates the grant in the app window, which shows the bearer once. It is a secret: keep it out of files, logs and command lines ([agent-control.md](agent-control.md), [ADR 0119](decisions/0119-caw-term-cli.md)) |
+A variable that the product reads at run time is named `CAW_<NAME>`. The one that had another name before the rename still
+answers to it through every 5.x release; when both are defined, the `CAW_` name wins, whatever its value
+([ADR 0105](decisions/0105-claude-agent-workspace-names-and-compatibility.md)). `doctor` lists the old names that are in use
+(check `env.legacy-names`).
 
-`CAW_HOOK_DISABLE` and the variables from `CAW_LOG_LEVEL` to `CAW_DEBUG` also answer to their old names with the prefix `MCS_`; the `CAW_` name wins when both are defined. `doctor` lists the old names that are in use (check `env.legacy-names`).
+| Name | Legacy name | Meaning |
+|---|---|---|
+| `CLAUDE_CONFIG_DIR` | none | the Claude Code config folder to read transcripts from (default `~/.claude`) |
+| `CAW_HOME` | `MCS_HOME` | per-user folder for the app, locks and route files (an absolute path; default `%LOCALAPPDATA%/mcs` on Windows, `${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere: the folder keeps its name). A hook copy installed by an older version reads only `MCS_HOME`, so run `hooks install --yes` once after you set `CAW_HOME` |
+| `CAW_HOOK_DISABLE` | `MCS_HOOK_DISABLE` | `1`: the hook handler does nothing (either name switches it off) |
+| `CAW_LOG_LEVEL` | `MCS_LOG_LEVEL` | log level of the server (`error`, `warn`, `info`, `debug`) |
+| `CAW_FS_WATCH` | `MCS_FS_WATCH` | `0` turns the file change hint off; polling stays the source of truth |
+| `CAW_LAUNCHER_MODE` | `MCS_LAUNCHER_MODE` | `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout build) |
+| `CAW_DEBUG` | `MCS_DEBUG` | `1` adds stacks to launcher and CLI errors |
+| `CAW_NODE_PATH` | none | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders |
+| `CAW_NO_PROMPT` | none | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live) |
+| `CAW_GRANT` | none | the bearer of a script grant of agent control, read by the `term` commands only. A person creates the grant in the app window, which shows the bearer once. It is a secret: keep it out of files, logs and command lines ([agent-control.md](agent-control.md), [ADR 0119](decisions/0119-caw-term-cli.md)) |
 
 ### Set in every terminal session (not read by the app)
 

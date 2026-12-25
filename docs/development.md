@@ -13,17 +13,33 @@ npm ci
 npm run build          # tsc -b for every package, the Vite build of the web UI, the build stamp
 ```
 
+## Names
+
+The product is Claude Agent Workspace (CAW), its command `caw` (alias `mcs`), its skill folder `claude-agent-workspace`. The npm
+packages keep the scope `@mcs/*`, and some identifiers keep `mcs` on purpose (bundle file names, control channel, per-user folder);
+the list is in ADR [0105](decisions/0105-claude-agent-workspace-names-and-compatibility.md). A text that names the command goes
+through `CLI_NAME` of `@mcs/shared`; a runtime environment variable is named `CAW_<NAME>`.
+
 ## Tests and checks
+
+[testing.md](testing.md) describes the layers, the test ids and the flaky-test rules. The visual system of the web UI and its
+screenshot harness are in [design-system.md](design-system.md).
 
 | Command (in `runtime/`) | What it runs |
 |---|---|
-| `npm test` | the unit, web, integration, isolation, resilience and security projects (integration needs `npm run build` first) |
+| `npm test` | the unit, web, integration, isolation, resilience and security projects (needs `npm run build` first) |
 | `npm run test:unit` | unit and web tests only, from the TypeScript sources (no build needed) |
-| `npm run test:tooling` | repository rules: plugin layout, launcher, install script, bundle, the local CI script, environment variables |
+| `npm run test:tooling` | repository rules: plugin layout, launcher, install script, bundle, documents, the local CI script, environment variables. **Not part of `npm run ci`**: run it yourself |
+| `npm run test:pty` | the real-terminal tests (Windows; `SKIPPED` elsewhere) |
+| `npm run test:pty:soak` | the same, three times in a row, to catch flaky terminals |
 | `npm run test:slow` | the slow suites |
 | `npm run test:e2e` | Playwright end-to-end tests of the web UI |
+| `npm run test:e2e:terminal` | the browser run with real terminals (Windows with Chrome) |
+| `npm run bench:terminal` | the terminal budgets (`-- --report-only` to print without judging) |
+| `npm run gate:clean -- --out <folder outside the repository>` | every gate on a clean worktree of the commit, with a report |
 | `npm run lint`, `npm run typecheck`, `npm run format:check` | ESLint, TypeScript, Prettier |
-| `npm run check:deps` | the dependency policy (ADR 0041) |
+| `npm run check:deps`, `npm run check:docs`, `npm run docs:check` | the dependency policy (ADR 0041), the documents, the generated tables and command lines |
+| `npm run docs:gen` | rewrites the generated tables of `docs/` and `reference/commands.md` of the skill (after a change of a command, a key or a variable) |
 | `npm run schemas:check` | the generated JSON Schemas and `docs/api/reference.md` are current (`npm run schemas` regenerates) |
 | `npm run ci` | every gate in a fixed order with a result table (`npm run ci:full` adds the slow suites and e2e) |
 | `npm run docker:posix` | the gates in throw-away Linux containers (Node 22, 24, 26, Alpine, arm64 emulation); needs Docker |
@@ -70,14 +86,16 @@ terminal suite (`npm run test:pty`) on one by hand when a machine is available.
 
 ## Running from a checkout
 
-The launcher `skills/claude-agent-workspace/scripts/mcs.mjs` runs the bundle when it exists. `MCS_LAUNCHER_MODE=dev` makes it
-run the checkout build (`runtime/packages/cli/dist/main.js`) instead, which needs `npm run build`. A running monitor executes the
-code it started with: after a change, `status --task <slug>` shows `outdated: true`; apply it with `restart --task <slug>`.
+The launcher `skills/claude-agent-workspace/scripts/caw.mjs` runs the bundle when it exists. `CAW_LAUNCHER_MODE=dev` makes it
+run the checkout build (`runtime/packages/cli/dist/main.js`) instead, which needs `npm run build`; `scripts/mcs.mjs` is an alias
+of it. From a checkout, `start.bat` and `stop.bat` at the repository root run `caw start` and `caw stop`. A running monitor or
+app executes the code it started with: after a change, `status` shows `outdated: true`; apply it with `restart` (with
+`--task <slug>` for a task). Restarting the app ends its terminals.
 
 ## CI
 
 CI is local only (ADR 0078): there is no GitHub Actions workflow and no `ci-status` branch. Before a push run `npm run ci` (add
-`-- --bundle` when the bundle changed, `npm run ci:full` for the slow suites and end-to-end tests) and, for the POSIX paths, the Docker
+`-- --bundle` when the bundle changed, `npm run ci:full` for the slow suites and end-to-end tests), `npm run test:tooling`, and, for the POSIX paths, the Docker
 harness `npm run docker:posix` (ADR 0065 item 4). macOS is verified by hand when a Mac is available; until then it is not verified.
 
 ## Conventions

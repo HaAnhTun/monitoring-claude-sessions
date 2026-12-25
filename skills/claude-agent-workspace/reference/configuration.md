@@ -31,6 +31,13 @@ whether it is a default or comes from the task.
 
 Slugs match `[a-z0-9][a-z0-9-]{0,47}`. `init` on an existing slug reuses it and overwrites nothing.
 
+## The app instance
+
+The app (`caw start` without `--task`) is one workspace per user, `instances/user/` in the per-user folder (`CAW_HOME`), with
+the same files as a task workspace. Its first port is 7690; the next free one is used when it is busy. It reads every project
+folder of the Claude home (`projects.scope` is `auto`, which is `all` there). Change it with `caw config set` (seven keys) or
+`caw configure --user`, then `caw restart`.
+
 ## Monitor keys (`config.json`)
 
 | Key | Type | Default | Meaning |
@@ -75,7 +82,7 @@ evidence that completes a session, next to a finished daemon job.
 | `lifecycle.jobsPollMs` | 15000 | how often daemon job files are read |
 | `terminal.command` | `claude` | program of every terminal session: a name on PATH or an absolute path (no quotes, 1 to 260 characters) |
 | `terminal.args` | `[]` | extra arguments in front of `--resume` (at most 32), passed one by one and never through a shell |
-| `terminal.envKeep` | `[]` | names of the stripped child environment that are kept, for example `CLAUDE_CODE_USE_BEDROCK` (at most 32) |
+| `terminal.envKeep` | `[]` | names of the stripped child environment that are kept, for example `CLAUDE_CODE_USE_BEDROCK` (at most 32); see [Set in every terminal session](#set-in-every-terminal-session-not-read-by-the-app) |
 | `terminal.maxSessions` | 8 | terminal sessions at once (1 to 64); a new one over the limit is refused |
 | `terminal.replayBytes` | 1048576 | replay buffer of one session, 64 KiB to 16 MiB |
 | `terminal.maxInputBytes` | 262144 | largest single input to a terminal, 1 KiB to 256 KiB (the maximum is also the limit of the terminal socket) |
@@ -131,14 +138,14 @@ prompt of a session (with `"scope": "any"`: against any of the first 25 prompts)
 ## Examples
 
 ```bash
-MCS='node "<skill dir>/scripts/mcs.mjs"'
-$MCS init --name "Nightly build" --description "unattended build steps A to E"
-$MCS configure --task nightly-build --reason "match the build sessions" \
+CAW='node "<skill dir>/scripts/caw.mjs"'
+$CAW init --name "Nightly build" --description "unattended build steps A to E"
+$CAW configure --task nightly-build --reason "match the build sessions" \
   --set 'session_rules=[{"match":"STEP=([A-Z0-9]+)","label":"build step {1}"}]' --set window_hours=24
-$MCS configure --task nightly-build --reason "PASS or FAIL per step" --set 'chain_log="logs/chain.log"' \
+$CAW configure --task nightly-build --reason "PASS or FAIL per step" --set 'chain_log="logs/chain.log"' \
   --set panels.attempts=true \
   --set 'attempts={"label_prefix":"build step ","time_format":"%Y-%m-%d %H:%M:%S","start":"(?<time>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) START part=(?<part>[A-Z0-9]+) n=(?<n>[0-9]+) model=(?<model>[a-z0-9.]+) effort=(?<effort>[a-z]+)","end":"(?<time>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) END part=(?<part>[A-Z0-9]+) exit=(?<exit>[0-9]+) status=(?<status>[A-Z]+)"}'
-$MCS check --task nightly-build
+$CAW check --task nightly-build
 ```
 
 A minimal `config.json`:
@@ -151,6 +158,36 @@ A minimal `config.json`:
   "session_rules": [{ "match": "STEP=([A-Z0-9]+)", "label": "build step {1}" }]
 }
 ```
+
+## Environment variables
+
+A variable that the product reads at run time is named `CAW_<NAME>`. The one that had another name before the rename still
+answers to it through every 5.x release; when both are defined, the `CAW_` name wins, whatever its value
+(ADR 0105). `doctor` lists the old names that are in use
+(check `env.legacy-names`).
+
+| Name | Legacy name | Meaning |
+|---|---|---|
+| `CLAUDE_CONFIG_DIR` | none | the Claude Code config folder to read transcripts from (default `~/.claude`) |
+| `CAW_HOME` | `MCS_HOME` | per-user folder for the app, locks and route files (an absolute path; default `%LOCALAPPDATA%/mcs` on Windows, `${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere: the folder keeps its name). A hook copy installed by an older version reads only `MCS_HOME`, so run `hooks install --yes` once after you set `CAW_HOME` |
+| `CAW_HOOK_DISABLE` | `MCS_HOOK_DISABLE` | `1`: the hook handler does nothing (either name switches it off) |
+| `CAW_LOG_LEVEL` | `MCS_LOG_LEVEL` | log level of the server (`error`, `warn`, `info`, `debug`) |
+| `CAW_FS_WATCH` | `MCS_FS_WATCH` | `0` turns the file change hint off; polling stays the source of truth |
+| `CAW_LAUNCHER_MODE` | `MCS_LAUNCHER_MODE` | `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout build) |
+| `CAW_DEBUG` | `MCS_DEBUG` | `1` adds stacks to launcher and CLI errors |
+| `CAW_NODE_PATH` | none | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders |
+| `CAW_NO_PROMPT` | none | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live) |
+
+### Set in every terminal session (not read by the app)
+
+| Name | Value |
+|---|---|
+| `CAW_ENV` | `1`: the process runs inside a terminal of the app |
+| `CAW_TERMINAL` | the name of the terminal session |
+
+Both replace a value inherited from the server. They are a hint for scripts and skills, never an authorization signal: any process of the user can set them (ADR 0115).
+
+A session does not get these variables of the server, unless `terminal.envKeep` names them: `CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, `CAW_HOOK_DISABLE`, `MCS_HOOK_DISABLE`, `NO_COLOR`, `FORCE_COLOR`, and what the terminal that started the server says about itself (`WT_SESSION`, `WT_PROFILE_ID`, `ITERM_SESSION_ID`, `TERM_SESSION_ID`, `KITTY_WINDOW_ID`, `WEZTERM_PANE`, `TMUX`, `TMUX_PANE`, `TERM_PROGRAM_VERSION`). On Windows the names match in any case. `TERM`, `COLORTERM`, `TERM_PROGRAM` and `NoDefaultCurrentDirectoryInExePath` are set by the app.
 
 ## Privacy
 

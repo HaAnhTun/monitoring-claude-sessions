@@ -44,9 +44,16 @@ nothing about POSIX and the quick gates above are the evidence.
 | Opener: `xdg-open` from `PATH`, `/usr/bin/open` on macOS, relative `PATH` entries ignored             | host-injected                                                         | UNVERIFIED                                  | `posix-hosts.test.ts`                                                                 |
 | Case rules: case-sensitive on Linux, insensitive on macOS and Windows                                 | verified                                                              | UNVERIFIED                                  | `posix-hosts.test.ts`, `importer.test.ts`                                             |
 | Watch hint: only Windows UNC roots are polled                                                         | host-injected                                                         | UNVERIFIED                                  | `posix-hosts.test.ts`                                                                 |
-| Default `MCS_HOME`: `${XDG_STATE_HOME:-~/.local/state}/mcs`, the hook stub and the runtime agree      | verified                                                              | UNVERIFIED                                  | `cli/test/hook-default-home.int.test.ts`, `posix-hosts.test.ts`                       |
+| Default per-user folder (`CAW_HOME`): `${XDG_STATE_HOME:-~/.local/state}/mcs`, hook stub and runtime   | verified                                                              | UNVERIFIED                                  | `cli/test/hook-default-home.int.test.ts`, `posix-hosts.test.ts`                       |
 | Linux arm64                                                                                           | emulated run only: unit tests pass, process tests time out under QEMU | UNVERIFIED                                  | needs a native arm64 runner or a raised `MCS_PERF_FACTOR`                             |
 | Node floor message on Node 20                                                                         | verified (`floor` target)                                             | not applicable                              | harness `floor` target                                                                |
+
+## Names that stay the same on every platform
+
+The rename to Claude Agent Workspace changed no platform identifier: the control channel is still `mcs-<id>` (abstract socket,
+socket file or named pipe), the per-user folder is still `mcs`, and `CAW_HOME` overrides it on every host (`MCS_HOME` is still
+read; ADR [0105](decisions/0105-claude-agent-workspace-names-and-compatibility.md)). On Windows the default is
+`%LOCALAPPDATA%/mcs`.
 
 ## Terminal (Windows only)
 

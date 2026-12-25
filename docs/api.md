@@ -20,17 +20,18 @@ registry `runtime/packages/shared/src/api/routes.ts`; the JSON Schemas are under
 | Area | Routes |
 |---|---|
 | Health and identity | `/api/v3/health`, `/api/v3/health/ingest`, `/api/v3/instance`, `/api/v3/config`, `/api/v3/errors`; `/api/health` (compatibility body read by the CLI) |
-| Overview | `/api/v3/overview` |
+| Overview | `/api/v3/overview`, `/api/v3/panels/:key` |
 | Sessions | `/api/v3/sessions`, `/api/v3/sessions/:sessionId` and its `agents`, `timeline`, `tool-calls`, `transitions`, `usage` |
 | Transcript | `/api/v3/sessions/:sessionId/transcript` (a window read from the file on request), `.../transcript/locate` |
-| Across sessions | `/api/v3/agents`, `/api/v3/events`, `/api/v3/events/:eventId`, `/api/v3/tool-calls` |
+| Across sessions | `/api/v3/agents`, `/api/v3/events`, `/api/v3/events/:eventId`, `/api/v3/tool-calls`, `/api/v3/completion` |
+| Search, analytics, export | `/api/v3/search/transcript`, `/api/v3/search/transcripts`, `/api/v3/analytics/usage`, `.../series`, `.../tools`, `/api/v3/export` |
 | Work items | `/api/v3/work-items`, `/api/v3/work-items/:workItemId` |
 | Alerts | `/api/v3/alerts`, `/api/v3/alerts/rules` (read only; the rules are evaluated inside the monitor) |
 | Ingestion | `POST /api/v3/ingest/nudge`, `/api/v3/ingest/probes/:probeSessionId` |
 | Live updates | `/api/v3/stream` (server-sent events: hello, change, heartbeat and reset frames) |
-
-The reference also lists routes of features that are not built in 4.0 (search, analytics, panels, export). In 4.0 those answer
-404 `route_not_found`.
+| Sign-in (user instance) | `/api/v3/auth/session`, `POST .../exchange`, `POST .../logout` |
+| Folders and resume (user instance) | `/api/v3/folders`, `POST /api/v3/folders`, `POST /api/v3/folders/:key/remove`, `/api/v3/sessions/:sessionId/resume` |
+| Terminal (user instance) | `/api/v3/terminal/state`, `.../events`, `.../restorable`; `POST .../sessions`, `.../sessions/:name/kill`, `.../pick-folder`, `.../resume`, `.../open-native`, `.../restorable/forget`; the socket `.../sessions/:name/socket` |
 
 ## Writes and the access code
 
@@ -42,7 +43,7 @@ The routes of the terminal and of the access code exist on the user instance onl
 | `open` | any local client that passes the `Host` and `Origin` checks | the monitor routes (lists, counts, health, the stream) and `authSession` |
 | `reader` | a valid session cookie, or, on `GET` and `HEAD` only, the control token of the instance (`run/control.token`) as `Authorization: Bearer <token>`; served open on a task instance | the nine routes that return transcript content: `transcriptWindow`, `transcriptLocate`, `searchTranscript`, `searchTranscripts`, `export`, `getEvent`, `listToolCalls`, `sessionToolCalls`, `sessionTimeline` |
 | `ticket` | the one-time access code in the body | `authExchange` |
-| `session` | a valid session cookie | `authLogout`, `terminalState`, `terminalEvents`, `terminalSocket`, `terminalCreateSession`, `terminalKillSession`, `terminalPickFolder`, `terminalResume`, `listFolders`, `addFolder`, `removeFolder`, `sessionResume`, `terminalRestorable`, `terminalRestorableForget`, the eight `control*` routes of a person |
+| `session` | a valid session cookie | `authLogout`, `terminalState`, `terminalEvents`, `terminalSocket`, `terminalCreateSession`, `terminalKillSession`, `terminalPickFolder`, `terminalResume`, `terminalOpenNative`, `terminalRestorable`, `terminalRestorableForget`, `listFolders`, `addFolder`, `removeFolder`, `sessionResume`, the eight `control*` routes of a person |
 | `grant` | the secret of a control grant as `Authorization: Bearer <secret>`, with no `Origin` and no `Sec-Fetch-Site` | the nine routes below `/api/v3/control/` |
 
 Lists, counts, labels and working folders of every project stay `open` to local clients, so the command line, the skill and the
@@ -178,4 +179,4 @@ in [ADR 0087](decisions/0087-terminal-socket-protocol-and-event-channel.md).
 
 `state` is one of `running`, `working`, `waiting_input`, `waiting_tool`, `waiting_agent`, `turn_ended`, `completed`, `failed`,
 `stale`, `unknown`, each with evidence, a `basis` and a `confidence`. A transcript alone never yields `completed`: a finished turn
-is `turn_ended`. See [architecture.md](architecture.md), "State model".
+is `turn_ended`. See [architecture.md](architecture.md), "State model"; who may read and write what, in [security.md](security.md).

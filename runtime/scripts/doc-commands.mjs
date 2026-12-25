@@ -1,8 +1,8 @@
 // Every command line a document shows must name a real command and real options (ADR 0075 decision 4). The catalogue is
 // `help --json` of the CLI, so nothing about the commands is written twice.
-// Read: the lines of fenced blocks tagged sh, bash, powershell or console that start with a program word (`$MCS`, `mcs`,
-// `caw`, `node .../mcs.mjs`), such lines outside a block when they start with `$MCS` or `node`, and inline code that starts
-// with a program word. An inline `mcs` or `caw` span is a mention: its command and options are checked, not what it leaves
+// Read: the lines of fenced blocks tagged sh, bash, powershell or console that start with a program word (`$CAW`, `$MCS`,
+// `mcs`, `caw`, `node .../caw.mjs`), such lines outside a block when they start with `$CAW`, `$MCS` or `node`, and inline
+// code that starts with a program word. An inline `mcs` or `caw` span is a mention: its command and options are checked, not what it leaves
 // out. Blocks of another tag (`text`) are not read.
 // Documents: docs/ (without docs/decisions and docs/design, which record the past), README*.md and skills/ (without bundles).
 // Usage:  node scripts/doc-commands.mjs [--root <skill folder>] [--cli <entry>]     (the second half of `npm run docs:check`)
@@ -16,8 +16,10 @@ import { RUNTIME_ROOT } from './lib.mjs';
 
 const COMMAND_TAGS = new Set(['sh', 'bash', 'powershell', 'console']);
 const LAUNCHER = String.raw`node\s+(?:"[^"]*(?:mcs|caw)\.mjs"|'[^']*(?:mcs|caw)\.mjs'|[^\s"']*(?:mcs|caw)\.mjs)`;
-const PROGRAM = new RegExp(String.raw`^(?:\$MCS|\$\{MCS\}|"\$MCS"|mcs|caw|${LAUNCHER})(?=\s|$)`);
-const UNAMBIGUOUS = new RegExp(String.raw`^(?:\$MCS|\$\{MCS\}|${LAUNCHER})(?=\s|$)`);
+// the variable that a document gives the launcher: `$CAW` (SKILL.md), `$MCS` in documents written before the rename
+const VARIABLE = String.raw`\$(?:CAW|MCS)|\$\{(?:CAW|MCS)\}`;
+const PROGRAM = new RegExp(String.raw`^(?:${VARIABLE}|"\$(?:CAW|MCS)"|mcs|caw|${LAUNCHER})(?=\s|$)`);
+const UNAMBIGUOUS = new RegExp(String.raw`^(?:${VARIABLE}|${LAUNCHER})(?=\s|$)`);
 const PROMPT = /^(?:\$|PS[^>]*>)\s+/;
 const FENCE = /^\s*(`{3,}|~{3,})\s*([^`]*)$/;
 const CODE_SPAN = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
