@@ -654,7 +654,7 @@ caw stop [--task SLUG] [--timeout-ms MS] [--force]
 show the newest lines of the agent control audit (metadata only; works without the app)
 
 ```text
-mcs term audit [--last N]
+caw term audit [--last N]
 ```
 
 | Option   | Value | Required | Description                          |
@@ -666,7 +666,7 @@ mcs term audit [--last N]
 interrupt the running turn of a session; nothing is sent at a dialog or to an idle one
 
 ```text
-mcs term interrupt NAME
+caw term interrupt NAME
 ```
 
 No options of its own.
@@ -676,7 +676,7 @@ No options of its own.
 end a session that this grant started
 
 ```text
-mcs term kill NAME
+caw term kill NAME
 ```
 
 No options of its own.
@@ -686,7 +686,7 @@ No options of its own.
 list the sessions the grant may use, with whether each takes a prompt
 
 ```text
-mcs term ls
+caw term ls
 ```
 
 No options of its own.
@@ -696,7 +696,7 @@ No options of its own.
 start a session in a folder of the grant, with an optional first prompt
 
 ```text
-mcs term new [FOLDER] [--prompt TEXT|- | --prompt-file FILE] [--wait] [--timeout DURATION]
+caw term new [FOLDER] [--prompt TEXT|- | --prompt-file FILE] [--wait] [--timeout DURATION]
 ```
 
 | Option          | Value | Required | Description                                                                |
@@ -711,7 +711,7 @@ mcs term new [FOLDER] [--prompt TEXT|- | --prompt-file FILE] [--wait] [--timeout
 put a short note on a session row, shown in the app as untrusted text
 
 ```text
-mcs term note TEXT --name NAME [--ttl DURATION]
+caw term note TEXT --name NAME [--ttl DURATION]
 ```
 
 | Option   | Value | Required | Description                                     |
@@ -724,7 +724,7 @@ mcs term note TEXT --name NAME [--ttl DURATION]
 stop agent control at once: every grant is revoked; no session is ended
 
 ```text
-mcs term pause
+caw term pause
 ```
 
 No options of its own.
@@ -734,7 +734,7 @@ No options of its own.
 type one prompt into a session that is ready; never into a dialog or a running turn
 
 ```text
-mcs term prompt NAME TEXT|- [--key KEY] [--wait] [--timeout DURATION]
+caw term prompt NAME TEXT|- [--key KEY] [--wait] [--timeout DURATION]
 ```
 
 | Option      | Value | Required | Description                                                                      |
@@ -748,7 +748,7 @@ mcs term prompt NAME TEXT|- [--key KEY] [--wait] [--timeout DURATION]
 show the answer of one turn, read from the transcript (untrusted text)
 
 ```text
-mcs term result NAME [--turn TOKEN|last]
+caw term result NAME [--turn TOKEN|last]
 ```
 
 | Option   | Value | Required | Description                           |
@@ -760,7 +760,7 @@ mcs term result NAME [--turn TOKEN|last]
 show whether agent control is on and, with CAW_GRANT, what the grant allows
 
 ```text
-mcs term status
+caw term status
 ```
 
 No options of its own.
@@ -770,7 +770,7 @@ No options of its own.
 wait until a session is ready, blocked or ended (exit 0, 20, 5; 4 timeout, 23 replaced)
 
 ```text
-mcs term wait NAME [--until ready,blocked,ended] [--after TOKEN] [--timeout DURATION]
+caw term wait NAME [--until ready,blocked,ended] [--after TOKEN] [--timeout DURATION]
 ```
 
 | Option      | Value | Required | Description                                                                |
