@@ -1,6 +1,9 @@
-// The `data` of the `customize` commands (ADR 0128). `@mcs/shared/customize` exports them, so the barrel of `@mcs/shared`
-// stays as it is. All strict: an unknown key is an error of the program that wrote it.
+// The `data` of the `customize` and `layout` commands (ADR 0128, 0129). `@mcs/shared/customize` exports them, so the barrel
+// of `@mcs/shared` stays as it is. All strict: an unknown key is an error of the program that wrote it.
 import { z } from 'zod';
+
+import { LayoutDocumentSchema } from '../layout/document.ts';
+import { FindingSchema } from '../layout/findings.ts';
 
 const Count = z.int().min(0);
 const Json = z.json();
@@ -124,3 +127,92 @@ export const SchemaDataSchema = z.strictObject({
   schema: z.record(z.string(), Json),
 });
 export type SchemaData = z.infer<typeof SchemaDataSchema>;
+
+// ---- layout ------------------------------------------------------------------------------------------------------------
+
+const LayoutHashText = z.string().regex(/^sha256:[0-9a-f]{12,64}$/);
+
+/** `unknown`: the app runs and did not say. A binding lives in the memory of the app, so a stopped app has none. */
+export const SlotStateSchema = z.enum(['bound', 'not bound', 'unknown']);
+export type SlotState = z.infer<typeof SlotStateSchema>;
+
+export const PanelStateSchema = z.strictObject({
+  id: z.string(),
+  use: z.string(),
+  available: z.boolean(),
+  reason: z.string().nullable(),
+  /** The slot a terminal panel shows; never a session name. */
+  slot: z.strictObject({ name: z.string(), state: SlotStateSchema }).nullable(),
+});
+export type PanelState = z.infer<typeof PanelStateSchema>;
+
+export const LAYOUT_VIEWPORTS = ['1440x900', '1024x768', '800x600'] as const;
+
+export const LayoutListDataSchema = z.strictObject({
+  layouts: z.array(
+    z.strictObject({
+      id: z.string(),
+      builtin: z.boolean(),
+      /** A file of the layouts folder; with `builtin` it is a shadow of the built-in. */
+      file: z.boolean(),
+      active: z.boolean(),
+      state: z.enum(['ok', 'invalid', 'newer']),
+      title: z.string().nullable(),
+      errors: Count,
+      warnings: Count,
+    }),
+  ),
+});
+export type LayoutListData = z.infer<typeof LayoutListDataSchema>;
+
+export const LayoutShowDataSchema = z.strictObject({
+  id: z.string(),
+  builtin: z.boolean(),
+  active: z.boolean(),
+  /** `applied`: what the app shows. `file`: a layout file. `builtin`: the built-in document. */
+  origin: z.enum(['applied', 'file', 'builtin']),
+  hash: LayoutHashText,
+  viewport: z.enum(LAYOUT_VIEWPORTS),
+  /** Without the `x-` notes unless they were asked for. */
+  document: LayoutDocumentSchema,
+  wireframe: z.string(),
+  resolved: z.strictObject({ panels: z.array(PanelStateSchema) }).nullable(),
+});
+export type LayoutShowData = z.infer<typeof LayoutShowDataSchema>;
+
+export const LayoutValidateDataSchema = z.strictObject({
+  source: z.strictObject({ kind: z.enum(['file', 'user', 'builtin']), id: z.string().nullable() }),
+  valid: z.boolean(),
+  counts: z.strictObject({ error: Count, warning: Count, info: Count }),
+  findings: z.array(FindingSchema),
+  /** With `--resolved`, when the document could be read. */
+  panels: z.array(PanelStateSchema).nullable(),
+});
+export type LayoutValidateData = z.infer<typeof LayoutValidateDataSchema>;
+
+export const LayoutStatusDataSchema = z.strictObject({
+  instance: z.strictObject({
+    initialized: z.boolean(),
+    running: z.boolean(),
+    url: z.string().nullable(),
+    viewers: Count.nullable(),
+  }),
+  active: z.strictObject({
+    id: z.string(),
+    builtin: z.boolean(),
+    hash: LayoutHashText,
+    appliedAt: z.string().nullable(),
+    /** Who applied it: `ui`, `disk`, `system` or `builtin` when nothing was applied yet. */
+    by: z.string(),
+  }),
+  /** The switch of `settings.json`. */
+  enabled: z.boolean(),
+  lastLoad: z.strictObject({ ok: z.boolean(), code: z.string().nullable() }),
+  /** An earlier revision or the built-in is served because the files could not be used. */
+  fallback: z.boolean(),
+  driftOnDisk: z.boolean(),
+  /** The proposals that wait for the person. */
+  pending: z.array(z.string()),
+  slots: z.array(z.strictObject({ slot: z.string(), state: SlotStateSchema })),
+});
+export type LayoutStatusData = z.infer<typeof LayoutStatusDataSchema>;

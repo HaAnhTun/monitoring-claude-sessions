@@ -467,6 +467,18 @@ const REGISTRY: readonly RegistryEntry[] = [
   { names: ['term audit'], load: async () => ({ command: (await import('./commands/term.ts')).auditCommand }) },
   { names: ['term pause'], load: async () => ({ command: (await import('./commands/term.ts')).pauseCommand }) },
   // @wp-end CAW-101
+
+  // @wp-begin CAW-127
+  // how an agent looks at the layout of the app (ADR 0129): the guide and catalogues, then the reading verbs of `layout`.
+  // All read only and on the app; none applies, undoes, resets or switches anything.
+  { names: ['customize'], load: () => import('./commands/customize.ts') },
+  { names: ['customize catalog'], load: () => import('./commands/customize-catalog.ts') },
+  { names: ['customize schema'], load: () => import('./commands/customize-schema.ts') },
+  { names: ['layout list'], load: () => import('./commands/layout/list.ts') },
+  { names: ['layout show'], load: () => import('./commands/layout/show.ts') },
+  { names: ['layout validate'], load: () => import('./commands/layout/validate.ts') },
+  { names: ['layout status'], load: () => import('./commands/layout/status.ts') },
+  // @wp-end CAW-127
 ];
 
 /** The options of every command (01 6.2). `--config FILE` is not here: it is the legacy flat-config flag, or `init`'s seed. */

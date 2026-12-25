@@ -99,3 +99,13 @@ describe('the user instance codes (06 1.8, 2.7)', () => {
     expect(e.details).toEqual({ live: 2 });
   });
 });
+
+describe('the codes of the layout commands (ADR 0129)', () => {
+  it('raises each of the four as a plain failure with exit 1', () => {
+    for (const code of ['LAYOUT_INVALID', 'LAYOUT_NOT_FOUND', 'PROPOSAL_NOT_FOUND', 'PROPOSAL_STALE'] as const) {
+      expect(isCliErrorCode(code), code).toBe(true);
+      expect(CliErrorCodeSchema.safeParse(code).success, code).toBe(true);
+      expect(cliExitCode(new McsError(code, 'x').code), code).toBe(1);
+    }
+  });
+});

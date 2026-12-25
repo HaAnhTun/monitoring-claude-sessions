@@ -817,6 +817,10 @@ All exit 1 except `USAGE` (exit 2), `TERMINALS_LIVE` (exit 3, a stop or restart 
 | `NOT_FOUND` | readers, `ingest replay --from` missing segment, completion `target_not_found` | - |
 | `API_ERROR` | `ApiReader` non-2xx | - |
 | `INTERNAL` | uncaught (stack with `MCS_DEBUG=1`) | 70 |
+| `LAYOUT_INVALID` | `layout` commands: a layout document that cannot be used, with its findings (ADR 0129) | - |
+| `LAYOUT_NOT_FOUND` | `layout` commands: no layout of that id, or a layout file that is not there (ADR 0129) | - |
+| `PROPOSAL_NOT_FOUND` | `layout` commands: no proposal of that id (ADR 0129) | - |
+| `PROPOSAL_STALE` | `layout` commands: the layout moved since the proposal was made (ADR 0129) | - |
 | `CTL_BLOCKED` | agent control: the session waits for a person (exit 20) | - |
 | `CTL_REPLACED` | agent control: `/clear` or `/resume` replaced the session (exit 23) | - |
 | `CTL_NOT_OBSERVABLE` | agent control: the monitor cannot tell the state, or typed prompts are not enabled (exit 24) | - |

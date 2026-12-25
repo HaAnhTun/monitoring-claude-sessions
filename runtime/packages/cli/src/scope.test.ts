@@ -281,7 +281,7 @@ const APP_BY_DEFAULT: readonly string[] = [...LIFECYCLE_FAMILY, ...WATCH_COMMAND
  * The commands that exist only for the app (06 2.2, the commands package adds them): they may default to the app and are never
  * required to. Every other command is a task command.
  */
-const APP_ONLY: readonly string[] = ['open', 'autostart', 'config get', 'config set', 'term'];
+const APP_ONLY: readonly string[] = ['open', 'autostart', 'config get', 'config set', 'term', 'customize', 'layout'];
 
 const isAppOnly = (name: string): boolean => APP_ONLY.some((word) => name === word || name.startsWith(`${word} `));
 
