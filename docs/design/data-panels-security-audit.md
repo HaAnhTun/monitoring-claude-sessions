@@ -15,7 +15,7 @@ with the fake claude behind a real pseudo console. All data is invented. The adv
 | AUD-60 to AUD-64 | `packages/server/test/data-panels-adversarial.int.test.ts` (needs `npm run build`) |
 | AUD-70, AUD-71 | `packages/web/e2e/terminal/specs/data-panels.spec.ts` |
 | AUD-72 to AUD-74 | `packages/web/e2e/terminal/specs/data-panels-security.spec.ts` |
-| AUD-40 to AUD-43 | `tests/tooling/layout-load.test.ts` |
+| AUD-40 to AUD-44 | `tests/tooling/layout-load.test.ts` |
 
 ## Findings that were fixed
 
@@ -79,7 +79,9 @@ probe; a new source fails `sources-drift.test.ts` (DP-01) until its route, class
 `runtime/bench/layout-load.mjs` has a fourth phase, `data`: the built-in layout with eight data panels of different queries, the
 page polling the layout and the eight sources asked every 5 seconds, two at a time, while a fake claude floods a terminal. Its
 budget (L3) is the relative one of the other phases: the echo p99 is at most 10 percent above the phase with customization off of
-the same run, and no limit is written from a measurement. The script and its verdicts are tested (AUD-40 to AUD-42).
+the same run, and no limit is written from a measurement. The first round of the eight requests starts with the timed window,
+after the warm-up. With the default 200 keys, 20 ms apart, the window lasts about 4 s while the echoes keep that pace, so it
+then holds that one round. The script and its verdicts are tested (AUD-40 to AUD-44).
 
 ## Not done yet
 

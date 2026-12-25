@@ -36,6 +36,7 @@ interface LoadModule {
   DATA_PANELS: readonly { readonly id: string; readonly path: string; readonly config: unknown }[];
   DATA_REFRESH_MS: number;
   DATA_SLOTS: number;
+  WARMUP_MS: number;
   dataLayout: (id?: string) => unknown;
   dataUrls: () => string[];
   runLimited: (tasks: readonly (() => Promise<void>)[], slots: number) => Promise<void>;
@@ -204,5 +205,57 @@ describe('AUD-43: a phase of the load benchmark that fails', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(requests).toBe(atTheEnd);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('AUD-44: the data requests of the load benchmark', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('start with the timed window, none of them in the warm-up', async () => {
+    const { WARMUP_MS, dataUrls, measure } = await load();
+    vi.useFakeTimers();
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const asked: string[] = [];
+    const ctx = {
+      api: {
+        get: (url: string) => {
+          if (url !== '/api/v3/layout') asked.push(url);
+          return Promise.resolve({ status: 200, headers: {} });
+        },
+      },
+    };
+    let keys = 0;
+    // one burst that stays open until the test ends it
+    let endBurst = (): void => undefined;
+    const flood = {
+      client: {
+        until: () =>
+          new Promise<void>((done) => {
+            endBurst = done;
+          }),
+        send: () => undefined,
+      },
+    };
+    const echo = {
+      client: {
+        until: () => Promise.resolve({ at: 0 }),
+        send: () => {
+          keys += 1;
+        },
+      },
+    };
+
+    const measured = measure(ctx, { flood, echo }, 1, 'done', 2000, { data: true });
+    await vi.advanceTimersByTimeAsync(WARMUP_MS - 1);
+    expect([keys, asked]).toEqual([0, []]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(keys).toBe(1);
+    expect(asked).toEqual(dataUrls());
+    await vi.advanceTimersByTimeAsync(1000);
+    endBurst();
+    await measured;
   });
 });

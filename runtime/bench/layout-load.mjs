@@ -90,7 +90,7 @@ const KEY_SPACING_MS = 20;
 /** Letters that no control sequence of the console host ends with, so an echo is not mistaken for a cursor movement. */
 const KEYS = 'qwzvkj';
 const FLOOD_KIB = 256;
-const WARMUP_MS = 3000;
+export const WARMUP_MS = 3000;
 
 const long = (word, index) => `${word} ${String(index).padStart(2, '0')} `.padEnd(72, 'x');
 const title = (index) => ({ en: long('Panel', index), vi: long('Bang', index) });
@@ -306,10 +306,12 @@ async function echoTimes(client, keys) {
 /** One phase: the echo times while one session floods and the page polls. Its polls end with it, also when it fails. */
 export async function measure(ctx, sessions, keys, done, pollMs, { data = false } = {}) {
   const stopPolling = pollLayout(ctx, pollMs);
-  const stopData = data ? pollData(ctx) : null;
+  let stopData = null;
   const stopFlood = flood(sessions.flood.client, done);
   try {
     await sleep(WARMUP_MS);
+    // not before: the next round is 5 s after the first, and a short window would end with none in it
+    if (data) stopData = pollData(ctx);
     return await echoTimes(sessions.echo.client, keys);
   } finally {
     try {
