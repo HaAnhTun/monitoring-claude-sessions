@@ -104,7 +104,7 @@ const StatTileSchema = z.strictObject({
   render: z.enum(DATA_RENDERS).optional(),
   /** Only the rows whose field equals the value. */
   where: z
-    .strictObject({ field: FieldPathSchema, equals: z.union([z.string().max(60), z.number(), z.boolean()]) })
+    .strictObject({ field: FieldPathSchema, equals: z.union([safeText(z.string().max(60)), z.number(), z.boolean()]) })
     .optional(),
 });
 

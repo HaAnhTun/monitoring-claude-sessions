@@ -1,5 +1,7 @@
 // The table of a data panel: a real table with a hidden caption, in a region that the keyboard can scroll. On a narrow panel
 // each row is a card: the first column names it and the others are terms and values.
+import type { ReactNode } from 'react';
+
 import { CellView } from './Cell.tsx';
 import type { Cell, ViewModel } from './view-model.ts';
 
@@ -48,20 +50,38 @@ function Cards({ model, caption, onOpen }: Omit<TableViewProps, 'compact'>) {
   );
 }
 
+/**
+ * What a view of a data panel stands in: it takes focus, so the keyboard can scroll a view that is taller or wider than its
+ * panel, whether or not a row of it has something to press.
+ */
+export function ScrollRegion({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div
+      className="dp-scroll"
+      role="region"
+      aria-label={label}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region must take focus so that a keyboard user can scroll it
+      tabIndex={0}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function TableView({ model, caption, compact, onOpen }: TableViewProps) {
-  if (compact) return <Cards model={model} caption={caption} onOpen={onOpen} />;
+  if (compact) {
+    return (
+      <ScrollRegion label={caption}>
+        <Cards model={model} caption={caption} onOpen={onOpen} />
+      </ScrollRegion>
+    );
+  }
   // a column of figures is set to the end, its heading with it
   const classes = model.columns.map((_title, index) =>
     model.rows.some((row) => NUMERIC.has(row.cells[index]?.kind ?? 'none')) ? 'is-num is-end' : undefined,
   );
   return (
-    <div
-      className="dp-scroll"
-      role="region"
-      aria-label={caption}
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region must take focus so that a keyboard user can scroll it
-      tabIndex={0}
-    >
+    <ScrollRegion label={caption}>
       <table className="data-table">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -85,6 +105,6 @@ export function TableView({ model, caption, compact, onOpen }: TableViewProps) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

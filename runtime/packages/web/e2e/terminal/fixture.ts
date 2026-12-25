@@ -272,6 +272,11 @@ export interface Watch {
    */
   allowLostConnection(): void;
   /**
+   * Declares an error the test provokes on purpose, such as a panel that throws while it renders: the console lines of an app
+   * page that match are expected. An allowance that nothing used fails the test too.
+   */
+  allowConsoleError(pattern: RegExp): void;
+  /**
    * Names a second origin of the test (an attacker's page). What its pages write to the console is evidence, not a problem of the
    * app, and its own requests are not held to the instance origin.
    */
@@ -588,6 +593,13 @@ function createWatch(browser: Browser): { watch: Watch; closeAll: () => Promise<
     },
     allowLostConnection() {
       allowances.push({ what: 'no connection was lost', matches: (text) => LOST_CONNECTION.test(text), used: 0 });
+    },
+    allowConsoleError(pattern) {
+      allowances.push({
+        what: `no console error matched ${String(pattern)}`,
+        matches: (text) => pattern.test(text),
+        used: 0,
+      });
     },
     foreign(origin) {
       foreignOrigins.add(origin);

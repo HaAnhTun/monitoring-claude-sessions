@@ -10,7 +10,7 @@ import { Skeleton } from '../../components/Skeleton.tsx';
 import { useI18n } from '../../i18n/context.ts';
 import { ListView } from '../../layout-host/data/ListView.tsx';
 import { StatsView } from '../../layout-host/data/StatsView.tsx';
-import { TableView } from '../../layout-host/data/TableView.tsx';
+import { ScrollRegion, TableView } from '../../layout-host/data/TableView.tsx';
 import { Unavailable } from '../../layout-host/data/Unavailable.tsx';
 import { useDataSource } from '../../layout-host/data/use-data-source.ts';
 import { buildViewModel, type ViewModel } from '../../layout-host/data/view-model.ts';
@@ -50,10 +50,14 @@ function View({ model, caption, compact, onOpen }: ViewProps) {
     <>
       {model.kind === 'table' ? (
         <TableView model={model} caption={caption} compact={compact} onOpen={onOpen} />
-      ) : model.kind === 'list' ? (
-        <ListView model={model} label={caption} onOpen={onOpen} />
       ) : (
-        <StatsView model={model} onOpen={onOpen} />
+        <ScrollRegion label={caption}>
+          {model.kind === 'list' ? (
+            <ListView model={model} label={caption} onOpen={onOpen} />
+          ) : (
+            <StatsView model={model} onOpen={onOpen} />
+          )}
+        </ScrollRegion>
       )}
       {model.truncated ? (
         <p className="dp-note muted">
@@ -97,10 +101,7 @@ export default function DataPanel({ instanceId, config, host }: PanelProps<DataP
       <>
         <View
           model={model}
-          caption={t(model.kind === 'list' ? 'list.caption' : 'table.caption', {
-            source: config.source,
-            id: instanceId,
-          })}
+          caption={t(`${model.kind}.caption`, { source: config.source, id: instanceId })}
           compact={host.size.compact}
           onOpen={host.navigate.toSession}
         />

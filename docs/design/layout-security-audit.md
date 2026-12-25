@@ -95,12 +95,11 @@ The reader GETs carry no session name, credential or path (AUD-32).
 ## Load benchmark
 
 `runtime/bench/layout-load.mjs` starts a hermetic user instance with the fake claude, floods one session and times the echo of keys
-on another in three phases per round: customization off, on with the built-in layout, and on with a document at the limits plus 20
-waiting proposals. The budget is relative: the echo p99 of a phase with customization is at most 10 percent above the baseline of
+on another in four phases per round: customization off, on with the built-in layout, on with a document at the limits plus 20
+waiting proposals, and on with eight data panels ([data-panels-security-audit.md](data-panels-security-audit.md)). The budget is relative: the echo p99 of a phase with customization is at most 10 percent above the baseline of
 the same run; no limit is written from a measurement, and it is asserted on the reference host only.
 
-The document holds 24 panels of the types the app registers. `caw.data` has a validator but no registered panel type yet, so no
-data table is in it.
+The document at the limits holds 24 panels without a data panel; the data panels have a phase of their own.
 
 ## Not done yet
 

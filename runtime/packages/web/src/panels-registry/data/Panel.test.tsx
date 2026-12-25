@@ -171,6 +171,22 @@ describe('DP-10 the views', () => {
     expect(view.container.querySelector('a')).toBeNull();
   });
 
+  // a list or figures taller than the panel scroll its body: the keyboard reaches them only through a region that takes focus
+  it.each([
+    ['list', LIST, {}, 'list.caption'],
+    ['stats', STATS, {}, 'stats.caption'],
+    ['table as cards', TABLE, { size: { width: 320, height: 240, compact: true } }, 'table.caption'],
+  ] as const)('puts a %s in a region the keyboard can scroll', async (_name, config, host, caption) => {
+    const user = userEvent.setup();
+    renderPanel(Panel, { config, host, api: fakeApi() });
+    const region = await screen.findByRole('region', {
+      name: scopedMsg(messages, caption, { source: config.source, id: 'one' }),
+    });
+    expect(region).toHaveAttribute('tabindex', '0');
+    await user.tab();
+    expect(region).toHaveFocus();
+  });
+
   it('keeps two instances with different config side by side, each with its own request', async () => {
     const api = fakeApi();
     const hosts = [createTestHost({ instanceId: 'one' }).host, createTestHost({ instanceId: 'two' }).host] as const;

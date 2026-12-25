@@ -3,8 +3,13 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { queryString, routes, toQuery } from '@mcs/shared';
 import {
   BUILTIN_PANELS,
+  DATA_LIMITS,
+  DATA_SOURCES,
+  DataPanelConfigSchema,
+  dataQuerySchema,
   MAX_PANELS,
   MAX_TAB_ITEMS,
   NOTES_MAX_BYTES,
@@ -27,7 +32,13 @@ interface LoadModule {
   PROPOSALS: number;
   worstCaseLayout: (id?: string) => unknown;
   proposalDocuments: (base: unknown, count?: number) => unknown[];
-  evaluateLoad: (samples: Partial<Record<'off' | 'idle' | 'worst', number[][]>>) => Row[];
+  evaluateLoad: (samples: Partial<Record<'off' | 'idle' | 'worst' | 'data', number[][]>>) => Row[];
+  DATA_PANELS: readonly { readonly id: string; readonly path: string; readonly config: unknown }[];
+  DATA_REFRESH_MS: number;
+  DATA_SLOTS: number;
+  dataLayout: (id?: string) => unknown;
+  dataUrls: () => string[];
+  runLimited: (tasks: readonly (() => Promise<void>)[], slots: number) => Promise<void>;
 }
 
 const FILE = resolve(import.meta.dirname, '..', '..', 'bench', 'layout-load.mjs');
@@ -51,11 +62,12 @@ describe('AUD-40: the budget of the layout load benchmark', () => {
   it('is 10 percent above the baseline of the same run', async () => {
     const { BUDGET_RATIO, PHASES, evaluateLoad } = await load();
     expect(BUDGET_RATIO).toBe(1.1);
-    expect(PHASES).toEqual(['off', 'idle', 'worst']);
-    const rows = evaluateLoad({ off: [round(100)], idle: [round(110)], worst: [round(111)] });
+    expect(PHASES).toEqual(['off', 'idle', 'worst', 'data']);
+    const rows = evaluateLoad({ off: [round(100)], idle: [round(110)], worst: [round(111)], data: [round(109)] });
     expect(rows.map((row) => [row.id, row.status, row.checks[0]?.figure, row.checks[0]?.limit])).toEqual([
       ['L1', 'PASS', 110, 110],
       ['L2', 'FAIL', 111, 110],
+      ['L3', 'PASS', 109, 110],
     ]);
   });
 
@@ -65,18 +77,23 @@ describe('AUD-40: the budget of the layout load benchmark', () => {
       off: [round(100), round(500), round(100)],
       idle: [round(105), round(105), round(900)],
       worst: [round(100), round(100), round(100)],
+      data: [round(100), round(111), round(112)],
     });
-    expect(rows.map((row) => row.status)).toEqual(['PASS', 'PASS']);
+    expect(rows.map((row) => row.status)).toEqual(['PASS', 'PASS', 'FAIL']);
   });
 
   it('passes nothing that was not measured', async () => {
     const { evaluateLoad } = await load();
-    expect(evaluateLoad({}).map((row) => row.status)).toEqual(['NOT MEASURED', 'NOT MEASURED']);
-    expect(evaluateLoad({ off: [round(100)], idle: [round(100)], worst: [] }).map((row) => row.status)).toEqual([
+    const statuses = (samples: Parameters<LoadModule['evaluateLoad']>[0]) =>
+      evaluateLoad(samples).map((row) => row.status);
+    expect(statuses({})).toEqual(['NOT MEASURED', 'NOT MEASURED', 'NOT MEASURED']);
+    expect(statuses({ off: [round(100)], idle: [round(100)], worst: [] })).toEqual([
       'PASS',
       'NOT MEASURED',
+      'NOT MEASURED',
     ]);
-    expect(evaluateLoad({ idle: [round(1)], worst: [round(1)] }).map((row) => row.status)).toEqual([
+    expect(statuses({ idle: [round(1)], worst: [round(1)], data: [round(1)] })).toEqual([
+      'NOT MEASURED',
       'NOT MEASURED',
       'NOT MEASURED',
     ]);
@@ -102,5 +119,47 @@ describe('AUD-41: what the benchmark loads an instance with', () => {
     const base = accepted(worstCaseLayout());
     const texts = proposalDocuments(base).map((doc) => JSON.stringify(accepted(doc)));
     expect(new Set([JSON.stringify(base), ...texts]).size).toBe(PROPOSALS + 1);
+  });
+});
+
+describe('AUD-42: the data panels of the load benchmark', () => {
+  it('are eight valid panels with eight different requests at the shortest refresh', async () => {
+    const { DATA_PANELS, DATA_REFRESH_MS, DATA_SLOTS, dataLayout, dataUrls } = await load();
+    expect(DATA_PANELS).toHaveLength(8);
+    expect(DATA_REFRESH_MS).toBe(DATA_LIMITS.refreshMinSeconds * 1000);
+    expect(DATA_SLOTS).toBe(DATA_LIMITS.sourceConcurrency);
+    const doc = accepted(dataLayout());
+    const panels = Object.values(doc.panels).filter((panel) => panel.use === 'caw.data');
+    expect(panels).toHaveLength(8);
+
+    // each request is the one the page sends for its config
+    const sent = DATA_PANELS.map(({ path, config }) => {
+      const { source, query, refreshSeconds } = DataPanelConfigSchema.parse(config);
+      expect(refreshSeconds, path).toBe(DATA_LIMITS.refreshMinSeconds);
+      expect(routes[DATA_SOURCES[source].routeId].path).toBe(path);
+      const text = queryString(toQuery(dataQuerySchema(source).parse(query)));
+      return text === '' ? path : `${path}?${text}`;
+    });
+    expect(dataUrls()).toEqual(sent);
+    expect(new Set(sent).size).toBe(8);
+  });
+
+  it('are asked as the page asks: never more than two at once, every one of them', async () => {
+    const { runLimited } = await load();
+    let inFlight = 0;
+    let peak = 0;
+    let done = 0;
+    const task = async (): Promise<void> => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await Promise.resolve();
+      inFlight -= 1;
+      done += 1;
+    };
+    await runLimited(
+      Array.from({ length: 8 }, () => task),
+      2,
+    );
+    expect([done, peak]).toEqual([8, 2]);
   });
 });

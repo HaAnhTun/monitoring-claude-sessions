@@ -1,10 +1,12 @@
 // The A/B load benchmark of the layout surface (CAW-130): what layout customization costs a terminal. One user instance is
 // started in the hermetic sandbox of the testkit with the fake claude on its PATH. One session floods its output without a
-// pause; on a second one, keys are sent one at a time and timed until they are echoed. Each round measures three phases:
+// pause; on a second one, keys are sent one at a time and timed until they are echoed. Each round measures four phases:
 //   off    customization is off, and the page asks for the layout once a minute
 //   idle   customization is on, the built-in layout applied, nothing waits; the page polls the layout
 //   worst  a document at the limits is applied and 20 proposals wait (staged by `layout propose`); the page polls
-// The figure of a phase is the median over the rounds of its echo p99. The budget is relative: idle and worst may be at most
+//   data   eight `caw.data` panels with different queries are applied; the page polls, and their sources are asked every
+//          5 seconds, two at a time, as the page asks them (ADR 0132)
+// The figure of a phase is the median over the rounds of its echo p99. The budget is relative: idle, worst and data may be at most
 // 10 percent above the baseline `off` of the same run; no limit is ever written from a measurement. As for every budget, it
 // is asserted on the reference host only, and a busy machine gives figures that mean nothing.
 // Usage: node bench/layout-load.mjs [--rounds 3] [--keys 200] [--launcher <path>] [--mode dev|bundle] [--report-only]
@@ -19,14 +21,68 @@ import { check, describeRow, judge, median, percentile, round, summarize, summar
 import { loadTestkit, writeResult } from './lib/target.mjs';
 import { openLoadClient, createStreamWatch } from './lib/terminal-load.mjs';
 
-export const PHASES = Object.freeze(['off', 'idle', 'worst']);
+export const PHASES = Object.freeze(['off', 'idle', 'worst', 'data']);
 /** A phase with customization on may have at most this share of the baseline p99. */
 export const BUDGET_RATIO = 1.1;
-export const BUDGET_IDS = Object.freeze({ idle: 'L1', worst: 'L2' });
+export const BUDGET_IDS = Object.freeze({ idle: 'L1', worst: 'L2', data: 'L3' });
 export const PROPOSALS = 20;
 export const WORST_ID = 'load-worst';
 /** The two intervals of the page: its poll while customization is on, and while it is off. */
 export const PAGE_POLL_MS = Object.freeze({ on: 2000, off: 60_000 });
+/** The shortest refresh of a data panel, and how many of their requests the page has in flight (the data limits). */
+export const DATA_REFRESH_MS = 5000;
+export const DATA_SLOTS = 2;
+export const DATA_ID = 'load-data';
+
+const text = (field) => ({ field, render: 'text' });
+const columns = (...fields) => ({ kind: 'table', columns: fields.map((field) => ({ ...text(field), title: field })) });
+const lines = (field) => ({ kind: 'list', primary: text(field) });
+const tile = (field) => ({ label: field, value: { agg: 'value', field }, render: 'number' });
+
+/** One panel per source that costs a query of its own; `path` is the route of its source. */
+export const DATA_PANELS = Object.freeze(
+  [
+    ['running', '/api/v3/sessions', 'sessions', { state: 'active', limit: 20 }, columns('label')],
+    ['latest', '/api/v3/sessions', 'sessions', { sort: 'lastActivity', dir: 'desc', limit: 100 }, lines('label')],
+    ['agents', '/api/v3/agents', 'agents', { limit: 100 }, columns('label')],
+    ['events', '/api/v3/events', 'events', { range: '24h', limit: 100 }, lines('summary')],
+    ['work', '/api/v3/work-items', 'work-items', {}, columns('title')],
+    [
+      'usage',
+      '/api/v3/analytics/usage',
+      'usage',
+      { range: '24h', groupBy: 'model' },
+      { kind: 'stats', tiles: [tile('totals.sessions')] },
+    ],
+    ['tools', '/api/v3/analytics/tools', 'tools', { range: '7d', limit: 50 }, columns('toolName')],
+    ['alerts', '/api/v3/alerts', 'alerts', { status: ['open', 'resolved'], limit: 50 }, columns('title')],
+  ].map(([id, path, source, query, view]) =>
+    Object.freeze({ id, path, config: { source, query, refreshSeconds: DATA_REFRESH_MS / 1000, view } }),
+  ),
+);
+
+/** The requests of the panels as the page writes them: keys sorted, a list as one value with commas. */
+export function dataUrls() {
+  return DATA_PANELS.map(({ path, config }) => {
+    const pairs = Object.keys(config.query)
+      .sort()
+      .map((key) => `${key}=${encodeURIComponent([config.query[key]].flat().join(','))}`);
+    return pairs.length === 0 ? path : `${path}?${pairs.join('&')}`;
+  });
+}
+
+/** Runs the tasks in their order with at most `slots` of them at once. */
+export async function runLimited(tasks, slots) {
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const task = tasks[next];
+      next += 1;
+      await task();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(slots, tasks.length) }, worker));
+}
 
 const TAB_GROUPS = Object.freeze([12, 10]);
 const NOTE_CHARS = 3900;
@@ -89,13 +145,43 @@ export function worstCaseLayout(id = WORST_ID) {
   };
 }
 
+/** The built-in layout with the eight data panels, four under the project list and four under the terminal. */
+export function dataLayout(id = DATA_ID) {
+  const panels = {
+    projects: { use: 'caw.projects', title: title(0), config: {} },
+    terminal: { use: 'caw.terminal', title: title(1), config: { bind: 'selected' } },
+  };
+  for (const [i, { id: panel, config }] of DATA_PANELS.entries()) {
+    panels[panel] = { use: 'caw.data', title: title(2 + i), config };
+  }
+  const leaf = (panel) => ({ type: 'panel', id: panel });
+  const four = (from) => {
+    const [a, b, c, d] = DATA_PANELS.slice(from, from + 4).map((panel) => leaf(panel.id));
+    return column(column(a, b), column(c, d));
+  };
+  return {
+    schema: 'caw.layout/1',
+    id,
+    title: title(99),
+    root: {
+      type: 'split',
+      dir: 'row',
+      children: [
+        { size: { px: 320 }, min: { px: 240 }, node: column(leaf('projects'), four(0)) },
+        weighted(column(leaf('terminal'), four(4))),
+      ],
+    },
+    panels,
+  };
+}
+
 /** `count` candidates on `base` that differ from it and from each other. */
 export function proposalDocuments(base, count = PROPOSALS) {
   return Array.from({ length: count }, (_, i) => ({ ...base, title: title(100 + i) }));
 }
 
 /**
- * The verdicts of one run from `{ off, idle, worst }`, each a list of rounds of echo times in ms. A phase without figures, or
+ * The verdicts of one run from `{ off, idle, worst, data }`, each a list of rounds of echo times in ms. A phase without figures, or
  * no baseline, is NOT MEASURED and never a pass.
  */
 export function evaluateLoad(samples) {
@@ -150,6 +236,39 @@ async function openSession(ctx) {
   return { name, client };
 }
 
+/** The sources of the data panels, asked every `DATA_REFRESH_MS` until `stop()`; a round that still runs is not doubled. */
+function pollData(ctx) {
+  let running = true;
+  let timer = null;
+  let asked = 0;
+  let failed = 0;
+  let current = Promise.resolve();
+  const tasks = dataUrls().map((url) => async () => {
+    const reply = await ctx.api.get(url);
+    asked += 1;
+    if (reply.status !== 200) failed += 1;
+  });
+  const round = () => {
+    const started = performance.now();
+    current = runLimited(tasks, DATA_SLOTS)
+      .catch(() => {
+        failed += 1;
+      })
+      .then(() => {
+        if (running) timer = setTimeout(round, Math.max(0, DATA_REFRESH_MS - (performance.now() - started)));
+      });
+  };
+  round();
+  return async () => {
+    running = false;
+    await current;
+    clearTimeout(timer);
+    // a phase whose panels were not answered measured something else
+    if (failed > 0) throw new Error(`${String(failed)} data requests failed`);
+    return asked;
+  };
+}
+
 /** Keeps one session writing until `stop()`; resolves how many bursts it wrote. */
 function flood(client, done) {
   let running = true;
@@ -184,23 +303,29 @@ async function echoTimes(client, keys) {
   return times;
 }
 
-async function measure(ctx, sessions, keys, done, pollMs) {
+async function measure(ctx, sessions, keys, done, pollMs, { data = false } = {}) {
   const stopPolling = pollLayout(ctx, pollMs);
+  const stopData = data ? pollData(ctx) : null;
   const stopFlood = flood(sessions.flood.client, done);
   try {
     await sleep(WARMUP_MS);
     return await echoTimes(sessions.echo.client, keys);
   } finally {
     log(`${String(await stopFlood())} bursts, ${String(await stopPolling())} layout reads`);
+    if (stopData !== null) log(`${String(await stopData())} data requests`);
   }
+}
+
+function writeLayout(ctx, id, document) {
+  const layouts = path.join(ctx.app.paths.instanceDir, 'customize', 'layouts');
+  mkdirSync(layouts, { recursive: true });
+  writeFileSync(path.join(layouts, `${id}.json`), `${JSON.stringify(document)}\n`);
 }
 
 /** Writes the document at the limits, applies it and stages the proposals as an agent does. */
 async function loadWorstCase(ctx) {
-  const layouts = path.join(ctx.app.paths.instanceDir, 'customize', 'layouts');
-  mkdirSync(layouts, { recursive: true });
   const base = worstCaseLayout();
-  writeFileSync(path.join(layouts, `${WORST_ID}.json`), `${JSON.stringify(base)}\n`);
+  writeLayout(ctx, WORST_ID, base);
   await post(ctx, '/api/v3/layout/switch', { id: WORST_ID });
   for (const [i, candidate] of proposalDocuments(base).entries()) {
     const file = path.join(ctx.app.root, `candidate-${String(i)}.json`);
@@ -240,6 +365,10 @@ async function runRounds(ctx, rounds, keys, samples) {
       await loadWorstCase(ctx);
       samples.worst.push(await measure(ctx, sessions, keys, done, PAGE_POLL_MS.on));
       await clearWorstCase(ctx);
+      writeLayout(ctx, DATA_ID, dataLayout());
+      await post(ctx, '/api/v3/layout/switch', { id: DATA_ID });
+      samples.data.push(await measure(ctx, sessions, keys, done, PAGE_POLL_MS.on, { data: true }));
+      await post(ctx, '/api/v3/layout/switch', { id: 'default' });
     }
   } finally {
     for (const session of Object.values(sessions)) {
@@ -253,7 +382,7 @@ async function main(argv) {
   const boot = await bootstrap(argv, { rounds: { type: 'string' }, keys: { type: 'string' } });
   const rounds = intOption(boot.values.rounds, 3, 'rounds');
   const keys = intOption(boot.values.keys, 200, 'keys');
-  const samples = { off: [], idle: [], worst: [] };
+  const samples = { off: [], idle: [], worst: [], data: [] };
   const errors = [];
   try {
     await withUserInstance({ launcher: boot.target.launcher, mode: boot.target.mode }, async (handle) => {
