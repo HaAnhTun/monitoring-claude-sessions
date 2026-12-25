@@ -2,7 +2,7 @@
 // that it is the runtime of the instance (ADR 0066: there is no other engine); the control channel answers first (ADR 0006), the
 // command line is the fallback. `listRuntimeProcesses` is the one listing of runtime processes of an install: it spawns only
 // through `execFileText` with a constant `-EncodedCommand` script and filters in Node (06 rule 8: no path is ever part of
-// PowerShell text). The launcher `scripts/mcs.mjs` carries a zero-dependency copy of the listing (01 5.1) that must use
+// PowerShell text). The launcher `scripts/caw.mjs` carries a zero-dependency copy of the listing (01 5.1) that must use
 // the same record format (base64 command lines and an end marker, CR-WP-07-11).
 import { readdir } from 'node:fs/promises';
 

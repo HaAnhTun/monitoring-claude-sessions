@@ -200,7 +200,7 @@ async function setUp(layout, { tree, dir, box }) {
     if (result.code !== 0) throw new Error(`install.mjs exited ${String(result.code)}:\n${tailOf(result.output)}`);
     skillDir = join(dest, SKILL_NAME);
   } else if (layout === 'cache') {
-    const plugin = 'session-monitor';
+    const plugin = 'agent-workspace';
     skillDir = join(dir, 'plugin cache', plugin, plugin, versionOf(tree));
     cpSync(checkedOut, skillDir, { recursive: true });
   }

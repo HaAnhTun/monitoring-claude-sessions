@@ -1,7 +1,7 @@
 // OS-released process mutex (01 4.2, ADR 0005; verified by E3 and E10). The mutex is a listening socket: a Windows named
 // pipe `\\.\pipe\<name>` or a Linux abstract socket `\0<name>`. The kernel frees it when the holder dies, even by
 // `taskkill /F`, so there is no stale-lock rule. macOS and unknown platforms use a lock file (UNVERIFIED on a real macOS).
-// The launcher `scripts/mcs.mjs` carries a zero-dependency copy of `mutexName` and the primitives (01 5.1); the parity
+// The launcher `scripts/caw.mjs` carries a zero-dependency copy of `mutexName` and the primitives (01 5.1); the parity
 // test `launcher-parity.test.ts` keeps both in step.
 import { createHash, randomBytes } from 'node:crypto';
 import { link, mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';

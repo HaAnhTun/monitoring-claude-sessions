@@ -1,4 +1,4 @@
-// Install and build stamps shared by `npm run build` and the launcher (scripts/mcs.mjs).
+// Install and build stamps shared by `npm run build` and the launcher (scripts/caw.mjs).
 // Contract: docs/design/05-tooling-testing-security.md section 2.3. Zero dependencies.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';

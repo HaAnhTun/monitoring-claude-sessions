@@ -73,7 +73,7 @@ describe('describeFailure', () => {
   it('keeps the legacy texts and updates the network and contract ones', () => {
     expect(describeFailure('timeout', 0, '', 8000)).toBe('No answer from the monitor within 8 s');
     expect(describeFailure('network', 0, '', 8000)).toBe(
-      'Cannot reach the monitor (is the runtime still running? Try `$MCS status`)',
+      'Cannot reach the monitor (is the runtime still running? Try `$CAW status`)',
     );
     expect(describeFailure('parse', 0, '', 8000)).toBe('The monitor sent an unreadable response');
     expect(describeFailure('contract', 0, '', 8000)).toBe('The monitor sent data this page does not understand');

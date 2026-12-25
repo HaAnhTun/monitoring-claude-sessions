@@ -154,7 +154,8 @@ describe('matchRuntimeMarker (01 4.1: "/" normalisation, instance token, entry p
 describe('the bundle server entry (ADR 0062 item 3: two accepted suffixes)', () => {
   const BACKSLASH = String.fromCharCode(92);
   const winPath = (posixLike: string): string => posixLike.replaceAll('/', BACKSLASH);
-  const bundleEntry = 'C:/Users/Some One/.claude/plugins/cache/session-monitor/4.0.0/skills/mcs/bundle/mcs-server.mjs';
+  const bundleEntry =
+    'C:/Users/Some One/.claude/plugins/cache/agent-workspace/4.0.0/skills/claude-agent-workspace/bundle/mcs-server.mjs';
   const line = (entry: string, id = ID_A) =>
     `"C:/nodejs/node.exe" "${entry}" serve --mcs-instance=${id} --instance-dir=D:/ws`;
 

@@ -45,7 +45,7 @@ export class ApiError extends Error {
  */
 export function describeFailure(kind: ApiErrorKind, status: number, serverMessage: string, timeoutMs: number): string {
   if (kind === 'timeout') return `No answer from the monitor within ${String(Math.round(timeoutMs / 1000))} s`;
-  if (kind === 'network') return 'Cannot reach the monitor (is the runtime still running? Try `$MCS status`)';
+  if (kind === 'network') return 'Cannot reach the monitor (is the runtime still running? Try `$CAW status`)';
   if (kind === 'parse') return 'The monitor sent an unreadable response';
   if (kind === 'contract') return 'The monitor sent data this page does not understand';
   if (kind === 'aborted') return 'The request was cancelled';

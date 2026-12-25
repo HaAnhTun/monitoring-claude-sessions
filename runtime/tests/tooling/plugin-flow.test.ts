@@ -49,7 +49,7 @@ interface Result {
 const FAKE = join(import.meta.dirname, 'fixtures', 'fake-claude-plugin.mjs');
 const RUNTIME = resolve(import.meta.dirname, '..', '..');
 const SKILL = basename(skillFolder());
-const ID = 'session-monitor@session-monitor';
+const ID = 'agent-workspace@agent-workspace';
 const windows = process.platform === 'win32';
 const TIMEOUT = 90_000;
 
@@ -81,14 +81,14 @@ function makeSource(): void {
   const skill = join(source, 'skills', SKILL);
   write(
     join(source, '.claude-plugin', 'plugin.json'),
-    JSON.stringify({ name: 'session-monitor', version: '9.9.9', description: 'Synthetic.' }),
+    JSON.stringify({ name: 'agent-workspace', version: '9.9.9', description: 'Synthetic.' }),
   );
   write(
     join(source, '.claude-plugin', 'marketplace.json'),
     JSON.stringify({
-      name: 'session-monitor',
+      name: 'agent-workspace',
       owner: { name: 'synthetic' },
-      plugins: [{ name: 'session-monitor', source: `./skills/${SKILL}`, version: '9.9.9' }],
+      plugins: [{ name: 'agent-workspace', source: `./skills/${SKILL}`, version: '9.9.9' }],
     }),
   );
   write(join(source, 'CLAUDE.md'), 'A development file that is no part of the plugin.\n');
@@ -209,7 +209,7 @@ describe('plugin-flow', () => {
         ['plugin', 'marketplace', 'add', source, '--scope', 'user', '--json'],
         ['plugin', 'install', ID, '--scope', 'user', '-y', '--json'],
         ['plugin', 'list', '--json'],
-        ['plugin', 'details', 'session-monitor'],
+        ['plugin', 'details', 'agent-workspace'],
         ['plugin', 'uninstall', ID, '--scope', 'user', '--json'],
         ['plugin', 'list', '--json'],
       ]);

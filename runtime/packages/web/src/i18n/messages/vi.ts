@@ -548,7 +548,7 @@ export const viMessages: Record<MessageKey, string> = {
     'Trình giám sát không biết phiên này. Phiên có thể nằm ngoài khoảng thời gian theo dõi hoặc thuộc một tác vụ khác.',
   'error.api.timeout': 'Trình giám sát không trả lời trong {seconds} giây',
   'error.api.timeoutPlain': 'Trình giám sát không trả lời kịp thời',
-  'error.api.network': 'Không kết nối được với trình giám sát (runtime còn chạy không? Hãy thử `$MCS status`)',
+  'error.api.network': 'Không kết nối được với trình giám sát (runtime còn chạy không? Hãy thử `$CAW status`)',
   'error.api.parse': 'Trình giám sát gửi về phản hồi không đọc được',
   'error.api.contract': 'Trình giám sát gửi về dữ liệu mà trang này không hiểu',
   'error.api.aborted': 'Yêu cầu đã bị hủy',
@@ -563,7 +563,7 @@ export const viMessages: Record<MessageKey, string> = {
   'error.handling.rejectedFilter': 'Trình giám sát từ chối bộ lọc này',
   'error.handling.rejectedFilterDetail': 'Trình giám sát từ chối bộ lọc này: {detail}',
   'error.handling.refusedAddress':
-    'Trình giám sát từ chối địa chỉ của trang này. Hãy mở URL do `$MCS status --task <slug>` in ra.',
+    'Trình giám sát từ chối địa chỉ của trang này. Hãy mở URL do `$CAW status --task <slug>` in ra.',
   'error.handling.transcriptGone': 'Tệp bản ghi hội thoại không còn trên đĩa',
   'error.handling.busy': 'Trình giám sát đang bận xử lý yêu cầu khác. Hãy thử lại sau giây lát.',
   'error.handling.internal': 'Trình giám sát gặp lỗi nội bộ',

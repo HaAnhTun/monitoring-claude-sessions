@@ -80,7 +80,7 @@ async function until(probe, ms) {
   }
 }
 
-// `$MCS <args>` without the launcher's bootstrap; output is kept for the failure message only.
+// `$CAW <args>` without the launcher's bootstrap; output is kept for the failure message only.
 function mcs(args, env) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [CLI, ...args], {

@@ -211,7 +211,7 @@ export interface BundledServer {
 
 /**
  * The server a user gets: the committed skill folder copied to a temp root and started through its own launcher
- * (`scripts/mcs.mjs`, bundle mode). Nothing of the checkout's `dist/` runs in that process.
+ * (its alias `mcs.mjs`, bundle mode). Nothing of the checkout's `dist/` runs in that process.
  */
 export async function startBundled(): Promise<BundledServer> {
   const root = tempRoot('sec-bundle');

@@ -1,4 +1,4 @@
-// The launcher `$MCS` = `node "${CLAUDE_SKILL_DIR}/scripts/caw.mjs" <command>` (ADR 0062 item 4; canonical since CAW-04, the old
+// The launcher `$CAW` = `node "${CLAUDE_SKILL_DIR}/scripts/caw.mjs" <command>` (ADR 0062 item 4; canonical since CAW-04, the old
 // `scripts/mcs.mjs` is a short alias that calls `run` below). Committed, plain ESM, `node:*` imports only and no syntax newer than
 // ES2020 (no top-level await, no class fields, no `||=`), so that an old Node still parses it and prints the floor message instead
 // of a syntax error.

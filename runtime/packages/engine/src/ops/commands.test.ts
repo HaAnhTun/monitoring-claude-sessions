@@ -8,14 +8,14 @@ import { hostPlatform } from '../platform/host.ts';
 import { formatCommand, instanceCommands, type InstanceCommandInput } from './commands.ts';
 
 const PLAIN: InstanceCommandInput = {
-  launcherPath: 'D:/skill/scripts/mcs.mjs',
+  launcherPath: 'D:/skill/scripts/caw.mjs',
   slug: 'demo',
   repoDir: 'D:/work/repo',
   instanceDir: 'D:/work/repo/.claude/monitor/tasks/demo',
 };
 
 const SPACED: InstanceCommandInput = {
-  launcherPath: 'D:/my skills/monitor/scripts/mcs.mjs',
+  launcherPath: 'D:/my skills/monitor/scripts/caw.mjs',
   slug: 'demo',
   repoDir: 'D:/my work/repo',
   instanceDir: 'D:/my work/repo/.claude/monitor/tasks/demo',
@@ -23,8 +23,8 @@ const SPACED: InstanceCommandInput = {
 
 describe('formatCommand', () => {
   it('joins the words with single spaces and leaves plain values unquoted', () => {
-    expect(formatCommand(['node', 'D:/skill/scripts/mcs.mjs', 'status', '--task', 'demo'])).toBe(
-      'node D:/skill/scripts/mcs.mjs status --task demo',
+    expect(formatCommand(['node', 'D:/skill/scripts/caw.mjs', 'status', '--task', 'demo'])).toBe(
+      'node D:/skill/scripts/caw.mjs status --task demo',
     );
     expect(formatCommand([])).toBe('');
   });
@@ -95,26 +95,26 @@ describe('formatCommand: what the shell would otherwise run or expand (pasting t
 describe('instanceCommands', () => {
   it('builds the six strings of 01 6.6 with --repo last', () => {
     expect(instanceCommands(PLAIN)).toEqual({
-      status: 'node D:/skill/scripts/mcs.mjs status --task demo --repo D:/work/repo',
-      restart: 'node D:/skill/scripts/mcs.mjs restart --task demo --repo D:/work/repo',
-      inspect: 'node D:/skill/scripts/mcs.mjs inspect --task demo --repo D:/work/repo',
+      status: 'node D:/skill/scripts/caw.mjs status --task demo --repo D:/work/repo',
+      restart: 'node D:/skill/scripts/caw.mjs restart --task demo --repo D:/work/repo',
+      inspect: 'node D:/skill/scripts/caw.mjs inspect --task demo --repo D:/work/repo',
       export:
-        'node D:/skill/scripts/mcs.mjs export --task demo --out D:/work/repo/.claude/monitor/tasks/demo/logs/export.ndjson --repo D:/work/repo',
-      backup: 'node D:/skill/scripts/mcs.mjs backup --task demo --repo D:/work/repo',
-      cleanupDryRun: 'node D:/skill/scripts/mcs.mjs cleanup --task demo --scope logs --repo D:/work/repo',
+        'node D:/skill/scripts/caw.mjs export --task demo --out D:/work/repo/.claude/monitor/tasks/demo/logs/export.ndjson --repo D:/work/repo',
+      backup: 'node D:/skill/scripts/caw.mjs backup --task demo --repo D:/work/repo',
+      cleanupDryRun: 'node D:/skill/scripts/caw.mjs cleanup --task demo --scope logs --repo D:/work/repo',
     });
   });
 
   it('quotes exactly the values that contain a space', () => {
     const commands = instanceCommands(SPACED);
     expect(commands.status).toBe(
-      'node "D:/my skills/monitor/scripts/mcs.mjs" status --task demo --repo "D:/my work/repo"',
+      'node "D:/my skills/monitor/scripts/caw.mjs" status --task demo --repo "D:/my work/repo"',
     );
     expect(commands.export).toBe(
-      'node "D:/my skills/monitor/scripts/mcs.mjs" export --task demo --out "D:/my work/repo/.claude/monitor/tasks/demo/logs/export.ndjson" --repo "D:/my work/repo"',
+      'node "D:/my skills/monitor/scripts/caw.mjs" export --task demo --out "D:/my work/repo/.claude/monitor/tasks/demo/logs/export.ndjson" --repo "D:/my work/repo"',
     );
     expect(commands.cleanupDryRun).toBe(
-      'node "D:/my skills/monitor/scripts/mcs.mjs" cleanup --task demo --scope logs --repo "D:/my work/repo"',
+      'node "D:/my skills/monitor/scripts/caw.mjs" cleanup --task demo --scope logs --repo "D:/my work/repo"',
     );
     // the slug never contains a space (SLUG_RE), so it is never quoted
     for (const text of Object.values(commands)) expect(text).toContain(' --task demo ');
@@ -125,7 +125,7 @@ describe('instanceCommands', () => {
     const hostile: InstanceCommandInput = { ...PLAIN, repoDir: 'D:/work/$(echo INJECTED)', instanceDir: 'D:/work/x y' };
     const commands = instanceCommands(hostile);
     expect(commands.status).toBe(
-      `node D:/skill/scripts/mcs.mjs status --task demo --repo "D:/work/${bs}$(echo INJECTED)"`,
+      `node D:/skill/scripts/caw.mjs status --task demo --repo "D:/work/${bs}$(echo INJECTED)"`,
     );
     expect(commands.export).toContain(' --out "D:/work/x y/logs/export.ndjson" ');
   });
@@ -141,19 +141,19 @@ describe('instanceCommands', () => {
   it('shows forward slashes on Windows and keeps the path as it is elsewhere', () => {
     const backslash = String.fromCharCode(92);
     const native: InstanceCommandInput = {
-      launcherPath: `D:${backslash}skill${backslash}scripts${backslash}mcs.mjs`,
+      launcherPath: `D:${backslash}skill${backslash}scripts${backslash}caw.mjs`,
       slug: 'demo',
       repoDir: `D:${backslash}work${backslash}repo`,
       instanceDir: `D:${backslash}work${backslash}repo${backslash}.claude${backslash}monitor${backslash}tasks${backslash}demo`,
     };
     const status = instanceCommands(native).status;
     if (hostPlatform === 'win32') {
-      expect(status).toBe('node D:/skill/scripts/mcs.mjs status --task demo --repo D:/work/repo');
+      expect(status).toBe('node D:/skill/scripts/caw.mjs status --task demo --repo D:/work/repo');
     } else {
       // a backslash is special in a POSIX shell: the path is double-quoted with each backslash escaped, so a paste of the
       // command gives the path back as it is
       expect(status).toBe(
-        `node "D:${backslash}${backslash}skill${backslash}${backslash}scripts${backslash}${backslash}mcs.mjs" status --task demo --repo "D:${backslash}${backslash}work${backslash}${backslash}repo"`,
+        `node "D:${backslash}${backslash}skill${backslash}${backslash}scripts${backslash}${backslash}caw.mjs" status --task demo --repo "D:${backslash}${backslash}work${backslash}${backslash}repo"`,
       );
     }
   });
@@ -161,13 +161,13 @@ describe('instanceCommands', () => {
   it('builds the user-instance commands with --user and no --task or --repo (06 2.2)', () => {
     const user: InstanceCommandInput = { ...PLAIN, slug: 'user', kind: 'user' };
     expect(instanceCommands(user)).toEqual({
-      status: 'node D:/skill/scripts/mcs.mjs status --user',
-      restart: 'node D:/skill/scripts/mcs.mjs restart --user',
-      inspect: 'node D:/skill/scripts/mcs.mjs inspect --user',
+      status: 'node D:/skill/scripts/caw.mjs status --user',
+      restart: 'node D:/skill/scripts/caw.mjs restart --user',
+      inspect: 'node D:/skill/scripts/caw.mjs inspect --user',
       export:
-        'node D:/skill/scripts/mcs.mjs export --user --out D:/work/repo/.claude/monitor/tasks/demo/logs/export.ndjson',
-      backup: 'node D:/skill/scripts/mcs.mjs backup --user',
-      cleanupDryRun: 'node D:/skill/scripts/mcs.mjs cleanup --user --scope logs',
+        'node D:/skill/scripts/caw.mjs export --user --out D:/work/repo/.claude/monitor/tasks/demo/logs/export.ndjson',
+      backup: 'node D:/skill/scripts/caw.mjs backup --user',
+      cleanupDryRun: 'node D:/skill/scripts/caw.mjs cleanup --user --scope logs',
     });
     for (const text of Object.values(instanceCommands(user))) {
       expect(text).not.toContain('--task');

@@ -530,7 +530,7 @@ export const enMessages = {
     'The monitor does not know this session. It may be outside the session window or belong to another task.',
   'error.api.timeout': 'No answer from the monitor within {seconds} s',
   'error.api.timeoutPlain': 'The monitor did not answer in time',
-  'error.api.network': 'Cannot reach the monitor (is the runtime still running? Try `$MCS status`)',
+  'error.api.network': 'Cannot reach the monitor (is the runtime still running? Try `$CAW status`)',
   'error.api.parse': 'The monitor sent an unreadable response',
   'error.api.contract': 'The monitor sent data this page does not understand',
   'error.api.aborted': 'The request was cancelled',
@@ -545,7 +545,7 @@ export const enMessages = {
   'error.handling.rejectedFilter': 'The monitor rejected this filter',
   'error.handling.rejectedFilterDetail': 'The monitor rejected this filter: {detail}',
   'error.handling.refusedAddress':
-    "The monitor refused this page's address. Open the URL printed by `$MCS status --task <slug>`.",
+    "The monitor refused this page's address. Open the URL printed by `$CAW status --task <slug>`.",
   'error.handling.transcriptGone': 'The transcript file is gone from disk',
   'error.handling.busy': 'The monitor is busy with another request. Try again in a moment.',
   'error.handling.internal': 'The monitor hit an internal error',

@@ -1,6 +1,6 @@
 // `formatCommand` and the copy-paste commands of `InstanceInfo.commands` (01 6.6, registry 2.1, plan section 10 D-17).
 // The UI shows these strings on the Settings page with a copy button; the server never runs them. A value is double
-// quoted only when it needs it, so the common case reads `node D:/skill/scripts/mcs.mjs status --task demo`. The quoting
+// quoted only when it needs it, so the common case reads `node D:/skill/scripts/caw.mjs status --task demo`. The quoting
 // follows the rules of a POSIX shell (Git Bash, the shell of the plan); PowerShell and cmd read the common case alike.
 import type { InstanceInfo, InstanceKind } from '@mcs/shared';
 
@@ -76,7 +76,7 @@ export function formatCommand(argv: readonly string[]): string {
 
 /** What the six commands are built from. All paths are absolute. */
 export interface InstanceCommandInput {
-  /** `<skill>/scripts/mcs.mjs`. */
+  /** `<skill>/scripts/caw.mjs`. */
   readonly launcherPath: string;
   /** The task slug: the workspace folder name. */
   readonly slug: string;

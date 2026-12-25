@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import { routes } from '@mcs/shared';
+import { CLI_NAME, routes } from '@mcs/shared';
 import {
   allocatePort,
   assertPortClosed,
@@ -115,7 +115,9 @@ export async function startE2eInstance(options: E2eOptions): Promise<E2eInstance
     const mcs = async (args: readonly string[]): Promise<{ stdout: string; stderr: string }> => {
       const result = await runCli(args, { mcsHome, env });
       if (result.code !== 0) {
-        throw new Error(`mcs ${args[0] ?? ''} exited ${String(result.code)}: ${result.stderr || result.stdout}`);
+        throw new Error(
+          `${CLI_NAME} ${args[0] ?? ''} exited ${String(result.code)}: ${result.stderr || result.stdout}`,
+        );
       }
       return result;
     };

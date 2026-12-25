@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const RUNTIME = join(import.meta.dirname, '..', '..');
 const SCRIPT = join(RUNTIME, 'scripts', 'check-docs.mjs');
 const SKILL = 'skills/session-skill';
-const SLUG = ['some-owner', 'session-monitor'].join('/');
+const SLUG = ['some-owner', 'agent-workspace'].join('/');
 
 const vi = (code: number): string => String.fromCodePoint(code);
 /** A Vietnamese phrase: every word that needs tone marks has them. */
@@ -316,7 +316,7 @@ describe('check-docs: repository addresses', () => {
   it('wants install commands to use the slug of plugin.json; a placeholder passes until --final', () => {
     fullSet();
     const readme = (slug: string): string =>
-      `# M\n\n## Install\n\n\`\`\`bash\ngit clone ${slug} session-monitor\n\`\`\`\n\n## Use\n`;
+      `# M\n\n## Install\n\n\`\`\`bash\ngit clone ${slug} agent-workspace\n\`\`\`\n\n## Use\n`;
     put('README.md', readme(`https://github.com/${SLUG}.git`));
     expect(check(['--final']).problems).toEqual([]);
 

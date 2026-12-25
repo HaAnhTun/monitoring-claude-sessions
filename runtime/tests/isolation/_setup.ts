@@ -236,7 +236,7 @@ export async function twoWorkspaces(opts: PairOptions = {}): Promise<TwoWorkspac
 }
 
 /**
- * Instances A and B started with the real `$MCS start` on distinct ports, each answering health 200. The teardown stops both
+ * Instances A and B started with the real `$CAW start` on distinct ports, each answering health 200. The teardown stops both
  * and asserts both ports closed (the registered `afterEach` does the same for a test that never reaches its teardown).
  */
 export async function twoInstances(opts: Pick<PairOptions, 'sameRepo'> = {}): Promise<TwoInstances> {

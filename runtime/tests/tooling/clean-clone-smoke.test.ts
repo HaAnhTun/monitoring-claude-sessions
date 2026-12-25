@@ -77,7 +77,7 @@ const read = () => JSON.parse(readFileSync(state(), 'utf8'));
 
 if (command === '--version') {
   log();
-  console.log('mcs ${VERSION}');
+  console.log('caw ${VERSION}');
 } else if (command === 'init') {
   log();
   writeFileSync(state(), JSON.stringify({ port: Number(value('--port')) }));
@@ -251,7 +251,7 @@ describe.runIf(gitInstalled)('clean-clone smoke from a git ref', () => {
     expect(clone).toContain(`/tree/skills/${SKILL}/scripts/caw.mjs`);
     expect(clone.startsWith(fake.repo.replaceAll('\\', '/'))).toBe(false);
     expect(install).toContain(`/install/skills/${SKILL}/scripts/caw.mjs`);
-    expect(cache).toContain(`/plugin cache/session-monitor/session-monitor/${VERSION}/scripts/caw.mjs`);
+    expect(cache).toContain(`/plugin cache/agent-workspace/agent-workspace/${VERSION}/scripts/caw.mjs`);
 
     const commands = all.filter((c) => c.launcher.replaceAll('\\', '/') === cache).map((c) => c.args[0]);
     expect(commands).toEqual(['--version', 'init', 'start', 'verify', 'status', 'doctor', 'hooks', 'stop']);

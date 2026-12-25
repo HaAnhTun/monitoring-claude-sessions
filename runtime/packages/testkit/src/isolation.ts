@@ -48,7 +48,7 @@ export interface InstanceWorkspace {
   env: Record<string, string>;
 }
 
-/** Arguments of the real `$MCS start` for one task (01 6.3: `start --task <slug> --port <n>`). */
+/** Arguments of the real `$CAW start` for one task (01 6.3: `start --task <slug> --port <n>`). */
 export function startArgs(ws: Pick<InstanceWorkspace, 'repo' | 'slug'>, port: number): string[] {
   return ['start', '--task', ws.slug, '--repo', ws.repo, '--port', String(port)];
 }
@@ -77,8 +77,8 @@ function boundOf(ws: Pick<InstanceWorkspace, 'repo' | 'slug'>, stdout: string): 
 }
 
 /**
- * Starts a real instance through the CLI (`$MCS start`), waits for `/api/v3/health` to answer 200 and returns a handle.
- * `stop()` runs `$MCS stop` and asserts the port is closed; `killAllTracked` runs it too. Fails, and stops the instance,
+ * Starts a real instance through the CLI (`$CAW start`), waits for `/api/v3/health` to answer 200 and returns a handle.
+ * `stop()` runs `$CAW stop` and asserts the port is closed; `killAllTracked` runs it too. Fails, and stops the instance,
  * when it does not listen on `opts.port`: the health answer on that port would come from another server.
  */
 export async function startInstance(ws: InstanceWorkspace, opts: { port: number }): Promise<StartedInstance> {

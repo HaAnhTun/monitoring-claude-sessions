@@ -48,7 +48,7 @@ export interface DemoResult {
   repo: string;
   /** `<claudeHome>/projects/<sanitized repo>`. */
   projectDir: string;
-  /** Legacy-compatible config written under `root`; passed to `$MCS init --config`. */
+  /** Legacy-compatible config written under `root`; passed to `$CAW init --config`. */
   configPath: string;
   configJson: Record<string, unknown>;
   /**

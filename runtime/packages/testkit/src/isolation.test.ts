@@ -164,7 +164,7 @@ describe('spawnImpostor', () => {
 });
 
 describe('startInstance', () => {
-  it('builds the real `$MCS start` call for one task and port', () => {
+  it('builds the real `$CAW start` call for one task and port', () => {
     expect(startArgs({ repo: 'R', slug: 's1' }, 18950)).toEqual([
       'start',
       '--task',

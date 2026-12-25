@@ -353,7 +353,7 @@ describe('error-code table of 04 5.1 (handlingFor)', () => {
   });
 
   it.each(['host_not_allowed', 'origin_not_allowed', 'cross_site_request'] as const)(
-    '%s is a full-page refusal that names `$MCS status`, not retried',
+    '%s is a full-page refusal that names `$CAW status`, not retried',
     (code) => {
       const handling = handlingFor(http(403, code));
       expect(handling).toMatchObject({
@@ -361,7 +361,7 @@ describe('error-code table of 04 5.1 (handlingFor)', () => {
         retry: 'no',
         messageKey: 'error.handling.refusedAddress',
       });
-      expect(msg('error.handling.refusedAddress')).toContain('$MCS status --task <slug>');
+      expect(msg('error.handling.refusedAddress')).toContain('$CAW status --task <slug>');
     },
   );
 

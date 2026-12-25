@@ -277,7 +277,7 @@ describe('scanEnvironment on throw-away trees', () => {
       'runtime/vitest.config.ts': `export const d = process.env.${bogus};\n`,
       'runtime/packages/web/vite.config.ts': `export const e = process.env.${bogus};\n`,
       'runtime/tests/tooling/y.test.ts': `export const f = process.env.${bogus};\n`,
-      'scripts/mcs.mjs': `export const g = process.env.${bogus};\n`,
+      'scripts/caw.mjs': `export const g = process.env.${bogus};\n`,
     });
     const report = scanEnvironment(skill, []);
     expect(report.undocumented).toEqual(
@@ -288,7 +288,7 @@ describe('scanEnvironment on throw-away trees', () => {
         'runtime/scripts/x.mjs',
         'runtime/tests/tooling/y.test.ts',
         'runtime/vitest.config.ts',
-        'scripts/mcs.mjs',
+        'scripts/caw.mjs',
       ].map((file) => `${file}: ${bogus}`),
     );
   });

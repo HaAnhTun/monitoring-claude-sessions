@@ -38,7 +38,7 @@ const LAYOUT: RuntimeLayout = {
   mode: 'source',
   skillDir: '/skill',
   runtimeDir: '/skill/runtime',
-  launcherPath: '/skill/scripts/mcs.mjs',
+  launcherPath: '/skill/scripts/caw.mjs',
   serverEntry: '/skill/runtime/server.js',
   hookEntry: '/skill/runtime/hook.js',
   webDir: '/skill/runtime/web',

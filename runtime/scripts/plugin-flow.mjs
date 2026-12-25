@@ -114,7 +114,7 @@ function commandOf(file) {
   return [real];
 }
 
-function findClaude(explicit, env) {
+export function findClaude(explicit, env) {
   const path = Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
   const names = WINDOWS ? ['claude.exe', 'claude.cmd'] : ['claude'];
   const candidates =

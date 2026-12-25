@@ -35,7 +35,7 @@ afterAll(() => {
 
 /** A fresh temp folder by its real path, with a space in its name. */
 function tempRoot(label: string): string {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `mcs install ${label}-`)));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `caw install ${label}-`)));
   temps.push(dir);
   return dir;
 }
