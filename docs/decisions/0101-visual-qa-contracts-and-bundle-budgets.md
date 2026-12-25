@@ -79,13 +79,20 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
 
 ## Consequences
 
-- All JS has 4.7 kB (about 1 percent) of room. The next feature of any size has to make room or bring a new owner decision.
+- All JS had 4.7 kB (about 1 percent) of room when these limits were measured. The next feature of any size has to make room or bring a new owner
+  decision.
 - Room made later without a new limit (CAW-195): the restore UI (ADR 0113) took All JS to 446.3 kB. The web build now replaces zod's two
   JSON Schema generator modules, which the browser never calls for a JSON Schema, with stubs (`zodWithoutJsonSchema` in
   `vite.config.ts`): 441.2 kB, initial JS 187.8 kB. One function of those modules, `aggregateChecks`, stays real, because zod reads the
   public limit and format properties of a schema through it (`maxLength`, `maxValue`, `format` and the like). In a built page
   `toJSONSchema` (of a schema and `z.toJSONSchema`) and `~standard.jsonSchema` throw; tests, the dev server and `schemas/**` use the
   real modules.
+- Room made later without a new limit (CAW-103): agent control in the browser needed more. The web build now also leaves out two
+  things that the browser never reads. zod's English messages (`zodWithoutMessages`, about 0.8 kB): in a built page every zod
+  issue says only `Invalid input`; the path of the issue stays. The `summary` and `errors` of each route in the registry
+  (`routesWithoutDocs`, about 2.9 kB): in a built page `routes.*.summary` is an empty string and `routes.*.errors` an empty list.
+  Tests, the dev server, the server, `docs/api/reference.md` and `schemas/**` use the unchanged sources. All JS then measured
+  445.7 of 446 kB, initial JS 182.4 kB, so about 0.3 kB of room is left.
 - The initial limit allows about 30 kB of growth in what every first load pays. It is served from loopback, and the growth is visible in
   the table that each build prints.
 - The browser suite needs an installed Chrome and several minutes, so it does not run in `npm run ci`. A layout change can pass the CI

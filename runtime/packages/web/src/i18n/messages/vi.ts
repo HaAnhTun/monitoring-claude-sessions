@@ -1528,6 +1528,7 @@ export const viMessages: Record<MessageKey, string> = {
   'control.create.once':
     'Mã bí mật này chỉ hiện một lần. Đặt nó vào biến môi trường CAW_GRANT của tập lệnh. Đừng dán vào lời nhắc, tệp hay cuộc trò chuyện.',
   'control.create.copy': 'Sao chép mã bí mật',
+  'control.create.gone': 'Một thư mục hoặc phiên đã chọn không còn nữa.',
   'control.activity': 'Hoạt động',
   'control.activity.empty': 'Chưa có gì',
   'control.activity.time': 'Thời điểm',
@@ -1541,5 +1542,6 @@ export const viMessages: Record<MessageKey, string> = {
   'control.strip.takenOver': 'Bạn đã giành lại phiên này. Không tập lệnh hay phiên nào dùng được nó nữa.',
   'control.strip.prompted': 'Một tập lệnh vừa gửi một lời nhắc',
   'control.row.delegated': 'được giao',
+  'control.row.prompted': 'vừa nhận lời nhắc',
   // @wp-end CTL-WEB
 };

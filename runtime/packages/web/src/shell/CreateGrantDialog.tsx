@@ -6,6 +6,7 @@ import { useId, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { CopyButton } from '../components/CopyButton.tsx';
+import { ApiError } from '../data/api-errors.ts';
 import { describeControlError, useControlActions } from '../data/hooks/useControlActions.ts';
 import { useFolders } from '../data/hooks/useFolders.ts';
 import { useTerminalState } from '../data/hooks/useTerminalState.ts';
@@ -14,7 +15,7 @@ import { ServerText } from '../i18n/ServerText.tsx';
 
 export interface CreateGrantDialogProps {
   /** The folders a grant can name: their key goes to the server, their name is shown. */
-  folders: readonly { key: string; name: string; path: string | null }[];
+  folders: readonly { key: string; name: string; path: string | null; canStart: boolean }[];
   /** The running terminals a grant can name. */
   sessions: readonly string[];
   /** New sessions would start without permission prompts: only then is there something to allow. */
@@ -62,6 +63,11 @@ export function CreateGrantDialog({ folders, sessions, launchUnprompted, onCreat
   const [error, setError] = useState<string | null>(null);
   const [bearer, setBearer] = useState<string | null>(null);
 
+  // a folder without a known path, or one that is gone from the disk, cannot be granted
+  const offered = folders.filter((folder) => folder.canStart && folder.path !== null);
+  // what went away while the dialog was open has no box left to untick: it is neither sent nor counted
+  const keys = chosen.filter((key) => offered.some((folder) => folder.key === key));
+  const running = named.filter((name) => sessions.includes(name));
   const values: ControlCreateGrantBody['budgets'] = {
     maxChildren: Number(budgets.maxChildren),
     maxLive: Number(budgets.maxLive),
@@ -71,8 +77,8 @@ export function CreateGrantDialog({ folders, sessions, launchUnprompted, onCreat
   const ready =
     GRANT_LABEL_RE.test(label) &&
     verbs.length > 0 &&
-    chosen.length <= CONTROL_LIMITS.grantFoldersMax &&
-    named.length <= CONTROL_LIMITS.grantNamedMax &&
+    keys.length <= CONTROL_LIMITS.grantFoldersMax &&
+    running.length <= CONTROL_LIMITS.grantNamedMax &&
     BUDGETS.every(
       ([name, , { cap }, min]) =>
         budgets[name] !== '' && Number.isInteger(values[name]) && values[name] >= min && values[name] <= cap,
@@ -85,15 +91,20 @@ export function CreateGrantDialog({ folders, sessions, launchUnprompted, onCreat
       const answer = await onCreate({
         label,
         verbs: CONTROL_VERBS.filter((verb) => verbs.includes(verb)),
-        folders: chosen,
-        named,
+        folders: keys,
+        named: running,
         ttlSeconds,
         budgets: values,
         allowUnpromptedChildren: launchUnprompted && unprompted,
       });
       setBearer(answer.bearer);
     } catch (failure) {
-      setError(describeControlError(failure instanceof Error ? failure : new Error(), t));
+      // here nothing was revoked: the server did not find a folder or a session that the form names
+      setError(
+        failure instanceof ApiError && failure.info.code === 'grant_not_found'
+          ? t('control.create.gone')
+          : describeControlError(failure instanceof Error ? failure : new Error(), t),
+      );
     } finally {
       setBusy(false);
     }
@@ -154,19 +165,16 @@ export function CreateGrantDialog({ folders, sessions, launchUnprompted, onCreat
           </fieldset>
           <fieldset className="control-choices">
             <legend>{t('control.create.folders')}</legend>
-            {folders.map((folder) =>
-              // a folder without a known path cannot be granted
-              folder.path === null
-                ? null
-                : check(
-                    folder.key,
-                    chosen.includes(folder.key),
-                    () => {
-                      setChosen(toggled(chosen, folder.key));
-                    },
-                    <ServerText>{folder.name}</ServerText>,
-                    folder.path,
-                  ),
+            {offered.map((folder) =>
+              check(
+                folder.key,
+                chosen.includes(folder.key),
+                () => {
+                  setChosen(toggled(chosen, folder.key));
+                },
+                <ServerText>{folder.name}</ServerText>,
+                folder.path ?? undefined,
+              ),
             )}
           </fieldset>
           <fieldset className="control-choices">
@@ -248,7 +256,13 @@ export function ConnectedCreateGrantDialog({
       folders={folders.data?.folders ?? []}
       sessions={terminals.data?.sessions.map((session) => session.name) ?? []}
       launchUnprompted={launchUnprompted}
-      onCreate={createScriptGrant}
+      // after a refusal the list is read again, so that a session that ended leaves the form
+      onCreate={(body) =>
+        createScriptGrant(body).catch((failure: unknown) => {
+          void terminals.refetch();
+          throw failure;
+        })
+      }
       onClose={onClose}
     />
   );

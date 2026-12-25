@@ -1512,6 +1512,7 @@ export const enMessages = {
   'control.create.once':
     'This secret is shown once. Put it in the environment of the script as CAW_GRANT. Never paste it into a prompt, a file or a chat.',
   'control.create.copy': 'Copy the secret',
+  'control.create.gone': 'A chosen folder or session is no longer there.',
   'control.activity': 'Activity',
   'control.activity.empty': 'Nothing yet',
   'control.activity.time': 'Time',
@@ -1525,5 +1526,6 @@ export const enMessages = {
   'control.strip.takenOver': 'You took over this session. No script or session can use it.',
   'control.strip.prompted': 'A script submitted a prompt',
   'control.row.delegated': 'delegated',
+  'control.row.prompted': 'new prompt',
   // @wp-end CTL-WEB
 } as const;

@@ -31,7 +31,13 @@ function api(handlers: FakeHandlers = {}): FakeApi {
     instance: () => USER,
     authSession: () => makeAuthSession(true),
     controlState: () => makeControlView({ mode: 'on' }),
-    listFolders: () => makeFolderList([makeFolder(1), makeFolder(2, { path: null, canStart: false })]),
+    // the third is a folder that was deleted from the disk: its path stays, a session cannot start in it
+    listFolders: () =>
+      makeFolderList([
+        makeFolder(1),
+        makeFolder(2, { path: null, canStart: false }),
+        makeFolder(3, { exists: false, canStart: false }),
+      ]),
     terminalState: () => makeTerminalState([makeTerminalSession(4)]),
     controlCreateGrant: () => ({ grant: makeGrant(3), bearer: FIXTURE_BEARER }),
     ...handlers,
@@ -67,7 +73,7 @@ function cacheText(queryClient: QueryClient): string {
 
 function props(over: Partial<CreateGrantDialogProps> = {}): CreateGrantDialogProps {
   return {
-    folders: [{ key: 'fixture-app-1', name: 'fixture-app-1', path: '/fixture/projects/app-1' }],
+    folders: [{ key: 'fixture-app-1', name: 'fixture-app-1', path: '/fixture/projects/app-1', canStart: true }],
     sessions: ['fixture-term-4'],
     launchUnprompted: false,
     onCreate: vi.fn(() => Promise.resolve({ bearer: FIXTURE_BEARER })),
@@ -150,6 +156,8 @@ describe('CreateGrantDialog', () => {
     await screen.findByRole('checkbox', { name: 'fixture-app-1' });
     // a folder whose path the monitor could not tell cannot be granted
     expect(screen.queryByRole('checkbox', { name: 'fixture-app-2' })).toBeNull();
+    // nor one that is no longer on the disk
+    expect(screen.queryByRole('checkbox', { name: 'fixture-app-3' })).toBeNull();
     await user.type(nameField(), 'nightly');
     await user.click(box(msg('control.verb.prompt')));
     await user.click(box('fixture-app-1'));
@@ -198,8 +206,59 @@ describe('CreateGrantDialog', () => {
     expect(createButton()).toBeEnabled();
   });
 
+  it('TC-UI-74b sends no folder and no session that went away while the dialog was open', async () => {
+    const user = userEvent.setup();
+    const onCreate = vi.fn(() => Promise.resolve({ bearer: FIXTURE_BEARER }));
+    const before = props({ onCreate });
+    const { rerender } = render(<CreateGrantDialog {...before} />);
+    await user.type(nameField(), 'nightly');
+    await user.click(box('fixture-app-1'));
+    await user.click(box('fixture-term-4'));
+    rerender(<CreateGrantDialog {...before} folders={[]} sessions={[]} />);
+    expect(screen.queryByRole('checkbox', { name: 'fixture-term-4' })).toBeNull();
+    await user.click(createButton());
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ folders: [], named: [] }));
+  });
+
+  it('TC-UI-74b counts against the cap only the sessions that are still there', async () => {
+    const user = userEvent.setup();
+    const names = Array.from({ length: CONTROL_LIMITS.grantNamedMax + 1 }, (_, i) => `fixture-term-${String(i + 1)}`);
+    const before = props({ sessions: names });
+    const { rerender } = render(<CreateGrantDialog {...before} />);
+    await user.type(nameField(), 'nightly');
+    for (const name of names) await user.click(box(name));
+    expect(createButton()).toBeDisabled();
+    rerender(<CreateGrantDialog {...before} sessions={names.slice(1)} />);
+    expect(createButton()).toBeEnabled();
+  });
+
+  it.each(['en', 'vi'] as const)(
+    'TC-UI-74b says that a chosen folder or session is gone and reads the sessions again (%s)',
+    async (locale) => {
+      const user = userEvent.setup();
+      let live = [makeTerminalSession(4)];
+      const fake = api({
+        terminalState: () => makeTerminalState(live),
+        controlCreateGrant: () => {
+          live = [];
+          return errorResponse('grant_not_found');
+        },
+      });
+      render(<Opened onClose={vi.fn()} />, { api: fake, instance: USER, locale });
+      await user.type(screen.getByRole('textbox'), 'nightly');
+      await user.click(await screen.findByRole('checkbox', { name: 'fixture-term-4' }));
+      await user.click(screen.getByRole('button', { name: msg('control.create.confirm', undefined, locale) }));
+      await waitFor(() => {
+        expect(screen.getByRole('alert').textContent).toBe(msg('control.create.gone', undefined, locale));
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('checkbox', { name: 'fixture-term-4' })).toBeNull();
+      });
+    },
+  );
+
   it('TC-UI-72 draws a hostile folder name as text', () => {
-    const folders = [{ key: 'fixture-app-1', name: HOSTILE, path: HOSTILE }];
+    const folders = [{ key: 'fixture-app-1', name: HOSTILE, path: HOSTILE, canStart: true }];
     const { container } = render(<CreateGrantDialog {...props({ folders })} />);
     expect(screen.getByText(HOSTILE)).toBeTruthy();
     expect(container.querySelector('img')).toBeNull();

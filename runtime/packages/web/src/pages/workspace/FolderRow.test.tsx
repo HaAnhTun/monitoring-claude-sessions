@@ -1,8 +1,9 @@
 import type { Folder, SessionSummary, TerminalSessionInfo } from '@mcs/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { qk } from '../../data/query-keys.ts';
 import {
   folderModelOf,
   liveSessionOf,
@@ -118,6 +119,39 @@ describe('FolderRow', () => {
     expect(await within(row('fixture-term-1')).findByText(msg('control.row.delegated'))).toBeInTheDocument();
     expect(within(row('fixture-term-1')).getByText('FIXTURE note')).toBeInTheDocument();
     expect(row('fixture-term-2').textContent).not.toContain(msg('control.row.delegated'));
+  });
+
+  it('TC-UI-77 marks the row of a session when a script has just prompted it', async () => {
+    const user = makeInstance({ kind: 'user' });
+    const view = (lastPromptAt: string | null) =>
+      makeControlView({ mode: 'on', grants: [makeGrant(1)], controlled: [makeControlled({ lastPromptAt })] });
+    const api = createFakeApi({
+      instance: () => user,
+      authSession: () => makeAuthSession(true),
+      listSessions: () => makeSessionPage([]),
+      controlState: () => view(null),
+    });
+    const model = rowOf({ live: [makeTerminalSession(1)] });
+    const { queryClient } = renderWithIntl(
+      <ul>
+        <FolderRow
+          model={model}
+          liveAll={model.live.map((entry) => entry.session)}
+          onToggle={vi.fn()}
+          onNewSession={vi.fn()}
+          onResume={vi.fn()}
+        />
+      </ul>,
+      { api, instance: user },
+    );
+    const row = screen.getByRole('link', { name: /fixture-term-1/ });
+    // the view is known: the row says "delegated"
+    await within(row).findByText(msg('control.row.delegated'));
+    expect(within(row).queryByText(msg('control.row.prompted'))).toBeNull();
+    act(() => {
+      queryClient.setQueryData(qk.controlState(user.instanceId), view('2026-10-12T11:59:00.000Z'));
+    });
+    expect(await within(row).findByText(msg('control.row.prompted'))).toBeInTheDocument();
   });
 
   describe('the head', () => {

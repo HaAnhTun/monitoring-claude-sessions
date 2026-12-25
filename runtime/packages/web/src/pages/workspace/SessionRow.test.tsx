@@ -1,5 +1,5 @@
 import type { LifecycleState, SessionSummary, TerminalSessionInfo } from '@mcs/shared';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -230,6 +230,46 @@ describe('SessionRow', () => {
     show(named);
     expect(within(link()).queryByText('FIXTURE named title')).toBeNull();
   });
+
+  it.each(['en', 'vi'] as const)(
+    'TC-UI-77 marks for a short time a row whose session was just prompted (%s)',
+    (locale) => {
+      vi.useFakeTimers();
+      try {
+        const row = (promptedAt: string | null | undefined) => (
+          <ul>
+            <SessionRow model={modelOf(makeTerminalSession(1))} promptedAt={promptedAt} />
+          </ul>
+        );
+        const mark = () => within(link()).queryByText(msg('control.row.prompted', undefined, locale));
+        const pass = (ms: number) => {
+          act(() => {
+            vi.advanceTimersByTime(ms);
+          });
+        };
+        // not known yet, then a prompt from before the row knew: old news
+        const view = renderWithIntl(row(undefined), { locale });
+        view.rerender(row('2026-10-12T11:00:00.000Z'));
+        expect(mark()).toBeNull();
+        view.rerender(row('2026-10-12T11:01:00.000Z'));
+        expect(mark()).not.toBeNull();
+        // a second prompt starts the time again
+        pass(3000);
+        view.rerender(row('2026-10-12T11:02:00.000Z'));
+        pass(3000);
+        expect(mark()).not.toBeNull();
+        pass(1000);
+        expect(mark()).toBeNull();
+        // no prompt, then the first one of the session
+        view.rerender(row(null));
+        expect(mark()).toBeNull();
+        view.rerender(row('2026-10-12T11:03:00.000Z'));
+        expect(mark()).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('TC-UI-77 marks a session that a grant started and shows its note, in en and vi', () => {
     for (const locale of ['en', 'vi'] as const) {

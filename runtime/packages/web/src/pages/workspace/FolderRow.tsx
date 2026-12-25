@@ -8,7 +8,7 @@ import { useId } from 'react';
 import { RelativeTime } from '../../components/RelativeTime.tsx';
 import { useControlState } from '../../data/hooks/useControlState.ts';
 import { useT } from '../../i18n/context.ts';
-import { delegatedNames, noteOf } from '../../lib/control-view.ts';
+import { controlledBy, delegatedNames, noteOf } from '../../lib/control-view.ts';
 import { isAttentionLevel, type FolderRollup, type TitleMode } from '../../lib/workspace-attention.ts';
 import type { FolderModel, FolderRowModel, LiveSession } from '../../lib/workspace-view.ts';
 import { GhostRows, type GhostActions } from './GhostRows.tsx';
@@ -102,6 +102,11 @@ export function FolderRow({
                   titles={titles}
                   delegated={delegated?.has(entry.session.name)}
                   note={control === undefined ? null : noteOf(control, entry.session.name)}
+                  promptedAt={
+                    control === undefined
+                      ? undefined
+                      : (controlledBy(control, entry.session.name)?.session.lastPromptAt ?? null)
+                  }
                   {...(onNavigate === undefined ? {} : { onNavigate })}
                 />
               ))}

@@ -2,6 +2,7 @@
 // word, and under them what the monitor knows (tokens, age, errors) or why it knows nothing yet. The state is never colour alone:
 // the badge always carries its word. A session with a title the person allows (the preference `workspaceTitles`) shows it on a
 // muted line of its own, as text of the server, one line with an ellipsis.
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import { RelativeTime } from '../../components/RelativeTime.tsx';
@@ -109,6 +110,29 @@ function RowDetail({ row }: { row: RowState }) {
   }
 }
 
+/** How long a row says that its session has just been prompted. */
+const PROMPT_MARK_MS = 4000;
+
+/** Whether `promptedAt` changed a moment ago. `undefined`: not known yet; what is there when it first is known is old news. */
+function usePromptMark(promptedAt: string | null | undefined): boolean {
+  const [seen, setSeen] = useState(promptedAt);
+  const [marked, setMarked] = useState(false);
+  if (seen !== promptedAt) {
+    setSeen(promptedAt);
+    if (seen !== undefined && typeof promptedAt === 'string') setMarked(true);
+  }
+  useEffect(() => {
+    if (!marked) return undefined;
+    const timer = setTimeout(() => {
+      setMarked(false);
+    }, PROMPT_MARK_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [marked, seen]);
+  return marked;
+}
+
 export interface SessionRowProps {
   model: SessionRowModel;
   /** Called after a click on the row (the overlay of the list closes on a selection). */
@@ -119,10 +143,14 @@ export interface SessionRowProps {
   delegated?: boolean | undefined;
   /** The note a script or an agent put on this session: its text, untrusted. */
   note?: string | null | undefined;
+  /** When a script last submitted a prompt to this session; `null`: never, `undefined`: not known yet. */
+  promptedAt?: string | null | undefined;
 }
 
 /** A live session of a folder: `Link` to `/?session=<name>`, which asks the page to focus the terminal. */
-export function SessionRow({ model, onNavigate, titles = 'off', delegated = false, note = null }: SessionRowProps) {
+export function SessionRow(props: SessionRowProps) {
+  const { model, onNavigate, titles = 'off', delegated = false, note = null } = props;
+  const prompted = usePromptMark(props.promptedAt);
   const t = useT();
   const { session, row, selected } = model;
   const label = rowTitleOf(row, titles);
@@ -148,6 +176,7 @@ export function SessionRow({ model, onNavigate, titles = 'off', delegated = fals
         </span>
         <span className="workspace-session__detail">
           <RowDetail row={row} />
+          {prompted ? <TagBadge tone="neutral">{t('control.row.prompted')}</TagBadge> : null}
         </span>
         {label === null ? null : (
           <span className="workspace-session__title" title={label}>
