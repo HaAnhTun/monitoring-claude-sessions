@@ -441,6 +441,52 @@ describe('workspace checks', () => {
     expect(check.detail).toContain('Authenticated Users');
   });
 
+  it('env.legacy-names is ok when no legacy name is set, or its canonical name is set too', async () => {
+    const f = fixture();
+    const withEnv = (env: Record<string, string>): CheckEnv => ({ ...envOf(f), ctx: { ...f.ctx, env } });
+    for (const env of [{}, { CAW_HOME: 'x' }, { CAW_HOME: 'x', MCS_HOME: 'y' }, { MCS_TEST: '1' }]) {
+      const check = await checks.envLegacyNames(withEnv(env));
+      expect(check.id).toBe('env.legacy-names');
+      expect(check.ok, JSON.stringify(env)).toBe(true);
+      expect(check.fix).toBeUndefined();
+    }
+  });
+
+  it('env.legacy-names warns with the replacing name and a fix line, and shows names only', async () => {
+    const f = fixture();
+    const withEnv = (env: Record<string, string>): CheckEnv => ({ ...envOf(f), ctx: { ...f.ctx, env } });
+
+    const home = await checks.envLegacyNames(withEnv({ MCS_HOME: 'C:/private-value-1' }));
+    expectFail(home, 'warn', /CAW_HOME instead of MCS_HOME/);
+    expect(home.detail).toBe('MCS_HOME is set; the name CAW_HOME replaces it (the old name still works in 5.x)');
+    // a hook copy of an older version reads only the old name, so the fix names the refresh
+    expect(home.fix).toContain('hooks install --yes');
+
+    const debug = await checks.envLegacyNames(withEnv({ MCS_DEBUG: 'private-value-2' }));
+    expectFail(debug, 'warn', /CAW_DEBUG instead of MCS_DEBUG/);
+    expect(debug.fix).not.toContain('hooks install');
+
+    const several = await checks.envLegacyNames(
+      withEnv({
+        MCS_LOG_LEVEL: 'private-value-3',
+        MCS_HOOK_DISABLE: 'private-value-4',
+        MCS_FS_WATCH: 'private-value-5',
+        MCS_LAUNCHER_MODE: 'private-value-6',
+      }),
+    );
+    expect(several.detail).toBe(
+      ['LOG_LEVEL', 'HOOK_DISABLE', 'FS_WATCH', 'LAUNCHER_MODE']
+        .map((rest) => `MCS_${rest} is set; the name CAW_${rest} replaces it (the old name still works in 5.x)`)
+        .join('; '),
+    );
+    expect(several.fix).toContain('hooks install --yes');
+    for (const check of [home, debug, several]) expect(JSON.stringify(check)).not.toContain('private-value');
+  });
+
+  it('env.legacy-names is a built-in check', () => {
+    expect(checks.BUILTIN_CHECKS.map(([id]) => id)).toContain('env.legacy-names');
+  });
+
   it('hooks: the default line is a warning', async () => {
     const f = fixture();
     expect(await checks.hooksDefault(envOf(f))).toMatchObject({

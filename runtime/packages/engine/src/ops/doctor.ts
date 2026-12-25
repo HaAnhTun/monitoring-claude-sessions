@@ -46,7 +46,7 @@ function selects(only: readonly string[] | undefined, id: string): boolean {
 }
 
 function failedCheck(id: string, detail: string): DoctorCheck {
-  return { id, ok: false, level: 'warn', detail, fix: 'run again with MCS_DEBUG=1 and report the message' };
+  return { id, ok: false, level: 'warn', detail, fix: 'run again with CAW_DEBUG=1 and report the message' };
 }
 
 function messageOf(error: unknown): string {

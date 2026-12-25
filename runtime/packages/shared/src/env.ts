@@ -37,7 +37,12 @@ const CONTROL_CLIENT = 'runtime/packages/engine/src/terminal-control/client.ts';
 const CLI_KERNEL = 'runtime/packages/cli/src/main.ts';
 
 export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
-  { name: 'MCS_LOG_LEVEL', scope: 'runtime', readers: ['runtime/packages/engine/src/config/resolve.ts'] },
+  {
+    name: 'CAW_LOG_LEVEL',
+    legacyName: 'MCS_LOG_LEVEL',
+    scope: 'runtime',
+    readers: ['runtime/packages/engine/src/config/resolve.ts'],
+  },
   // exactly `1` under either name: the hook handler exits 0 without work (ADR 0105); every child gets both spellings
   {
     name: 'CAW_HOOK_DISABLE',
@@ -63,11 +68,22 @@ export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
     scope: 'runtime',
     readers: ['runtime/packages/engine/src/ingest/transcripts/discovery.ts'],
   },
-  { name: 'MCS_FS_WATCH', scope: 'runtime', readers: ['runtime/packages/engine/src/platform/watch-hint.ts'] },
-  // `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout's dist).
-  { name: 'MCS_LAUNCHER_MODE', scope: 'runtime', readers: ['skills/monitoring-claude-sessions/scripts/caw.mjs'] },
   {
-    name: 'MCS_DEBUG',
+    name: 'CAW_FS_WATCH',
+    legacyName: 'MCS_FS_WATCH',
+    scope: 'runtime',
+    readers: ['runtime/packages/engine/src/platform/watch-hint.ts'],
+  },
+  // `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout's dist).
+  {
+    name: 'CAW_LAUNCHER_MODE',
+    legacyName: 'MCS_LAUNCHER_MODE',
+    scope: 'runtime',
+    readers: ['skills/monitoring-claude-sessions/scripts/caw.mjs'],
+  },
+  {
+    name: 'CAW_DEBUG',
+    legacyName: 'MCS_DEBUG',
     scope: 'runtime',
     readers: ['runtime/packages/cli/src/main.ts', 'skills/monitoring-claude-sessions/scripts/caw.mjs'],
   },

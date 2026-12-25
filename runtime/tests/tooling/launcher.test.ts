@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 
 import { allocatePort, hermeticEnv, snapshotTree } from '@mcs/testkit';
 import { Linter } from 'eslint';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
 const SKILLDIR = join(REPO, 'skills', 'monitoring-claude-sessions');
@@ -28,6 +28,7 @@ interface LauncherModule {
     hasBundle: boolean,
     hasDist: boolean,
     skillDir?: string,
+    name?: string,
   ): { mode?: 'bundle' | 'dev'; error?: string };
   versionLine(mode: 'bundle' | 'dev', jsonText: string): string | null;
   isVersionFastPath(argv: readonly string[]): boolean;
@@ -145,9 +146,13 @@ describe('launcher helpers', () => {
     expect(launcher.chooseMode('dev', true, true)).toEqual({ mode: 'dev' });
     expect(launcher.chooseMode('bundle', true, true)).toEqual({ mode: 'bundle' });
     expect(launcher.chooseMode(undefined, false, false, 'S').error).toBe(launcher.noRuntimeMessage('S'));
-    expect(launcher.chooseMode('bundle', false, true).error).toMatch(/^ERROR: MCS_LAUNCHER_MODE=bundle /);
-    expect(launcher.chooseMode('dev', true, false).error).toMatch(/^ERROR: MCS_LAUNCHER_MODE=dev /);
+    expect(launcher.chooseMode('bundle', false, true).error).toMatch(/^ERROR: CAW_LAUNCHER_MODE=bundle /);
+    expect(launcher.chooseMode('dev', true, false).error).toMatch(/^ERROR: CAW_LAUNCHER_MODE=dev /);
     expect(launcher.chooseMode('other', true, true).error).toBe(
+      'ERROR: CAW_LAUNCHER_MODE must be bundle or dev (found other)',
+    );
+    // the error names the variable that was read
+    expect(launcher.chooseMode('other', true, true, 'S', 'MCS_LAUNCHER_MODE').error).toBe(
       'ERROR: MCS_LAUNCHER_MODE must be bundle or dev (found other)',
     );
     expect(launcher.noRuntimeMessage('S')).toMatch(/^ERROR: no runtime found in S: /);
@@ -235,6 +240,51 @@ describe('launcher hand-over (fake runtimes)', () => {
     const byDefault = await runNode([fake.launcher, 'help'], cleanEnv({ FAKE_RECORD: record }), root);
     expect(byDefault.code).toBe(3);
     expect((JSON.parse(readFileSync(record, 'utf8')) as { tag: string }).tag).toBe('bundle');
+  });
+
+  it('reads CAW_LAUNCHER_MODE and the legacy MCS_LAUNCHER_MODE; the defined CAW_ name wins', async () => {
+    const root = tempRoot('mode-names');
+    const fake = fakeCheckout(root, { bundle: fakeCli('bundle', 3), dist: fakeCli('dev', 4) });
+    const record = join(root, 'record.json');
+    const exitOf = async (env: Record<string, string>): Promise<Run> =>
+      runNode([fake.launcher, 'help'], cleanEnv({ FAKE_RECORD: record, ...env }), root);
+    expect((await exitOf({ CAW_LAUNCHER_MODE: 'dev' })).code).toBe(4);
+    expect((await exitOf({ MCS_LAUNCHER_MODE: 'dev' })).code).toBe(4);
+    expect((await exitOf({ CAW_LAUNCHER_MODE: 'bundle', MCS_LAUNCHER_MODE: 'dev' })).code).toBe(3);
+    expect((await exitOf({ CAW_LAUNCHER_MODE: '', MCS_LAUNCHER_MODE: 'dev' })).code).toBe(3);
+    for (const name of ['CAW_LAUNCHER_MODE', 'MCS_LAUNCHER_MODE']) {
+      expect(await exitOf({ [name]: 'other' }), name).toEqual({
+        code: 1,
+        stdout: '',
+        stderr: `ERROR: ${name} must be bundle or dev (found other)\n`,
+      });
+    }
+  });
+
+  it('adds the stack to an internal error with CAW_DEBUG=1 or MCS_DEBUG=1; the defined CAW_ name wins', async () => {
+    const root = tempRoot('debug-names');
+    const fake = fakeCheckout(root, { bundle: "throw new Error('bundle import failed');\n" });
+    const stderrOf = async (env: Record<string, string>): Promise<string> =>
+      (await runNode([fake.launcher, 'status'], cleanEnv(env), root)).stderr;
+    const plain = 'ERROR: internal launcher error: bundle import failed\n';
+    for (const env of [{ CAW_DEBUG: '1' }, { MCS_DEBUG: '1' }]) {
+      const stderr = await stderrOf(env);
+      expect(stderr.startsWith(plain), JSON.stringify(env)).toBe(true);
+      expect(stderr, JSON.stringify(env)).toMatch(/^\s+at /m);
+    }
+    expect(await stderrOf({ CAW_DEBUG: '0', MCS_DEBUG: '1' })).toBe(plain);
+  });
+
+  it('runs a child without the CAW_, MCS_ and CLAUDE_ variables of the machine that runs the tests', () => {
+    vi.stubEnv('CAW_LAUNCHER_MODE', 'other');
+    vi.stubEnv('MCS_DEBUG', '1');
+    vi.stubEnv('CLAUDE_CONFIG_DIR', 'elsewhere');
+    try {
+      const env = cleanEnv();
+      expect(Object.keys(env).filter((key) => /^(CAW_|MCS_|CLAUDE_)/i.test(key))).toEqual(['MCS_HOOK_DISABLE']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('fails with the documented error and exit 1 when there is neither a bundle nor a dist', async () => {

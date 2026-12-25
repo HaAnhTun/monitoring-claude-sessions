@@ -11,7 +11,7 @@ run `restart` after a change.
 
 1. The shared defaults in the skill folder (`config/defaults.json`, `runtime/defaults.json`).
 2. The task: `config.json` (monitor keys, below) and `runtime.json` (runtime sections, below). Both hold overrides only.
-3. The environment: `MCS_LOG_LEVEL` (log level).
+3. The environment: `CAW_LOG_LEVEL` (log level; the old name `MCS_LOG_LEVEL` is still read).
 4. The command line: `start --port N`, `start --log-level LEVEL`.
 
 Merge rule: the dictionaries `panels`, `ui`, `poll` and `limits` merge key by key; every other key (scalars, lists such as
@@ -333,14 +333,17 @@ in the repository's `.claude/` folder, which is normally git-ignored (`doctor --
 |---|---|
 | `CLAUDE_CONFIG_DIR` | the Claude Code config folder to read transcripts from (default `~/.claude`) |
 | `CAW_HOME` | per-user folder for locks and route files (an absolute path; default `%LOCALAPPDATA%/mcs` on Windows, `${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere). The old name `MCS_HOME` is still read when `CAW_HOME` is not set ([ADR 0105](decisions/0105-claude-agent-workspace-names-and-compatibility.md)); a hook copy installed by an older version reads only `MCS_HOME`, so run `hooks install --yes` once after you set `CAW_HOME` |
-| `MCS_LOG_LEVEL` | log level of the server (`error`, `warn`, `info`, `debug`) |
-| `MCS_LAUNCHER_MODE` | `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout build) |
-| `MCS_DEBUG` | `1` adds stacks to launcher and CLI errors |
+| `CAW_LOG_LEVEL` | log level of the server (`error`, `warn`, `info`, `debug`) |
+| `CAW_FS_WATCH` | `0` turns the file change hint off; polling stays the source of truth |
+| `CAW_LAUNCHER_MODE` | `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout build) |
+| `CAW_DEBUG` | `1` adds stacks to launcher and CLI errors |
 | `CAW_NODE_PATH` | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders |
 | `CAW_NO_PROMPT` | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live) |
 | `CAW_GRANT` | the bearer of a script grant of agent control, read by the `term` commands only. A person creates the grant in the app window, which shows the bearer once. It is a secret: keep it out of files, logs and command lines ([agent-control.md](agent-control.md), [ADR 0119](decisions/0119-caw-term-cli.md)) |
 
-### Set in every terminal session (not read by the server)
+`CAW_HOOK_DISABLE` and the variables from `CAW_LOG_LEVEL` to `CAW_DEBUG` also answer to their old names with the prefix `MCS_`; the `CAW_` name wins when both are defined. `doctor` lists the old names that are in use (check `env.legacy-names`).
+
+### Set in every terminal session (not read by the app)
 
 | Name | Value |
 |---|---|
@@ -357,12 +360,12 @@ A session does not get these variables of the server, unless `terminal.envKeep` 
 
 | Name                                           | Scope   | Read by                                                                                                                                                                                                                   |
 | ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CAW_DEBUG` (also `MCS_DEBUG`)                 | runtime | `runtime/packages/cli/src/main.ts`, `skills/claude-agent-workspace/scripts/caw.mjs`                                                                                                                                       |
+| `CAW_DEBUG` (also `MCS_DEBUG`)                 | runtime | `runtime/packages/cli/src/main.ts`, `skills/monitoring-claude-sessions/scripts/caw.mjs`                                                                                                                                   |
 | `CAW_ENV`                                      | runtime | `runtime/packages/engine/src/terminal/env.ts`                                                                                                                                                                             |
 | `CAW_FS_WATCH` (also `MCS_FS_WATCH`)           | runtime | `runtime/packages/engine/src/platform/watch-hint.ts`                                                                                                                                                                      |
-| `CAW_HOME` (also `MCS_HOME`)                   | runtime | `runtime/packages/shared/src/protocol/routes.ts`, `skills/claude-agent-workspace/scripts/mcs-hook.mjs`                                                                                                                    |
-| `CAW_HOOK_DISABLE` (also `MCS_HOOK_DISABLE`)   | runtime | `runtime/packages/cli/src/hook/main.ts`, `runtime/packages/engine/src/external/launch-claude.ts`, `skills/claude-agent-workspace/scripts/mcs-hook.mjs`                                                                    |
-| `CAW_LAUNCHER_MODE` (also `MCS_LAUNCHER_MODE`) | runtime | `skills/claude-agent-workspace/scripts/caw.mjs`                                                                                                                                                                           |
+| `CAW_HOME` (also `MCS_HOME`)                   | runtime | `runtime/packages/shared/src/protocol/routes.ts`, `skills/monitoring-claude-sessions/scripts/mcs-hook.mjs`                                                                                                                |
+| `CAW_HOOK_DISABLE` (also `MCS_HOOK_DISABLE`)   | runtime | `runtime/packages/cli/src/hook/main.ts`, `runtime/packages/engine/src/external/launch-claude.ts`, `skills/monitoring-claude-sessions/scripts/mcs-hook.mjs`                                                                |
+| `CAW_LAUNCHER_MODE` (also `MCS_LAUNCHER_MODE`) | runtime | `skills/monitoring-claude-sessions/scripts/caw.mjs`                                                                                                                                                                       |
 | `CAW_LNK_ARGS`                                 | runtime | `runtime/packages/engine/src/ops/autostart.ts`                                                                                                                                                                            |
 | `CAW_LNK_DESC`                                 | runtime | `runtime/packages/engine/src/ops/autostart.ts`                                                                                                                                                                            |
 | `CAW_LNK_PATH`                                 | runtime | `runtime/packages/engine/src/ops/autostart.ts`                                                                                                                                                                            |

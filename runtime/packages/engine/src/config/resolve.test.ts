@@ -353,7 +353,23 @@ describe('runtime layers: skill runtime/defaults.json and the instance runtime.j
   });
 });
 
-describe('precedence D4: builtin < skill < config/runtime < env (MCS_LOG_LEVEL only) < cli', () => {
+describe('precedence D4: builtin < skill < config/runtime < env (CAW_LOG_LEVEL only) < cli', () => {
+  it('CAW_LOG_LEVEL beats runtime.json and the skill layer under either name, and wins over MCS_LOG_LEVEL', async () => {
+    const f = fixture({ skillRuntime: '{"schema_version": 1, "logLevel": "warn"}' });
+    put(f, 'task.json', {});
+    put(f, 'config.json', taskConfig());
+    put(f, 'runtime.json', { schema_version: 1, logLevel: 'error' });
+    for (const env of [
+      { CAW_LOG_LEVEL: 'debug' },
+      { CAW_LOG_LEVEL: 'debug', MCS_LOG_LEVEL: 'info' },
+      { CAW_LOG_LEVEL: undefined, MCS_LOG_LEVEL: 'debug' },
+    ]) {
+      const r = await resolveConfig(input(f, { env }));
+      expect(r.runtime.logLevel, JSON.stringify(env)).toBe('debug');
+      expect(r.provenance['logLevel'], JSON.stringify(env)).toBe('env');
+    }
+  });
+
   it('MCS_LOG_LEVEL beats runtime.json and the skill layer; the CLI beats the environment', async () => {
     const f = fixture({ skillRuntime: '{"schema_version": 1, "logLevel": "warn"}' });
     put(f, 'task.json', {});
@@ -378,14 +394,23 @@ describe('precedence D4: builtin < skill < config/runtime < env (MCS_LOG_LEVEL o
     expect(r.provenance['logLevel']).toBe('skill');
   });
 
-  it('an invalid MCS_LOG_LEVEL is CONFIG_INVALID naming the variable; an empty one too', async () => {
+  it('an invalid value is CONFIG_INVALID naming the variable that was read; an empty one too', async () => {
     const f = fixtureWith();
-    for (const bad of ['loud', 'DEBUG', '', ' info']) {
-      const e = await failure(() => resolveConfig(input(f, { env: { MCS_LOG_LEVEL: bad } })));
-      expect(e.code, bad).toBe('CONFIG_INVALID');
-      expect(e.message, bad).toContain('MCS_LOG_LEVEL');
+    for (const name of ['CAW_LOG_LEVEL', 'MCS_LOG_LEVEL']) {
+      for (const bad of ['loud', 'DEBUG', '', ' info']) {
+        const label = `${name}=${bad}`;
+        const e = await failure(() => resolveConfig(input(f, { env: { [name]: bad } })));
+        expect(e.code, label).toBe('CONFIG_INVALID');
+        expect(e.message.startsWith(`${name}: `), label).toBe(true);
+      }
+      expect((await resolveConfig(input(f, { env: { [name]: undefined } }))).runtime.logLevel).toBe('info');
     }
-    expect((await resolveConfig(input(f, { env: { MCS_LOG_LEVEL: undefined } }))).runtime.logLevel).toBe('info');
+    // a bad canonical value is not replaced by the legacy one
+    for (const bad of ['loud', '']) {
+      const env = { CAW_LOG_LEVEL: bad, MCS_LOG_LEVEL: 'debug' };
+      const e = await failure(() => resolveConfig(input(f, { env })));
+      expect(e.message.startsWith('CAW_LOG_LEVEL: '), bad).toBe(true);
+    }
   });
 
   it('no other environment variable changes configuration (the closed list of 01 2.10)', async () => {
@@ -398,6 +423,11 @@ describe('precedence D4: builtin < skill < config/runtime < env (MCS_LOG_LEVEL o
           MCS_SERVER_PORT: '9998',
           MCS_HOME: '/tmp/x',
           MCS_HOOK_DISABLE: '1',
+          CAW_HOME: '/tmp/y',
+          CAW_HOOK_DISABLE: '1',
+          CAW_FS_WATCH: '0',
+          CAW_DEBUG: '1',
+          CAW_LAUNCHER_MODE: 'dev',
           MCS_FS_WATCH: '0',
           CLAUDE_CONFIG_DIR: '/tmp/claude',
           PORT: '9997',

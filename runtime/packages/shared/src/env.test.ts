@@ -10,13 +10,13 @@ import { CLI_ALIAS, CLI_NAME, PRODUCT_NAME } from './product.ts';
 
 /** The complete list of 01 section 2.10, in the order of that section. */
 const EXPECTED: readonly (readonly [string, 'runtime' | 'test' | 'dev'])[] = [
-  ['MCS_LOG_LEVEL', 'runtime'],
+  ['CAW_LOG_LEVEL', 'runtime'],
   ['CAW_HOOK_DISABLE', 'runtime'],
   ['CAW_HOME', 'runtime'],
   ['CLAUDE_CONFIG_DIR', 'runtime'],
-  ['MCS_FS_WATCH', 'runtime'],
-  ['MCS_LAUNCHER_MODE', 'runtime'],
-  ['MCS_DEBUG', 'runtime'],
+  ['CAW_FS_WATCH', 'runtime'],
+  ['CAW_LAUNCHER_MODE', 'runtime'],
+  ['CAW_DEBUG', 'runtime'],
   ['MCS_TEST', 'test'],
   ['MCS_TEST_IGNORE_CONTROL', 'test'],
   ['MCS_TEST_BOOT_HANG', 'test'],
@@ -58,7 +58,7 @@ const EXPECTED: readonly (readonly [string, 'runtime' | 'test' | 'dev'])[] = [
  * Runtime variables that still carry their historical `MCS_*` name. The flip work package renames them to `CAW_*` with a
  * `legacyName` and empties this list; until then no other runtime entry may keep the old prefix.
  */
-const UNFLIPPED_RUNTIME: readonly string[] = ['MCS_LOG_LEVEL', 'MCS_FS_WATCH', 'MCS_LAUNCHER_MODE', 'MCS_DEBUG'];
+const UNFLIPPED_RUNTIME: readonly string[] = [];
 
 /** The registry rules of 07 section 4.1, as a function so that the rules themselves are tested on samples. */
 function registryProblems(vars: readonly DocumentedEnvVar[], unflipped: readonly string[] = []): string[] {
@@ -93,12 +93,16 @@ describe('registry rules (07 section 4.1)', () => {
     }
   });
 
-  it('has flipped the home and the hook switch, each with its MCS_ spelling as legacyName (ADR 0105)', () => {
+  it('has flipped every renamed runtime variable, each with its MCS_ spelling as legacyName (ADR 0105)', () => {
     expect(
       DOCUMENTED_ENV_VARS.filter((v) => v.legacyName !== undefined).map((v) => [v.name, v.legacyName, v.scope]),
     ).toEqual([
+      ['CAW_LOG_LEVEL', 'MCS_LOG_LEVEL', 'runtime'],
       ['CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE', 'runtime'],
       ['CAW_HOME', 'MCS_HOME', 'runtime'],
+      ['CAW_FS_WATCH', 'MCS_FS_WATCH', 'runtime'],
+      ['CAW_LAUNCHER_MODE', 'MCS_LAUNCHER_MODE', 'runtime'],
+      ['CAW_DEBUG', 'MCS_DEBUG', 'runtime'],
     ]);
   });
 

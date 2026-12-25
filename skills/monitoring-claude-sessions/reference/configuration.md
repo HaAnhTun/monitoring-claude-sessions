@@ -9,7 +9,7 @@ run `restart` after a change.
 
 1. The shared defaults in the skill folder (`config/defaults.json`, `runtime/defaults.json`).
 2. The task: `config.json` (monitor keys, below) and `runtime.json` (runtime sections, below). Both hold overrides only.
-3. The environment: `MCS_LOG_LEVEL` (log level).
+3. The environment: `CAW_LOG_LEVEL` (log level; the old name `MCS_LOG_LEVEL` is still read).
 4. The command line: `start --port N`, `start --log-level LEVEL`.
 
 Merge rule: the dictionaries `panels`, `ui`, `poll` and `limits` merge key by key; every other key (scalars, lists such as

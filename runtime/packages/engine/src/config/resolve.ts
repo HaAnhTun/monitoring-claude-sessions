@@ -11,6 +11,7 @@ import {
   RuntimeFileSchema,
   RuntimeOverridesSchema,
   applyDerivedMap,
+  readEnvEntry,
   type ConfigFileStatus,
   type ConfigSource,
   type LogLevel,
@@ -45,7 +46,7 @@ export interface ConfigWorkspace {
 
 export interface ResolveInput {
   readonly workspace: ConfigWorkspace | null;
-  /** The environment; only `MCS_LOG_LEVEL` is read (01 2.10, layer 3.5). */
+  /** The environment; only `CAW_LOG_LEVEL` (legacy `MCS_LOG_LEVEL`) is read (01 2.10, layer 3.5). */
   readonly env: Readonly<Record<string, string | undefined>>;
   /** Layer 4: `--port` (0 or absent = not given) and `--log-level`. */
   readonly cli: { readonly port?: number; readonly logLevel?: LogLevel };
@@ -322,9 +323,9 @@ export async function resolveConfig(i: ResolveInput): Promise<ResolvedConfig> {
     mergedR = mergeLayer(mergedR, runtimeFile.overrides, R_MERGED);
     layers.push({ source: 'runtime', overrides: runtimeFile.overrides });
   }
-  const envLevel = i.env['MCS_LOG_LEVEL'];
+  const envLevel = readEnvEntry(i.env, 'CAW_LOG_LEVEL');
   if (envLevel !== undefined) {
-    const overrides = { logLevel: parseLevel(envLevel, 'MCS_LOG_LEVEL') };
+    const overrides = { logLevel: parseLevel(envLevel.value, envLevel.name) };
     mergedR = mergeLayer(mergedR, overrides, R_MERGED);
     layers.push({ source: 'env', overrides });
   }

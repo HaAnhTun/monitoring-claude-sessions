@@ -8,8 +8,8 @@ import { access, open, readdir, stat, statfs } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 
-import type { DoctorCheck } from '@mcs/shared';
-import { resolveMcsHome } from '@mcs/shared/protocol';
+import { CLI_NAME, legacyNamesInUse, type DoctorCheck } from '@mcs/shared';
+import { ENV_PREFIX, LEGACY_ENV_PREFIX, resolveMcsHome } from '@mcs/shared/protocol';
 
 import { resolveConfig } from '../config/resolve.ts';
 import { openSqlite } from '../db/driver.ts';
@@ -483,6 +483,28 @@ export const diskFree: BuiltinCheck = async (e) => {
     : fail('disk.free', 'warn', `${gib} GiB free (below 1 GiB)`, 'free disk space on the drive of the workspace');
 };
 
+/** A hook handler copy installed by an older version reads only the old name of these two (07 sections 4.3 and 4.4). */
+const READ_BY_OLD_HOOK_COPIES: readonly string[] = ['MCS_HOME', 'MCS_HOOK_DISABLE'];
+
+/**
+ * A runtime variable that is set only under its old `MCS_` name (07 section 4.5). This check is the one place that says so:
+ * nothing warns at run time. Names only, never a value.
+ */
+export const envLegacyNames: BuiltinCheck = (e) => {
+  const id = 'env.legacy-names';
+  const found = legacyNamesInUse(e.ctx.env);
+  if (found.length === 0) return Promise.resolve(ok(id, 'no old variable name in use'));
+  const renames = found.map((old) => ({ old, name: ENV_PREFIX + old.slice(LEGACY_ENV_PREFIX.length) }));
+  const detail = renames
+    .map(({ old, name }) => `${old} is set; the name ${name} replaces it (the old name still works in 5.x)`)
+    .join('; ');
+  const steps = renames.map(({ old, name }) => `set ${name} instead of ${old}`).join(', ');
+  const refresh = found.some((old) => READ_BY_OLD_HOOK_COPIES.includes(old))
+    ? `; if hooks are installed, then run \`${CLI_NAME} hooks install --yes\` so that the hook copy reads the new name`
+    : '';
+  return Promise.resolve(fail(id, 'warn', detail, `${steps} where the variable is defined${refresh}`));
+};
+
 // ---- workspace checks (need a task)
 
 function needsTask(id: string, ws: WorkspaceRef | null): DoctorCheck | null {
@@ -683,6 +705,7 @@ export const BUILTIN_CHECKS: readonly (readonly [id: string, run: BuiltinCheck])
   ['port.free', portFree],
   ['workspace.writable', workspaceWritable],
   ['mcshome.writable', mcsHomeWritable],
+  ['env.legacy-names', envLegacyNames],
   ['instance.identity', instanceIdentity],
   ['database.integrity', databaseIntegrity],
   ['state.current', stateCurrent],

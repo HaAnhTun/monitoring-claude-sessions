@@ -313,13 +313,14 @@ describe('static rules of the two files', () => {
     expect(parse('let a = 0;\na ||= 1;\n')).toHaveLength(1);
   });
 
-  it('names caw.mjs, not the alias, as the reader of MCS_LAUNCHER_MODE and MCS_DEBUG, and caw.mjs mentions both', () => {
-    for (const name of ['MCS_LAUNCHER_MODE', 'MCS_DEBUG']) {
+  it('names caw.mjs, not the alias, as the reader of CAW_LAUNCHER_MODE and CAW_DEBUG, under both of their names', () => {
+    for (const name of ['CAW_LAUNCHER_MODE', 'CAW_DEBUG']) {
       const entry = DOCUMENTED_ENV_VARS.find((v) => v.name === name);
       expect(entry, name).toBeDefined();
       expect(entry?.readers, name).toContain(CAW_RELATIVE);
       expect(entry?.readers, name).not.toContain(CAW_RELATIVE.replace('caw.mjs', 'mcs.mjs'));
-      expect(cawSource, name).toContain(name);
+      expect(cawSource, name).toContain(`process.env.${name}`);
+      expect(cawSource, name).toContain(`process.env.${entry?.legacyName ?? 'no legacy name'}`);
     }
   });
 });

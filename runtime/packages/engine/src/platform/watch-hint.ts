@@ -5,6 +5,8 @@
 import { watch as fsWatch } from 'node:fs';
 import path from 'node:path';
 
+import { legacyEnvName } from '@mcs/shared/protocol';
+
 import { hostPlatform, type HostPlatform } from './host.ts';
 
 export interface WatchHint {
@@ -70,8 +72,9 @@ export function createWatchHintWith(
   let retryTimer: NodeJS.Timeout | undefined;
   let failures = 0;
   let closed = false;
-  // `MCS_FS_WATCH=0` and network roots turn the hint off for good; so does the Linux inotify limit (ENOSPC).
-  let disabled = deps.env('MCS_FS_WATCH') === '0' || isNetworkRoot(root, deps.platform);
+  // `CAW_FS_WATCH=0` and network roots turn the hint off for good; so does the Linux inotify limit (ENOSPC).
+  const setting = deps.env('CAW_FS_WATCH') ?? deps.env(legacyEnvName('CAW_FS_WATCH'));
+  let disabled = setting === '0' || isNetworkRoot(root, deps.platform);
 
   const onEvent = (_eventType: string, filename: string | null): void => {
     if (closed || filename === null) return;

@@ -445,6 +445,34 @@ describe('main: the note for people who still type mcs', () => {
   });
 });
 
+describe('main: the stack of an internal error (CAW_DEBUG, legacy MCS_DEBUG)', () => {
+  const stackOf = async (env: Record<string, string>): Promise<Ran> => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    probe.answer = { failure: new Error('boom') };
+    const ran = await run(['status', '--user']);
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    return ran;
+  };
+
+  it('is printed with CAW_DEBUG=1 or MCS_DEBUG=1, and the hint names CAW_DEBUG', async () => {
+    for (const env of [{ CAW_DEBUG: '1' }, { MCS_DEBUG: '1' }]) {
+      const ran = await stackOf(env);
+      expect(ran.code, JSON.stringify(env)).toBe(1);
+      expect(ran.err, JSON.stringify(env)).toMatch(/^\s+at /m);
+      expect(ran.err).toContain('run again with CAW_DEBUG=1 for the stack');
+    }
+  });
+
+  it('is not printed without it, and a defined CAW_DEBUG wins over MCS_DEBUG', async () => {
+    for (const env of [{}, { CAW_DEBUG: '', MCS_DEBUG: '1' }, { CAW_DEBUG: '0', MCS_DEBUG: '1' }]) {
+      const ran = await stackOf(env);
+      expect(ran.code, JSON.stringify(env)).toBe(1);
+      expect(ran.err, JSON.stringify(env)).not.toMatch(/^\s+at /m);
+    }
+  });
+});
+
 describe('main: options of one scope', () => {
   it('an option of the app is a usage error in a task call, and works on the app', async () => {
     const task = await run(['status', '--task', 'demo', '--force']);

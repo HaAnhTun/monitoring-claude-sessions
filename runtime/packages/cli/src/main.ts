@@ -51,6 +51,7 @@ import {
   PRODUCT_NAME,
   RUNTIME_VERSION,
   cliExitCode,
+  readEnv,
   systemClock,
   toCliError,
   type CliError,
@@ -695,13 +696,18 @@ function parseCommandArgs(def: CommandDefinition, rest: readonly string[]): Pars
 
 // ---- operation context and dependencies
 
+/** `CAW_DEBUG=1` (legacy `MCS_DEBUG`): debug logs and stacks on stderr. */
+function debugWanted(): boolean {
+  return readEnv(process.env, 'CAW_DEBUG') === '1';
+}
+
 /**
  * The context of an operation. For the app (scope `user`) it is the user root, whatever the working directory is: `--repo` and
  * `--root` cannot be given in that scope. For a task it is the repository (`--repo` or the working directory) and its tasks root.
  */
 function opContextOf(args: ParsedArgs, paths: MainPaths, scope: Scope): OpContext {
-  // CLI logs reach stderr only at debug level (01 6.1): `MCS_DEBUG=1` turns them on.
-  const level = process.env['MCS_DEBUG'] === '1' ? 'debug' : 'warn';
+  // CLI logs reach stderr only at debug level (01 6.1): `CAW_DEBUG=1` turns them on.
+  const level = debugWanted() ? 'debug' : 'warn';
   const base = {
     skillDir: paths.skillDir,
     runtimeDir: paths.runtimeDir,
@@ -777,7 +783,7 @@ function cliErrorOf(error: unknown): CliError {
   return {
     code: 'INTERNAL',
     message: `internal error: ${message}`,
-    hint: 'run again with MCS_DEBUG=1 for the stack',
+    hint: 'run again with CAW_DEBUG=1 for the stack',
     details: null,
   };
 }
@@ -802,7 +808,7 @@ function reportFailure(run: RunState, error: unknown): number {
     renderEnvelope(errorEnvelope(run.command === '' ? 'mcs' : run.command, cli), run.stream);
   } else {
     renderError(cli);
-    if (process.env['MCS_DEBUG'] === '1' && error instanceof Error && error.stack !== undefined) {
+    if (debugWanted() && error instanceof Error && error.stack !== undefined) {
       printErrorLine(error.stack);
     }
   }

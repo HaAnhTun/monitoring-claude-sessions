@@ -227,21 +227,34 @@ describe('createWatchHintWith', () => {
     b.close();
   });
 
-  it('does nothing when MCS_FS_WATCH is 0, and watches for any other value or none', () => {
-    const off = harness();
-    off.env['MCS_FS_WATCH'] = '0';
-    const disabled = createWatchHintWith(off.deps, '/roots/a', () => undefined);
-    expect(off.watchers).toHaveLength(0);
-    expect(disabled.active).toBe(false);
-    expect(disabled.failures).toBe(0);
-    disabled.close();
+  it('does nothing when CAW_FS_WATCH or MCS_FS_WATCH is 0, and watches for any other value or none', () => {
+    for (const env of [{ CAW_FS_WATCH: '0' }, { MCS_FS_WATCH: '0' }, { CAW_FS_WATCH: '0', MCS_FS_WATCH: '1' }]) {
+      const off = harness();
+      Object.assign(off.env, env);
+      const disabled = createWatchHintWith(off.deps, '/roots/a', () => undefined);
+      expect(off.watchers, JSON.stringify(env)).toHaveLength(0);
+      expect(disabled.active).toBe(false);
+      expect(disabled.failures).toBe(0);
+      disabled.close();
+    }
 
-    for (const value of ['1', '', 'false', 'yes', undefined]) {
+    for (const name of ['CAW_FS_WATCH', 'MCS_FS_WATCH']) {
+      for (const value of ['1', '', 'false', 'yes', undefined]) {
+        const on = harness();
+        on.env[name] = value;
+        const hint = createWatchHintWith(on.deps, '/roots/a', () => undefined);
+        expect(on.watchers).toHaveLength(1);
+        expect(hint.active).toBe(true);
+        hint.close();
+      }
+    }
+
+    // the canonical name wins whatever its value: an empty one does not fall back to a legacy 0
+    for (const value of ['1', '']) {
       const on = harness();
-      on.env['MCS_FS_WATCH'] = value;
+      Object.assign(on.env, { CAW_FS_WATCH: value, MCS_FS_WATCH: '0' });
       const hint = createWatchHintWith(on.deps, '/roots/a', () => undefined);
-      expect(on.watchers).toHaveLength(1);
-      expect(hint.active).toBe(true);
+      expect(on.watchers, value).toHaveLength(1);
       hint.close();
     }
   });

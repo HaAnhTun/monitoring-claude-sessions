@@ -4,10 +4,11 @@
 // of a syntax error.
 //
 // Order: 1. the Node floor (22.22.0); 2. the `--version` / `version --short` fast path, which loads no module; 3. the mode
-// (`MCS_LAUNCHER_MODE=bundle|dev`, default bundle when `bundle/mcs-cli.mjs` exists, else dev in a checkout); 4. import the CLI in
+// (`CAW_LAUNCHER_MODE=bundle|dev`, default bundle when `bundle/mcs-cli.mjs` exists, else dev in a checkout); 4. import the CLI in
 // this process and set the exit code from `main(argv, { launcherPath, skillDir, runtimeDir, program })`.
 // Never npm, never a build, never a spawn, never a lock, never a workspace read or write: there is nothing to bootstrap.
-// `MCS_DEBUG=1` adds the stack to an internal launcher error.
+// `CAW_DEBUG=1` adds the stack to an internal launcher error. Both variables are still read under their old `MCS_` names; the
+// name that is defined first, `CAW_` before `MCS_`, wins (ADR 0105).
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -46,16 +47,18 @@ export function noRuntimeMessage(skillDir) {
 }
 
 /**
- * The mode to run in: `{ mode: 'bundle' | 'dev' }` or `{ error }`. `forced` is the value of `MCS_LAUNCHER_MODE` (undefined or
- * empty: the default); `hasBundle` / `hasDist` say whether `bundle/mcs-cli.mjs` and the checkout's `dist/main.js` exist.
+ * The mode to run in: `{ mode: 'bundle' | 'dev' }` or `{ error }`. `forced` is the value of `CAW_LAUNCHER_MODE` (undefined or
+ * empty: the default) and `name` the variable it was read from, for the error; `hasBundle` / `hasDist` say whether
+ * `bundle/mcs-cli.mjs` and the checkout's `dist/main.js` exist.
  */
-export function chooseMode(forced, hasBundle, hasDist, skillDir) {
+export function chooseMode(forced, hasBundle, hasDist, skillDir, name) {
   const where = skillDir === undefined ? '.' : skillDir;
+  const variable = name === undefined ? 'CAW_LAUNCHER_MODE' : name;
   if (forced === 'bundle') {
     return hasBundle
       ? { mode: 'bundle' }
       : {
-          error: `ERROR: MCS_LAUNCHER_MODE=bundle but ${where} has no bundle/mcs-cli.mjs`,
+          error: `ERROR: ${variable}=bundle but ${where} has no bundle/mcs-cli.mjs`,
         };
   }
   if (forced === 'dev') {
@@ -63,13 +66,13 @@ export function chooseMode(forced, hasBundle, hasDist, skillDir) {
       ? { mode: 'dev' }
       : {
           error:
-            `ERROR: MCS_LAUNCHER_MODE=dev but no checkout build was found next to ${where}; ` +
+            `ERROR: ${variable}=dev but no checkout build was found next to ${where}; ` +
             'run "npm ci && npm run build" in runtime/ of the checkout',
         };
   }
   if (forced !== undefined && forced !== '') {
     return {
-      error: `ERROR: MCS_LAUNCHER_MODE must be bundle or dev (found ${forced})`,
+      error: `ERROR: ${variable} must be bundle or dev (found ${forced})`,
     };
   }
   if (hasBundle) return { mode: 'bundle' };
@@ -129,7 +132,8 @@ function printError(line) {
 function internalError(error) {
   const message = error instanceof Error ? error.message : String(error);
   printError(`ERROR: internal launcher error: ${message}`);
-  if (process.env.MCS_DEBUG === '1' && error instanceof Error && error.stack !== undefined) printError(error.stack);
+  const debug = process.env.CAW_DEBUG ?? process.env.MCS_DEBUG;
+  if (debug === '1' && error instanceof Error && error.stack !== undefined) printError(error.stack);
   process.exitCode = 1;
 }
 
@@ -147,10 +151,11 @@ async function launch(argv, program, launcherPath) {
   }
   const paths = launcherPaths(launcherPath);
   const choice = chooseMode(
-    process.env.MCS_LAUNCHER_MODE,
+    process.env.CAW_LAUNCHER_MODE ?? process.env.MCS_LAUNCHER_MODE,
     existsSync(paths.bundleEntry),
     existsSync(paths.devEntry),
     paths.skillDir,
+    process.env.CAW_LAUNCHER_MODE === undefined ? 'MCS_LAUNCHER_MODE' : 'CAW_LAUNCHER_MODE',
   );
   if (choice.error !== undefined) {
     printError(choice.error);
