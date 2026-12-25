@@ -1457,7 +1457,7 @@ export const enMessages = {
   'control.drawer.title': 'Agent control',
   'control.switch': 'Allow agent control',
   'control.switch.hint':
-    'Scripts and agents can start, prompt and end terminals only through a grant you create here. Everything ends when the app stops.',
+    'A script can use agent control only with a grant you create here. This does not stop an agent or a program that runs under your account from signing in as you. Every grant ends when the app stops.',
   'control.signInLink': 'A sign-in link was created at {time}',
   'control.pause': 'Pause all',
   'control.resume': 'Resume',

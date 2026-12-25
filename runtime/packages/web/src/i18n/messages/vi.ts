@@ -1473,7 +1473,7 @@ export const viMessages: Record<MessageKey, string> = {
   'control.drawer.title': 'Điều khiển tác tử',
   'control.switch': 'Cho phép điều khiển tác tử',
   'control.switch.hint':
-    'Tập lệnh và tác tử chỉ có thể mở, gửi lời nhắc và kết thúc terminal qua một quyền do bạn tạo tại đây. Mọi quyền hết hiệu lực khi ứng dụng dừng.',
+    'Tập lệnh chỉ dùng được điều khiển tác tử bằng một quyền do bạn tạo tại đây. Điều này không ngăn được tác tử hay chương trình chạy dưới tài khoản của bạn đăng nhập với tư cách của bạn. Mọi quyền hết hiệu lực khi ứng dụng dừng.',
   'control.signInLink': 'Một liên kết đăng nhập đã được tạo lúc {time}',
   'control.pause': 'Tạm dừng tất cả',
   'control.resume': 'Tiếp tục',
