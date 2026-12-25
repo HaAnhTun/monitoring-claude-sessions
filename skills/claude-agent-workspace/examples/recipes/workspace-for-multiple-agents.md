@@ -12,7 +12,7 @@ At most two terminals are visible at once, so more of them go into tabs groups. 
 
 ## Built from
 
-`layouts/four-agents.json` (also `$MCS layout propose --example four-agents --request "..." --assume "..."`).
+`layouts/four-agents.json` (also `$CAW layout propose --example four-agents --request "..." --assume "..."`).
 
 ## Watch out
 
@@ -21,7 +21,7 @@ Do not give two terminals the same slot, and let only one follow the selected se
 ## Done when
 
 ```sh
-$MCS layout validate four-agents
-$MCS layout verify --expect <HASH> --wait 15
-$MCS layout status
+$CAW layout validate four-agents
+$CAW layout verify --expect <HASH> --wait 15
+$CAW layout status
 ```

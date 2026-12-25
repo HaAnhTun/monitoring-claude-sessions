@@ -196,9 +196,9 @@ describe('the recipes', () => {
     const lines = fences.join('').split('\n').filter(Boolean);
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) {
-      expect(line.startsWith('$MCS '), line).toBe(true);
+      expect(line.startsWith('$CAW '), line).toBe(true);
       expect(
-        commandSpans(line, '$MCS').flatMap((words) => commandProblems(table, words)),
+        commandSpans(line, '$CAW').flatMap((words) => commandProblems(table, words)),
         line,
       ).toEqual([]);
     }
@@ -278,6 +278,6 @@ describe('what no example holds', () => {
     expect(findPrivate(text)).toEqual([]);
     expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
     expect(text).not.toMatch(FORBIDDEN_VERBS);
-    expect(text).not.toMatch(/`(?:apply|undo|reset)`|\$MCS [a-z ]*\b(?:apply|undo|reset)\b/);
+    expect(text).not.toMatch(/`(?:apply|undo|reset)`|\$CAW [a-z ]*\b(?:apply|undo|reset)\b/);
   });
 });

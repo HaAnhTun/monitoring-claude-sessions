@@ -1,2 +1,2 @@
 proposal p-00000001  applied by the person  layout "dev" sha256:2919c8cf7d3e (was sha256:f2dd1fd126ae)  history #2
-next:    mcs layout verify --wait 15
+next:    caw layout verify --wait 15

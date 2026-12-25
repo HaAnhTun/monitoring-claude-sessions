@@ -142,7 +142,7 @@
       "2"
     ],
     "bytes": 872,
-    "sha256": "36a40720818ee839b028442c34fa95ce75538d3811579ac85d698de8ce85e2c8"
+    "sha256": "130f09e3de950be37ee0a2df01f7039e7ac3fc4b21de48f19275e23edba28448"
   },
   {
     "id": "resize-and-hide",
@@ -154,7 +154,7 @@
       "5"
     ],
     "bytes": 895,
-    "sha256": "9a412fea051684155f983cadaea21ca27a933d2b05a532aafb124b4a138a082a"
+    "sha256": "39b936293a0a3298159894940f8a9dc3596ad92aedce582b442948d6d45acb5b"
   },
   {
     "id": "workspace-for-pr-review",
@@ -166,7 +166,7 @@
       "3"
     ],
     "bytes": 839,
-    "sha256": "a56e9c84f37cfef8226a956610cec80153649fba8772614086e04d1dd26c1c32"
+    "sha256": "a12f635ecc285e65ea6c73adebf0eeedc84c19ffe32f94d499ef0a8f7858a14b"
   },
   {
     "id": "workspace-for-multiple-agents",
@@ -178,7 +178,7 @@
       "6"
     ],
     "bytes": 842,
-    "sha256": "3b3239320afaa114ecd170d2b7768095f306edf91d4ddfeb569ef0809879a51d"
+    "sha256": "6900ff69d656cfe224f8ca3117cb0d44b467fde3ddb18bbe15d4dc3a3f957748"
   },
   {
     "id": "refused-requests",
@@ -191,7 +191,7 @@
       "7"
     ],
     "bytes": 854,
-    "sha256": "33294302b995da6aacbf5f34917bc02d1401006637bb5f0ae07a5de5fcdb5cbb"
+    "sha256": "2efa194e3a67caf193f0283615d49d2b70b1597fd62eda2934c4ca2d5ba5f502"
   },
   {
     "id": "panel-from-data",
@@ -203,6 +203,6 @@
       "1"
     ],
     "bytes": 1737,
-    "sha256": "13d90b153ab2a23204d9d9f70461f9f222571d44bb10db016691d103d38f96b0"
+    "sha256": "af937ad645f21422558413bc29010b5c795dae553caaab4d0ceff411c941d12b"
   }
 ]

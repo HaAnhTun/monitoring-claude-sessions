@@ -49,8 +49,8 @@ Work after the 4.0.0 tag. The version number is still 4.0.0. The session monitor
 - **Scope.** The monitor stays read-only; the terminal part of the app acts, only on the processes it started (ADR 0079).
 - The app opens on the Workspace, the projects and sessions next to the terminal, and keeps the monitor pages in the menu; a task
   monitor still opens on the Overview (ADR 0096).
-- The web bundle budgets (gzip) are: initial JavaScript 221 kB; all JavaScript 492 kB without the optional GPU renderer
-  chunk; that GPU renderer chunk 34 kB; terminal chunk 105 kB; CSS 30 kB (ADR 0101).
+- The web bundle budgets (gzip) are: initial JavaScript 221 kB; all JavaScript 546 kB without the optional GPU renderer
+  chunk; that GPU renderer chunk 34 kB; terminal chunk 105 kB; layout chunk 20 kB; CSS 30 kB (ADR 0101).
 - `waiting_input` has two words: "Needs you" when something is blocked and "Ready for prompt" when a turn is over.
 - A terminal session no longer inherits the identity of the terminal that started the app, and gets the markers `CAW_ENV` and
   `CAW_TERMINAL`; a marker is a hint and never an authorization (ADR 0115).

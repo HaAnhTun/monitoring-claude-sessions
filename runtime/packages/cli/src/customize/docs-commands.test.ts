@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { CLI_NAME } from '@mcs/shared';
+import { skillFolder } from '@mcs/testkit';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -15,7 +16,7 @@ import {
 } from '../../test/support/command-lint.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..', '..', '..', '..');
-const SKILL = path.join(REPO, 'skills', 'monitoring-claude-sessions');
+const SKILL = skillFolder();
 const read = (file: string): string => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 
 /** The customization section of `SKILL.md`, up to the next section. */
@@ -69,7 +70,7 @@ describe('the texts an agent reads name real commands', () => {
     ['the guide', () => template('guide.md'), '{{cli}}'],
     ['the data panel section', () => template('data-panels.md'), '{{cli}}'],
     ['the home AGENTS.md', () => template('home-agents.md'), '{{cli}}'],
-    ['the router of the skill', () => routerOf(read(path.join(SKILL, 'SKILL.md'))), '$MCS'],
+    ['the router of the skill', () => routerOf(read(path.join(SKILL, 'SKILL.md'))), '$CAW'],
   ])('%s', (_name, text, prefix) => {
     expect(commandSpans(text(), prefix).length).toBeGreaterThan(2);
     expect(problemsOf(text(), prefix)).toEqual([]);
@@ -81,7 +82,7 @@ describe('the texts an agent reads name real commands', () => {
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
       const text = read(path.join(recipes, file));
-      expect(problemsOf(text, '$MCS'), file).toEqual([]);
+      expect(problemsOf(text, '$CAW'), file).toEqual([]);
       expect(text, file).not.toMatch(FORBIDDEN_VERBS);
       // the launcher variable of SKILL.md is the one spelling: a bare name would not be on the PATH
       expect(commandSpans(text, CLI_NAME), file).toEqual([]);

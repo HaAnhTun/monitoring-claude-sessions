@@ -2,26 +2,17 @@
 // the scripted person applies it through the session routes, and what is applied validates clean; each op file applies on the
 // layout it names; the invalid example stages nothing.
 import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { cliEnvelopeSchema } from '@mcs/shared';
 import { LayoutStageDataSchema } from '@mcs/shared/customize';
-import { killAllTracked, startUserInstance, type UserApi, type UserInstance } from '@mcs/testkit';
+import { killAllTracked, skillFolder, startUserInstance, type UserApi, type UserInstance } from '@mcs/testkit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
 
-const EXAMPLES = resolve(
-  import.meta.dirname,
-  '..',
-  '..',
-  '..',
-  '..',
-  'skills',
-  'monitoring-claude-sessions',
-  'examples',
-);
+const EXAMPLES = join(skillFolder(), 'examples');
 
 interface Entry {
   readonly id: string;

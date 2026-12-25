@@ -171,7 +171,7 @@ describe('layout propose: what is staged', () => {
       },
     ]);
     expect(data).toMatchObject({ staged: true, proposal: { id: ID }, preview: { url: null }, wait: null });
-    expect(data.next).toBe(`mcs layout wait ${ID} --timeout 90`);
+    expect(data.next).toBe(`caw layout wait ${ID} --timeout 90`);
     const text = textOf(result);
     expect(text).toContain(`proposal ${ID}  pending (expires in 24 h)  layout "default" base sha256:`);
     expect(text).toContain('request:     name the terminal');
@@ -325,8 +325,8 @@ describe('layout propose: what is staged', () => {
     const result = await command.run(context);
     const data = checked(command, result, LayoutStageDataSchema);
     expect(data.wait).toMatchObject({ status: 'waiting', waitedMs: 2_000 });
-    expect(data.next).toBe(`mcs layout wait ${ID} --timeout 90`);
-    expect(textOf(result)).toContain(`next:    mcs layout wait ${ID} --timeout 90`);
+    expect(data.next).toBe(`caw layout wait ${ID} --timeout 90`);
+    expect(textOf(result)).toContain(`next:    caw layout wait ${ID} --timeout 90`);
     expect(textOf(result)).not.toContain('same command');
     expect(result.exitCode).toBe(4);
   });
@@ -348,9 +348,9 @@ describe('layout propose: what is staged', () => {
     const result = await command.run(context);
     const data = checked(command, result, LayoutStageDataSchema);
     expect(data).toMatchObject({ staged: true, proposal: { id: ID }, wait: null });
-    expect(data.next).toBe(`mcs layout wait ${ID} --timeout 90`);
+    expect(data.next).toBe(`caw layout wait ${ID} --timeout 90`);
     expect(textOf(result)).toContain(`proposal ${ID}  pending`);
-    expect(textOf(result)).toContain(`next:    mcs layout wait ${ID} --timeout 90`);
+    expect(textOf(result)).toContain(`next:    caw layout wait ${ID} --timeout 90`);
     expect(result.warnings?.join(' ')).toContain('the app is not running');
     expect(result.warnings?.join(' ')).toContain('start --no-open');
     expect(result.exitCode).toBe(1);
@@ -416,13 +416,13 @@ describe('layout wait: the states', () => {
     expect(data).toMatchObject({ by: 'browser', history: 12, layout: { id: 'default', previousHash: ACTIVE } });
     expect(textOf(result)).toContain('applied by the person');
     expect(textOf(result)).toContain('history #12');
-    expect(textOf(result)).toContain('mcs layout verify --wait 15');
+    expect(textOf(result)).toContain('caw layout verify --wait 15');
   });
 
   it('names the wait to run again at the deadline', async () => {
     const { result } = await wait({ reads: [proposalOf()] }, '90');
     expect(textOf(result)).toContain(`proposal ${ID}  still pending after 90 s (exit 4)`);
-    expect(textOf(result)).toContain(`next:    mcs layout wait ${ID} --timeout 90`);
+    expect(textOf(result)).toContain(`next:    caw layout wait ${ID} --timeout 90`);
     expect(textOf(result)).not.toContain('same command');
   });
 

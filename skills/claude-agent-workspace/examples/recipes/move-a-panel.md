@@ -12,7 +12,7 @@ An op names a panel id (a key of `panels`), never a type. The place is `into` (a
 
 ## Built from
 
-`ops/move-tokens-right.json` on the layout of `layouts/dev.json`: the token panel goes to the right of the terminal. It is one build of this recipe: take the ids from `$MCS layout show --json` and rebuild the op if they differ.
+`ops/move-tokens-right.json` on the layout of `layouts/dev.json`: the token panel goes to the right of the terminal. It is one build of this recipe: take the ids from `$CAW layout show --json` and rebuild the op if they differ.
 
 ## Watch out
 
@@ -21,6 +21,6 @@ Three panels do not always fit side by side: a `min_width_overflow` finding mean
 ## Done when
 
 ```sh
-$MCS layout verify --expect <HASH> --wait 15
-$MCS layout status
+$CAW layout verify --expect <HASH> --wait 15
+$CAW layout status
 ```

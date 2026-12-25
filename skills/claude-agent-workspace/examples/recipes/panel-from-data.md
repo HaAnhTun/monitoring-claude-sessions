@@ -12,7 +12,7 @@ A data panel (`caw.data`) reads one source every few seconds and draws it. It st
 
 ## Built from
 
-The screen of `layouts/dev.json`. Read `$MCS customize --section data`, then `$MCS customize catalog sources agents`. Write this to `agents-panel.json`:
+The screen of `layouts/dev.json`. Read `$CAW customize --section data`, then `$CAW customize catalog sources agents`. Write this to `agents-panel.json`:
 
 ```json
 [{"op":"add","use":"caw.data","beside":"terminal","side":"right","config":{"source":"agents","query":{"state":"active","limit":20},"view":{"kind":"table","columns":[
@@ -24,7 +24,7 @@ The screen of `layouts/dev.json`. Read `$MCS customize --section data`, then `$M
 "empty":"No agent is active"}}]
 ```
 
-Then stage it and wait: `$MCS layout propose --ops-file agents-panel.json --request "show all active agents and their status" --assume "a table of the agents that are active now"`, then `$MCS layout wait <PID> --timeout 90`.
+Then stage it and wait: `$CAW layout propose --ops-file agents-panel.json --request "show all active agents and their status" --assume "a table of the agents that are active now"`, then `$CAW layout wait <PID> --timeout 90`.
 
 ## Watch out
 
@@ -33,6 +33,6 @@ Use only the fields and query keys that the source prints. Git state, files and 
 ## Done when
 
 ```sh
-$MCS layout verify --expect <HASH> --wait 15
-$MCS layout status
+$CAW layout verify --expect <HASH> --wait 15
+$CAW layout status
 ```

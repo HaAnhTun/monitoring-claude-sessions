@@ -19,12 +19,13 @@ import {
   type DataPanelConfig,
   type LayoutDocument,
 } from '@mcs/shared/layout';
+import { skillFolder } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
 import { BRIEF_REQUESTS } from '../../packages/cli/test/evals/lib/tasks.ts';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
-const EXAMPLES = join(REPO, 'skills', 'monitoring-claude-sessions', 'examples');
+const EXAMPLES = join(skillFolder(), 'examples');
 const read = (file: string): string => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 
 const section = renderGuide(undefined, 'data');
@@ -111,7 +112,7 @@ describe('DP-13 the byte budgets of the printed forms', () => {
 describe('DP-14 the guide section', () => {
   it('says the pattern, the five keys, the rule and the refusals, and every source', () => {
     for (const command of ['customize catalog sources', 'layout propose', 'layout wait', 'layout verify']) {
-      expect(section).toContain(`mcs ${command}`);
+      expect(section).toContain(`caw ${command}`);
     }
     for (const key of ['source', 'query', 'refreshSeconds', 'view', 'empty']) {
       expect(section, key).toMatch(new RegExp(`^ ${key}\\s`, 'm'));
@@ -137,7 +138,7 @@ describe('DP-14 the guide section', () => {
   });
 
   it('is pointed at by the core guide', () => {
-    expect(renderGuide()).toContain('mcs customize --section data');
+    expect(renderGuide()).toContain('caw customize --section data');
   });
 });
 
@@ -178,7 +179,7 @@ describe('DP-16 the walkthrough of a panel of all active agents, from the recipe
 
   it('names only fields and query keys that the source prints', () => {
     const config = accepted(recipeOps()[0]?.['config']);
-    expect(recipe).toContain(`$MCS customize catalog sources ${config.source}`);
+    expect(recipe).toContain(`$CAW customize catalog sources ${config.source}`);
     const printed = DATA_SOURCES.detail(config.source) ?? '';
     for (const key of Object.keys(config.query)) expect(printed, key).toContain(`\n  ${key}: `);
     for (const field of fieldsOf(config.view)) {

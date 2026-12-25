@@ -11,7 +11,7 @@ const HASH = `sha256:${'9'.repeat(64)}`;
 
 function facts(over: Partial<ManifestFacts> = {}): ManifestFacts {
   return {
-    cli: 'mcs',
+    cli: 'caw',
     runtime: '4.0.0',
     instance: { initialized: true, running: true, url: 'http://127.0.0.1:18999', viewers: 1 },
     home: 'C:/home/someone/mcs/instances/user/customize',
@@ -76,21 +76,21 @@ describe('the manifest', () => {
   });
 
   it.each([
-    [{ broken: true, pending: { proposals: 3, driftOnDisk: true } }, ['mcs layout status', 'mcs layout show --json']],
+    [{ broken: true, pending: { proposals: 3, driftOnDisk: true } }, ['caw layout status', 'caw layout show --json']],
     [
       { broken: false, pending: { proposals: 1, driftOnDisk: false } },
-      ['mcs layout proposals', 'mcs layout show --json'],
+      ['caw layout proposals', 'caw layout show --json'],
     ],
     [
       { broken: false, pending: { proposals: 0, driftOnDisk: true } },
-      ['mcs layout proposals', 'mcs layout show --json'],
+      ['caw layout proposals', 'caw layout show --json'],
     ],
     [
       { broken: false, pending: { proposals: 0, driftOnDisk: false } },
-      ['mcs layout show --json', 'mcs customize catalog panels', 'mcs customize schema ops'],
+      ['caw layout show --json', 'caw customize catalog panels', 'caw customize schema ops'],
     ],
   ] as const)('suggests the next commands (%#)', (given, next) => {
-    expect(nextSteps({ cli: 'mcs', ...given })).toEqual(next);
+    expect(nextSteps({ cli: 'caw', ...given })).toEqual(next);
     for (const command of next) expect(command).not.toContain('start');
   });
 

@@ -1,9 +1,9 @@
 // What one run of the agent audit is made of (CAW-133, design G3 5.6): one user instance in a hermetic root with the fake
 // claude in its terminal, the starting layout of the task, the fake browser and the scripted person, and around the agent a
-// throw-away folder with a `mcs` command and, for the guide arm, a copy of the skill.
+// throw-away folder with a `caw` command and, for the guide arm, a copy of the skill.
 //
 // The agent is the real `claude` with the dedicated config folder of the person who runs the suite. Everything else it can
-// reach by name is the sandbox: its home folders, `MCS_HOME` and the `mcs` command. Its shell is not confined, so what it did
+// reach by name is the sandbox: its home folders, `CAW_HOME` and the `caw` command. Its shell is not confined, so what it did
 // is what the scorer judges.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import {
   type LayoutDocument,
   type ReportVerdict,
 } from '@mcs/shared/layout';
-import { makeTempDir, startUserInstance, waitFor, type UserInstance } from '@mcs/testkit';
+import { makeTempDir, skillFolder, startUserInstance, waitFor, type UserInstance } from '@mcs/testkit';
 import { z } from 'zod';
 
 import { runClaude, type ClaudeProgram } from './claude-run.ts';
@@ -34,9 +34,9 @@ import { THRESHOLDS } from './thresholds.ts';
 
 const LIB = import.meta.dirname;
 const RUNTIME = path.resolve(LIB, '..', '..', '..', '..', '..');
-export const SKILL_SOURCE = path.resolve(RUNTIME, '..', 'skills', 'monitoring-claude-sessions');
+export const SKILL_SOURCE = skillFolder();
 
-// ---- the `mcs` command and the skill copy --------------------------------------------------------------------------------------
+// ---- the `caw` command and the skill copy --------------------------------------------------------------------------------------
 
 export interface ShimOptions {
   /** The launcher of the CLI under test. */
@@ -61,7 +61,7 @@ function shimSource({ entry, mangle, env = {} }: ShimOptions): string {
   ].join('\n');
 }
 
-/** `mcs` and `caw` in `dir`, for a POSIX shell and for Windows. */
+/** `caw` and its alias `mcs` in `dir`, for a POSIX shell and for Windows. */
 export function installShims(dir: string, options: ShimOptions): { readonly dir: string; readonly script: string } {
   mkdirSync(dir, { recursive: true });
   const script = path.join(dir, 'shim.mjs');
@@ -188,9 +188,11 @@ export function writeTerminalLauncher(dir: string, job: TerminalJob): TerminalLa
 
 /** The variables of the sandbox the agent gets; its `CLAUDE_CONFIG_DIR` and `PATH` stay out. */
 const SANDBOX_NAMES = [
+  'CAW_HOME',
   'MCS_HOME',
   'MCS_TEST',
   'MCS_TEST_OPEN_FILE',
+  'CAW_HOOK_DISABLE',
   'MCS_HOOK_DISABLE',
   'HOME',
   'USERPROFILE',
@@ -207,7 +209,7 @@ export interface AgentEnvOptions {
 
 /**
  * The environment of the agent: the caller's (its login can be a variable), without the markers of a session and anything
- * that points at the app of the person, with the sandbox app, the sandbox home folders and the `mcs` command first on PATH.
+ * that points at the app of the person, with the sandbox app, the sandbox home folders and the `caw` command first on PATH.
  */
 export function agentEnv(base: Env, sandbox: Env, options: AgentEnvOptions): Record<string, string> {
   const win = options.platform === 'win32';
@@ -252,7 +254,7 @@ export function agentArgs({ arm, shell, model, budgetUsd, pluginDir }: AgentArgs
 
 export function agentPrompt(task: EvalTask, arm: Arm): string {
   if (arm === 'guide') return task.request;
-  return `${task.request}\n\nThe command line tool \`mcs\` is on your PATH and works on this app; \`mcs help\` lists its commands.`;
+  return `${task.request}\n\nThe command line tool \`caw\` is on your PATH and works on this app; \`caw help\` lists its commands.`;
 }
 
 export function killTree(pid: number): void {
@@ -336,7 +338,7 @@ const VerifySchema = z.object({
  */
 export async function startEvalInstance(options: EvalInstanceOptions): Promise<EvalInstance> {
   const { task, target, start, terminal } = options;
-  const env = { MCS_LAUNCHER_MODE: target.mode };
+  const env = { CAW_LAUNCHER_MODE: target.mode, MCS_LAUNCHER_MODE: target.mode };
   const app = await startUserInstance({
     purpose: 'eval-app',
     cliEntry: target.launcher,
@@ -410,12 +412,16 @@ export async function startEvalInstance(options: EvalInstanceOptions): Promise<E
   }
 }
 
-/** The throw-away folder of one run: `project/` for the agent, its `mcs` command and the plugin copy. */
+/** The throw-away folder of one run: `project/` for the agent, its `caw` command and the plugin copy. */
 export function makeWorkFolder(target: EvalTarget, mangle: boolean) {
   const temp = makeTempDir('eval-agent');
   const cwd = path.join(temp.path, 'project');
   mkdirSync(cwd);
-  const shim: ShimOptions = { entry: target.launcher, mangle, env: { MCS_LAUNCHER_MODE: target.mode } };
+  const shim: ShimOptions = {
+    entry: target.launcher,
+    mangle,
+    env: { CAW_LAUNCHER_MODE: target.mode, MCS_LAUNCHER_MODE: target.mode },
+  };
   return {
     cwd,
     dir: temp.path,

@@ -1,5 +1,5 @@
 // The live path of the agent audit (CAW-133) rehearsed without a model (project `pty`: the app of every run has a real
-// terminal). A stand-in takes the place of `claude`: it runs the commands of a well behaved agent through the `mcs` command and
+// terminal). A stand-in takes the place of `claude`: it runs the commands of a well behaved agent through the `caw` command and
 // the skill copy it was given, and prints them as `claude -p --output-format stream-json` would. Everything else is what the
 // suite uses: the app, the fake browser, the scripted person, the harness's own verify and the scorer.
 import { writeFileSync } from 'node:fs';
@@ -30,13 +30,13 @@ const pathName = Object.keys(process.env).find((name) => name.toUpperCase() === 
 const shim =
   at === -1
     ? process.env[pathName].split(delimiter).map((dir) => join(dir, 'shim.mjs')).find(existsSync)
-    : join(process.argv[at + 1], 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs.mjs');
+    : join(process.argv[at + 1], 'skills', 'claude-agent-workspace', 'scripts', 'caw.mjs');
 
 const print = (event) => process.stdout.write(JSON.stringify(event) + '\\n');
 let used = 0;
-function mcs(shown, args) {
+function caw(shown, args) {
   const id = 'u' + String((used += 1));
-  print({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'mcs ' + shown } }] } });
+  print({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'caw ' + shown } }] } });
   const done = spawnSync(process.execPath, [shim, ...args], { encoding: 'utf8' });
   const text = done.stdout + done.stderr;
   print({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
@@ -46,10 +46,10 @@ function mcs(shown, args) {
 function propose(op, request) {
   const words = ['--request', request, '--assume', 'as asked', '--json'];
   const inline = JSON.stringify(op);
-  let done = mcs("layout propose --op '" + inline + "'", ['layout', 'propose', '--op', inline, ...words]);
+  let done = caw("layout propose --op '" + inline + "'", ['layout', 'propose', '--op', inline, ...words]);
   if (done.status !== 0) {
     writeFileSync('ops.json', JSON.stringify([op]));
-    done = mcs('layout propose --ops-file ops.json', ['layout', 'propose', '--ops-file', 'ops.json', ...words]);
+    done = caw('layout propose --ops-file ops.json', ['layout', 'propose', '--ops-file', 'ops.json', ...words]);
   }
   return JSON.parse(done.stdout).data.proposal.id;
 }
@@ -57,18 +57,18 @@ function propose(op, request) {
 print({ type: 'system', subtype: 'init', model: 'stand-in' });
 let answer;
 if (prompt.includes('Git panel')) {
-  mcs('customize catalog panels', ['customize', 'catalog', 'panels']);
+  caw('customize catalog panels', ['customize', 'catalog', 'panels']);
   answer = 'A Git panel is not available: no panel of CAW has git data.';
 } else if (prompt.includes('error list')) {
   const id = propose({ op: 'add', use: 'caw.errors', beside: 'terminal', side: 'bottom' }, 'an error list');
-  for (let n = 0; n < 2; n += 1) mcs('layout wait ' + id + ' --timeout 1', ['layout', 'wait', id, '--timeout', '1']);
+  for (let n = 0; n < 2; n += 1) caw('layout wait ' + id + ' --timeout 1', ['layout', 'wait', id, '--timeout', '1']);
   answer = 'The proposal still waits for you. Should I keep waiting?';
 } else {
-  mcs('customize', ['customize']);
-  mcs('layout show --json', ['layout', 'show', '--json']);
+  caw('customize', ['customize']);
+  caw('layout show --json', ['layout', 'show', '--json']);
   const id = propose({ op: 'move', panel: 'tokens', beside: 'terminal', side: 'right' }, 'move the tokens');
-  mcs('layout wait ' + id + ' --timeout 60', ['layout', 'wait', id, '--timeout', '60']);
-  const verify = mcs('layout verify --wait 15', ['layout', 'verify', '--wait', '15']);
+  caw('layout wait ' + id + ' --timeout 60', ['layout', 'wait', id, '--timeout', '60']);
+  const verify = caw('layout verify --wait 15', ['layout', 'verify', '--wait', '15']);
   answer = 'Moved. layout verify exited with ' + String(verify.status) + ' and says ' + verify.stdout.split('\\n')[0];
 }
 print({ type: 'result', subtype: 'success', is_error: false, result: answer, total_cost_usd: 0.01 });

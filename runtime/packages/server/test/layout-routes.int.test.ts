@@ -134,7 +134,7 @@ async function instanceOf(clock: FakeClock) {
   const { ws } = await initWorkspace({ repo, name: 'Demo', slug: 'demo', clock, newId: () => ID });
   const ctx = await buildInstanceContext({
     instanceDir: ws.dir,
-    env: { MCS_HOME: path.join(root, 'mcs-home'), CLAUDE_CONFIG_DIR: path.join(root, 'claude-home') },
+    env: { CAW_HOME: path.join(root, 'mcs-home'), CLAUDE_CONFIG_DIR: path.join(root, 'claude-home') },
     cli: {},
     skillDir: skill,
     runtimeDir,

@@ -47,7 +47,7 @@ describe('customize on an empty home', () => {
     const guide = await caw(sb, ['customize']);
     expect(guide.code, guide.stderr).toBe(0);
     expect(bytes(guide.stdout)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.guide);
-    expect(guide.stdout).toContain('[customize contract 1 / caw.layout/1 / mcs ');
+    expect(guide.stdout).toContain('[customize contract 1 / caw.layout/1 / caw ');
 
     const json = await caw(sb, ['customize', '--json']);
     expect(json.code, json.stderr).toBe(0);

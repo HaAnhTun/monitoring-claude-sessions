@@ -21,6 +21,6 @@ Never hide the terminal the person works in. A layout needs at least one placed 
 ## Done when
 
 ```sh
-$MCS layout verify --expect <HASH> --wait 15
-$MCS layout status
+$CAW layout verify --expect <HASH> --wait 15
+$CAW layout status
 ```

@@ -13,7 +13,7 @@ import { createHomeDocsWriter, type HomeDocsWriterOptions } from './home.ts';
 
 const temp = useTempDirs();
 const docs = homeDocsOf();
-const older = homeDocsOf({ cli: 'mcs', runtime: '0.0.1' });
+const older = homeDocsOf({ cli: 'caw', runtime: '0.0.1' });
 
 function rig(over: Partial<HomeDocsWriterOptions> = {}) {
   const root = path.join(temp('customize-home').path, 'instances');

@@ -4,6 +4,7 @@
 import path from 'node:path';
 
 import { listSchemas } from '@mcs/shared/customize';
+import { skillFolder } from '@mcs/testkit';
 import { vi } from 'vitest';
 
 import { main, type MainPaths } from '../../src/main.ts';
@@ -11,8 +12,8 @@ import type { CommandDescription } from '../../src/render/json.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..', '..', '..', '..');
 const PATHS: MainPaths = {
-  launcherPath: path.join(REPO, 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs.mjs'),
-  skillDir: path.join(REPO, 'skills', 'monitoring-claude-sessions'),
+  launcherPath: path.join(skillFolder(), 'scripts', 'caw.mjs'),
+  skillDir: skillFolder(),
   runtimeDir: path.join(REPO, 'runtime'),
 };
 

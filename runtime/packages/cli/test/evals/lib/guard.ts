@@ -88,6 +88,7 @@ export function claudeChildEnv(env: Env, configDir: string): Record<string, stri
     out[name] = value;
   }
   out['CLAUDE_CONFIG_DIR'] = configDir;
+  out['CAW_HOOK_DISABLE'] = '1';
   out['MCS_HOOK_DISABLE'] = '1';
   return out;
 }

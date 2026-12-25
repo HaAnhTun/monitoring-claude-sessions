@@ -251,14 +251,14 @@ describe('the description that help --json prints', () => {
       .map((command) => describeCommand(command, {}))
       .map(({ command, usage, options }) => [command, usage, options.map((option) => option.name)]);
     expect(described).toEqual([
-      ['layout list', 'mcs layout list', []],
+      ['layout list', 'caw layout list', []],
       [
         'layout show',
-        'mcs layout show [ID] [--resolved] [--viewport WxH] [--notes]',
+        'caw layout show [ID] [--resolved] [--viewport WxH] [--notes]',
         ['resolved', 'viewport', 'notes'],
       ],
-      ['layout validate', 'mcs layout validate FILE|ID [--resolved]', ['resolved']],
-      ['layout status', 'mcs layout status', []],
+      ['layout validate', 'caw layout validate FILE|ID [--resolved]', ['resolved']],
+      ['layout status', 'caw layout status', []],
     ]);
   });
 });

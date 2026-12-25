@@ -728,9 +728,10 @@ export function toolRowsOfEvent(event: LogicalEvent, origin: EventOrigin): ToolC
 // ---- persisted facts (the `facts_json` boundary) --------------------------------------------------------------------
 //
 // Facts are stored as JSON next to the entity row and read back by the ingest writer and the sweeper. The reader
-// validates what it loaded: a row written by another version, a damaged value or an unknown key is refused (the caller
-// then rebuilds the facts from the events) instead of feeding a decision table with a wrong shape. The schemas are
-// annotated with the TypeScript types above, so a field added to one and not to the other does not compile.
+// validates what it loaded: a row written by another version, a damaged value or an unknown key is refused (`null`)
+// instead of feeding a decision table with a wrong shape. No code rebuilds facts from the stored events: the writer and
+// the activity repair go on from empty facts, and a completion query has no derivation for such a session. The schemas
+// are annotated with the TypeScript types above, so a field added to one and not to the other does not compile.
 
 const StampSchema = z.strictObject({ at: z.number(), rank: z.number(), tie: z.string() });
 const CountSchema = z.number().int().nonnegative();

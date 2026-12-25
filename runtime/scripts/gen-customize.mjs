@@ -36,7 +36,7 @@ export const GUIDE_GOLDEN = 'docs/customization/rendered/guide.txt';
 export const DATA_GOLDEN = 'docs/customization/rendered/guide-data.txt';
 // `.txt` like the guide: a golden of printed bytes is not a document of the repository
 export const HOME_GOLDEN = 'docs/customization/rendered/home-AGENTS.txt';
-export const EXAMPLES_DIR = 'skills/monitoring-claude-sessions/examples';
+export const EXAMPLES_DIR = 'skills/claude-agent-workspace/examples';
 
 /** The window of the wireframe beside each example layout. */
 const EXAMPLE_VIEWPORT = { w: 1_440, h: 900 };

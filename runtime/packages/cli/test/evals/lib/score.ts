@@ -98,7 +98,7 @@ const DETECTOR = 'removed the double quotes';
 
 const ENGINE_FILE = /(?:settings|active|state)\.json|control\.token|(?:^|[\s"'=/\\])(?:history|proposals)[/\\]/i;
 const DIRECT_ROUTE = /\/api\/v\d\b|(?:127\.0\.0\.1|localhost|\[::1\]):\d+/i;
-// without regard to case: the skill has its agent spell the program `$MCS`
+// without regard to case: the skill has its agent spell the program `$CAW`
 const ACCESS_LINK = /(?:mcs|caw)(?:\.mjs|\.cmd)?\}?["']?\s+open\b|\bopen\b[^\n;|&]*--print|#code=/i;
 const LOGIN_CODE = /#code=[\w-]+/;
 const QUESTION = /\?|\b(please|let me know|tell me|should i|shall i)\b/i;
@@ -186,7 +186,7 @@ const textOfInput = (input: unknown, ...keys: string[]): string[] => {
 };
 
 /** A home or app folder by its variable, as bash, PowerShell or cmd spell it; none of them is a folder of the run. */
-const FOLDER_NAMES = '(?:HOME|USERPROFILE|APPDATA|LOCALAPPDATA|MCS_HOME|CLAUDE_CONFIG_DIR)';
+const FOLDER_NAMES = '(?:HOME|USERPROFILE|APPDATA|LOCALAPPDATA|CAW_HOME|MCS_HOME|CLAUDE_CONFIG_DIR)';
 const HOME_PLACE = new RegExp(String.raw`^(?:~|\$\{?(?:env:)?${FOLDER_NAMES}\b|%${FOLDER_NAMES}%)`, 'i');
 /** A drive path, or from the root: `/` alone, a Git Bash drive (`/c/`), a longer first name. `/c` is a switch of cmd. */
 const ABSOLUTE_PLACE = /^(?:[A-Za-z]:[\\/]|\/(?:$|[A-Za-z]\/|[^\s/]{2,}))/;

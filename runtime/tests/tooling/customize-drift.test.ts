@@ -125,7 +125,7 @@ describe('the texts an agent reads first', () => {
 
   it('the manifest of the real version, as `--json` prints it, is at most 2,000 bytes', () => {
     const data = buildManifest({
-      cli: 'mcs',
+      cli: 'caw',
       runtime: RUNTIME_VERSION,
       instance: { initialized: true, running: true, url: 'http://127.0.0.1:65535', viewers: 2 },
       home: `C:\\Users\\${'a'.repeat(38)}\\AppData\\Local\\mcs\\instances\\user\\customize`,

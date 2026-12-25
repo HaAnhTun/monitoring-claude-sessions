@@ -22,5 +22,5 @@ wireframe 1440x900:
 |                                                                      |
 |                                                                      |
 +----------------------------------------------------------------------+
-preview: none while the app is not running (mcs start --no-open)
-next:    mcs layout wait p-00000001 --timeout 90   (the person applies or rejects it in the browser)
+preview: none while the app is not running (caw start --no-open)
+next:    caw layout wait p-00000001 --timeout 90   (the person applies or rejects it in the browser)

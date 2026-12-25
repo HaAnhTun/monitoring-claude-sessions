@@ -15,7 +15,7 @@ describe('the home documents', () => {
     for (const text of Object.values(docs)) {
       expect(utf8ByteLength(text)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.homeAgents);
     }
-    expect(docs['AGENTS.md']).toContain('Run `mcs customize` first');
+    expect(docs['AGENTS.md']).toContain('Run `caw customize` first');
     expect(docs['AGENTS.md']).toContain('settings.json');
     expect(docs['AGENTS.md']).not.toContain('{{');
   });

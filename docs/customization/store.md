@@ -8,7 +8,7 @@ A layout arranges panels and nothing else. It names no folder, command or sessio
 
 ## Where it is
 
-`<MCS_HOME>/instances/user/customize/`. Unless `MCS_HOME` is set, it is `%LOCALAPPDATA%\mcs` on Windows and `$XDG_STATE_HOME/mcs` (else `~/.local/state/mcs`) elsewhere. Only the user
+`<CAW_HOME>/instances/user/customize/`. Unless `CAW_HOME` (or its legacy name `MCS_HOME`) is set, it is `%LOCALAPPDATA%\mcs` on Windows and `$XDG_STATE_HOME/mcs` (else `~/.local/state/mcs`) elsewhere. Only the user
 instance (`caw start`) has the folder; a task monitor of a repository has no store and no layout route. The start of the user instance creates it with the two documents for an agent
 ([ADR 0128](../decisions/0128-customize-guide-printed-by-the-binary.md)); every other file of the folder appears when something is written, and a read writes nothing.
 

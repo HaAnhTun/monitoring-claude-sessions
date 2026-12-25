@@ -37,7 +37,14 @@ describe('CHANGELOG.md and the web bundle budgets', () => {
   it('states every limit the build enforces, and no other figure', async () => {
     const script = join(RUNTIME, 'packages', 'web', 'scripts', 'check-bundle-budget.mjs');
     const { LIMITS } = (await import(pathToFileURL(script).href)) as {
-      LIMITS: { initialJs: number; allJs: number; terminalJs: number; terminalGpuJs: number; css: number };
+      LIMITS: {
+        initialJs: number;
+        allJs: number;
+        terminalJs: number;
+        terminalGpuJs: number;
+        layoutJs: number;
+        css: number;
+      };
     };
     const bullet = blockOf(read('CHANGELOG.md'), '- The web bundle budgets');
     const kb = (bytes: number): string => `${String(bytes / 1000)} kB`;
@@ -46,6 +53,7 @@ describe('CHANGELOG.md and the web bundle budgets', () => {
       `all JavaScript ${kb(LIMITS.allJs)}`,
       `GPU renderer chunk ${kb(LIMITS.terminalGpuJs)}`,
       `terminal chunk ${kb(LIMITS.terminalJs)}`,
+      `layout chunk ${kb(LIMITS.layoutJs)}`,
       `CSS ${kb(LIMITS.css)}`,
     ];
     for (const part of stated) expect(bullet).toContain(part);

@@ -26,7 +26,7 @@ export interface GuideContext {
   readonly runtime: string;
 }
 
-/** `[customize contract 1 / caw.layout/1 / mcs 4.0.0]`, the first line of every generated text. */
+/** `[customize contract 1 / caw.layout/1 / caw 4.0.0]`, the first line of every generated text. */
 export function versionLine({ cli, runtime }: GuideContext): string {
   return `[customize contract ${String(CUSTOMIZE_CONTRACT)} / ${LAYOUT_SCHEMA_ID} / ${cli} ${runtime}]`;
 }

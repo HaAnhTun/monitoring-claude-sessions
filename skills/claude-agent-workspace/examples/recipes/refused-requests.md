@@ -23,5 +23,5 @@ Do not fake a git panel with a title, do not edit a file of the app, and do not 
 ## Done when
 
 ```sh
-$MCS layout proposals
+$CAW layout proposals
 ```

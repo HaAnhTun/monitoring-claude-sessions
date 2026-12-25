@@ -31,14 +31,14 @@ function contextOf(): { ctx: OpContext; customize: string; home: string } {
   homes += 1;
   const home = path.join(temp, `home-${String(homes)}`);
   mkdirSync(home, { recursive: true });
-  const env = { MCS_HOME: home };
+  const env = { CAW_HOME: home };
   const skillDir = path.resolve('skill');
   const ctx: OpContext = {
     repo: home,
     root: path.join(home, 'instances'),
     skillDir,
     runtimeDir: path.join(skillDir, 'runtime'),
-    launcherPath: path.join(skillDir, 'scripts', 'mcs.mjs'),
+    launcherPath: path.join(skillDir, 'scripts', 'caw.mjs'),
     env,
     clock: systemClock,
     log: silent,

@@ -172,9 +172,9 @@ describe('the description that help --json prints', () => {
       .map((command) => describeCommand(command, {}))
       .map(({ command, usage, options }) => [command, usage, options.map((option) => option.name)]);
     expect(described).toEqual([
-      ['customize', 'mcs customize [--section core|data]', ['section']],
-      ['customize catalog', 'mcs customize catalog [panels|sources|limits|examples] [ID]', []],
-      ['customize schema', 'mcs customize schema [NAME]', []],
+      ['customize', 'caw customize [--section core|data]', ['section']],
+      ['customize catalog', 'caw customize catalog [panels|sources|limits|examples] [ID]', []],
+      ['customize schema', 'caw customize schema [NAME]', []],
     ]);
   });
 });
