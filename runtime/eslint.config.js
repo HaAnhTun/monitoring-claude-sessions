@@ -182,6 +182,28 @@ const XTERM_MESSAGE = 'xterm.js is imported only by src/terminal/xterm-loader.ts
 /** A lazy `import('@xterm/...')` is an import too: no-restricted-imports does not see it (esquery has no `/` in a regex, so `.`). */
 const XTERM_IMPORT_SYNTAX = [{ selector: 'ImportExpression[source.value=/^@xterm./]', message: XTERM_MESSAGE }];
 
+/**
+ * The boundary of the panel registry and the layout host (ADR 0124): a module that acts on a terminal is not imported by
+ * either; a panel folder other than `terminal/` and `projects/` imports no module that writes or runs a session flow and
+ * reaches no network global. `panels-registry/boundary.test.ts` reads the sources for the same.
+ */
+const TERMINAL_ACTION_MODULES =
+  'useTerminalActions|ws-client|events-client|useTerminalConnection|TerminalView|TerminalPane';
+const PANEL_BANNED_MODULES = `${TERMINAL_ACTION_MODULES}|api-client|access-flow|useAuth|useControlActions|useRestorable|useLayoutOps|WorkspaceSessionContext|useWorkspaceSession`;
+const TERMINAL_MESSAGE = 'The layout host and the panels never act on a terminal (ADR 0124).';
+const PANEL_MESSAGE =
+  'A panel neither writes nor runs a session flow; only panels-registry/terminal and projects may (ADR 0124).';
+const PANEL_GLOBAL_MESSAGE = 'A panel reads through the data hooks and opens no connection (ADR 0124).';
+/** `import()` is not seen by no-restricted-imports; esquery has no `/` in a regex, so `.` stands for the separator. */
+const lazyImportOf = (modules, message) => ({
+  selector: `ImportExpression[source.value=/(^|.)(${modules})(.tsx?)?$/]`,
+  message,
+});
+const PANEL_NETWORK_SYNTAX = {
+  selector: 'MemberExpression[property.name=/^(fetch|WebSocket|EventSource|XMLHttpRequest|sendBeacon)$/]',
+  message: PANEL_GLOBAL_MESSAGE,
+};
+
 /** Web import rule; flags lift single exceptions owned by one file (04-ui.md section 8). */
 function webImports({ lucide = false, xterm = false, extra = [] } = {}) {
   return restrictImports({
@@ -468,6 +490,45 @@ export default defineConfig(
           forbid(['react', 'react-dom', 'react-router', '@tanstack/*'], 'lib/ is pure: no React, router or query.'),
         ],
       }),
+    },
+  },
+  // ---- panels and the layout host (ADR 0124); a test file of them keeps the rules of the test block below
+  {
+    files: ['packages/web/src/layout-host/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': webImports({
+        extra: [{ regex: `(^|/)(${TERMINAL_ACTION_MODULES})(\\.tsx?)?$`, message: TERMINAL_MESSAGE }],
+      }),
+      'no-restricted-syntax': [
+        'error',
+        ...UNSAFE_HTML_SYNTAX,
+        ...WEB_SYNTAX,
+        ...XTERM_IMPORT_SYNTAX,
+        lazyImportOf(TERMINAL_ACTION_MODULES, TERMINAL_MESSAGE),
+      ],
+    },
+  },
+  {
+    files: ['packages/web/src/panels-registry/*/**/*.{ts,tsx}'],
+    ignores: ['packages/web/src/panels-registry/{terminal,projects}/**', '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': webImports({
+        extra: [
+          { regex: `(^|/)(${PANEL_BANNED_MODULES})(\\.tsx?)?$`, message: PANEL_MESSAGE },
+          { regex: '(^|/)pages/workspace/', message: PANEL_MESSAGE },
+          { group: ['@tanstack/react-query'], importNames: ['useMutation'], message: PANEL_MESSAGE },
+        ],
+      }),
+      'no-restricted-globals': [...webGlobals(), { name: 'XMLHttpRequest', message: PANEL_GLOBAL_MESSAGE }],
+      'no-restricted-syntax': [
+        'error',
+        ...UNSAFE_HTML_SYNTAX,
+        ...WEB_SYNTAX,
+        ...XTERM_IMPORT_SYNTAX,
+        lazyImportOf(PANEL_BANNED_MODULES, PANEL_MESSAGE),
+        PANEL_NETWORK_SYNTAX,
+      ],
     },
   },
   // ---- tests: assertions allowed, no sleeps, fixtures from testkit

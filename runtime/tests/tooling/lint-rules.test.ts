@@ -608,6 +608,56 @@ const PROBES: readonly Probe[] = [
     ],
     expect: [[3, GLOBALS]],
   },
+  // ---- panels and the layout host (ADR 0124): no terminal action in either; no write, session flow or network in a panel
+  // folder other than terminal/ and projects/
+  {
+    file: 'packages/web/src/panels-registry/monitor/Panel.tsx',
+    lines: [
+      "import { useTerminalActions } from '../../data/hooks/useTerminalActions.ts';",
+      "import { createApiClient } from '../../data/api-client.ts';",
+      "import { WorkspaceSidebar } from '../../pages/workspace/WorkspaceSidebar.tsx';",
+      "import { useMutation } from '@tanstack/react-query';",
+      "export const lazy = () => import('../../terminal/ws-client.ts');",
+      'export const a = new XMLHttpRequest();',
+      "export const b = navigator.sendBeacon('/x');",
+      "export const c = window.fetch('/x');",
+      "export const d = fetch('/x');",
+      'export const all = [useTerminalActions, createApiClient, WorkspaceSidebar, useMutation];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0124'],
+      [2, IMPORTS, 'ADR 0124'],
+      [3, IMPORTS, 'ADR 0124'],
+      [4, IMPORTS, 'ADR 0124'],
+      [5, SYNTAX, 'ADR 0124'],
+      [6, GLOBALS, 'ADR 0124'],
+      [7, SYNTAX, 'ADR 0124'],
+      [8, SYNTAX, 'ADR 0124'],
+      [9, GLOBALS],
+    ],
+  },
+  {
+    file: 'packages/web/src/panels-registry/terminal/Panel.tsx',
+    lines: [
+      "import { useTerminalActions } from '../../data/hooks/useTerminalActions.ts';",
+      "import { TerminalPane } from '../../pages/workspace/TerminalPane.tsx';",
+      'export const all = [useTerminalActions, TerminalPane];',
+    ],
+    expect: [],
+  },
+  {
+    file: 'packages/web/src/layout-host/LayoutHost.tsx',
+    lines: [
+      "import { createApiClient } from '../data/api-client.ts';",
+      "import { TerminalView } from '../terminal/TerminalView.tsx';",
+      "export const lazy = () => import('../pages/workspace/TerminalPane.tsx');",
+      'export const all = [createApiClient, TerminalView];',
+    ],
+    expect: [
+      [2, IMPORTS, 'ADR 0124'],
+      [3, SYNTAX, 'ADR 0124'],
+    ],
+  },
   // ---- React correctness and accessibility
   {
     file: 'packages/web/src/probe/Hooks.tsx',

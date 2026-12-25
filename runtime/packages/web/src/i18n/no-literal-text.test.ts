@@ -411,13 +411,19 @@ function slashes(path: string): string {
 
 const SRC_ROOT = slashes(resolve(import.meta.dirname, '..'));
 
+/**
+ * The catalogue beside a panel or the layout host (ADR 0124): those files are the text, like `i18n/messages/`, and
+ * `panels-registry/i18n-parity.test.ts` holds them. Nothing else of the two folders is left out.
+ */
+const SCOPED_CATALOGUE = /^(panels-registry\/[^/]+|layout-host)\/i18n\.ts$/;
+
 /** Paths relative to src/ of the files the audit covers: sources, not tests, test helpers or the catalogues themselves. */
 function auditedFiles(): string[] {
   return readdirSync(SRC_ROOT, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => slashes(`${entry.parentPath}${sep}${entry.name}`).slice(SRC_ROOT.length + 1))
     .filter((path) => /\.(ts|tsx)$/.test(path) && !/\.test\.(ts|tsx)$/.test(path) && !path.endsWith('.d.ts'))
-    .filter((path) => !path.startsWith('test/') && !path.startsWith('i18n/messages/'))
+    .filter((path) => !path.startsWith('test/') && !path.startsWith('i18n/messages/') && !SCOPED_CATALOGUE.test(path))
     .sort();
 }
 
@@ -441,6 +447,18 @@ describe('no literal user-facing text in the sources', () => {
     expect(files).toContain('i18n/format.ts');
     expect(files.some((path) => path.endsWith('.test.tsx'))).toBe(false);
     expect(files.some((path) => path.startsWith('test/'))).toBe(false);
+  });
+
+  it('reads the panel folders and the layout host, and leaves out only their i18n.ts', () => {
+    expect(files).toContain('panels-registry/registry.ts');
+    expect(files).toContain('panels-registry/_template/Panel.tsx');
+    expect(files).toContain('panels-registry/_template/definition.ts');
+    expect(files).toContain('layout-host/constants.ts');
+    expect(files).not.toContain('panels-registry/_template/i18n.ts');
+    expect(SCOPED_CATALOGUE.test('layout-host/i18n.ts')).toBe(true);
+    for (const path of ['panels-registry/i18n.ts', 'panels-registry/a/b/i18n.ts', 'pages/i18n.ts']) {
+      expect(SCOPED_CATALOGUE.test(path), path).toBe(false);
+    }
   });
 
   it('finds no violation in a file that is not in the baseline', () => {

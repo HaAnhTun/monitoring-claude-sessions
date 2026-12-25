@@ -1,0 +1,23 @@
+// Every number and name of the layout host, each written once (design of the workspace host, section 7.8).
+import { MAX_VISIBLE_TERMINALS } from '@mcs/shared/layout';
+
+import { MQ_SHEET } from '../state/use-media-query.ts';
+
+export { MAX_VISIBLE_TERMINALS };
+
+export const LAYOUT_POLL_MS = 2000;
+/** Crashes of one panel within the window after which it stays off until the page is loaded again. */
+export const CRASH_LIMIT = 3;
+export const CRASH_WINDOW_MS = 60_000;
+export const PREVIEW_HOLD_MAX_MS = 300_000;
+export const UNDO_NOTICE_MS = 30_000;
+export const RESIZE_DEBOUNCE_MS = 600;
+export const REPORT_DEBOUNCE_MS = 500;
+export const REPORT_MIN_INTERVAL_MS = 1000;
+/** A terminal is mounted only in a content box of at least this size, so a sliver never resizes its process. */
+export const TERMINAL_FLOOR_PX = { width: 160, height: 64 } as const;
+/** Below this the whole layout is one tab group. */
+export const NARROW_QUERY = MQ_SHEET;
+export const PREVIEW_PARAM = 'preview';
+export const SAFE_PARAM = 'safe';
+export const HOST_ATTR = 'data-instance';
