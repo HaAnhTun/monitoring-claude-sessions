@@ -677,8 +677,11 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
     // a stopped service has drained nothing since: idle would be a claim nothing confirms (the same error as replay)
     if (isStopped()) throw new IngestWriterClosedError();
     const deadline = clock.now() + o.timeoutMs;
-    // a new transcript file is noticed here, not only at the next discovery cycle
-    await importerPort.discover();
+    // a new transcript file is noticed here, not only at the next discovery cycle. Discovery waits for the writer (the session
+    // of a file must be stored before the file is linked), so against a database that takes no writes it is left to finish on
+    // its own and the loop below runs into the time limit (CAW-205). It has settled whenever this reports idle
+    const discovery = importerPort.discover();
+    await writer.flushUnlessRefused(discovery);
     for (;;) {
       if (isStopped()) throw new IngestWriterClosedError();
       options.onIdlePoll?.();
@@ -687,7 +690,7 @@ export function createIngestService(ctx: InstanceContext, options: IngestService
       await importer.statTick();
       if (idleNow()) {
         // a batch in the middle of its retries counts in no queue: the flush tells whether it was stored or refused
-        if ((await writer.flushUnlessRefused()) && idleNow()) {
+        if ((await writer.flushUnlessRefused(discovery)) && idleNow()) {
           // the board follows what was just committed; its job runs on the writer, so look once more
           await board.flush();
           if (idleNow()) return;

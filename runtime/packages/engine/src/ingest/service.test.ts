@@ -619,3 +619,67 @@ describe('a tool call with a long input line', () => {
     await service.stop(clock.now() + 2000);
   });
 });
+
+// ---- untilIdle keeps its time limit while the database takes no writes (CAW-205) ---------------------------------------------
+
+describe('untilIdle while the database takes no writes', () => {
+  const FLOW = '77777777-7777-4777-8777-777777777777';
+
+  it('ends at its limit though discovery waits for a session not stored yet, and is idle once the fault clears', async () => {
+    // a full disk at the writer: its batches are put back and tried again, so a flush of the writer does not end
+    let full = true;
+    const { ctx, service } = await instance(
+      {
+        writer: {
+          dbErrorPauseMs: 20,
+          beforeCommit: () => {
+            if (full) throw Object.assign(new Error('FIXTURE injected'), { code: 'ERR_SQLITE_ERROR', errcode: 13 });
+          },
+        },
+      },
+      {
+        sessions: (repo) => [
+          {
+            id: FLOW,
+            project: sanitizeProjectName(repo),
+            cwd: repo,
+            mtimeAgeMs: 3_600_000,
+            // a finished workflow leaves `workflows/<runId>.json`, which discovery reads itself and then links
+            subagents: [
+              {
+                agentId: 'a1b2c3d4e5f6a7b8',
+                meta: { agentType: 'workflow' },
+                build: (b) => void b.user('agent prompt').assistant({ messageId: 'msg_agent' }),
+              },
+            ],
+            workflow: { runId: 'wf_fixture_run_1', finished: true, agents: ['a1b2c3d4e5f6a7b8'] },
+            build: (b) => {
+              b.user('run the workflow').assistant({ messageId: 'msg_flow' });
+            },
+          },
+        ],
+      },
+    );
+    try {
+      // not started: nothing but this wait looks for transcripts, so the session is certainly not stored
+      let ended: unknown = null;
+      void service.untilIdle({ timeoutMs: 0 }).then(
+        () => (ended = 'idle'),
+        (error: unknown) => (ended = error),
+      );
+      await waitFor(() => ended !== null, { what: 'the wait to end while the disk is full', timeoutMs: 10_000 });
+      expect(ended).toBeInstanceOf(IngestIdleTimeoutError);
+    } finally {
+      full = false;
+    }
+    await service.start();
+    await service.untilIdle({ timeoutMs: 20_000 });
+    expect(ctx.db.driver.prepare<{ run: string }>('SELECT run_uid AS run FROM workflow_runs').all()).toEqual([
+      { run: 'wf_fixture_run_1' },
+    ]);
+    const unlinked = ctx.db.driver
+      .prepare<{ n: number }>('SELECT count(*) AS n FROM transcript_files WHERE session_id IS NULL')
+      .get();
+    expect(unlinked?.n).toBe(0);
+  }, 60_000);
+});
