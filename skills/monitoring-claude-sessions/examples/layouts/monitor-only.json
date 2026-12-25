@@ -1,0 +1,28 @@
+{
+  "schema": "caw.layout/1",
+  "id": "monitor-only",
+  "title": "Monitor only",
+  "root": {
+    "type": "split",
+    "dir": "row",
+    "children": [
+      { "size": { "weight": 3 }, "node": { "type": "panel", "id": "monitor" } },
+      {
+        "size": { "weight": 2 },
+        "node": {
+          "type": "split",
+          "dir": "column",
+          "children": [
+            { "size": { "weight": 1 }, "node": { "type": "panel", "id": "activity" } },
+            { "size": { "weight": 1 }, "node": { "type": "panel", "id": "errors" } }
+          ]
+        }
+      }
+    ]
+  },
+  "panels": {
+    "monitor": { "use": "caw.monitor", "config": { "limit": 12 } },
+    "activity": { "use": "caw.activity", "config": { "limit": 10 } },
+    "errors": { "use": "caw.errors", "config": { "limit": 5 } }
+  }
+}

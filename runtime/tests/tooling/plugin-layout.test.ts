@@ -3,6 +3,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { CUSTOMIZE_BUDGETS, utf8ByteLength } from '@mcs/shared/customize';
 import { describe, expect, it } from 'vitest';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
@@ -25,8 +26,8 @@ const BUNDLE_ENTRIES = [
   'web',
 ];
 
-/** The documented top-level entries of the skill folder (ADR 0062 item 1). */
-const SKILLDIR_ENTRIES = ['SKILL.md', 'config', 'runtime', 'scripts', 'bundle', 'reference'];
+/** The documented top-level entries of the skill folder (ADR 0062 item 1, `examples` added by ADR 0130). */
+const SKILLDIR_ENTRIES = ['SKILL.md', 'config', 'runtime', 'scripts', 'bundle', 'reference', 'examples'];
 
 /** The files of `scripts/`: the canonical launcher, its `mcs` alias (design 07 section 5.2) and the hook stub. */
 const SCRIPT_FILES = ['caw.mjs', 'mcs-hook.mjs', 'mcs.mjs'];
@@ -55,7 +56,13 @@ const CLI_COMMANDS = [
   'open',
   'autostart',
   'config',
+  'customize',
+  'layout',
 ];
+
+/** What the description gains so that a request about the look of the app or a panel reaches the guide (ADR 0130). */
+const CUSTOMIZE_SENTENCE =
+  "Also use when the user wants to move, resize, add or hide CAW panels, build a workspace layout or change CAW's look.";
 
 const PLUGIN_KEYS = ['name', 'displayName', 'version', 'description', 'author', 'repository', 'license', 'keywords'];
 const RESERVED_PREFIXES = ['claude-', 'anthropic-'];
@@ -160,6 +167,17 @@ describe('SKILL.md', () => {
     const description = field('description') ?? '';
     expect(description.length).toBeGreaterThan(0);
     expect(description.length + (field('when_to_use') ?? '').length).toBeLessThanOrEqual(1536);
+  });
+
+  it('says in the description that the layout and the look of the app are its business, in one short sentence', () => {
+    expect(field('description')).toContain(CUSTOMIZE_SENTENCE);
+    expect(CUSTOMIZE_SENTENCE.length).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.descriptionSentenceChars);
+  });
+
+  it('keeps the customization section a short router to the guide the binary prints', () => {
+    const router = /^## Customizing the workspace[^\n]*\n[\s\S]*?(?=^## )/m.exec(body)?.[0] ?? '';
+    expect(router).toContain('$MCS customize');
+    expect(utf8ByteLength(router)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.router);
   });
 
   it('keeps the body under 500 lines', () => {

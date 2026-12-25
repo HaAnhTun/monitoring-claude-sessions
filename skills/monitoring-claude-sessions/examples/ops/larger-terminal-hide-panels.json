@@ -1,0 +1,4 @@
+[
+  { "op": "hide", "panel": "tokens" },
+  { "op": "resize", "panel": "projects", "size": { "px": 240 } }
+]

@@ -45,7 +45,7 @@ export const GUIDE_TEMPLATE: readonly string[] = [
   ' --ops-file FILE   a JSON array of ops; "-" reads stdin. Use it on Windows PowerShell 5.1 and cmd, where the',
   '                   quotes of --op get lost (the sign: an op arrives as {op:hide,...}).',
   ' --doc FILE        a whole document; "-" reads stdin. This is how you make a new layout.',
-  ' --example NAME    a shipped example, only a name listed by: {{cli}} customize catalog examples',
+  ' --example NAME    a shipped layout, only a name of kind "layout" in: {{cli}} customize catalog examples',
   ' --request "..."   the person\'s words     --assume "..."  what you decided yourself (repeat for more)',
   ' --fix             apply the certain repairs of the findings to the proposal',
   ' {{cli}} layout propose --op \'{"op":"hide","panel":"health"}\' --request "hide health" --assume "the health panel"',
@@ -95,7 +95,7 @@ export const GUIDE_TEMPLATE: readonly string[] = [
   " - Engine files are never edited by hand. Do not call the app's HTTP routes, read the CAW source code, or print or",
   '   open an access link.',
   ' - A layout never starts, stops or reads a terminal. An empty terminal slot stays empty.',
-  ' - Inside a CAW terminal your own pane may move; your process keeps running. If {{cli}} is not on PATH there, run the',
+  ' - Inside a CAW terminal your own pane may move; your process keeps running. If `{{cli}}` is not on PATH there, run the',
   '   launcher of the monitoring skill.',
   ' - Say what you assumed. If something is not available, say so; do not invent panels, fields or commands.',
 ];

@@ -42,6 +42,7 @@ long-hex runtime/scripts/native-pins.json SHA-256 pins of the native terminal fi
 long-hex runtime/scripts/bundle-notices.mjs upstream commit address in a licence notice
 long-hex skills-lock.json commit and content hash of a locked skill
 long-hex skills/*/bundle/.mcs-build.json content hashes of the bundle
+long-hex skills/*/examples/index.json generated content digests of the example files beside it
 long-hex skills/*/bundle/mcs-cli.mjs upstream commit addresses in comments of bundled packages
 long-hex skills/*/bundle/THIRD-PARTY-NOTICES.txt upstream commit address in a licence notice
 long-hex docs/decisions/0048-local-ci-and-inactive-github-workflow.md commit ids of pinned actions

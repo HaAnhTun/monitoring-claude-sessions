@@ -127,6 +127,11 @@ describe('install.mjs: install', () => {
     };
     delete copied['.mcs-installed.json'];
     expect(copied).toEqual(filesOf(source));
+    // the example corpus comes with the skill: the index and every file it lists (ADR 0130)
+    const index = Buffer.from(copied['examples/index.json'] ?? '', 'base64').toString('utf8');
+    const listed = (JSON.parse(index) as { file: string }[]).map((entry) => `examples/${entry.file}`);
+    expect(listed.length).toBeGreaterThan(0);
+    for (const file of listed) expect(Object.keys(copied), file).toContain(file);
     expect([...marker.files].sort()).toEqual(Object.keys(copied).sort());
     expect(marker.installedAt).toMatch(/Z$/);
     // the self-check runs the canonical launcher; the alias next to it answers the same
