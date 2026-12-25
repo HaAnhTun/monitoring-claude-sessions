@@ -11307,7 +11307,7 @@ const DbRebuildResultSchema = strictObject({
 /** `mcs db reimport` (CAW-158): the import cursors of the transcript files go back to the start. */
 const DbReimportResultSchema = strictObject({
 	task: string(),
-	/** `nothing`: no tracked file is on disk. `dry-run`: nothing was written. */
+	/** `nothing`: no tracked file can be read again. `dry-run`: nothing was written. */
 	outcome: _enum([
 		"no-database",
 		"nothing",
@@ -11319,6 +11319,8 @@ const DbReimportResultSchema = strictObject({
 	bytes: number$1().int().min(0),
 	/** Tracked files that are not on disk any more: what they held cannot be read again. */
 	missing: number$1().int().min(0),
+	/** Files left as they are: above `import.backfillMaxBytes`, a second read would skip their middle. */
+	tooLarge: number$1().int().min(0),
 	/** `PERSIST_FAILED` records in the database (retention keeps the newest errors only). */
 	lostRecords: number$1().int().min(0),
 	/** The backup made before the cursors were reset (applied runs only). */

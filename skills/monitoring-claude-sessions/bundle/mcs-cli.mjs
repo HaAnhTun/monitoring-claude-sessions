@@ -11986,7 +11986,7 @@ var init_results = __esmMin((() => {
 	});
 	DbReimportResultSchema = strictObject({
 		task: string(),
-		/** `nothing`: no tracked file is on disk. `dry-run`: nothing was written. */
+		/** `nothing`: no tracked file can be read again. `dry-run`: nothing was written. */
 		outcome: _enum([
 			"no-database",
 			"nothing",
@@ -11998,6 +11998,8 @@ var init_results = __esmMin((() => {
 		bytes: number$1().int().min(0),
 		/** Tracked files that are not on disk any more: what they held cannot be read again. */
 		missing: number$1().int().min(0),
+		/** Files left as they are: above `import.backfillMaxBytes`, a second read would skip their middle. */
+		tooLarge: number$1().int().min(0),
 		/** `PERSIST_FAILED` records in the database (retention keeps the newest errors only). */
 		lostRecords: number$1().int().min(0),
 		/** The backup made before the cursors were reset (applied runs only). */
@@ -61550,8 +61552,17 @@ async function sizeOnDisk(path) {
 		return null;
 	}
 }
-/** What a reset would do. Reads only. */
-async function planImportReset(db, scope) {
+/**
+* Whether reading the file again would lose part of what is stored as read: the importer skips the backfill of a file that is
+* above the limit, unless the head and the tail window cover it. A file that was skipped already, or whose head was never
+* read, has nothing of that to lose.
+*/
+function wouldSkipBackfill(file, size, limits) {
+	if (file.usageState === "skipped_backfill" || file.headEnd === 0) return false;
+	return size > Math.max(limits.backfillMaxBytes, limits.tailWindowBytes);
+}
+/** What a reset would do with the import settings the next start has. Reads only. */
+async function planImportReset(db, scope, limits) {
 	const tracked = new TranscriptFilesRepo(db).listByStates(scope, [
 		"active",
 		"missing",
@@ -61561,9 +61572,11 @@ async function planImportReset(db, scope) {
 	const fileIds = [];
 	let bytes = 0;
 	let missing = 0;
+	let tooLarge = 0;
 	for (const file of tracked) {
 		const size = await sizeOnDisk(file.path);
 		if (size === null) missing += 1;
+		else if (wouldSkipBackfill(file, size, limits)) tooLarge += 1;
 		else {
 			fileIds.push(file.id);
 			bytes += size;
@@ -61574,6 +61587,7 @@ async function planImportReset(db, scope) {
 		fileIds,
 		bytes,
 		missing,
+		tooLarge,
 		lostRecords
 	};
 }
@@ -62080,8 +62094,8 @@ async function withDatabase(ctx, ws, instance, mode, deps, fn) {
 /**
 * `ops.instanceUpgrade.reimportDb` (`mcs db reimport`, 01 5.4, CAW-158): for records that an earlier write lost (CAW-146). The
 * import cursors of the transcript files on disk go back to the start, so the next `start` reads them again; what is stored
-* stays and is not doubled. The instance must be stopped. A `manual` backup of the database is made first. Without `--yes`
-* it prints the plan.
+* stays and is not doubled. A file that a second read would not take in full (above `import.backfillMaxBytes`) is left as it
+* is. The instance must be stopped. A `manual` backup of the database is made first. Without `--yes` it prints the plan.
 */
 async function reimportDb(ctx, input, deps = {}) {
 	const ws = await openWorkspace(ctx, input.task);
@@ -62093,6 +62107,7 @@ async function reimportDb(ctx, input, deps = {}) {
 			files: 0,
 			bytes: 0,
 			missing: 0,
+			tooLarge: 0,
 			lostRecords: 0,
 			backup: null
 		};
@@ -62106,9 +62121,16 @@ async function reimportDb(ctx, input, deps = {}) {
 			files: plan.fileIds.length,
 			bytes: plan.bytes,
 			missing: plan.missing,
+			tooLarge: plan.tooLarge,
 			lostRecords: plan.lostRecords
 		});
-		const plan = await withDatabase(ctx, ws, instance, "readonly", deps, (db) => planImportReset(db, { instanceId: instance.instanceId }));
+		const limits = importSettingsOf(await resolveConfig({
+			workspace: ws,
+			env: ctx.env,
+			cli: {},
+			skillDir: ctx.skillDir
+		}));
+		const plan = await withDatabase(ctx, ws, instance, "readonly", deps, (db) => planImportReset(db, { instanceId: instance.instanceId }, limits));
 		if (!apply) return {
 			...counted(plan),
 			outcome: "dry-run"
@@ -62142,10 +62164,15 @@ async function reimportDb(ctx, input, deps = {}) {
 /** The text of `db reimport`. */
 function reimportLines(result) {
 	const size = `${String(result.files)} transcript file(s), ${humanBytes(result.bytes)}`;
-	const facts = [`  not on disk, left as they are: ${String(result.missing)}`, `  records the monitor could not store (PERSIST_FAILED in the error list): ${String(result.lostRecords)}`];
+	const facts = [
+		`  not on disk, left as they are: ${String(result.missing)}`,
+		`  above import.backfillMaxBytes, left as they are: ${String(result.tooLarge)}`,
+		...result.tooLarge > 0 ? ["    a second read would skip their middle; to include them, set that limit above their size"] : [],
+		`  records the monitor could not store (PERSIST_FAILED in the error list): ${String(result.lostRecords)}`
+	];
 	switch (result.outcome) {
 		case "no-database": return [`task '${result.task}' has no database; there is nothing to import again`];
-		case "nothing": return [`task '${result.task}' has no transcript file on disk to read again; nothing was changed`, ...facts];
+		case "nothing": return [`task '${result.task}' has no transcript file to read again; nothing was changed`, ...facts];
 		case "dry-run": return [
 			`task '${result.task}': db reimport plan (dry run, nothing written)`,
 			`  read again from the start: ${size}`,
@@ -62169,10 +62196,12 @@ var SEMVER_RE, mutexOptions$1;
 var init_instance_upgrade = __esmMin((() => {
 	init_src$1();
 	init_writer$1();
+	init_resolve();
 	init_driver();
 	init_migrations$1();
 	init_open$2();
 	init_reimport();
+	init_service$4();
 	init_backup$2();
 	init_adopt();
 	init_fsio();
