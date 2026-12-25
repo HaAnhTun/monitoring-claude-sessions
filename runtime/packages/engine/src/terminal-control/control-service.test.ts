@@ -334,14 +334,16 @@ describe('TC-AUDSEC-44 a child that cannot be held is not started (AUDSEC-F13)',
   const OFF = '{"permissions":{"defaultMode":"manual"},"disableAllHooks":true}';
   const hooksDisabled = refusal('spawn_launch_unsafe', 'hooks_disabled');
 
-  it.each<[string, (claudeHome: string) => string]>([
-    ['the user file', (claudeHome) => path.join(claudeHome, 'settings.json')],
-    ['the project file', () => path.join(FOLDER, '.claude', 'settings.json')],
-    ['the local file', () => path.join(FOLDER, '.claude', 'settings.local.json')],
-  ])('refuses the spawn when %s turns hooks off, and the tick takes it', async (_what, fileOf) => {
+  // The third column: whether the dialog offers the tick. It judges the flags and the user file, not the files of a folder.
+  it.each<[string, (claudeHome: string) => string, boolean]>([
+    ['the user file', (claudeHome) => path.join(claudeHome, 'settings.json'), true],
+    ['the project file', () => path.join(FOLDER, '.claude', 'settings.json'), false],
+    ['the local file', () => path.join(FOLDER, '.claude', 'settings.local.json'), false],
+  ])('refuses the spawn when %s turns hooks off, and the tick takes it', async (_what, fileOf, offered) => {
     const r = rig();
     r.settings.set(fileOf(r.claudeHome), OFF);
     const { agent } = await r.granted();
+    expect(r.plane.view().launchUnprompted).toBe(offered);
     await expect(r.run(agent.spawn({}))).rejects.toEqual(hooksDisabled);
     expect(r.terminals.created).toEqual([]);
     expect(r.plane.view().grants[0]?.used).toMatchObject({ children: 0, live: 0 });
@@ -353,6 +355,8 @@ describe('TC-AUDSEC-44 a child that cannot be held is not started (AUDSEC-F13)',
   it.each(['--safe-mode', '--bare'])('refuses the spawn under the launch flag %s', async (flag) => {
     const r = rig({ args: [flag] });
     const { agent } = await r.granted();
+    expect(r.plane.view().launchUnprompted).toBe(true);
+    await expect(r.run(agent.whoami())).resolves.toMatchObject({ launchUnprompted: true });
     await expect(r.run(agent.spawn({}))).rejects.toEqual(hooksDisabled);
     expect(r.terminals.created).toEqual([]);
   });

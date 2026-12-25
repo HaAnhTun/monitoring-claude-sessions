@@ -18,7 +18,7 @@ export interface CreateGrantDialogProps {
   folders: readonly { key: string; name: string; path: string | null; canStart: boolean }[];
   /** The running terminals a grant can name. */
   sessions: readonly string[];
-  /** New sessions would start without permission prompts: only then is there something to allow. */
+  /** New sessions would start without permission prompts, or with hooks off: only then is there something to allow. */
   launchUnprompted: boolean;
   /** Rejects with the `ApiError`, which the dialog says in words. */
   onCreate: (body: ControlCreateGrantBody) => Promise<{ bearer: string }>;

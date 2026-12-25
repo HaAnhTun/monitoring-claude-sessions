@@ -26,7 +26,8 @@ person works in have some.
    (measured: a rule written during a turn let the command of that turn run). The held session is started with `--settings` and one inline `ConfigChange` hook that
    exits 2, so `claude` refuses to apply a file that changed (`HELD_SETTINGS`, `terminal/command.ts`). The value is inline because a file could be rewritten.
 6. Where hooks are off the hold would not work, so such a spawn is refused with `settings: hooks_disabled` unless the person ticked the grant: `disableAllHooks` in the
-   user, project or local file of the folder, or `--bare` or `--safe-mode` in `terminal.args`.
+   user, project or local file of the folder, or `--bare` or `--safe-mode` in `terminal.args`. The grant dialog offers the tick for this too, judged from the launch
+   flags and the user file only.
 
 ## What this does not cover
 
@@ -46,7 +47,8 @@ person works in have some.
   they answer "do not ask again" in a controlled session.
 - In a session that a grant started, a change of a settings file (also the person's own hand edit) takes effect only in a new session, also after a take over. The
   client's own "do not ask again" still works.
-- A person whose settings turn hooks off can spawn with a grant only with the tick.
+- A person whose user file or launch flags turn hooks off can spawn with a grant only with the tick.
+- Where only a project or local file of a granted folder turns hooks off, the dialog does not offer the tick: a grant made in the web UI cannot spawn in that folder.
 - The user file is one for all folders: a change of it refuses every spawn and prompt of every grant made before.
 
 ## Alternatives rejected
@@ -58,5 +60,7 @@ person works in have some.
 
 ## Evidence
 
-`packages/server/test/terminal/security-audit-b.int.test.ts` (TC-AUDSEC-30 to 34), `packages/engine/src/terminal-control/launch-settings.test.ts` (TC-AUDSEC-39). Decisions 5 and 6: TC-AUDSEC-43 and 44, `packages/engine/test/control-plane.int.test.ts`,
-and the live probe `packages/engine/test/spikes/spike-b-prompt.live.test.ts` ([spike results](../design/spike-results.md)).
+`packages/server/test/terminal/security-audit-b.int.test.ts` (TC-AUDSEC-30 to 34), `packages/engine/src/terminal-control/launch-settings.test.ts` (TC-AUDSEC-39).
+Decisions 5 and 6: TC-AUDSEC-43 and 44 in `packages/engine/src/terminal-control/control-service.test.ts` and `packages/server/test/terminal/security-audit-b.int.test.ts`,
+44 also in `packages/engine/src/terminal-control/launch-settings.test.ts`; the launch arguments from end to end in TC-CTL-69
+(`packages/engine/test/control-plane.int.test.ts`); and the live probe `packages/engine/test/spikes/spike-b-prompt.live.test.ts` ([spike results](../design/spike-results.md)).

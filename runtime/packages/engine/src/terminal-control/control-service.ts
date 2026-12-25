@@ -252,7 +252,10 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
   let draining = false;
   let stopped = false;
   let sweeper: ReturnType<ControlTimers['setTimeout']> | null = null;
-  /** New sessions would start without permission prompts, as far as the flags and the user settings say. */
+  /**
+   * New sessions would start without permission prompts, or could not be held to their settings, as far as the flags and the
+   * user settings say: the person has something to tick.
+   */
   let launchUnprompted = true;
 
   function notify(): void {
@@ -344,9 +347,14 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
     return marks.map(([file, mark]) => [file === 'user' ? file : `${key}\n${file}`, mark] as const);
   }
 
+  /** Whether the hook that holds a child to its settings would not run in `folder` (ADR 0137). */
+  async function hooksOffIn(folder: string): Promise<boolean> {
+    return !launchKeepsHooks(config.args) || (await readHooksOff(settingsOf(folder)));
+  }
+
   async function refreshLaunch(): Promise<void> {
     // The Claude home stands for a folder with no project settings of its own.
-    launchUnprompted = (await unpromptedCauses(deps.claudeHome)).length > 0;
+    launchUnprompted = (await unpromptedCauses(deps.claudeHome)).length > 0 || (await hooksOffIn(deps.claudeHome));
   }
 
   async function assertLaunch(grantId: string, folder: string): Promise<void> {
@@ -366,7 +374,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
    * file written while a turn runs would be read: such a child needs the tick of the person.
    */
   async function assertHoldable(folder: string): Promise<void> {
-    if (!launchKeepsHooks(config.args) || (await readHooksOff(settingsOf(folder)))) {
+    if (await hooksOffIn(folder)) {
       throw new ControlError('spawn_launch_unsafe', [{ path: 'settings', issue: 'hooks_disabled' }]);
     }
   }

@@ -165,7 +165,7 @@ const viewShape = {
   /** Sessions a person took back: no grant can use them. */
   takenOver: z.array(TerminalNameSchema).max(MAX_LISTED),
   notes: z.array(ControlNoteSchema).max(MAX_LISTED),
-  /** New sessions would start without permission prompts. */
+  /** New sessions would start without permission prompts, or with hooks off (ADR 0137). */
   launchUnprompted: z.boolean(),
   auditHealthy: z.boolean(),
   /** Sign-in links made since the instance started, so that a person sees one that they did not ask for. */

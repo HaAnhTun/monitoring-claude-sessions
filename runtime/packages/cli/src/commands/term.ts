@@ -41,7 +41,7 @@ export function statusLines(data: TermStatusData): string[] {
     `used: sessions ${String(used.children)}/${String(budgets.maxChildren)} (live ${String(used.live)}/${String(budgets.maxLive)}), prompts ${String(used.prompts)}/${String(budgets.maxPrompts)}`,
   );
   if (!whoami.promptsEnabled) lines.push('typed prompts are not enabled in this build');
-  if (whoami.launchUnprompted) lines.push('new sessions would start without permission prompts');
+  if (whoami.launchUnprompted) lines.push('new sessions would start without permission prompts, or with hooks off');
   return lines;
 }
 

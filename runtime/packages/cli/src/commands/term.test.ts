@@ -134,7 +134,7 @@ describe('TC-CTL-106 the reading commands of term', () => {
     expect(text).toContain('nightly');
     expect(text).toContain('observe, prompt');
     expect(text).toContain('prompts 4/50');
-    expect(text).toContain('without permission prompts');
+    expect(text).toContain('new sessions would start without permission prompts, or with hooks off');
     const off = await run(
       makeCommands(
         ops({ status: () => Promise.resolve({ data: { mode: 'off', grants: 0, whoami: null }, warnings: [] }) }).ops,

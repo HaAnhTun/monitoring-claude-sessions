@@ -241,10 +241,14 @@ app (ADR 0116); no probe below claims otherwise, and TC-SEC-88 pins it.
   a hook written during a turn ran.
 - **Fix:** a child of a grant without the tick is started with a `ConfigChange` hook that refuses every change of a settings file while it runs; the spawn is refused
   where hooks are off. ADR [0137](decisions/0137-settings-written-after-a-grant.md), decisions 5 and 6.
-- **Tests:** TC-AUDSEC-43 and 44, `packages/engine/test/control-plane.int.test.ts`, red before the fix; the live probe of spike B with the real client.
+- **Tests:** TC-AUDSEC-43 and 44 (`packages/engine/src/terminal-control/control-service.test.ts`,
+  `packages/server/test/terminal/security-audit-b.int.test.ts`; 44 also `packages/engine/src/terminal-control/launch-settings.test.ts`), red before the fix; the
+  launch arguments from end to end in TC-CTL-69 (`packages/engine/test/control-plane.int.test.ts`); the live probe of spike B with the real client.
 - **Residual (accepted):** a session that a person started and a grant names is not held, so a rule written during its turn is read; only the next prompt is refused.
   A person who answers "do not ask again" in a held session after a file was written takes that file with the answer. Hooks turned off by managed settings and other
   client versions are not measured.
+- **Limit of the dialog:** it offers the tick when the launch flags or the user file turn hooks off. Where only a project or local file of a granted folder does, a
+  grant made in the web UI cannot spawn there (the spawn is refused; nothing is opened by it).
 
 ### AUDSEC-F14 (low, accepted): an effect before its line
 

@@ -17,7 +17,7 @@ export function buildControlView(o: {
   readonly grants: Pick<GrantStore, 'list' | 'controlled' | 'takenOver'>;
   readonly notes: Pick<NoteStore, 'list'>;
   readonly audit: Pick<ControlAudit, 'healthy' | 'accessCodes'>;
-  /** New sessions would start without permission prompts. */
+  /** New sessions would start without permission prompts, or with hooks off (ADR 0137). */
   readonly launchUnprompted: boolean;
 }): ControlView {
   // The mode first: its fall-back to `off` revokes the grants that the lists below would show.
