@@ -402,7 +402,12 @@ describe('the configuration key table', () => {
     const table = await content(makeRoot(), 'config-keys');
     for (const key of Object.keys(engine.CONFIG_KEY_SUPPORT)) rowOf(table, key);
     expect(rowOf(table, 'port')).toEqual(['`port`', 'integer', '`8765`', '1 to 65535']);
-    expect(rowOf(table, 'window_hours')).toEqual(['`window_hours`', 'number', '`8`', 'more than 0']);
+    expect(rowOf(table, 'window_hours')).toEqual([
+      '`window_hours`',
+      'number',
+      '`8`',
+      'more than 0; a whole number 1 to 8760 unless `import.lookbackHours` is set',
+    ]);
     expect(rowOf(table, 'ui.theme')[3]).toBe('one of `auto`, `light`, `dark`');
     expect(rowOf(table, 'server.portScan')).toEqual(['`server.portScan`', 'integer', '`19`', '0 to 99']);
     expect(rowOf(table, 'logLevel')[3]).toBe('one of `error`, `warn`, `info`, `debug`');
@@ -411,6 +416,38 @@ describe('the configuration key table', () => {
       'number or null',
       '`120` (from `active_seconds`)',
       'more than 0, at most 86400',
+    ]);
+  });
+
+  it('states the bounds that a monitor key gets from the runtime key it fills, fractions included', async () => {
+    const table = await content(makeRoot(), 'config-keys');
+    const range = (key: string): string => rowOf(table, key)[3]!;
+    expect(range('limits.event_window_mb')).toBe('1 to 4096 unless `import.tailWindowBytes` is set');
+    expect(range('limits.usage_max_mb')).toBe('0 to 65536 unless `import.backfillMaxBytes` is set');
+    for (const [key, derived] of [
+      ['active_seconds', 'lifecycle.activeSeconds'],
+      ['pending_tool_grace_seconds', 'lifecycle.pendingToolGraceSeconds'],
+    ]) {
+      expect(range(key!)).toBe(`more than 0, at most 86400 unless \`${derived!}\` is set`);
+    }
+
+    // the stated bounds are the ones the schema of the filled key enforces, and only `window_hours` needs a whole number
+    const accepts = (section: string, key: string, value: number): boolean =>
+      shared.RuntimeOverridesSchema.safeParse({ schema_version: 1, [section]: { [key]: value } }).success;
+    expect([0.5, 1, 1.5, 8760, 8761].map((v) => accepts('import', 'lookbackHours', v))).toEqual([
+      false,
+      true,
+      false,
+      true,
+      false,
+    ]);
+    const mib = 1_048_576;
+    expect([0.5, 1, 1.5, 4096, 4097].map((v) => accepts('import', 'tailWindowBytes', Math.floor(v * mib)))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
     ]);
   });
 

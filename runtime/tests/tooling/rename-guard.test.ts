@@ -127,6 +127,7 @@ export const ALLOWED: readonly Allowed[] = [
   row(`skills/claude-agent-workspace/${ALIAS_FILE}`, ALIAS_FILE, 1, ALIAS),
   row('runtime/scripts/plugin-flow.mjs', ALIAS_FILE, 1, 'an installed plugin must hold the alias launcher too'),
   row('docs/adr-index.md', ALIAS_FILE, 1, 'the title of a historic decision record, generated from it'),
+  row('docs/install.md', SKILL, 2, 'the repository address in the two marketplace commands, as in plugin.json'),
   row('docs/troubleshooting.md', SKILL, 1, TROUBLE),
   row('docs/troubleshooting.md', PLUGIN, 2, TROUBLE),
   row('skills/claude-agent-workspace/reference/troubleshooting.md', SKILL, 1, TROUBLE),

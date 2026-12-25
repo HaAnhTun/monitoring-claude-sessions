@@ -241,6 +241,29 @@ function monitorTypeAndRange(key, schema) {
   return ['string', NONE];
 }
 
+const MIB = 1024 * 1024;
+
+const nodeOf = (json, key) => key.split('.').reduce((parent, part) => parent?.properties?.[part], json);
+
+/**
+ * The range of a key of `config.json`. A key that fills a key of `runtime.json` (`R_DERIVED_DEFAULTS`) is held to the
+ * bounds of that key, in its own unit, as long as that key is not set itself.
+ */
+function filledRange(key, range, derivedDefaults, json) {
+  const [target, derived] = Object.entries(derivedDefaults).find(([, entry]) => entry.from === key) ?? [];
+  if (target === undefined) return range;
+  const node = nodeOf(json, target);
+  const real = node.anyOf?.find((option) => option.type !== 'null') ?? node;
+  const unit = derived.map === 'identity' ? 1 : MIB;
+  const limits = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum']
+    .filter((name) => real[name] !== undefined && Math.abs(real[name]) !== Number.MAX_SAFE_INTEGER)
+    .map((name) => [name, real[name] / unit]);
+  const whole = unit === 1 && real.type === 'integer' ? 'a whole number ' : '';
+  const filled = `${whole}${numberRange(Object.fromEntries(limits))}`;
+  const own = range === NONE || filled.startsWith(range) ? '' : `${range}; `;
+  return `${own}${filled} unless ${code(target)} is set`;
+}
+
 function valueAt(object, key) {
   return key.split('.').reduce((value, part) => value?.[part], object);
 }
@@ -252,18 +275,21 @@ function allKeys({ shared, engine }) {
 
 async function configKeys({ root, shared, engine }) {
   const defaults = JSON.parse(readFileSync(join(root, ...SKILL_DIR.split('/'), 'config', 'defaults.json'), 'utf8'));
-  const monitor = sortedBy(Object.entries(engine.CONFIG_KEY_SUPPORT), ([key]) => key).map(([key, support]) => {
-    const value = valueAt(defaults, key);
-    return [
-      support.status === 'unsupported' ? `${code(key)} (no effect)` : code(key),
-      ...withDefault(monitorTypeAndRange(key, engine.LegacyConfigFileSchema), value === undefined ? NONE : value),
-    ];
-  });
-
   const { z } = await import('zod');
   const json = z.toJSONSchema(shared.RuntimeOverridesSchema, { target: 'draft-2020-12', io: 'input' });
+  const monitor = sortedBy(Object.entries(engine.CONFIG_KEY_SUPPORT), ([key]) => key).map(([key, support]) => {
+    const value = valueAt(defaults, key);
+    const [type, range] = monitorTypeAndRange(key, engine.LegacyConfigFileSchema);
+    return [
+      support.status === 'unsupported' ? `${code(key)} (no effect)` : code(key),
+      ...withDefault(
+        [type, filledRange(key, range, shared.R_DERIVED_DEFAULTS, json)],
+        value === undefined ? NONE : value,
+      ),
+    ];
+  });
   const runtime = sortedBy(shared.R_KEY_CATALOGUE, (entry) => entry.key).map((entry) => {
-    const node = entry.key.split('.').reduce((parent, part) => parent?.properties?.[part], json);
+    const node = nodeOf(json, entry.key);
     if (node === undefined) throw new Error(`runtime key ${entry.key} has no schema in RuntimeOverridesSchema`);
     const [type, range] = typeAndRange(node);
     const derived = shared.R_DERIVED_DEFAULTS[entry.key];

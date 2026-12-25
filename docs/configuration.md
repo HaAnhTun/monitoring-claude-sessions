@@ -1,6 +1,12 @@
 # Configuration
 
-The same text, without the generated tables, ships to agents as `skills/claude-agent-workspace/reference/configuration.md`;
+Every setting of the app and of a monitor task: where it lives, how to change it, what is accepted and what is refused.
+
+Applies to: 4.x
+
+Read next: [cli.md](cli.md), [operations.md](operations.md), [troubleshooting.md](troubleshooting.md)
+
+A shorter text, without the generated tables, ships to agents as `skills/claude-agent-workspace/reference/configuration.md`;
 keep both in step (a test fails when the reference states a table row that this page does not).
 
 The configuration of a task lives in its workspace, `<repo>/.claude/monitor/tasks/<slug>/`. Change it with
@@ -19,18 +25,37 @@ Merge rule: the dictionaries `panels`, `ui`, `poll` and `limits` merge key by ke
 `session_rules`) is replaced as a whole. Keys that start with `_` are comments and are ignored. `inspect` shows, for each key,
 whether it is a default or comes from the task.
 
+## Changing a setting
+
+A task is changed with `configure`; the app with `config set` (seven keys) or `configure --user`.
+
+```bash
+caw inspect --task <slug>                                                      # the effective value and its source
+caw configure --task <slug> --set window_hours=24 --reason "why" --dry-run     # what would change
+caw configure --task <slug> --set window_hours=24 --reason "why"
+caw configure --task <slug> --unset window_hours --reason "back to the default"
+caw check --task <slug>
+caw restart --task <slug>
+```
+
+`--set` takes a dotted key and a JSON value (a value that is not JSON is taken as text), both `--set` and `--unset` may be
+repeated. The whole result is validated before anything is written: an unknown key, a value out of range or a bad pattern
+rejects the call and writes nothing. The write is atomic, and each change adds an entry to `audit/changes.md` of the workspace
+(time, what changed from what to what, the reason, the files, the outcome). `--decision TEXT` or `decide` adds a record to
+`audit/decisions.md`. The output says `restart_needed: true` when a monitor runs with the old values.
+
 ## Workspace files
 
-| File | Content |
-|---|---|
-| `task.json` | identity: `schema_version`, `id` (= slug), `name`, `description`, `created`, `repo` (relative to the folder), `links` |
-| `config.json` | monitor key overrides, `schema_version` 1 |
-| `runtime.json` | optional runtime section overrides, `schema_version` 1 |
-| `instance.json` | the instance identity used by the runtime |
-| `state.json` | exists while the monitor runs (pid, URL, port); never copy or commit it |
-| `audit/changes.md`, `audit/decisions.md` | append-only audit trail and decisions |
-| `data/` | the SQLite metadata database (`monitor.db`) and backups |
-| `logs/` | the runtime's own logs (`boot.log`, `runtime.log`) |
+| File                                     | Content                                                                                                               |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `task.json`                              | identity: `schema_version`, `id` (= slug), `name`, `description`, `created`, `repo` (relative to the folder), `links` |
+| `config.json`                            | monitor key overrides, `schema_version` 1                                                                             |
+| `runtime.json`                           | optional runtime section overrides, `schema_version` 1                                                                |
+| `instance.json`                          | the instance identity used by the runtime                                                                             |
+| `state.json`                             | exists while the monitor runs (pid, URL, port); never copy or commit it                                               |
+| `audit/changes.md`, `audit/decisions.md` | append-only audit trail and decisions                                                                                 |
+| `data/`                                  | the SQLite metadata database (`monitor.db`) and backups                                                               |
+| `logs/`                                  | the runtime's own logs (`boot.log`, `runtime.log`)                                                                    |
 
 Slugs match `[a-z0-9][a-z0-9-]{0,47}`. `init` on an existing slug reuses it and overwrites nothing.
 
@@ -43,26 +68,26 @@ folder of the Claude home (`projects.scope` is `auto`, which is `all` there). Ch
 
 ## Monitor keys (`config.json`)
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `schema_version` | int | 1 | required; other values are refused |
-| `title` | string | "Claude Agent Workspace" | page title |
-| `port` | int | 8765 | first port to try; the next free one (up to `server.portScan` above it) is used when busy |
-| `repo` | path | `.` | repository root |
-| `transcripts_dir` | `auto` or path | `auto` | Claude Code project folder of the repository; `auto` derives it from the repository path (under `CLAUDE_CONFIG_DIR` or `~/.claude`) |
-| `window_hours` | number | 8 | only sessions written within this window are listed |
-| `active_seconds` | number | 120 | written within this: `RUNNING` |
-| `pending_tool_grace_seconds` | number | 900 | a tool call without a result for longer than this: `UNKNOWN` |
-| `include_unmatched` | bool | false | also list sessions that no rule matched |
-| `session_rules` | list | `[]` | `{match, label, scope?}`, see below; the first match wins |
-| `session_ids` | list | `[]` | session ids that are always listed (even outside the window) |
-| `panels` | dict of bool | machine, git, logs on | `machine git logs ledger chain_log attempts` |
-| `live_log_globs`, `chain_log`, `ledger`, `stop_file` | | empty | extra files, relative to `repo` |
-| `attempts` | dict or null | null | `{label_prefix, time_format, start, end}`: the attempts table of `chain_log` (validated and read: a finished attempt is external evidence of completion) |
-| `watched_processes`, `docker` | | | contents of the machine panel |
-| `ui` | dict | | `theme` (`auto`, `light`, `dark`), `density` (`comfortable`, `compact`), `newest_first`, `show_tools`, `show_thinking`, `show_prompts` |
-| `poll` | dict (ms) | | `events_ms sessions_ms machine_ms logs_ms overview_ms attempts_ms stale_after_ms` |
-| `limits` | dict | | `event_window_mb max_events text_chars usage_scan_budget_ms usage_max_mb` |
+| Key                                                  | Type           | Default                  | Meaning                                                                                                                                                  |
+| ---------------------------------------------------- | -------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema_version`                                     | int            | 1                        | required; other values are refused                                                                                                                       |
+| `title`                                              | string         | "Claude Agent Workspace" | page title                                                                                                                                               |
+| `port`                                               | int            | 8765                     | first port to try; the next free one (up to `server.portScan` above it) is used when busy                                                                |
+| `repo`                                               | path           | `.`                      | repository root                                                                                                                                          |
+| `transcripts_dir`                                    | `auto` or path | `auto`                   | Claude Code project folder of the repository; `auto` derives it from the repository path (under `CLAUDE_CONFIG_DIR` or `~/.claude`)                      |
+| `window_hours`                                       | number         | 8                        | only sessions written within this window are listed                                                                                                      |
+| `active_seconds`                                     | number         | 120                      | written within this: `RUNNING`                                                                                                                           |
+| `pending_tool_grace_seconds`                         | number         | 900                      | a tool call without a result for longer than this: `UNKNOWN`                                                                                             |
+| `include_unmatched`                                  | bool           | false                    | also list sessions that no rule matched                                                                                                                  |
+| `session_rules`                                      | list           | `[]`                     | `{match, label, scope?}`, see below; the first match wins                                                                                                |
+| `session_ids`                                        | list           | `[]`                     | session ids that are always listed (even outside the window)                                                                                             |
+| `panels`                                             | dict of bool   | machine, git, logs on    | `machine git logs ledger chain_log attempts`                                                                                                             |
+| `live_log_globs`, `chain_log`, `ledger`, `stop_file` |                | empty                    | extra files, relative to `repo`                                                                                                                          |
+| `attempts`                                           | dict or null   | null                     | `{label_prefix, time_format, start, end}`: the attempts table of `chain_log` (validated and read: a finished attempt is external evidence of completion) |
+| `watched_processes`, `docker`                        |                |                          | contents of the machine panel                                                                                                                            |
+| `ui`                                                 | dict           |                          | `theme` (`auto`, `light`, `dark`), `density` (`comfortable`, `compact`), `newest_first`, `show_tools`, `show_thinking`, `show_prompts`                   |
+| `poll`                                               | dict (ms)      |                          | `events_ms sessions_ms machine_ms logs_ms overview_ms attempts_ms stale_after_ms`                                                                        |
+| `limits`                                             | dict           |                          | `event_window_mb max_events text_chars usage_scan_budget_ms usage_max_mb`                                                                                |
 
 The panel keys (`panels`, `live_log_globs`, `ledger`, `stop_file`, `watched_processes`, `docker`) drive the panels of the
 Overview (git, machine, logs, ledger, chain log, attempts); a source that cannot be read is shown with its own status
@@ -73,42 +98,47 @@ evidence that completes a session, next to a finished daemon job.
 
 `configure` sets them with dotted keys, for example `--set server.portScan=5`. The most useful ones:
 
-| Key | Default | Meaning |
-|---|---|---|
-| `logLevel` | `info` | `error`, `warn`, `info` or `debug` |
-| `server.portScan` | 19 | how many ports above `port` are tried |
-| `server.requestTimeoutMs` | 30000 | request timeout |
-| `process.startTimeoutMs` | 20000 | how long `start` waits for a healthy server |
-| `process.stopTimeoutMs` | 10000 | how long `stop` waits for the server to exit |
-| `lifecycle.subagentActiveSeconds` | 60 | a subagent written within this counts as active |
-| `lifecycle.staleAfterSeconds` | 1800 | quiet longer than this: stale |
-| `lifecycle.jobsPollMs` | 15000 | how often daemon job files are read |
-| `terminal.command` | `claude` | program of every terminal session: a name on PATH or an absolute path (no quotes, 1 to 260 characters) |
-| `terminal.args` | `[]` | extra arguments in front of `--resume` (at most 32), passed one by one and never through a shell |
-| `terminal.envKeep` | `[]` | names of the stripped child environment that are kept, for example `CLAUDE_CODE_USE_BEDROCK` (at most 32); see [Set in every terminal session](#set-in-every-terminal-session-not-read-by-the-app) |
-| `terminal.maxSessions` | 8 | terminal sessions at once (1 to 64); a new one over the limit is refused |
-| `terminal.replayBytes` | 1048576 | replay buffer of one session, 64 KiB to 16 MiB |
-| `terminal.maxInputBytes` | 262144 | largest single input to a terminal, 1 KiB to 256 KiB (the maximum is also the limit of the terminal socket) |
-| `terminal.startTimeoutMs` | 10000 | how long to wait for a terminal child to start (1000 to 60000) |
-| `terminal.killTimeoutMs` | 3000 | how long to wait for an exit after a kill before the whole process tree is killed (500 to 30000) |
-| `terminal.conptyDll` | `false` | use the `conpty.dll` and `OpenConsole.exe` that ship with the terminal package |
-| `terminal.restore` | `ask` | `ask` keeps a list of the open conversations (folder and Claude session id, never output or prompts) to offer them for resume after a restart; `off` records and offers nothing. Nothing is ever started by itself |
-| `terminal.restoreSpacingMs` | 400 | the pause between two restores of one run, in milliseconds (0 to 5000) |
-| `app.name` | `Claude Agent Workspace` | name in the page header and title (1 to 80 characters) |
-| `app.openAppWindow` | `false` | open an Edge or Chrome app window instead of a tab of the default browser |
-| `projects.scope` | `auto` | `repo` reads one repository, `all` every project folder of the Claude home, `auto` is `all` on the user instance and `repo` on a task instance |
-| `projects.fullSweepIntervalMs` | 60000 | full sweep of every project folder, scope `all` (5000 to 3600000) |
-| `projects.coldStatIntervalMs` | 10000 | how often files without growth for five minutes are checked, scope `all` |
-| `projects.catalogIntervalMs` | 30000 | refresh of the folder catalogue |
-| `projects.daMemoryDir` | `null` | folder of the DA memory files; `null` is `.claude/memory` under the home folder |
-| `projects.daCacheMs` | 3000 | how long one read of the DA memory is reused |
-| `projects.userFoldersMax` | 200 | most folders a person may add by hand (1 to 1000) |
-| `projects.linkPollMs` | 250 | registry poll of the terminal-to-session link while a terminal is young |
-| `projects.linkSlowPollMs` | 2000 | poll after the fast window and for linked terminals |
-| `projects.linkFastWindowMs` | 30000 | length of the fast poll window; the database fallback starts after it |
-| `projects.linkStartToleranceMs` | 2000 | a registry entry may start this much before the spawn time and still count as the new session |
+| Key                               | Default                  | Meaning                                                                                                                                                                                                            |
+| --------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `logLevel`                        | `info`                   | `error`, `warn`, `info` or `debug`                                                                                                                                                                                 |
+| `server.portScan`                 | 19                       | how many ports above `port` are tried                                                                                                                                                                              |
+| `server.requestTimeoutMs`         | 30000                    | request timeout                                                                                                                                                                                                    |
+| `process.startTimeoutMs`          | 20000                    | how long `start` waits for a healthy server                                                                                                                                                                        |
+| `process.stopTimeoutMs`           | 10000                    | how long `stop` waits for the server to exit                                                                                                                                                                       |
+| `lifecycle.subagentActiveSeconds` | 60                       | a subagent written within this counts as active                                                                                                                                                                    |
+| `lifecycle.staleAfterSeconds`     | 1800                     | quiet longer than this: stale                                                                                                                                                                                      |
+| `lifecycle.jobsPollMs`            | 15000                    | how often daemon job files are read                                                                                                                                                                                |
+| `terminal.command`                | `claude`                 | program of every terminal session: a name on PATH or an absolute path (no quotes, 1 to 260 characters)                                                                                                             |
+| `terminal.args`                   | `[]`                     | extra arguments in front of `--resume` (at most 32), passed one by one and never through a shell                                                                                                                   |
+| `terminal.envKeep`                | `[]`                     | names of the stripped child environment that are kept, for example `CLAUDE_CODE_USE_BEDROCK` (at most 32); see [Set in every terminal session](#set-in-every-terminal-session-not-read-by-the-app)                 |
+| `terminal.maxSessions`            | 8                        | terminal sessions at once (1 to 64); a new one over the limit is refused                                                                                                                                           |
+| `terminal.replayBytes`            | 1048576                  | replay buffer of one session, 64 KiB to 16 MiB                                                                                                                                                                     |
+| `terminal.maxInputBytes`          | 262144                   | largest single input to a terminal, 1 KiB to 256 KiB (the maximum is also the limit of the terminal socket)                                                                                                        |
+| `terminal.startTimeoutMs`         | 10000                    | how long to wait for a terminal child to start (1000 to 60000)                                                                                                                                                     |
+| `terminal.killTimeoutMs`          | 3000                     | how long to wait for an exit after a kill before the whole process tree is killed (500 to 30000)                                                                                                                   |
+| `terminal.conptyDll`              | `false`                  | use the `conpty.dll` and `OpenConsole.exe` that ship with the terminal package                                                                                                                                     |
+| `terminal.restore`                | `ask`                    | `ask` keeps a list of the open conversations (folder and Claude session id, never output or prompts) to offer them for resume after a restart; `off` records and offers nothing. Nothing is ever started by itself |
+| `terminal.restoreSpacingMs`       | 400                      | the pause between two restores of one run, in milliseconds (0 to 5000)                                                                                                                                             |
+| `app.name`                        | `Claude Agent Workspace` | name in the page header and title (1 to 80 characters)                                                                                                                                                             |
+| `app.openAppWindow`               | `false`                  | open an Edge or Chrome app window instead of a tab of the default browser                                                                                                                                          |
+| `projects.scope`                  | `auto`                   | `repo` reads one repository, `all` every project folder of the Claude home, `auto` is `all` on the user instance and `repo` on a task instance                                                                     |
+| `projects.fullSweepIntervalMs`    | 60000                    | full sweep of every project folder, scope `all` (5000 to 3600000)                                                                                                                                                  |
+| `projects.coldStatIntervalMs`     | 10000                    | how often files without growth for five minutes are checked, scope `all`                                                                                                                                           |
+| `projects.catalogIntervalMs`      | 30000                    | refresh of the folder catalogue                                                                                                                                                                                    |
+| `projects.daMemoryDir`            | `null`                   | folder of the DA memory files; `null` is `.claude/memory` under the home folder                                                                                                                                    |
+| `projects.daCacheMs`              | 3000                     | how long one read of the DA memory is reused                                                                                                                                                                       |
+| `projects.userFoldersMax`         | 200                      | most folders a person may add by hand (1 to 1000)                                                                                                                                                                  |
+| `projects.linkPollMs`             | 250                      | registry poll of the terminal-to-session link while a terminal is young                                                                                                                                            |
+| `projects.linkSlowPollMs`         | 2000                     | poll after the fast window and for linked terminals                                                                                                                                                                |
+| `projects.linkFastWindowMs`       | 30000                    | length of the fast poll window; the database fallback starts after it                                                                                                                                              |
+| `projects.linkStartToleranceMs`   | 2000                     | a registry entry may start this much before the spawn time and still count as the new session                                                                                                                      |
 
 Unknown keys and values out of range are refused, and nothing is written.
+
+A monitor key that fills a runtime key is held to the bounds of that key until you set the runtime key itself:
+`window_hours` must then be a whole number from 1 to 8760 (a fraction such as 0.5 is refused unless `import.lookbackHours`
+is set), and `limits.event_window_mb` lies between 1 and 4096, fractions included (below 1 it is refused unless
+`import.tailWindowBytes` is set). The Range column below states these bounds.
 
 The `terminal`, `app` and `projects` sections belong to the user-wide workspace instance; a task instance never reads them. A change needs a restart of the instance.
 Agent control has no configuration key: it is off at every start, and only a person in the app window turns it on and sets what a grant may do
@@ -132,58 +162,58 @@ Generated from the code by `npm run docs:gen` (run it after a key changes).
 
 Keys of `config.json`:
 
-| Key                                       | Type                                                                    | Default                                                                                                                               | Range                           |
-| ----------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `active_seconds`                          | number                                                                  | `120`                                                                                                                                 | more than 0                     |
-| `attempts`                                | null or {start, end, ...}                                               | `null`                                                                                                                                | -                               |
-| `attempts.end`                            | string                                                                  | -                                                                                                                                     | -                               |
-| `attempts.label_prefix`                   | string                                                                  | -                                                                                                                                     | -                               |
-| `attempts.start`                          | string                                                                  | -                                                                                                                                     | -                               |
-| `attempts.time_format`                    | string                                                                  | -                                                                                                                                     | -                               |
-| `chain_log`                               | string or null                                                          | `null`                                                                                                                                | -                               |
-| `docker`                                  | boolean                                                                 | `true`                                                                                                                                | -                               |
-| `include_unmatched`                       | boolean                                                                 | `false`                                                                                                                               | -                               |
-| `ledger`                                  | string or null                                                          | `null`                                                                                                                                | -                               |
-| `limits`                                  | object of numbers                                                       | `{"event_window_mb":8,"max_events":20000,"text_chars":6000,"usage_scan_budget_ms":1500,"usage_max_mb":512}`                           | -                               |
-| `limits.event_window_mb`                  | number                                                                  | `8`                                                                                                                                   | -                               |
-| `limits.max_events` (no effect)           | number                                                                  | `20000`                                                                                                                               | -                               |
-| `limits.text_chars`                       | number                                                                  | `6000`                                                                                                                                | -                               |
-| `limits.usage_max_mb`                     | number                                                                  | `512`                                                                                                                                 | -                               |
-| `limits.usage_scan_budget_ms` (no effect) | number                                                                  | `1500`                                                                                                                                | -                               |
-| `live_log_globs`                          | list of strings                                                         | `[]`                                                                                                                                  | -                               |
-| `panels`                                  | object of booleans                                                      | `{"machine":true,"git":true,"logs":true,"ledger":false,"chain_log":false,"attempts":false}`                                           | -                               |
-| `panels.attempts`                         | boolean                                                                 | `false`                                                                                                                               | -                               |
-| `panels.chain_log`                        | boolean                                                                 | `false`                                                                                                                               | -                               |
-| `panels.git`                              | boolean                                                                 | `true`                                                                                                                                | -                               |
-| `panels.ledger`                           | boolean                                                                 | `false`                                                                                                                               | -                               |
-| `panels.logs`                             | boolean                                                                 | `true`                                                                                                                                | -                               |
-| `panels.machine`                          | boolean                                                                 | `true`                                                                                                                                | -                               |
-| `pending_tool_grace_seconds`              | number                                                                  | `900`                                                                                                                                 | more than 0                     |
-| `poll`                                    | object of numbers (milliseconds)                                        | `{"events_ms":1500,"sessions_ms":6000,"machine_ms":2000,"logs_ms":3000,"overview_ms":5000,"attempts_ms":6000,"stale_after_ms":15000}` | -                               |
-| `poll.attempts_ms`                        | number                                                                  | `6000`                                                                                                                                | -                               |
-| `poll.events_ms`                          | number                                                                  | `1500`                                                                                                                                | -                               |
-| `poll.logs_ms`                            | number                                                                  | `3000`                                                                                                                                | -                               |
-| `poll.machine_ms`                         | number                                                                  | `2000`                                                                                                                                | -                               |
-| `poll.overview_ms`                        | number                                                                  | `5000`                                                                                                                                | -                               |
-| `poll.sessions_ms`                        | number                                                                  | `6000`                                                                                                                                | -                               |
-| `poll.stale_after_ms`                     | number                                                                  | `15000`                                                                                                                               | -                               |
-| `port`                                    | integer                                                                 | `8765`                                                                                                                                | 1 to 65535                      |
-| `repo`                                    | string path                                                             | `"."`                                                                                                                                 | -                               |
-| `schema_version`                          | integer                                                                 | `1`                                                                                                                                   | -                               |
-| `session_ids`                             | list of session id strings                                              | `[]`                                                                                                                                  | -                               |
-| `session_rules`                           | list of {match, label, scope?}                                          | `[]`                                                                                                                                  | -                               |
-| `stop_file`                               | string or null                                                          | `null`                                                                                                                                | -                               |
-| `title`                                   | non-empty string                                                        | `"Claude Agent Workspace"`                                                                                                            | -                               |
-| `transcripts_dir`                         | 'auto' or a path                                                        | `"auto"`                                                                                                                              | -                               |
-| `ui`                                      | object: theme auto\|light\|dark, density comfortable\|compact, booleans | `{"theme":"auto","density":"comfortable","newest_first":true,"show_tools":true,"show_thinking":false,"show_prompts":false}`           | -                               |
-| `ui.density`                              | string                                                                  | `"comfortable"`                                                                                                                       | one of `comfortable`, `compact` |
-| `ui.newest_first`                         | boolean                                                                 | `true`                                                                                                                                | -                               |
-| `ui.show_prompts`                         | boolean                                                                 | `false`                                                                                                                               | -                               |
-| `ui.show_thinking`                        | boolean                                                                 | `false`                                                                                                                               | -                               |
-| `ui.show_tools`                           | boolean                                                                 | `true`                                                                                                                                | -                               |
-| `ui.theme`                                | string                                                                  | `"auto"`                                                                                                                              | one of `auto`, `light`, `dark`  |
-| `watched_processes`                       | list of strings                                                         | `["claude.exe","java.exe","node.exe","python.exe","docker.exe","com.docker.backend.exe","vmmemWSL","chrome.exe","Code.exe"]`          | -                               |
-| `window_hours`                            | number                                                                  | `8`                                                                                                                                   | more than 0                     |
+| Key                                       | Type                                                                    | Default                                                                                                                               | Range                                                                        |
+| ----------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `active_seconds`                          | number                                                                  | `120`                                                                                                                                 | more than 0, at most 86400 unless `lifecycle.activeSeconds` is set           |
+| `attempts`                                | null or {start, end, ...}                                               | `null`                                                                                                                                | -                                                                            |
+| `attempts.end`                            | string                                                                  | -                                                                                                                                     | -                                                                            |
+| `attempts.label_prefix`                   | string                                                                  | -                                                                                                                                     | -                                                                            |
+| `attempts.start`                          | string                                                                  | -                                                                                                                                     | -                                                                            |
+| `attempts.time_format`                    | string                                                                  | -                                                                                                                                     | -                                                                            |
+| `chain_log`                               | string or null                                                          | `null`                                                                                                                                | -                                                                            |
+| `docker`                                  | boolean                                                                 | `true`                                                                                                                                | -                                                                            |
+| `include_unmatched`                       | boolean                                                                 | `false`                                                                                                                               | -                                                                            |
+| `ledger`                                  | string or null                                                          | `null`                                                                                                                                | -                                                                            |
+| `limits`                                  | object of numbers                                                       | `{"event_window_mb":8,"max_events":20000,"text_chars":6000,"usage_scan_budget_ms":1500,"usage_max_mb":512}`                           | -                                                                            |
+| `limits.event_window_mb`                  | number                                                                  | `8`                                                                                                                                   | 1 to 4096 unless `import.tailWindowBytes` is set                             |
+| `limits.max_events` (no effect)           | number                                                                  | `20000`                                                                                                                               | -                                                                            |
+| `limits.text_chars`                       | number                                                                  | `6000`                                                                                                                                | -                                                                            |
+| `limits.usage_max_mb`                     | number                                                                  | `512`                                                                                                                                 | 0 to 65536 unless `import.backfillMaxBytes` is set                           |
+| `limits.usage_scan_budget_ms` (no effect) | number                                                                  | `1500`                                                                                                                                | -                                                                            |
+| `live_log_globs`                          | list of strings                                                         | `[]`                                                                                                                                  | -                                                                            |
+| `panels`                                  | object of booleans                                                      | `{"machine":true,"git":true,"logs":true,"ledger":false,"chain_log":false,"attempts":false}`                                           | -                                                                            |
+| `panels.attempts`                         | boolean                                                                 | `false`                                                                                                                               | -                                                                            |
+| `panels.chain_log`                        | boolean                                                                 | `false`                                                                                                                               | -                                                                            |
+| `panels.git`                              | boolean                                                                 | `true`                                                                                                                                | -                                                                            |
+| `panels.ledger`                           | boolean                                                                 | `false`                                                                                                                               | -                                                                            |
+| `panels.logs`                             | boolean                                                                 | `true`                                                                                                                                | -                                                                            |
+| `panels.machine`                          | boolean                                                                 | `true`                                                                                                                                | -                                                                            |
+| `pending_tool_grace_seconds`              | number                                                                  | `900`                                                                                                                                 | more than 0, at most 86400 unless `lifecycle.pendingToolGraceSeconds` is set |
+| `poll`                                    | object of numbers (milliseconds)                                        | `{"events_ms":1500,"sessions_ms":6000,"machine_ms":2000,"logs_ms":3000,"overview_ms":5000,"attempts_ms":6000,"stale_after_ms":15000}` | -                                                                            |
+| `poll.attempts_ms`                        | number                                                                  | `6000`                                                                                                                                | -                                                                            |
+| `poll.events_ms`                          | number                                                                  | `1500`                                                                                                                                | -                                                                            |
+| `poll.logs_ms`                            | number                                                                  | `3000`                                                                                                                                | -                                                                            |
+| `poll.machine_ms`                         | number                                                                  | `2000`                                                                                                                                | -                                                                            |
+| `poll.overview_ms`                        | number                                                                  | `5000`                                                                                                                                | -                                                                            |
+| `poll.sessions_ms`                        | number                                                                  | `6000`                                                                                                                                | -                                                                            |
+| `poll.stale_after_ms`                     | number                                                                  | `15000`                                                                                                                               | -                                                                            |
+| `port`                                    | integer                                                                 | `8765`                                                                                                                                | 1 to 65535                                                                   |
+| `repo`                                    | string path                                                             | `"."`                                                                                                                                 | -                                                                            |
+| `schema_version`                          | integer                                                                 | `1`                                                                                                                                   | -                                                                            |
+| `session_ids`                             | list of session id strings                                              | `[]`                                                                                                                                  | -                                                                            |
+| `session_rules`                           | list of {match, label, scope?}                                          | `[]`                                                                                                                                  | -                                                                            |
+| `stop_file`                               | string or null                                                          | `null`                                                                                                                                | -                                                                            |
+| `title`                                   | non-empty string                                                        | `"Claude Agent Workspace"`                                                                                                            | -                                                                            |
+| `transcripts_dir`                         | 'auto' or a path                                                        | `"auto"`                                                                                                                              | -                                                                            |
+| `ui`                                      | object: theme auto\|light\|dark, density comfortable\|compact, booleans | `{"theme":"auto","density":"comfortable","newest_first":true,"show_tools":true,"show_thinking":false,"show_prompts":false}`           | -                                                                            |
+| `ui.density`                              | string                                                                  | `"comfortable"`                                                                                                                       | one of `comfortable`, `compact`                                              |
+| `ui.newest_first`                         | boolean                                                                 | `true`                                                                                                                                | -                                                                            |
+| `ui.show_prompts`                         | boolean                                                                 | `false`                                                                                                                               | -                                                                            |
+| `ui.show_thinking`                        | boolean                                                                 | `false`                                                                                                                               | -                                                                            |
+| `ui.show_tools`                           | boolean                                                                 | `true`                                                                                                                                | -                                                                            |
+| `ui.theme`                                | string                                                                  | `"auto"`                                                                                                                              | one of `auto`, `light`, `dark`                                               |
+| `watched_processes`                       | list of strings                                                         | `["claude.exe","java.exe","node.exe","python.exe","docker.exe","com.docker.backend.exe","vmmemWSL","chrome.exe","Code.exe"]`          | -                                                                            |
+| `window_hours`                            | number                                                                  | `8`                                                                                                                                   | more than 0; a whole number 1 to 8760 unless `import.lookbackHours` is set   |
 
 Keys of `runtime.json`:
 
@@ -292,7 +322,31 @@ also get `y` (the match must start at the beginning of the line).
 - A pattern in the old syntax (`(?P<name>...)`, `(?P=name)`, `(?#...)`, `(?i)`, `\A`, `\Z`) is refused with a hint: run
   `migrate-workspace --task <slug>` (a dry run first, then `--apply`).
 
-`check --task <slug>` compiles every pattern and reports the first problem of each.
+`check --task <slug>` compiles every pattern and reports the first problem of each. There is no key for flags.
+
+### From the old syntax
+
+| Before 4.0 (Python)     | Now (JavaScript)                                   |
+| ----------------------- | -------------------------------------------------- |
+| `(?P<name>...)`         | `(?<name>...)`                                     |
+| `(?P=name)`             | `\k<name>`                                         |
+| `(?i)text`, `(?i:text)` | classes: `[Tt][Ee][Xx][Tt]`                        |
+| `\A`, `\Z`              | `^`, `$`                                           |
+| `(?#comment)`           | remove it                                          |
+| `[a-z-]` or `[-a-z]`    | `[a-z\-]`: inside a class a literal `-` is escaped |
+
+`migrate-workspace` translates a pattern only when the result means exactly the same, and names the place of one that it
+cannot translate.
+
+### What a refusal says
+
+| Pattern or value                          | Result                                                                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `[a-z-]+` (an unescaped `-` in a class)   | refused: `invalid regex '[a-z-]+' (Invalid character class)`                                                               |
+| `(?P<step>[A-Z]+)` (a Python named group) | refused: ``Invalid group; this looks like Python regex syntax; run `caw migrate-workspace --task <slug>` (dry run first)`` |
+| `(?<=STEP=)[A-Z]+` (a lookbehind)         | accepted: it is JavaScript syntax                                                                                          |
+| `(?i)step` (a flag prefix)                | refused, with the same Python hint                                                                                         |
+| `%Q` in `attempts.time_format`            | refused: `unsupported directive %Q` and the list of the supported ones                                                     |
 
 ### Session rules
 
@@ -304,18 +358,21 @@ prompt of a session (with `"scope": "any"`: against any of the first 25 prompts)
 `start` and `end` are matched against each line of `chain_log`. `start` needs the named groups `time`, `part`, `n`, `model` and
 `effort`; `end` needs `time`, `part`, `exit` and `status`. `label_prefix` is put before `part` in the title of the attempt on the work item board.
 `time_format` is a subset of strftime: `%Y %m %d %H %M %S %f %y %b %B %a %A %I %p %j %z %Z %%`; without `%z` the time is local.
+The whole time column must match; names and literal letters match in either case; a run of spaces in the format matches
+one or more; `%S` is 00 to 59, `%f` one to six digits, `%y` below 69 means 20xx; `%j` cannot be combined with `%m`,
+`%d`, `%b` or `%B`; a format has at most 200 characters and 16 directives.
 
 ## Examples
 
 ```bash
-CAW='node "<skill dir>/scripts/caw.mjs"'
-$CAW init --name "Nightly build" --description "unattended build steps A to E"
-$CAW configure --task nightly-build --reason "match the build sessions" \
+# caw stands for: node "<skill folder>/scripts/caw.mjs"
+caw init --name "Nightly build" --description "unattended build steps A to E"
+caw configure --task nightly-build --reason "match the build sessions" \
   --set 'session_rules=[{"match":"STEP=([A-Z0-9]+)","label":"build step {1}"}]' --set window_hours=24
-$CAW configure --task nightly-build --reason "PASS or FAIL per step" --set 'chain_log="logs/chain.log"' \
+caw configure --task nightly-build --reason "PASS or FAIL per step" --set 'chain_log="logs/chain.log"' \
   --set panels.attempts=true \
   --set 'attempts={"label_prefix":"build step ","time_format":"%Y-%m-%d %H:%M:%S","start":"(?<time>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) START part=(?<part>[A-Z0-9]+) n=(?<n>[0-9]+) model=(?<model>[a-z0-9.]+) effort=(?<effort>[a-z]+)","end":"(?<time>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) END part=(?<part>[A-Z0-9]+) exit=(?<exit>[0-9]+) status=(?<status>[A-Z]+)"}'
-$CAW check --task nightly-build
+caw check --task nightly-build
 ```
 
 A minimal `config.json`:
@@ -328,6 +385,44 @@ A minimal `config.json`:
   "session_rules": [{ "match": "STEP=([A-Z0-9]+)", "label": "build step {1}" }]
 }
 ```
+
+### Panels
+
+The git, machine and logs panels are on; ledger, chain log and attempts are off. Because `panels` merges key by key, turning
+one on leaves the others:
+
+```bash
+caw configure --task nightly-build --reason "show the plan and the logs" \
+  --set panels.ledger=true --set 'ledger="docs/status.md"' --set 'live_log_globs=["logs/*.log"]'
+```
+
+Paths are relative to `repo`.
+
+### Limits, retention, pricing and alerts
+
+```bash
+caw configure --task nightly-build --reason "large transcripts" --set limits.event_window_mb=16
+caw configure --task nightly-build --reason "keep three months" --set retention.sessionsDays=90
+caw configure --task nightly-build --reason "estimate cost" \
+  --set 'pricing.models=[{"match":"claude-sonnet-*","effectiveFrom":"2026-01-01","inputPerMTok":1,"outputPerMTok":2,"cacheReadPerMTok":0.1,"cacheWrite5mPerMTok":1.25,"cacheWrite1hPerMTok":2}]'
+caw configure --task nightly-build --reason "quiet for an hour is worth a look" --set alerts.rules.inactivity.minutes=60
+caw configure --task nightly-build --reason "watch the output tokens" \
+  --set 'alerts.rules.token_threshold={"enabled":true,"tokens":2000000,"field":"output"}'
+```
+
+No price ships with the product: without `pricing.models` there is no cost. `match` is a model id or a pattern with `*`, the
+entry with the latest `effectiveFrom` not after the day of a message applies, and the numbers above are made up, so take
+yours from your provider. `retention.sessionsDays` is the age that `cleanup --scope data` uses; nothing is deleted by
+setting it. The alert rules are `inactivity`, `ingest_errors`, `runtime_unavailable`, `token_threshold` (off by
+default), `import_lag`, `db_disk`, `hook_gap` and `hook_failing`; a rule that you set in part keeps the defaults
+of the rest, and `alerts.enabled` switches all of them off. Alerts are shown in the page and by the
+MCP server; nothing is sent anywhere.
+
+## JSON Schemas
+
+`schemas/runtime.v1.schema.json` describes `runtime.json`, and `schemas/instance.v1.schema.json`,
+`schemas/state.v1.schema.json` and `schemas/backup-manifest.v1.schema.json` the files of a workspace. `config.json` has no
+schema file: its keys are the table above.
 
 ## Privacy
 
@@ -342,25 +437,25 @@ answers to it through every 5.x release; when both are defined, the `CAW_` name 
 ([ADR 0105](decisions/0105-claude-agent-workspace-names-and-compatibility.md)). `doctor` lists the old names that are in use
 (check `env.legacy-names`).
 
-| Name | Legacy name | Meaning |
-|---|---|---|
-| `CLAUDE_CONFIG_DIR` | none | the Claude Code config folder to read transcripts from (default `~/.claude`) |
-| `CAW_HOME` | `MCS_HOME` | per-user folder for the app, locks and route files (an absolute path; default `%LOCALAPPDATA%/mcs` on Windows, `${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere: the folder keeps its name). A hook copy installed by an older version reads only `MCS_HOME`, so run `hooks install --yes` once after you set `CAW_HOME` |
-| `CAW_HOOK_DISABLE` | `MCS_HOOK_DISABLE` | `1`: the hook handler does nothing (either name switches it off) |
-| `CAW_LOG_LEVEL` | `MCS_LOG_LEVEL` | log level of the server (`error`, `warn`, `info`, `debug`) |
-| `CAW_FS_WATCH` | `MCS_FS_WATCH` | `0` turns the file change hint off; polling stays the source of truth |
-| `CAW_LAUNCHER_MODE` | `MCS_LAUNCHER_MODE` | `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout build) |
-| `CAW_DEBUG` | `MCS_DEBUG` | `1` adds stacks to launcher and CLI errors |
-| `CAW_NODE_PATH` | none | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders |
-| `CAW_NO_PROMPT` | none | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live) |
-| `CAW_GRANT` | none | the bearer of a script grant of agent control, read by the `term` commands only. A person creates the grant in the app window, which shows the bearer once. It is a secret: keep it out of files, logs and command lines ([agent-control.md](agent-control.md), [ADR 0119](decisions/0119-caw-term-cli.md)) |
+| Name                | Legacy name         | Meaning                                                                                                                                                                                                                                                                                                                   |
+| ------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLAUDE_CONFIG_DIR` | none                | the Claude Code config folder to read transcripts from (default `~/.claude`)                                                                                                                                                                                                                                              |
+| `CAW_HOME`          | `MCS_HOME`          | per-user folder for the app, locks and route files (an absolute path; default `%LOCALAPPDATA%/mcs` on Windows, `${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere: the folder keeps its name). A hook copy installed by an older version reads only `MCS_HOME`, so run `hooks install --yes` once after you set `CAW_HOME` |
+| `CAW_HOOK_DISABLE`  | `MCS_HOOK_DISABLE`  | `1`: the hook handler does nothing (either name switches it off)                                                                                                                                                                                                                                                          |
+| `CAW_LOG_LEVEL`     | `MCS_LOG_LEVEL`     | log level of the server (`error`, `warn`, `info`, `debug`)                                                                                                                                                                                                                                                                |
+| `CAW_FS_WATCH`      | `MCS_FS_WATCH`      | `0` turns the file change hint off; polling stays the source of truth                                                                                                                                                                                                                                                     |
+| `CAW_LAUNCHER_MODE` | `MCS_LAUNCHER_MODE` | `bundle` or `dev`: forces the launcher's runtime (default: the bundle when it exists, else a checkout build)                                                                                                                                                                                                              |
+| `CAW_DEBUG`         | `MCS_DEBUG`         | `1` adds stacks to launcher and CLI errors                                                                                                                                                                                                                                                                                |
+| `CAW_NODE_PATH`     | none                | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders                                                                                                                                                                              |
+| `CAW_NO_PROMPT`     | none                | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live)                                                                                                                                                                                                        |
+| `CAW_GRANT`         | none                | the bearer of a script grant of agent control, read by the `term` commands only. A person creates the grant in the app window, which shows the bearer once. It is a secret: keep it out of files, logs and command lines ([agent-control.md](agent-control.md), [ADR 0119](decisions/0119-caw-term-cli.md))               |
 
 ### Set in every terminal session (not read by the app)
 
-| Name | Value |
-|---|---|
-| `CAW_ENV` | `1`: the process runs inside a terminal of the app |
-| `CAW_TERMINAL` | the name of the terminal session |
+| Name           | Value                                              |
+| -------------- | -------------------------------------------------- |
+| `CAW_ENV`      | `1`: the process runs inside a terminal of the app |
+| `CAW_TERMINAL` | the name of the terminal session                   |
 
 Both replace a value inherited from the server. They are a hint for scripts and skills, never an authorization signal: any process of the user can set them ([ADR 0115](decisions/0115-child-environment-and-the-session-marker.md)). Where `CAW_TERMINAL` is set the command line refuses `open --print`, `start --print`, `stop`, `restart`, `config set`, `autostart enable`, `autostart disable` and `term pause` (exit 26). That guards against accidents only: `env -u CAW_TERMINAL` removes it ([ADR 0119](decisions/0119-caw-term-cli.md)).
 
@@ -429,3 +524,22 @@ A session does not get these variables of the server, unless `terminal.envKeep` 
 
 `schema_version` 1 is the only supported version of `config.json`, `runtime.json` and `task.json`. Another or a missing version
 stops with an explicit error and the file is left as is.
+
+## Invariants
+
+- Every key of the program appears in this page, and the generated tables match the code
+  (`runtime/tests/tooling/gen-docs.test.ts`).
+- Every configuration pattern is compiled by one function with fixed flags
+  (`runtime/packages/engine/src/regex/compile.test.ts`).
+- A time format outside the subset is refused when the configuration is read
+  (`runtime/packages/engine/src/platform/time-format.test.ts`).
+- A rejected change writes nothing (`runtime/packages/engine/src/ops/config.test.ts`).
+
+## Safe to change independently
+
+The examples and their numbers.
+
+## Change together
+
+A key: the catalogue in `runtime/packages/shared/src/config/`, `runtime/packages/engine/src/config/`, this page
+(`npm run docs:gen`) and `reference/configuration.md` of the skill.
