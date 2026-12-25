@@ -142,7 +142,8 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
     '../layout/parse.ts',
   ],
 };
-const IMPORTED = /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
+// not after a quote or a dot: the query keys 'from' and 'window.from' in quotes are not the keyword
+const IMPORTED = /(?<!['".])(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
 /**
  * What code needs to find a Claude config directory without an import (the environment, its name, a loader that hides the
  * module it loads), and the other settings file of Claude Code.
