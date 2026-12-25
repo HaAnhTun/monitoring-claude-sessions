@@ -3,7 +3,7 @@
 // Vietnamese). No horizontal page scroll, no text below the contrast minimum, outside the monospace stack, below 11 px or cut off;
 // at 1024 px no clipped column and no row above the limit; at 1440x900 the first sessions row and the first transcript row above
 // their limits; at 600 px three transcript rows in view; the first project row above 110 px; a terminal of at least 80 columns
-// whose top is above 96 px. A violation that the product has today is pinned in `KNOWN_DEFECTS` of `contract.ts` and must show
+// whose top is above 96 px, both tops counted from under the one row of the layout bar (ADR 0127), which is at most 36 px. A violation that the product has today is pinned in `KNOWN_DEFECTS` of `contract.ts` and must show
 // exactly as pinned. One test walks one column (window size and theme) over all its pages, so a broken page never hides the others;
 // it writes one picture and one record per page to `MCS_SHOTS_DIR`. The last tests prove every rule on a page made to break it.
 // Run it inside the `run` lock with `MCS_SHOTS_DIR` set (see `contract.ts`).
@@ -16,6 +16,7 @@ import {
   CONTRACT_WIDE_VIEWPORTS,
   DESKTOP,
   KNOWN_DEFECTS,
+  LAYOUT_BAR_MAX_HEIGHT,
   LIMITS,
   LIST_FIRST_ROW_MAX_TOP,
   MAX_ROW_HEIGHT_1024,
@@ -105,6 +106,7 @@ test.describe('the contract itself', () => {
     );
     expect([MAX_ROW_HEIGHT_1024, SESSIONS_FIRST_ROW_MAX_TOP, TRANSCRIPT_FIRST_ROW_MAX_TOP]).toEqual([80, 280, 300]);
     expect([LIST_FIRST_ROW_MAX_TOP, TERMINAL_HOST_MAX_TOP, TERMINAL_MIN_COLS]).toEqual([110, 96, 80]);
+    expect(LAYOUT_BAR_MAX_HEIGHT).toBe(36);
     expect(ratchet(10, 80)).toBe(34);
     expect(ratchet(70, 80)).toBe(80);
   });
@@ -251,6 +253,44 @@ test.describe('negative probes', () => {
     expect((await factsOf(page)).listFirstRowTop).toBeGreaterThan(0);
   });
 
+  /** The layout bar of the host as it is while customization is off (ADR 0127): one row, `height` px high, with the menu only. */
+  const layoutBar = (height: number, extra = ''): string =>
+    `<div class="lhost-chrome" style="height: ${String(height)}px"><div class="lhost-bar"><div class="lhost-bar__row"></div></div>${extra}</div>`;
+  const listAt = (px: number, overlay = false): string =>
+    `<div class="workspace-sidebar" data-overlay="${String(overlay)}" style="${overlay ? 'position: fixed; top: 0' : ''}">` +
+    `<div style="height: ${String(px)}px"></div><ul style="margin: 0"><li class="workspace-folder">folder</li></ul></div>`;
+  /** A page whose layout starts at the top of the window, so a probe states each top in exact pixels. */
+  const workspaceHtml = (body: string): string => probeHtml(body, 'h1 { position: absolute; top: 500px; }');
+  const under = (px: number): string => `<div style="height: ${String(px)}px"></div>`;
+
+  test('the tops of the Workspace are counted from under the row of the layout bar, and no further', async () => {
+    const row = LAYOUT_BAR_MAX_HEIGHT;
+    const terminal = (px: number): string => workspaceHtml(layoutBar(row) + under(px) + TERMINAL_OK);
+    expect(await broken(terminal(TERMINAL_HOST_MAX_TOP - 1), 'workspace-session', DESKTOP)).toEqual([]);
+    expect(await broken(terminal(TERMINAL_HOST_MAX_TOP), 'workspace-session', DESKTOP)).toEqual(['terminalTop']);
+    const list = (px: number): string => workspaceHtml(layoutBar(row) + listAt(px));
+    expect(await broken(list(LIST_FIRST_ROW_MAX_TOP - 1), 'workspace', DESKTOP)).toEqual([]);
+    expect(await broken(list(LIST_FIRST_ROW_MAX_TOP), 'workspace', DESKTOP)).toEqual(['listFirstRowTop']);
+  });
+
+  test('a layout bar that is taller than its one row is reported', async () => {
+    const html = workspaceHtml(layoutBar(LAYOUT_BAR_MAX_HEIGHT + 1) + TERMINAL_OK);
+    expect(await broken(html, 'workspace-session', DESKTOP)).toEqual(['layoutBarHeight']);
+  });
+
+  test('anything above the layout besides the menu row gets no allowance', async () => {
+    const extra = '<div class="workspace-strip"></div>';
+    const html = workspaceHtml(
+      layoutBar(LAYOUT_BAR_MAX_HEIGHT, extra) + under(TERMINAL_HOST_MAX_TOP - 1) + TERMINAL_OK,
+    );
+    expect(await broken(html, 'workspace-session', DESKTOP)).toEqual(['terminalTop']);
+  });
+
+  test('a project list over the page is not pushed by the layout bar, so it gets no allowance', async () => {
+    const html = workspaceHtml(layoutBar(LAYOUT_BAR_MAX_HEIGHT) + listAt(LIST_FIRST_ROW_MAX_TOP, true));
+    expect(await broken(html, 'workspace', PHONE)).toEqual(['listFirstRowTop']);
+  });
+
   test('a terminal that is too narrow or starts too low, and a missing one, is reported', async () => {
     const narrow = probeHtml(
       `<div data-terminal data-cols="${String(TERMINAL_MIN_COLS - 1)}" data-rows="24" style="height: 300px"></div>`,
@@ -283,6 +323,8 @@ test.describe('known defects', () => {
     transcriptFirstTop: 100,
     transcriptRowsInView: 5,
     listFirstRowTop: 80,
+    listOverlaid: false,
+    layoutBarHeight: 0,
   };
   const table: readonly KnownDefect[] = [
     {

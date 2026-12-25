@@ -32,7 +32,7 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
    | 1024 px                | no clipped table column; no row above the row limit                                                                                                                                                                                    |
    | first rows (1440x900)  | first sessions row and first transcript row above their limits                                                                                                                                                                         |
    | 600 px                 | at least 3 transcript rows in view                                                                                                                                                                                                     |
-   | Workspace              | first project row above 110 px; terminal top above 96 px; at least 80 columns                                                                                                                                                          |
+   | Workspace              | first project row above 110 px; terminal top above 96 px, both under the layout bar (at most 36 px); at least 80 columns                                                                                                               |
    | keyboard               | at most 10 Tab stops before `main`; a visible focus ring on the first 14 stops; menus and popovers return the focus; dialogs keep it; a replaced heading keeps it; single-key shortcuts are silent in a text field and in the terminal |
    | motion                 | reduced motion stops every repeating animation                                                                                                                                                                                         |
    | theme                  | in both themes the resolved terminal colours and `--bg` in Chrome equal `tokens.css`, also after a switch; the stored theme and density are on the document from the first frame                                                       |
@@ -48,6 +48,12 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
    | tallest row at 1024 px                    | 75 px                        | 80 px     | 80 px (75 + 24 is above the old bound)          |
    | top of the first sessions row, 1440x900   | 250 px                       | 280 px    | 274 px                                          |
    | top of the first transcript row, 1440x900 | 283.5 px (en), 309.5 px (vi) | 300 px    | 300 px; the Vietnamese value is a pinned defect |
+
+   Since the layout system (ADR 0127, decision 6) the user instance has one more row above the layout, the layout bar, also while
+   customization is off; it measured 35.5 px. The two Workspace tops, and the pins of the top of the terminal, are counted from under
+   that row, so their limits and measured values stand. The row itself is held to 36 px. Nothing else gets the allowance: with a
+   proposal, a preview, an error, the "Needs you" strip or a button above the layout the whole height counts, and a project list
+   that lies over the page is measured from the top of the page.
 
    The design values have no ratchet: 110 px, 96 px, 80 columns, 10 Tab stops, 3 transcript rows. The same run saw 83 columns at 600 px
    (96 at 1024, 127 at 1280, 150 at 1440, 218 at 1920) and at most 7 Tab stops.

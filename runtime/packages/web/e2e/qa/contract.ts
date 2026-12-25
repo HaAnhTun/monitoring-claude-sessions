@@ -337,6 +337,11 @@ export const TRANSCRIPT_ROWS_AT_600 = 3;
 export const LIST_FIRST_ROW_MAX_TOP = 110;
 export const TERMINAL_HOST_MAX_TOP = 96;
 export const TERMINAL_MIN_COLS = 80;
+/**
+ * The row the layout bar adds above the layout of the user instance, also while customization is off (ADR 0127). The two tops
+ * above are counted from under that row, and the row itself is held to this height.
+ */
+export const LAYOUT_BAR_MAX_HEIGHT = 36;
 
 /**
  * What the first measured run of this suite saw (CAW-50, for ADR 0101): the worst value over every page of the contract and both
@@ -349,6 +354,8 @@ export const TERMINAL_MIN_COLS = 80;
  * for). Since CAW-155 the first project row is at 106 px (66 px in the overlay below 900 px; limit 110), and the terminal starts
  * at 95 px from 1024 px on (limit 96); an ended session, and every terminal below 900 px, start lower (pinned below). At most 7
  * Tab stops come before the main content (limit 10).
+ * Since CAW-135 the layout bar adds a row of 35.5 px above the layout (ADR 0127); these tops and the pins below are counted from
+ * under it, and are what they were before.
  */
 export const MEASURED = {
   maxRowHeight1024: 75,
@@ -378,6 +385,13 @@ export interface PageFacts extends Measure {
   transcriptRowsInView: number;
   /** Top of the first folder of the project list as it is when the list is not scrolled; null when no list is shown. */
   listFirstRowTop: number | null;
+  /** The project list lies over the page, so the rows above the layout do not push it down. */
+  listOverlaid: boolean;
+  /**
+   * Height of what stands above the layout while that is the menu row of the layout bar alone (ADR 0127); 0 where there is
+   * none, and where anything else stands there too (a proposal, a preview, an error, the strip, a button).
+   */
+  layoutBarHeight: number;
 }
 
 const EXTRA_FACTS_SCRIPT = `(() => {
@@ -392,7 +406,11 @@ const EXTRA_FACTS_SCRIPT = `(() => {
   // the list scrolls inside its own box: the place of the first folder is where it is before any scrolling
   let scrolled = window.scrollY;
   for (let node = folders[0] ? folders[0].parentElement : null; node; node = node.parentElement) scrolled += node.scrollTop;
+  const chrome = document.querySelector('.lhost-chrome');
+  const menuOnly = !!chrome && !!chrome.querySelector(':scope > .lhost-bar:only-child > .lhost-bar__row:only-child');
   return {
+    listOverlaid: !!(folders[0] && folders[0].closest('[data-overlay="true"]')),
+    layoutBarHeight: menuOnly && shown(chrome) ? round(chrome.getBoundingClientRect().height) : 0,
     transcriptFirstTop: rows[0] ? round(rows[0].getBoundingClientRect().top + window.scrollY) : null,
     transcriptRowsInView: rows.filter((el) => el.getBoundingClientRect().top < window.innerHeight - 24).length,
     listFirstRowTop: folders[0] ? round(folders[0].getBoundingClientRect().top + scrolled) : null,
@@ -416,6 +434,8 @@ export async function factsOf(page: Page): Promise<PageFacts> {
     transcriptFirstTop: nullable('transcriptFirstTop'),
     transcriptRowsInView: nullable('transcriptRowsInView') ?? 0,
     listFirstRowTop: nullable('listFirstRowTop'),
+    listOverlaid: extra['listOverlaid'] === true,
+    layoutBarHeight: nullable('layoutBarHeight') ?? 0,
   };
 }
 
@@ -432,6 +452,7 @@ export const CONTRACT_RULES = [
   'sessionsFirstRowTop',
   'transcriptFirstRowTop',
   'transcriptRowsInView',
+  'layoutBarHeight',
   'listFirstRowTop',
   'terminalTop',
   'terminalCols',
@@ -444,6 +465,7 @@ const PIXEL_RULES: ReadonlySet<ContractRule> = new Set([
   'maxRowHeight',
   'sessionsFirstRowTop',
   'transcriptFirstRowTop',
+  'layoutBarHeight',
   'listFirstRowTop',
   'terminalTop',
 ]);
@@ -523,12 +545,35 @@ export function checksOf(facts: PageFacts, place: Place): Check[] {
       });
     }
   }
+  const bar = facts.layoutBarHeight;
+  const underBar = (top: number): number => Math.round((top - bar) * 10) / 10;
+  const counted = bar > 0 ? ', counted from under the layout bar' : '';
+  if (bar > 0) {
+    checks.push({
+      rule: 'layoutBarHeight',
+      value: bar,
+      wanted: `at most ${String(LAYOUT_BAR_MAX_HEIGHT)} px`,
+      ok: bar <= LAYOUT_BAR_MAX_HEIGHT,
+      what: 'px, the row of the layout bar',
+    });
+  }
   if (facts.listFirstRowTop !== null || LIST_PAGES.has(page.id)) {
-    below('listFirstRowTop', facts.listFirstRowTop, LIST_FIRST_ROW_MAX_TOP, 'px, the top of the first project row');
+    const top = facts.listFirstRowTop;
+    below(
+      'listFirstRowTop',
+      top === null || facts.listOverlaid ? top : underBar(top),
+      LIST_FIRST_ROW_MAX_TOP,
+      `px, the top of the first project row${facts.listOverlaid ? '' : counted}`,
+    );
   }
   if (facts.terminal !== null || expectsTerminal(page)) {
     const terminal = facts.terminal;
-    below('terminalTop', terminal === null ? null : terminal.top, TERMINAL_HOST_MAX_TOP, 'px, the top of the terminal');
+    below(
+      'terminalTop',
+      terminal === null ? null : underBar(terminal.top),
+      TERMINAL_HOST_MAX_TOP,
+      `px, the top of the terminal${counted}`,
+    );
     checks.push({
       rule: 'terminalCols',
       value: terminal === null ? null : terminal.cols,
@@ -718,6 +763,8 @@ export function tableProblems(table: readonly KnownDefect[] = KNOWN_DEFECTS): st
         transcriptFirstTop: 0,
         transcriptRowsInView: TRANSCRIPT_ROWS_AT_600,
         listFirstRowTop: 0,
+        listOverlaid: false,
+        layoutBarHeight: 0,
       };
       // a pin without a language or a theme stands for both: every place it covers is looked at
       for (const locale of pin.locale === undefined ? CONTRACT_LOCALES : [pin.locale]) {
@@ -748,8 +795,8 @@ export interface ContractRecord extends ShotRecord {
     readonly checks: readonly Check[];
     readonly known: readonly string[];
     readonly problems: readonly string[];
-    /** The three facts the rules read besides `measure`. */
-    readonly facts: Pick<PageFacts, 'transcriptFirstTop' | 'transcriptRowsInView' | 'listFirstRowTop'> | null;
+    /** The facts the rules read besides `measure`. */
+    readonly facts: Omit<PageFacts, keyof Measure> | null;
     /** The limits in force and what they were measured from (the ratchet). */
     readonly limits: typeof LIMITS;
     readonly measured: typeof MEASURED;
@@ -803,7 +850,14 @@ export async function walkColumn(browser: Browser, qa: QaInstance, column: ShotC
         const verdict = judge(checksOf(facts, place), place);
         await page.screenshot({ path: join(dir, file), animations: 'disabled', caret: 'hide' });
         for (const problem of verdict.problems) problems.push(`${spec.id}: ${problem}`);
-        const { transcriptFirstTop, transcriptRowsInView, listFirstRowTop, ...measured } = facts;
+        const {
+          transcriptFirstTop,
+          transcriptRowsInView,
+          listFirstRowTop,
+          listOverlaid,
+          layoutBarHeight,
+          ...measured
+        } = facts;
         records.push({
           ...head,
           url: opened.url,
@@ -816,7 +870,7 @@ export async function walkColumn(browser: Browser, qa: QaInstance, column: ShotC
             checks: verdict.checks,
             known: verdict.known,
             problems: verdict.problems,
-            facts: { transcriptFirstTop, transcriptRowsInView, listFirstRowTop },
+            facts: { transcriptFirstTop, transcriptRowsInView, listFirstRowTop, listOverlaid, layoutBarHeight },
             ...limits,
           },
         });
