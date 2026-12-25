@@ -15,6 +15,10 @@
   padding: 0;
   overflow: hidden;
 }
+/* The trend grid of work.css follows the width of the screen; in a panel it follows the width of the panel. */
+.lhost-bare .trend__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
 .lhost-frame__head {
   display: flex;
   align-items: center;

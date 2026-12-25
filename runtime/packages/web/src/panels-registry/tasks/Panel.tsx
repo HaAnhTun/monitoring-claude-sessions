@@ -51,5 +51,9 @@ export default function TasksPanel({ config, host }: PanelProps<TasksConfig>) {
     );
   }, [setStatus, asOf, refreshFailing]);
 
-  return <BoardView state={filters} onState={onState} columns={columns} idPrefix={idPrefix} />;
+  // one level under the title the frame draws, which is the page heading when the panel owns the page
+  const headingLevel = host.headingLevel === 1 ? 2 : 3;
+  return (
+    <BoardView state={filters} onState={onState} columns={columns} idPrefix={idPrefix} headingLevel={headingLevel} />
+  );
 }

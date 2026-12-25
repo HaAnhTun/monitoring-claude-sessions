@@ -145,6 +145,21 @@ describe('LH-10 the tasks panel', () => {
     expect(container.querySelectorAll('.board__col')).toHaveLength(BOARD_STATES.length);
   });
 
+  // the frame names the panel with its heading, so the board sits one level under it
+  it.each([
+    [2, 3, 4],
+    [1, 2, 3],
+  ] as const)(
+    'under a title of level %i draws columns of level %i and cards of level %i',
+    async (title, column, card) => {
+      renderPanel(Panel, { config: ALL, api: boardApi(), host: { headingLevel: title } });
+      await loaded();
+      expect(screen.getAllByRole('heading', { level: column })).toHaveLength(BOARD_STATES.length);
+      expect(screen.getAllByRole('heading', { level: card })).toHaveLength(ITEMS.length);
+      expect(screen.queryAllByRole('heading', { level: title })).toEqual([]);
+    },
+  );
+
   it('speaks Vietnamese', async () => {
     two(ALL, ALL, { locale: 'vi' });
     await loaded();

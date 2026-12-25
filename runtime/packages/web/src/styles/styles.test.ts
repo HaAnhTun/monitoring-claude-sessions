@@ -332,6 +332,12 @@ describe('style architecture (ADR 0071 decision 10)', () => {
     expect(EXPECTED_LAYER['layout-host.css']).toBe('pages');
   });
 
+  // the media rules of work.css follow the screen; a panel is as wide as its slot, whatever the screen
+  it('lets the trend charts of a bare panel follow the width of the panel', () => {
+    const grid = declarationsOf(sources['layout-host.css'] ?? '', '.lhost-bare .trend__grid');
+    expect(grid.get('grid-template-columns')).toBe('repeat(auto-fit, minmax(min(100%, 16rem), 1fr))');
+  });
+
   it('declares the reduced-motion rule once in base.css', () => {
     expect(sources['base.css']).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
   });

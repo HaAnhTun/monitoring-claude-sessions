@@ -103,9 +103,10 @@ interface BoardProps {
   board: WorkItemBoard;
   columns: readonly BoardState[];
   filtered: readonly WorkItem[];
+  headingLevel: 2 | 3;
 }
 
-function Board({ board, columns, filtered }: BoardProps) {
+function Board({ board, columns, filtered, headingLevel }: BoardProps) {
   const t = useT();
   const grouped = useMemo(
     () => columns.map((state) => ({ state, items: filtered.filter((item) => item.state === state) })),
@@ -122,7 +123,7 @@ function Board({ board, columns, filtered }: BoardProps) {
       data-truncated={board.truncated ? 'true' : undefined}
     >
       {grouped.map((group) => (
-        <WorkItemColumn key={group.state} state={group.state} items={group.items} />
+        <WorkItemColumn key={group.state} state={group.state} items={group.items} headingLevel={headingLevel} />
       ))}
     </div>
   );
@@ -139,6 +140,8 @@ export interface BoardViewProps {
   idPrefix?: string | undefined;
   /** `/` focuses the search box. Only the page takes it: a panel registers no single-character key. */
   searchShortcut?: boolean | undefined;
+  /** The level of the column headings: 2 under the page heading, 3 under the title of a panel. */
+  headingLevel?: 2 | 3 | undefined;
 }
 
 const NO_KEYS: string[] = [];
@@ -150,6 +153,7 @@ export function BoardView({
   ignoredKeys = NO_KEYS,
   idPrefix = 'tasks',
   searchShortcut = false,
+  headingLevel = 2,
 }: BoardViewProps) {
   const t = useT();
   const board = useWorkItems();
@@ -217,7 +221,7 @@ export function BoardView({
       </EmptyState>
     );
   } else {
-    body = <Board board={data} columns={columns} filtered={filtered} />;
+    body = <Board board={data} columns={columns} filtered={filtered} headingLevel={headingLevel} />;
   }
 
   const refreshFailing = board.isError && data !== undefined;
