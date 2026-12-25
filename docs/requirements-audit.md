@@ -195,6 +195,16 @@ not by CI. Run of 2026-12-25 on the commit `3d5d7ec`:
 | first-snapshot-silent  | the first snapshot fired for a session that needs you | TC-ATT-06  | red    |
 | stop-guard             | a stop went on while terminals were live              | TC-UNIT-17 | red    |
 
+The second release added five spots. Run of 2026-12-25 of all ten on the commit `1627278`: the five rows above were red again, and:
+
+| Spot                  | What was broken                                   | Test      | Result |
+| --------------------- | ------------------------------------------------- | --------- | ------ |
+| control-off-at-start  | agent control started as `on`                     | TC-CTL-31 | red    |
+| prompt-escape-refusal | a prompt could hold an ESC                        | TC-CTL-11 | red    |
+| human-typing-guard    | a person who had just typed did not stop a prompt | TC-CTL-14 | red    |
+| audit-fail-closed     | a failed audit line did not pause control         | TC-CTL-31 | red    |
+| bearer-not-logged     | the secret of a grant went into a log line        | TC-SEC-83 | red    |
+
 ## Gate subsets
 
 One run on Windows on 2026-12-25 with two test workers, on a machine shared with other checkouts that run the same tests.
@@ -215,3 +225,5 @@ One run on Windows on 2026-12-25 with two test workers, on a machine shared with
 - The integration, isolation and terminal failures were ports taken by the tests of another checkout (flake classes P and X of
   [testing.md](testing.md)); the four terminal tests that did not run belong to the suite whose start found no free port.
 - The rows proven by browser specs hold the specs and their ids; this run did not execute them.
+- The table is of the first release. With the rows of the second release only the tooling tests and the spot checks were run;
+  the other subsets were not run here.
