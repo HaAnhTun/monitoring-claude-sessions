@@ -49,7 +49,8 @@ finished attempt of the configured `chain_log`. A transcript alone never does, s
 `turn_ended` or `waiting_input` however long you wait. That is the correct answer, not a fault to fix.
 
 - `verify-completion` answers `completed`, `failed` or `not_terminal`. `not_terminal` means "not proven".
-- A subagent can be `completed` with basis `inferred` (its parent's turn ended and it went quiet): say that it is inferred.
+- A subagent can be `completed` with basis `inferred` (its own last turn ended and it then stayed quiet; no notification,
+  journal result, final record or hook closed it): say that it is inferred.
 - A workflow run without its status file is never `completed`.
 
 ## How to report

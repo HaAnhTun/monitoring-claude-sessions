@@ -23,7 +23,8 @@ the app (`--user`). Take one step at a time and report what each command said.
 5. **`status` says `outdated`:** `$CAW restart --task <slug>` (for the app ask first: it ends the live terminals).
 6. **Still unexplained:** `$CAW diagnostics --task <slug>` and give the person the file it names.
 
-A row below that deletes or rewrites something, or that touches hooks, needs the person first: `reference/consent.md`.
+A `fix:` line or a row below that deletes or rewrites something, or that touches hooks, needs the person first:
+`reference/consent.md`.
 
 ## All systems
 

@@ -29,7 +29,8 @@ $CAW hooks verify --task <slug>          # reports each check
 - `--scope user` writes the settings of the person, for every project: pass `--scope user` only if that agreement names it, and
   give it to the dry run, the `--yes` run and `hooks verify` alike. The shared project settings file is refused.
 - Run the same two steps again after a plugin update or a Node upgrade: the entries run a copy of the script with the Node
-  program of the install. Nothing refreshes it by itself (`hooks verify` and `doctor` report it).
+  program of the install. Nothing refreshes it by itself (`hooks verify` reports both; `doctor` reports only a stale or
+  missing copy).
 - To undo, dry run first here too:
 
 ```bash
