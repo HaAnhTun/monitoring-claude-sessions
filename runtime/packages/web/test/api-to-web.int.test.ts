@@ -181,6 +181,13 @@ async function exportHead(): Promise<{ contentType: string; line: string }> {
   }
 }
 
+/** A route of an agent, asked as the page would ask it (the cookie and the page's Origin): the grant guard refuses it. */
+async function refusedToTheBrowser<T>(route: JsonRoute<T>, params: Ask['params'] = {}): Promise<void> {
+  await expect(ask(route, { api: user.api, params })).rejects.toMatchObject({
+    info: { status: 403, code: 'origin_not_allowed' },
+  });
+}
+
 // ---- one case per GET route ------------------------------------------------------------------------------------------------
 
 const CASES: Partial<Record<RouteId, () => Promise<void>>> = {
@@ -401,6 +408,18 @@ const CASES: Partial<Record<RouteId, () => Promise<void>>> = {
       client.stop();
     }
   },
+  controlState: async () => {
+    const view = await ask(routes.controlState, { api: user.api });
+    expect(view.mode).toBe('off');
+  },
+  controlAudit: async () => {
+    await ask(routes.controlAudit, { api: user.api });
+  },
+  // the routes of an agent: a browser holds no bearer and its request is refused; their answers are the control suites' job
+  controlWhoami: () => refusedToTheBrowser(routes.controlWhoami),
+  controlSessions: () => refusedToTheBrowser(routes.controlSessions),
+  controlWait: () => refusedToTheBrowser(routes.controlWait, { name: 'caw-fixture' }),
+  controlResult: () => refusedToTheBrowser(routes.controlResult, { name: 'caw-fixture' }),
   terminalSocket: async () => {
     // a plain GET of the WebSocket route: the refusal the registry declares; the socket itself is the terminal suites' job
     const name = endpointOf(routes.terminalSocket.id);
