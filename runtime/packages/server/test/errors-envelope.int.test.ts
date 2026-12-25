@@ -23,6 +23,7 @@ import {
   RESERVED_ERROR_CODES,
   RUNTIME_VERSION,
   defineRoute,
+  layoutRoutes,
   routeErrors,
   routes,
   type ErrorCode,
@@ -429,6 +430,20 @@ describe('DA-T-API-3: one crafted request per error code', () => {
     for (const code of CHAIN_CODES) expect(GUARD_AND_ROUTER_CODES, code).toContain(code);
   });
 
+  it('LAY-L2d crafts the seven codes of the layout routes, each with its status, message and envelope', async () => {
+    const run = await startInstance();
+    const codes: ErrorCode[] = [
+      'layout_disabled',
+      'layout_invalid',
+      'layout_not_found',
+      'layout_stale',
+      'proposal_not_found',
+      'proposal_stale',
+      'layout_busy',
+    ];
+    for (const code of codes) check(await httpRequest(run.port, `/api/v3/test/fail/${code}`), code, code);
+  });
+
   it('records the unexpected failures in the server error ring with the route id and no request data', async () => {
     const run = await startInstance();
     await httpRequest(run.port, '/api/v3/test/boom');
@@ -451,6 +466,7 @@ describe('DA-T-API-3: one crafted request per error code', () => {
     expect((await httpRequest(run.port, '/api/v3/test/db/db_busy')).headers['retry-after']).toBe('1');
     expect((await httpRequest(run.port, '/api/v3/test/fail/search_busy')).headers['retry-after']).toBe('2');
     expect((await httpRequest(run.port, '/api/v3/test/fail/export_busy')).headers['retry-after']).toBe('2');
+    expect((await httpRequest(run.port, '/api/v3/test/fail/layout_busy')).headers['retry-after']).toBe('1');
     expect((await httpRequest(run.port, '/api/v3/health', { method: 'PUT' })).headers['allow']).toBe('GET, HEAD');
   });
 
@@ -473,7 +489,9 @@ describe('DA-T-API-3: one crafted request per error code', () => {
     // the codes of the guard and router group were produced above (their own test); the others are produced here
     const reserved = new Set<ErrorCode>(RESERVED_ERROR_CODES);
     expect([...reserved]).toEqual(['alert_not_found']);
-    const listed = new Set<ErrorCode>(Object.values(routes).flatMap((route) => routeErrors(route)));
+    const listed = new Set<ErrorCode>(
+      [...Object.values(routes), ...Object.values(layoutRoutes)].flatMap((route) => routeErrors(route)),
+    );
     // `completion_target_not_found` is listed by the `explainCompletion` row, which WP-29 adds to the registry; until then it
     // is the one code without a route definition, and this exemption disappears by itself when the row exists
     const staged = new Set<ErrorCode>('explainCompletion' in routes ? [] : (['completion_target_not_found'] as const));

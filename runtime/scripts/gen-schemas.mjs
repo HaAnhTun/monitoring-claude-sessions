@@ -4,6 +4,7 @@
 //   <skill>/schemas/api/<routeId>.{params,query,body,response}.schema.json and schemas/api/stream.schema.json (03 13)
 //   <skill>/schemas/api/terminal-socket.schema.json and terminal-events.schema.json                            (CAW 02 2.4)
 //   <skill>/schemas/export/<type>.schema.json                                                                 (03 11.1)
+//   <skill>/schemas/layout/<name>.v1.schema.json (the table `LAYOUT_JSON_SCHEMAS` of `@mcs/shared/layout`)     (ADR 0122)
 //   <skill>/docs/api/reference.md                                                                             (03 13)
 // Usage:  node scripts/gen-schemas.mjs [--check] [--no-pending] [--root <skill folder>]
 //   (none)         regenerate the committed files (`npm run schemas`); needs `npm run build` first because it imports the
@@ -89,8 +90,12 @@ export const CONFIG_SCHEMAS = [
 // ---- building ---------------------------------------------------------------------------------------------------------
 
 /** Returns the schema as a plain JSON-ready object with `$schema`, `$id`, a generated marker, title and description first. */
-function build(schema, io, file, title, description) {
-  const json = z.toJSONSchema(schema, { target: DRAFT, io });
+function build(schema, io, file, title, description, rewrite = (json) => json) {
+  return stamp(rewrite(z.toJSONSchema(schema, { target: DRAFT, io })), file, title, description);
+}
+
+/** The header of every generated file in front of a JSON Schema. */
+function stamp(json, file, title, description) {
   const { $schema, title: ownTitle, description: ownDescription, ...rest } = json;
   return {
     $schema,
@@ -124,7 +129,8 @@ function parameterList(json) {
 }
 
 /**
- * Generates every file in memory. `shared` is the module namespace of `@mcs/shared`. Returns the files keyed by their path
+ * Generates every file in memory. `shared` is the module namespace of `@mcs/shared`, merged with the one of
+ * `@mcs/shared/layout` for the layout schemas (without it none of them is written). Returns the files keyed by their path
  * relative to the skill root (forward slashes) and the schemas that were skipped because their source is not exported yet.
  */
 export function generateAll(shared) {
@@ -142,8 +148,13 @@ export function generateAll(shared) {
     files.set(`schemas/${entry.file}`, text(build(schema, entry.io, entry.file, entry.title, entry.description)));
   }
 
+  // ---- the layout schemas for agents: the same function that a command prints them with, so both texts are equal
+  for (const { name, file, title, description } of shared.LAYOUT_JSON_SCHEMAS ?? []) {
+    files.set(`schemas/${file}`, text(stamp(shared.layoutJsonSchema(name), file, title, description)));
+  }
+
   // ---- API: one file per non-null route part (03 section 13 item 4)
-  const routes = Object.values(shared.routes ?? {});
+  const routes = [...Object.values(shared.routes ?? {}), ...Object.values(shared.layoutRoutes ?? {})];
   const routeDocs = [];
   for (const route of routes) {
     const doc = { route, parts: {} };
@@ -162,6 +173,8 @@ export function generateAll(shared) {
         file,
         `${route.id} ${part}`,
         `${route.method} ${route.path}: ${route.summary} (${part}; generated from the route registry of @mcs/shared, docs/design/03-data-api-realtime.md section 13).`,
+        // a route that answers a layout document: its `x-` notes are a rule of the schema, never the marker of zod
+        shared.withNoteProperties,
       );
       files.set(`schemas/${file}`, text(json));
       doc.parts[part] = { file, json };
@@ -320,8 +333,8 @@ function referenceMarkdown(routeDocs, commonErrors, streamEvents, exportTypes, s
     '',
     '## Access',
     '',
-    'Each route section names who may call it (`Access:`). The access and terminal routes and the folder routes exist on the user',
-    'instance only; a task instance answers `route_not_found` for them.',
+    'Each route section names who may call it (`Access:`). The access and terminal routes, the folder routes and the layout routes',
+    'exist on the user instance only; a task instance answers `route_not_found` for them.',
     'The agent control routes (ADR 0116) are served only by a user instance that has a control plane; without one they answer `route_not_found`.',
     '',
     ...ACCESS_LEGEND.map(([value, meaning]) => `- \`${value}\`: ${meaning}`),
@@ -470,7 +483,7 @@ async function main(argv) {
   }
   let shared;
   try {
-    shared = await import('@mcs/shared');
+    shared = { ...(await import('@mcs/shared')), ...(await import('@mcs/shared/layout')) };
   } catch (error) {
     console.error(
       `gen-schemas: cannot load @mcs/shared (${error instanceof Error ? error.message : String(error)}); run \`npm run build\` first`,

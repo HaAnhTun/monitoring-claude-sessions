@@ -23,6 +23,7 @@ const TABLE: Record<number, string[]> = {
     'filter_requires_scope',
     'query_too_short',
     'folder_invalid',
+    'layout_invalid',
   ],
   401: ['access_required', 'access_code_invalid', 'grant_required'],
   403: [
@@ -46,6 +47,8 @@ const TABLE: Record<number, string[]> = {
     'terminal_not_found',
     'folder_not_found',
     'grant_not_found',
+    'layout_not_found',
+    'proposal_not_found',
   ],
   405: ['method_not_allowed'],
   409: [
@@ -60,6 +63,9 @@ const TABLE: Record<number, string[]> = {
     'session_replaced',
     'taken_over',
     'spawn_launch_unsafe',
+    'layout_disabled',
+    'layout_stale',
+    'proposal_stale',
   ],
   410: ['transcript_gone'],
   413: ['payload_too_large'],
@@ -76,6 +82,7 @@ const TABLE: Record<number, string[]> = {
     'terminal_unavailable',
     'claude_not_found',
     'prompt_unverified',
+    'layout_busy',
   ],
   504: ['prompt_stalled', 'interrupt_stalled'],
 };
@@ -120,6 +127,27 @@ describe('ErrorCode catalogue (03 5.2, registry 7.1)', () => {
     }
     // the consent flow is not built
     expect(ERROR_CODES).not.toContain('consent_not_found');
+  });
+
+  it('LAY-L2d the 7 codes of the layout routes, each with its status (ADR 0123)', () => {
+    const layout: Record<string, number> = {
+      layout_disabled: 409,
+      layout_invalid: 400,
+      layout_not_found: 404,
+      layout_stale: 409,
+      proposal_not_found: 404,
+      proposal_stale: 409,
+      layout_busy: 503,
+    };
+    expect(Object.keys(layout)).toHaveLength(7);
+    for (const [code, status] of Object.entries(layout)) {
+      expect(ERROR_CODES, code).toContain(code);
+      expect(ERROR_HTTP_STATUS[code as ErrorCode], code).toBe(status);
+    }
+    // nothing the store says only to the command line, and nothing of the machine, is a code of its own
+    for (const code of ['proposal_limit', 'schema_newer', 'state_unwritable', 'slots_full']) {
+      expect(ERROR_CODES).not.toContain(code);
+    }
   });
 
   it('reserves exactly alert_not_found: csrf_rejected is produced since the access chain (02 2.2)', () => {
