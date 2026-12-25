@@ -46,6 +46,8 @@ const OUTPUT_WAIT_MS = scaled(30_000);
 /** How long the viewer count may take to be what it was. */
 const VIEWERS_WAIT_MS = scaled(2_000);
 const STEP_TIMEOUT_MS = scaled(60_000);
+/** The monitor follows the files: the registry poll, the transcript tail, a stat tick, the health report. */
+const MONITOR_WAIT_MS = scaled(60_000);
 const LONG_TIMEOUT_MS = scaled(300_000);
 const LAYOUTS = 50;
 const FUZZ_STEPS = 300;
@@ -161,17 +163,26 @@ async function untouched(scenario: () => Promise<void>): Promise<void> {
   expect(after.processes).toEqual(before.processes);
 }
 
-/** Types `/pid` and reads the answer: the process that was there still answers. It changes the replay. */
-async function askPid(): Promise<number> {
+/** Types a line for the viewer that stayed and waits for `answer` in the output that follows. It changes the replay. */
+async function typed(line: string, answer: RegExp): Promise<RegExpExecArray> {
   const { client, replay } = running.viewer;
   const seen = (): string => stripAnsi(Buffer.concat([replay, client.collected()]));
   const from = seen().length;
-  client.sendBinary(Buffer.from('/pid\r'));
-  const answer = await waitFor(() => new RegExp(`${TAG.pid}(\\d+)`).exec(seen().slice(from)), {
-    what: 'the answer of /pid',
+  client.sendBinary(Buffer.from(`${line}\r`));
+  return waitFor(() => answer.exec(seen().slice(from)), {
+    what: `the answer of ${line}`,
     timeoutMs: OUTPUT_WAIT_MS,
   });
-  return Number(answer[1]);
+}
+
+/** Types `/pid` and reads the answer: the process that was there still answers. */
+const askPid = async (): Promise<number> => Number((await typed('/pid', new RegExp(`${TAG.pid}(\\d+)`)))[1]);
+
+/** What the last ingestion report of the monitor says about the transcripts it reads. */
+async function transcriptsHealth() {
+  const reply = await running.api.get(routes.healthIngest.path);
+  expect(reply.status, reply.body).toBe(200);
+  return routes.healthIngest.response.parse(reply.json).receiving.transcripts;
 }
 
 async function layoutNow() {
@@ -458,18 +469,33 @@ describePtyTests('the terminal beside the layout routes of a running app', () =>
     'AUD-28 the terminal keeps working while the event streams are cut and the monitor cannot read its source',
     async () => {
       const cookie = await running.app.cookie();
+      // the monitor has to be reading something of this session, or there is nothing for it to lose
+      await typed('/open-turn', new RegExp(`${TAG.turnOpened}\\S+`));
+      await waitFor(
+        async () => {
+          const { link } = await rowOf(running.name);
+          return link.status === 'linked' && link.transcript === 'tracked';
+        },
+        { what: 'the monitor to track the transcript of the session', timeoutMs: MONITOR_WAIT_MS, intervalMs: 250 },
+      );
+      expect((await transcriptsHealth()).filesMissing).toBe(0);
       await untouched(async () => {
         await cutStream(routes.stream.path, cookie);
         await cutStream(routes.terminalEvents.path, cookie);
         // where the transcripts are read from is a file now, not a folder
         const projects = path.join(running.app.paths.claudeHome, 'projects');
-        rmSync(projects, { recursive: true, force: true });
+        rmSync(projects, { recursive: true, force: true, maxRetries: 10 });
         writeFileSync(projects, 'FIXTURE: not a folder');
+        await waitFor(async () => (await transcriptsHealth()).filesMissing > 0, {
+          what: 'the monitor to report the transcript it cannot read',
+          timeoutMs: MONITOR_WAIT_MS,
+          intervalMs: 250,
+        });
         await changed(ops(resize(420)));
         await remount();
       });
       expect(await askPid()).toBe(running.pid);
     },
-    STEP_TIMEOUT_MS,
+    LONG_TIMEOUT_MS,
   );
 });

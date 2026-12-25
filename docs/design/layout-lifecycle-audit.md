@@ -47,6 +47,10 @@ out waiting for the sweep.
 In the server suite a move is followed by what the page does when a panel is mounted again: a new socket, one `resize` with
 the size the session has, and the old socket closed. The session ignores a size it already has, so the process sees nothing.
 
+For AUD-28 the fake claude first writes a transcript that the monitor links to the session and tracks. The `projects` folder
+of the Claude home is then replaced by a file, and the layout changes only after the ingestion health of the app
+(`/api/v3/health/ingest`) reports the tracked transcript as missing.
+
 ## Observations
 
 - The server applies the size floor by clamping (20 columns by 5 rows), so a `resize` for a tiny box would resize the process
