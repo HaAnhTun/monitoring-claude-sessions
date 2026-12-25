@@ -468,7 +468,7 @@ export const viMessages: Record<MessageKey, string> = {
   'settings.prefs.cursor.bar': 'Thanh dọc',
   'settings.prefs.cursor.underline': 'Gạch chân',
   'settings.prefs.rightClick': 'Nhấp chuột phải',
-  'settings.prefs.rightClick.smart': 'Sao chép vùng chọn, hoặc dán',
+  'settings.prefs.rightClick.smart': 'Sao chép vùng chọn, hoặc dán nếu được phép',
   'settings.prefs.rightClick.menu': 'Menu của trình duyệt',
   'settings.prefs.rightClick.hint':
     'Thông minh: nhấp chuột phải sao chép đoạn đang chọn. Khi chưa chọn gì, chỉ dán nếu trang được phép đọc bộ nhớ tạm; nếu không thì mở menu của trình duyệt, trong đó có mục Dán. Shift và nhấp chuột phải luôn mở menu của trình duyệt.',

@@ -85,6 +85,11 @@ describe('ADR 0077 point 4, the SEC-24 row and the SEC-24 test', () => {
     expect(row).toContain('layout');
     expect(row).not.toContain('hash');
   });
+
+  it('claims nowhere in design 05 that the suite compares a real settings file', () => {
+    const design = read('docs/design/05-tooling-testing-security.md').replaceAll(/\s+/g, ' ');
+    expect(design).not.toContain('real user settings file is byte-identical');
+  });
 });
 
 describe('the right click hint of the terminal', () => {
@@ -93,5 +98,14 @@ describe('the right click hint of the terminal', () => {
     const hint = /'settings\.prefs\.rightClick\.hint':\s*'([^']*)'/.exec(catalogue)?.[1] ?? '';
     expect(hint).toContain('pastes only when the page may read the clipboard');
     expect(hint).toContain('browser menu, which has Paste');
+  });
+
+  it('qualifies the paste in the name of the option, in both languages', () => {
+    const label = (language: string): string =>
+      /'settings\.prefs\.rightClick\.smart':\s*'([^']*)'/.exec(
+        read(`runtime/packages/web/src/i18n/messages/${language}.ts`),
+      )?.[1] ?? '';
+    expect(label('en')).toBe('Copy the selection, or paste if allowed');
+    expect(label('vi')).toBe('Sao chép vùng chọn, hoặc dán nếu được phép');
   });
 });

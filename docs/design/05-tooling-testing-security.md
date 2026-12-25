@@ -673,8 +673,8 @@ Never 8765, 3000, 3100, 8080, 8089 (owner rule). Every test that starts a server
 `assertPortClosed`. Temp dirs: `useTempDirs()`; on Windows `rmSync` uses `maxRetries: 5` because SQLite WAL files and just-killed processes
 hold locks for tens of ms. Every test sets `MCS_HOME` to a temp dir, `CLAUDE_CONFIG_DIR` to a testkit Claude home, and never touches
 `~/.claude` or real settings files (C3). Hooks are never installed into real settings: installer tests pass `--settings-file <temp>` /
-scope paths under `MCS_HOME` (design 01 owns the flag; the security suite asserts the real user settings file is byte-identical before and
-after the whole suite, `secrets-never-read.test.ts`).
+scope paths under `MCS_HOME` (design 01 owns the flag; the security suite proves that decoy settings and key files are byte-identical after
+the whole flow and reads no real settings file, `secrets-never-read.test.ts`, ADR 0077 point 4).
 
 ### 4.6 Determinism rules
 
