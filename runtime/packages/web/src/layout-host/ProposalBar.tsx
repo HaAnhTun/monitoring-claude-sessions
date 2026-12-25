@@ -1,7 +1,16 @@
 // The change that waits for the person (ADR 0127), in the layout bar: who proposed it, the request as text, what it changes and
 // what the proposer assumed, with Preview, Apply and Reject. Only the person applies, and what is applied is the candidate that
 // was shown (its hash). The request, the assumptions and the permissions are text of another program: drawn as text only.
-import type { Finding, LayoutChange, PendingSummary, Proposal } from '@mcs/shared/layout';
+// Apply is also the consent to what a new or changed data panel reads (ADR 0131), so the bar says it for each of them.
+import {
+  describeDataPanel,
+  validateDataPanelConfig,
+  type DataPanelDescription,
+  type Finding,
+  type LayoutChange,
+  type PendingSummary,
+  type Proposal,
+} from '@mcs/shared/layout';
 import { useEffect, useRef } from 'react';
 
 import { Button } from '../components/Button.tsx';
@@ -61,6 +70,47 @@ function Problems({ count, findings }: { count: number; findings: readonly Findi
   );
 }
 
+interface DataReading {
+  readonly panel: string;
+  readonly reads: DataPanelDescription;
+}
+
+/** The data panels the proposal adds or reconfigures. A config that is not valid has no line: it blocks Apply instead. */
+function dataReadings(proposal: Proposal | undefined): DataReading[] {
+  const doc = proposal?.doc;
+  if (proposal === undefined || doc === undefined || doc === null) return [];
+  return proposal.changes.flatMap(({ kind, panel }) => {
+    if (kind !== 'added' && kind !== 'configured') return [];
+    const instance = Object.hasOwn(doc.panels, panel) ? doc.panels[panel] : undefined;
+    if (instance?.use !== 'caw.data') return [];
+    const { config } = validateDataPanelConfig(instance.config);
+    return config === null ? [] : [{ panel, reads: describeDataPanel(config) }];
+  });
+}
+
+/** What each panel would read, from the facts of its config; the names in it are text of another program. */
+function DataReadings({ readings }: { readings: readonly DataReading[] }) {
+  const t = useScopedT(messages);
+  const line = ({ panel, reads }: DataReading): string => {
+    const { source, refreshSeconds, fields, query } = reads;
+    const dataClass = t(`proposal.data.${reads.dataClass}`);
+    return [
+      t('proposal.data.line', { panel, source, dataClass, seconds: refreshSeconds }),
+      fields.length === 0 ? t('proposal.data.rows') : t('proposal.data.fields', { fields: fields.join(', ') }),
+      ...(query.length === 0 ? [] : [t('proposal.data.query', { query: query.join(', ') })]),
+    ].join(' ');
+  };
+  return (
+    <ul aria-label={t('proposal.data.list')}>
+      {readings.map((reading) => (
+        <li key={reading.panel} className="lhost-proposal__text">
+          {line(reading)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export interface ProposalBarProps {
   readonly pending: PendingSummary;
   /** The write of this proposal that is in flight. */
@@ -84,6 +134,7 @@ export function ProposalBar({ pending, busy, claimFocus, onPreview, onApply, onR
   const blocked = blockedOf({ errors: pending.findings.errors, candidateHash }, proposal?.status);
   const assumptions = proposal?.assumptions ?? [];
   const permissions = proposal?.permissions ?? [];
+  const readings = dataReadings(proposal);
   return (
     <section className="lhost-proposal" aria-label={t('proposal.region')} aria-busy={busy !== null}>
       <p className="lhost-proposal__from">{t(`proposal.from.${source}`)}</p>
@@ -119,6 +170,7 @@ export function ProposalBar({ pending, busy, claimFocus, onPreview, onApply, onR
           </ul>
         </>
       )}
+      {readings.length === 0 ? null : <DataReadings readings={readings} />}
       {blocked === 'stale' ? <p className="lhost-proposal__warning">{t('proposal.stale')}</p> : null}
       {blocked === 'invalid' ? <Problems count={pending.findings.errors} findings={proposal?.findings ?? []} /> : null}
       <div className="lhost-actions">
