@@ -8,7 +8,7 @@ import {
   sessionIdField,
   type DataSourceDefinition,
 } from '../source-types.ts';
-import { DIR_RULE, LIMIT_RULE } from './query-rules.ts';
+import { DIR_RULE } from './query-rules.ts';
 
 const SEVERITIES = ['info', 'warning', 'error'] as const;
 
@@ -46,7 +46,8 @@ export const EVENTS_SOURCE: DataSourceDefinition = {
     type: { type: 'list', values: EVENT_KINDS, max: 10 },
     range: { type: 'enum', values: ['1h', '6h', '24h', '7d'] },
     dir: DIR_RULE,
-    limit: LIMIT_RULE,
+    // not the shared rule: this route returns 100 rows when the key is absent
+    limit: { type: 'int', min: 1, max: 100, default: 100 },
   },
   excluded: [
     ...excluded(

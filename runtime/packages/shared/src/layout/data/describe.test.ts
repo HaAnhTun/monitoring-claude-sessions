@@ -92,6 +92,26 @@ describe('DP-03 the printed forms of the source catalogue', () => {
     );
   });
 
+  it('DP-03f leaves out a flag set to false: nothing is sent for it, so it restricts nothing', () => {
+    const view = { kind: 'list', primary: { field: 'label', render: 'text' } };
+    for (const [source, key] of [
+      ['sessions', 'hasErrors'],
+      ['agents', 'includeInternal'],
+    ] as const) {
+      const off = describeDataPanel(DataPanelConfigSchema.parse({ source, query: { [key]: false }, view }));
+      expect(off.query, key).toEqual([]);
+      expect(off.text, key).not.toContain('Asks only');
+      const on = describeDataPanel(DataPanelConfigSchema.parse({ source, query: { [key]: true }, view }));
+      expect(on.query, key).toEqual([`${key}=true`]);
+    }
+    const mixed = DataPanelConfigSchema.parse({
+      source: 'usage',
+      query: { includeCost: false, limit: 5 },
+      view: { kind: 'list', primary: { field: 'key', render: 'text' } },
+    });
+    expect(describeDataPanel(mixed).query).toEqual(['limit=5']);
+  });
+
   it('DP-03e clips the words a query carries', () => {
     const config = DataPanelConfigSchema.parse({
       source: 'sessions',

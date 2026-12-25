@@ -120,7 +120,7 @@ export interface DataPanelDescription {
   readonly view: DataViewKind;
   /** The fields the view reads; empty when its figures only count rows. */
   readonly fields: readonly string[];
-  /** `key=value` for each query key of the config. */
+  /** `key=value` for each query key the panel sends. */
   readonly query: readonly string[];
   /** The same as one English paragraph; a translated surface builds its own from the facts above. */
   readonly text: string;
@@ -131,7 +131,10 @@ export function describeDataPanel(config: DataPanelConfig): DataPanelDescription
   const { source, view, refreshSeconds } = config;
   const { title, dataClass } = DATA_SOURCES[source];
   const fields = fieldsOf(view);
-  const query = Object.entries(config.query).map(([key, value]) => queryWords(key, value));
+  // a flag set to false is never sent (`toQuery`), so naming it would claim a restriction that is not there
+  const query = Object.entries(config.query)
+    .filter(([, value]) => value !== false)
+    .map(([key, value]) => queryWords(key, value));
   const shown = fields.length === 0 ? 'the number of rows' : `${VIEW_WORDS[view.kind]} ${fields.join(', ')}`;
   const text = [
     `Reads ${title} (${CLASS_WORDS[dataClass]}) every ${String(refreshSeconds)} seconds.`,

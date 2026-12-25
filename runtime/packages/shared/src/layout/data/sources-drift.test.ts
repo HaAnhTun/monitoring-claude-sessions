@@ -310,14 +310,16 @@ function samplesOf(rule: QueryRule): unknown[] {
 }
 
 describe('DP-01 the query allow-lists match the route query schemas', () => {
-  it.each(sources)('DP-01h $id: every key and value is accepted by the route', (source) => {
+  it.each(sources)('DP-01h $id: every key, value and default matches the route', (source) => {
     const shape = shapeOf(source);
     for (const [key, rule] of Object.entries(source.query)) {
       const at = `${source.id}.${key}`;
       expect(Object.keys(shape), at).toContain(key);
       for (const sample of samplesOf(rule)) expect(accepts(source, { [key]: sample }), at).toBe(true);
+      // the printed default is what a config without the key gets: the route applies it, not the table
       if ('default' in rule) {
-        expect(accepts(source, { [key]: rule.default }), `${at} default`).toBe(true);
+        const applied = routes[source.routeId].query?.parse({}) as Record<string, unknown> | undefined;
+        expect(rule.default, `${at} default`).toBe(applied?.[key]);
       }
       if (rule.type !== 'enum' && rule.type !== 'list') continue;
       const options = optionsOf(shape[key]);
