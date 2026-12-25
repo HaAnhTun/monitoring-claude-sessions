@@ -28,9 +28,11 @@ caw layout propose ...             stages the change; nothing is drawn yet
 ```
 
 You see the proposal in the app window, with a line for each data panel it adds or changes: its source, its data class, how
-often it asks, the fields it shows and the query it sends. Nothing is drawn until you press Apply. A layout file that is
-edited by hand while the app runs also ends as a proposal ([customization/store.md](customization/store.md)). There is no editor for a data panel in the
-page.
+often it asks, the fields it shows and the query it sends. Nothing of a proposal is drawn until you press Apply. An edit
+by hand of the file of the applied layout, made while the app runs, also ends as a proposal
+([customization/store.md](customization/store.md)). A saved layout that is not applied gets no proposal when its file is
+edited: switching to it applies its file as it is, within the allow-list, with no consent line. There is no editor for a
+data panel in the page.
 
 ## Config
 
@@ -44,8 +46,8 @@ page.
 
 A column or a part of a list names a field and how it is drawn; it may cut the text (`maxChars`) and, through a field that
 holds a session id, open that session. A tile counts, adds, averages or compares the rows that were fetched, or shows one value of the
-answer, and may keep only the rows whose field equals a value. A view has no sort, group, filter or arithmetic of its own. A
-title or a label is one text, or `{"en": "...", "vi": "..."}`.
+answer, and may keep only the rows whose field equals a value. A table or a list has no sort, group, filter or arithmetic of
+its own, and no view sorts or groups. A title or a label is one text, or `{"en": "...", "vi": "..."}`.
 
 ```json
 {
@@ -73,8 +75,8 @@ A config that names an unknown source, query key or field is refused with a find
 ## What a panel can read
 
 Ten sources, each a `GET` route that any program of the machine can already call without a sign-in. Class D1 is counts,
-states, tokens, times, health and fixed words. Class D2 also holds labels, titles and summaries, which may carry words of your
-prompts, and folder names.
+states, tokens, times, health, fixed words, and model, tool and MCP server names as the transcript gives them. Class D2 also
+holds labels, titles and summaries, which may carry words of your prompts, and folder names.
 
 | Source         | Class | Rows at most | What it gives                                       |
 | -------------- | ----- | ------------ | --------------------------------------------------- |
