@@ -209,13 +209,17 @@ describe('the reading verbs with a running app', () => {
       const show = await app.runCli(['layout', 'show', '--resolved', '--json']);
       expect(manifest.code, manifest.stderr).toBe(0);
       expect(show.code, show.stderr).toBe(0);
+      const list = await app.runCli(['layout', 'list', '--json']);
+      const validate = await app.runCli(['layout', 'validate', 'default', '--resolved', '--json']);
+      expect(list.code, list.stderr).toBe(0);
+      expect(validate.code, validate.stderr).toBe(0);
 
       const token = readFileSync(
         join(app.root, 'mcs-home', 'instances', 'user', 'run', 'control.token'),
         'utf8',
       ).trim();
       expect(token).toMatch(/^[0-9a-f]{64}$/);
-      const text = [status, manifest, show].map((run) => run.stdout + run.stderr).join('\n');
+      const text = [status, manifest, show, list, validate].map((run) => run.stdout + run.stderr).join('\n');
       expect(text).not.toContain(token);
       expect(text).not.toMatch(/[?&](code|token|ticket)=/);
     } finally {

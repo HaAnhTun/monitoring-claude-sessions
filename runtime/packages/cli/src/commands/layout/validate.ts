@@ -33,7 +33,8 @@ const unread = (source: LayoutValidateData['source'], findings: readonly Finding
   findings,
 });
 
-const missing = (what: string): McsError => new McsError('LAYOUT_NOT_FOUND', what);
+const missing = (what: string, hint?: string): McsError =>
+  new McsError('LAYOUT_NOT_FOUND', what, hint === undefined ? {} : { hint });
 
 async function judgeFile(file: string): Promise<Judged> {
   const source = { kind: 'file', id: null } as const;
@@ -46,15 +47,20 @@ async function judgeFile(file: string): Promise<Judged> {
   return parsed.ok ? judged(source, parsed.doc) : unread(source, parsed.findings);
 }
 
-async function judge(ops: Pick<LayoutOps, 'read'>, ctx: CommandContext, ref: LayoutRef): Promise<Judged> {
+async function judge(ops: Pick<LayoutOps, 'read' | 'state'>, ctx: CommandContext, ref: LayoutRef): Promise<Judged> {
   if (ref.kind === 'file') return judgeFile(ref.path);
   const found = await ops.read(ctx.op, ref.id);
-  if (found.kind === 'absent') throw missing(`no layout '${ref.id}'`);
+  if (found.kind === 'absent') {
+    const ids = (await ops.state(ctx.op)).layouts.map((layout) => layout.id).join(', ');
+    throw missing(`no layout '${ref.id}'`, `the layouts are ${ids}`);
+  }
   if (found.kind === 'invalid') return unread({ kind: 'user', id: ref.id }, found.findings);
   return judged({ kind: found.origin === 'file' ? 'user' : 'builtin', id: ref.id }, found.document);
 }
 
-export function makeValidateCommand(ops: Pick<LayoutOps, 'read' | 'instance'> = REAL_LAYOUT_OPS): CommandDefinition {
+export function makeValidateCommand(
+  ops: Pick<LayoutOps, 'read' | 'state' | 'instance'> = REAL_LAYOUT_OPS,
+): CommandDefinition {
   return {
     name: 'layout validate',
     summary: 'the findings of a layout file or of a layout by id; writes nothing',

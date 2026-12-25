@@ -19,6 +19,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { RUNNING, contextOf, fakeLayoutOps, freshState } from '../../test/support/fake-layout-ops.ts';
 import { gatherManifestFacts } from '../customize/facts.ts';
 import type { CommandResult } from '../main.ts';
+import { describeCommand } from '../render/json.ts';
 import { makeCatalogCommand } from './customize-catalog.ts';
 import { makeSchemaCommand } from './customize-schema.ts';
 import { makeCustomizeCommand } from './customize.ts';
@@ -150,6 +151,19 @@ describe('customize schema', () => {
       code: 'USAGE',
       details: { didYouMean: ['layout'] },
     });
+  });
+});
+
+describe('the description that help --json prints', () => {
+  it('has the usage and the own options of each command', () => {
+    const described = [makeCustomizeCommand(), makeCatalogCommand(), makeSchemaCommand()]
+      .map((command) => describeCommand(command, {}))
+      .map(({ command, usage, options }) => [command, usage, options.map((option) => option.name)]);
+    expect(described).toEqual([
+      ['customize', 'mcs customize [--section core]', ['section']],
+      ['customize catalog', 'mcs customize catalog [panels|sources|limits|examples] [ID]', []],
+      ['customize schema', 'mcs customize schema [NAME]', []],
+    ]);
   });
 });
 

@@ -25,6 +25,7 @@ import {
   freshState,
 } from '../../../test/support/fake-layout-ops.ts';
 import type { CommandDefinition, CommandResult } from '../../main.ts';
+import { describeCommand } from '../../render/json.ts';
 import { makeListCommand } from './list.ts';
 import { makeShowCommand } from './show.ts';
 import { makeStatusCommand } from './status.ts';
@@ -224,6 +225,14 @@ describe('layout validate', () => {
     await expect(command.run(contextOf())).rejects.toBeInstanceOf(McsError);
   });
 
+  it('names the layouts in the hint for an id that is none of them', async () => {
+    const command = makeValidateCommand(fakeLayoutOps());
+    await expect(command.run(contextOf({ positionals: ['missing'] }))).rejects.toMatchObject({
+      code: 'LAYOUT_NOT_FOUND',
+      hint: 'the layouts are default',
+    });
+  });
+
   it('takes an id, and with --resolved lists the panels of what it read', async () => {
     const document = builtinDocument();
     const command = makeValidateCommand(
@@ -233,6 +242,24 @@ describe('layout validate', () => {
     const data = checked(command, result, LayoutValidateDataSchema);
     expect(data.source).toEqual({ kind: 'builtin', id: 'default' });
     expect(data.panels?.length).toBe(Object.keys(document.panels).length);
+  });
+});
+
+describe('the description that help --json prints', () => {
+  it('has the usage and the own options of each reading verb', () => {
+    const described = [makeListCommand(), makeShowCommand(), makeValidateCommand(), makeStatusCommand()]
+      .map((command) => describeCommand(command, {}))
+      .map(({ command, usage, options }) => [command, usage, options.map((option) => option.name)]);
+    expect(described).toEqual([
+      ['layout list', 'mcs layout list', []],
+      [
+        'layout show',
+        'mcs layout show [ID] [--resolved] [--viewport WxH] [--notes]',
+        ['resolved', 'viewport', 'notes'],
+      ],
+      ['layout validate', 'mcs layout validate FILE|ID [--resolved]', ['resolved']],
+      ['layout status', 'mcs layout status', []],
+    ]);
   });
 });
 
