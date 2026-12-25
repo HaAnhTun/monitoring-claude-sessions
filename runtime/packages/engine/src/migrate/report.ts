@@ -1,6 +1,7 @@
 // The result of `mcs migrate-workspace` (ADR 0068) and the texts built from it: the lines of the default output and the
 // summary of the `migrate-workspace` audit entry. Both name counts and locations only, never a pattern text.
 import type { PatternStep } from './patterns.ts';
+import { CLI_NAME } from '@mcs/shared';
 
 export type MigrationVerdict = 'current' | 'needs-migration' | 'blocked';
 
@@ -46,7 +47,9 @@ export function reportLines(r: WorkspaceMigrationReport, options: { readonly hin
   for (const blocker of r.blockers) lines.push(`  blocked: ${blocker}`);
   if (r.backup !== null) lines.push(`  backup: ${r.backup}`);
   if (options.hint !== false && r.mode === 'dry-run' && r.verdict === 'needs-migration') {
-    lines.push(`run \`mcs migrate-workspace --task ${r.slug} --apply\` to convert it (a backup is written first)`);
+    lines.push(
+      `run \`${CLI_NAME} migrate-workspace --task ${r.slug} --apply\` to convert it (a backup is written first)`,
+    );
   }
   return lines;
 }

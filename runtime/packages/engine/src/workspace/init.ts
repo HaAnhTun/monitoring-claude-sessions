@@ -6,7 +6,15 @@ import { lstat, mkdir, readdir, rename, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleepMs } from 'node:timers/promises';
 
-import { McsError, isoSecondsZ, systemClock, type Clock, type InstanceFile, type InstanceKind } from '@mcs/shared';
+import {
+  CLI_NAME,
+  McsError,
+  isoSecondsZ,
+  systemClock,
+  type Clock,
+  type InstanceFile,
+  type InstanceKind,
+} from '@mcs/shared';
 import { z } from 'zod';
 
 import { CHANGES_HEADER, changeEntryText } from '../audit/writer.ts';
@@ -160,7 +168,7 @@ async function readSeed(file: string): Promise<JsonObject> {
     throw new McsError(
       'CONFIG_INVALID',
       `invalid seed config ${file}: unknown key${unknown.length === 1 ? '' : 's'} ${unknown.map(quoteText).join(', ')}`,
-      { hint: 'init takes the keys of config.json only; set runtime keys with `mcs configure` afterwards.' },
+      { hint: `init takes the keys of config.json only; set runtime keys with \`${CLI_NAME} configure\` afterwards.` },
     );
   }
   return value;
@@ -369,7 +377,7 @@ async function reuse(ws: WorkspaceRef, request: Request, o: InitOptions, clock: 
       throw new McsError(
         'WORKSPACE_EXISTS_CONFIG_DIFFERS',
         `task '${ws.slug}' already exists and its config.json differs from the requested options (${differing.join(', ')})`,
-        { hint: `use mcs configure --task ${ws.slug}`, details: { keys: differing } },
+        { hint: `use ${CLI_NAME} configure --task ${ws.slug}`, details: { keys: differing } },
       );
     }
   }

@@ -5,7 +5,7 @@
 // a running one is asked through the control channel, so the server resets the cursors from its own writer queue.
 import { lstat } from 'node:fs/promises';
 
-import { McsError, RUNTIME_VERSION } from '@mcs/shared';
+import { CLI_NAME, McsError, RUNTIME_VERSION } from '@mcs/shared';
 import { SPOOL_SEGMENT_RE, controlTimeoutMs, type ControlRequest } from '@mcs/shared/protocol';
 
 import { appendChange } from '../audit/writer.ts';
@@ -182,7 +182,7 @@ async function replayThroughServer(
   const token = await controlTokenOf(ws);
   if (token === null) {
     throw new McsError('DB_ERROR', 'the running server cannot be asked to replay: it left no control token', {
-      hint: `mcs doctor --task ${ws.slug}`,
+      hint: `${CLI_NAME} doctor --task ${ws.slug}`,
     });
   }
   const attempt = await (deps.control ?? requestControl)(
@@ -198,7 +198,7 @@ async function replayThroughServer(
         ? `it did not answer (${attempt.reason})`
         : 'its control channel is gone';
   throw new McsError('DB_ERROR', `the running server did not replay the spool: ${why}`, {
-    hint: `mcs doctor --task ${ws.slug}`,
+    hint: `${CLI_NAME} doctor --task ${ws.slug}`,
   });
 }
 

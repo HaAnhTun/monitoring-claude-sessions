@@ -9,6 +9,7 @@ import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  CLI_NAME,
   HOOKS_SCOPES,
   McsError,
   isoSecondsZ,
@@ -332,7 +333,7 @@ async function installVerdict(result: HooksStatusResult, ws: WorkspaceRef | null
       ok: false,
       level: 'warn',
       detail: `installed (${scopes}), but ${incomplete.scope} has ${String(incomplete.events)} of ${String(all)} events`,
-      fix: 'mcs hooks install --yes (review the dry run first)',
+      fix: `${CLI_NAME} hooks install --yes (review the dry run first)`,
     };
   }
   if (result.script.state === 'stale' || result.script.state === 'missing') {
@@ -341,7 +342,7 @@ async function installVerdict(result: HooksStatusResult, ws: WorkspaceRef | null
       ok: false,
       level: 'warn',
       detail: `installed (${scopes}), script ${result.script.state}`,
-      fix: 'mcs hooks install --yes refreshes the copy of the hook script (review the dry run first)',
+      fix: `${CLI_NAME} hooks install --yes refreshes the copy of the hook script (review the dry run first)`,
     };
   }
   if (ws !== null) {
@@ -352,7 +353,7 @@ async function installVerdict(result: HooksStatusResult, ws: WorkspaceRef | null
         ok: false,
         level: 'warn',
         detail: `installed (${scopes}), but hooks are not enabled for task ${ws.slug}`,
-        fix: `mcs hooks enable --task ${ws.slug}`,
+        fix: `${CLI_NAME} hooks enable --task ${ws.slug}`,
       };
     }
   }

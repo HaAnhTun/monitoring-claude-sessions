@@ -6,7 +6,7 @@ import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 import {
   CANARY,
   FakeClock,
@@ -484,7 +484,7 @@ describe('migrate-workspace --all (WP-140)', () => {
     expect(probed).toEqual(SWEEP_SLUGS);
     const running = sweep.workspaces.find((w) => w.slug === 'shape-c');
     expect(running?.verdict).toBe('blocked');
-    expect(running?.blockers[0]).toMatch(/^INSTANCE_RUNNING: .*mcs stop --task shape-c/u);
+    expect(running?.blockers[0]).toMatch(new RegExp(`^INSTANCE_RUNNING: .*${CLI_NAME} stop --task shape-c`, 'u'));
     expect(snapshotTree(dirs.c)).toBe(runningBefore);
     expect(sweep.counts).toEqual({ total: 5, current: 0, needsMigration: 3, blocked: 2 });
     expect(existsSync(path.join(dirs.a, 'instance.json'))).toBe(true);
@@ -501,7 +501,7 @@ describe('migrate-workspace --all (WP-140)', () => {
       {
         probe: (ws) =>
           ws.slug === 'shape-b'
-            ? Promise.reject(new McsError('WORKSPACE_BUSY', 'another mcs command is changing this task'))
+            ? Promise.reject(new McsError('WORKSPACE_BUSY', `another ${CLI_NAME} command is changing this task`))
             : Promise.resolve({ state: 'stopped' }),
       },
     );
@@ -512,7 +512,7 @@ describe('migrate-workspace --all (WP-140)', () => {
       actions: [],
       patterns: [],
       backup: null,
-      blockers: ['WORKSPACE_BUSY: another mcs command is changing this task'],
+      blockers: [`WORKSPACE_BUSY: another ${CLI_NAME} command is changing this task`],
     });
     expect(snapshotTree(dirs.b)).toBe(busyBefore);
     expect(sweep.counts.needsMigration).toBe(3);
@@ -705,7 +705,7 @@ describe('the doctor check workspace.format (WP-140)', () => {
       id: 'workspace.format',
       ok: false,
       level: 'warn',
-      fix: 'mcs migrate-workspace --task shape-d',
+      fix: `${CLI_NAME} migrate-workspace --task shape-d`,
     });
     expect(old.detail).toMatch(/before 4\.0/u);
     expect(snapshotTree(sb.ctx.root)).toBe(before);
@@ -763,7 +763,11 @@ describe('the doctor check workspace.format (WP-140)', () => {
       detail: 'no task selected (skipped)',
     });
     const blocked = await workspaceFormatCheck(sb.ctx, resolveWorkspace(sb.ctx.root, 'shape-blocked'));
-    expect(blocked).toMatchObject({ ok: false, level: 'warn', fix: 'mcs migrate-workspace --task shape-blocked' });
+    expect(blocked).toMatchObject({
+      ok: false,
+      level: 'warn',
+      fix: `${CLI_NAME} migrate-workspace --task shape-blocked`,
+    });
     expect(blocked.detail).toMatch(/cannot be converted automatically: REGEX_UNSUPPORTED/u);
     expect(blocked.detail).not.toContain('(?x)');
     expect(existsSync(path.join(dirs.blocked, 'instance.json'))).toBe(false);

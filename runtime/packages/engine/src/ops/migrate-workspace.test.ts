@@ -1,6 +1,6 @@
 // `ops.migrate` units (WP-140): the input rule of plan and apply, the text of a sweep and the doctor check without a task.
 // The sweep itself, the single-task path and the doctor check on real workspaces run in `test/migrate-workspace.int.test.ts`.
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { OpContext } from './workspace.ts';
@@ -89,7 +89,7 @@ describe('sweepLines', () => {
       "task 'c': current (dry run, nothing written)",
       "skipped 'linked': a link, not a folder; links are never followed or written through",
       '3 task workspaces: 1 needing migration, 1 current, 1 blocked (dry run, nothing written)',
-      'run `mcs migrate-workspace --all --apply --yes` to convert them (a backup is written first)',
+      `run \`${CLI_NAME} migrate-workspace --all --apply --yes\` to convert them (a backup is written first)`,
     ]);
   });
 

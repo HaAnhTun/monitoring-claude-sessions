@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 import { makeJunction, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -272,7 +272,7 @@ describe('withTaskMutex', () => {
       details: { reason: 'MUTEX_TIMEOUT', name: mutexName('task', ws.realDir) },
     });
     expect((timedOut as McsError).hint).toMatch(/try again/i);
-    expect((timedOut as McsError).message).toMatch(/another mcs command is changing this task/);
+    expect((timedOut as McsError).message).toMatch(`another ${CLI_NAME} command is changing this task`);
     const second = withTaskMutex(ws, () => {
       events.push('second in');
       return Promise.resolve();

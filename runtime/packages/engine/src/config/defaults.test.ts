@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 import { useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -235,7 +235,7 @@ describe('schemaVersionOf and checkSchemaVersion (the gate of 01 2.6)', () => {
     }
   });
 
-  it('runtime.json uses the same texts and names mcs config migrate in the hint', async () => {
+  it(`runtime.json uses the same texts and names ${CLI_NAME} config migrate in the hint`, async () => {
     const d = await doc('{"schema_version": 3}');
     const e = await failure(() => {
       checkSchemaVersion(d.value, d.where, 'runtime.json');
@@ -244,7 +244,7 @@ describe('schemaVersionOf and checkSchemaVersion (the gate of 01 2.6)', () => {
     expect(e.message).toBe(
       `${d.where} uses schema_version 3 but this skill supports [1]; update the skill or migrate the file explicitly`,
     );
-    expect(e.hint).toContain('mcs config migrate');
+    expect(e.hint).toContain(`${CLI_NAME} config migrate`);
     const m = await doc('{}');
     const missing = await failure(() => {
       checkSchemaVersion(m.value, m.where, 'runtime.json');

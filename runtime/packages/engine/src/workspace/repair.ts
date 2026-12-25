@@ -7,7 +7,7 @@ import { lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleepMs } from 'node:timers/promises';
 
-import { McsError, isoSecondsZ, systemClock, type Clock, type InstanceFile } from '@mcs/shared';
+import { CLI_NAME, McsError, isoSecondsZ, systemClock, type Clock, type InstanceFile } from '@mcs/shared';
 
 import { appendChange } from '../audit/writer.ts';
 import { listRuntimeProcesses, type RuntimeProcess } from '../platform/markers.ts';
@@ -92,7 +92,7 @@ async function loadInstance(ws: WorkspaceRef): Promise<InstanceFile> {
   const instance = await readInstanceFile(ws, { allowSlugMismatch: true });
   if (instance === null) {
     throw new McsError('INSTANCE_NOT_INITIALIZED', `${ws.dir} has no instance.json; there is no identity to repair`, {
-      hint: `mcs init --slug ${ws.slug}`,
+      hint: `${CLI_NAME} init --slug ${ws.slug}`,
     });
   }
   return instance;
@@ -200,7 +200,7 @@ export function applyRepair(ws: WorkspaceRef, plan: RepairPlan, o: RepairOptions
         'INSTANCE_RUNNING',
         `a runtime of instance ${plan.oldInstanceId.slice(0, 8)} is running; stop it first`,
         {
-          hint: `mcs stop --task ${ws.slug}`,
+          hint: `${CLI_NAME} stop --task ${ws.slug}`,
         },
       );
     }

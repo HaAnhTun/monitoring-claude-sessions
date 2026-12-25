@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
 
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 import type { HooksApplyResult, HooksScope, HooksScriptResult, HooksWarning } from '@mcs/shared';
 import { HANDLER_VERSION, normalizePath, type EnvLike } from '@mcs/shared/protocol';
 
@@ -224,10 +224,14 @@ async function lock(ctx: Ctx, name: string): Promise<ProcessMutex> {
     return await ctx.seams.acquire(name, { timeoutMs: LOCK_TIMEOUT_MS });
   } catch (error) {
     if (error instanceof MutexTimeoutError) {
-      throw hooksFailed('LOCKED', 'another mcs command is changing the same settings file; try again in a moment', {
-        details: { settingsPath: normalizePath(ctx.settingsPath) },
-        cause: error,
-      });
+      throw hooksFailed(
+        'LOCKED',
+        `another ${CLI_NAME} command is changing the same settings file; try again in a moment`,
+        {
+          details: { settingsPath: normalizePath(ctx.settingsPath) },
+          cause: error,
+        },
+      );
     }
     throw error;
   }

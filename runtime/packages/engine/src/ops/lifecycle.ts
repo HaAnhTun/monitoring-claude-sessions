@@ -16,6 +16,7 @@ import path from 'node:path';
 import { setTimeout as sleepMs } from 'node:timers/promises';
 
 import {
+  CLI_NAME,
   McsError,
   SERVER_EXIT_CODES,
   instanceKindOf,
@@ -362,7 +363,7 @@ async function resolveTarget(ctx: OpContext, task: string | undefined, mode: 'cr
   }
   if (mode === 'existing') {
     throw new McsError('TASK_NOT_FOUND', 'no default instance (use --task)', {
-      hint: 'pass --task <slug>; `mcs start` creates the default workspace',
+      hint: `pass --task <slug>; \`${CLI_NAME} start\` creates the default workspace`,
     });
   }
   await init(ctx, { name: DEFAULT_NAME, slug: DEFAULT_SLUG });
@@ -541,7 +542,7 @@ async function followOtherStart(
         'START_TIMEOUT',
         `the runtime that was starting (${describePid(probe.pid)}) did not become healthy within ${secondsText(timeoutMs)} s`,
         {
-          hint: `mcs doctor --task ${ws.slug}`,
+          hint: `${CLI_NAME} doctor --task ${ws.slug}`,
         },
       );
     }
@@ -553,7 +554,7 @@ async function followOtherStart(
     'START_FAILED',
     `the runtime that was starting (${describePid(first.pid)}) did not become ready (${probe.state})`,
     {
-      hint: `mcs doctor --task ${ws.slug}`,
+      hint: `${CLI_NAME} doctor --task ${ws.slug}`,
     },
   );
 }
@@ -573,7 +574,7 @@ function checkDatabase(e: Effects, ws: WorkspaceRef): void {
     throw new McsError(
       'DB_UPGRADE_REQUIRED',
       `the database of '${ws.slug}' is at schema version ${String(peek.userVersion)}, older than this runtime (${String(peek.latest)})`,
-      { hint: `mcs upgrade --task ${ws.slug} --restart` },
+      { hint: `${CLI_NAME} upgrade --task ${ws.slug} --restart` },
     );
   }
 }
@@ -626,12 +627,12 @@ export async function start(ctx: OpContext, input: StartInput = {}, deps: Lifecy
   if (probe.state === 'unmanaged-running') throw unmanagedRunning(ws, probe);
   if (probe.state === 'stopping') {
     throw new McsError('START_FAILED', `runtime ${describePid(probe.pid)} is still stopping`, {
-      hint: `run \`mcs doctor --task ${ws.slug}\``,
+      hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\``,
     });
   }
   if (probe.state === 'unhealthy') {
     throw new McsError('START_FAILED', `runtime ${describePid(probe.pid)} answers its control channel but not HTTP`, {
-      hint: `run \`mcs doctor --task ${ws.slug}\` or \`mcs restart --task ${ws.slug}\``,
+      hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\` or \`${CLI_NAME} restart --task ${ws.slug}\``,
       details: { state: probe.state },
     });
   }
@@ -688,7 +689,7 @@ async function launch(
         continue;
       }
       throw new McsError('START_FAILED', `cannot start the runtime process (${watch.failure ?? 'no pid'})`, {
-        hint: `mcs doctor --task ${ws.slug}`,
+        hint: `${CLI_NAME} doctor --task ${ws.slug}`,
       });
     }
     if (watch.exit !== null) return afterEarlyExit(ctx, e, ws, base, message, warnings, watch.exit, timeoutMs);
@@ -753,7 +754,7 @@ async function afterEarlyExit(
   throw await failedStart(
     ws,
     `runtime exited during start (${exitName(exit.code, exit.signal)})`,
-    `mcs doctor --task ${ws.slug}`,
+    `${CLI_NAME} doctor --task ${ws.slug}`,
     {
       exitCode: exit.code,
     },
@@ -771,7 +772,7 @@ async function timedOut(e: Effects, ws: WorkspaceRef, pid: number, timeoutMs: nu
   throw new McsError(
     'START_TIMEOUT',
     [`runtime did not become healthy within ${secondsText(timeoutMs)} s`, ...tail].join(LF),
-    { hint: `mcs doctor --task ${ws.slug}`, details: { pid, timeoutMs } },
+    { hint: `${CLI_NAME} doctor --task ${ws.slug}`, details: { pid, timeoutMs } },
   );
 }
 
@@ -996,13 +997,13 @@ async function stopRuntime(
   const pid = probe.pid;
   if (pid === null || !isValidPid(pid)) {
     throw new McsError('STOP_FAILED', 'hung runtime without a known pid', {
-      hint: `run \`mcs doctor --task ${ws.slug}\``,
+      hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\``,
     });
   }
   const instanceId = instance?.instanceId ?? probe.identity?.instanceId ?? null;
   if (instanceId === null) {
     throw new McsError('STOP_FAILED', `cannot tell which instance pid ${String(pid)} belongs to`, {
-      hint: `run \`mcs doctor --task ${ws.slug}\``,
+      hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\``,
     });
   }
 
@@ -1078,7 +1079,7 @@ async function forceStop(
       'NOT_OUR_PROCESS',
       `the command line of pid ${String(pid)} could not be read; nothing was killed`,
       {
-        hint: `run \`mcs doctor --task ${ws.slug}\``,
+        hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\``,
       },
     );
   }
@@ -1087,7 +1088,7 @@ async function forceStop(
       'NOT_OUR_PROCESS',
       `pid ${String(pid)} does not carry this instance's runtime marker; nothing was killed`,
       {
-        hint: `run \`mcs doctor --task ${ws.slug}\``,
+        hint: `run \`${CLI_NAME} doctor --task ${ws.slug}\``,
       },
     );
   }
@@ -1208,7 +1209,7 @@ async function currentStamp(ctx: OpContext): Promise<{ runtimeVersion: string; c
 }
 
 const outdatedHint = (slug: string): string =>
-  `the runtime code changed since this instance started: run \`mcs restart --task ${slug}\` (or \`mcs upgrade --task ${slug} --restart\` when the database needs an upgrade)`;
+  `the runtime code changed since this instance started: run \`${CLI_NAME} restart --task ${slug}\` (or \`${CLI_NAME} upgrade --task ${slug} --restart\` when the database needs an upgrade)`;
 
 /**
  * `ops.lifecycle.status` (01 4.10): `probeInstance`, and for a running instance the health, the legacy health and the
@@ -1250,8 +1251,8 @@ async function buildReport(
 function hintOf(ws: WorkspaceRef, probe: ProbeResult): string | null {
   if (probe.state === 'unhealthy') {
     return probe.identity === null
-      ? `a runtime holds the control channel but does not answer; run \`mcs stop --task ${ws.slug}\` (it verifies the process before it kills)`
-      : `runtime ${describePid(probe.pid)} answers its control channel but not HTTP; run \`mcs doctor --task ${ws.slug}\` or \`mcs restart --task ${ws.slug}\``;
+      ? `a runtime holds the control channel but does not answer; run \`${CLI_NAME} stop --task ${ws.slug}\` (it verifies the process before it kills)`
+      : `runtime ${describePid(probe.pid)} answers its control channel but not HTTP; run \`${CLI_NAME} doctor --task ${ws.slug}\` or \`${CLI_NAME} restart --task ${ws.slug}\``;
   }
   if (probe.state === 'starting') return 'the runtime is starting; run status again in a moment';
   if (probe.state === 'stopping') return 'the runtime is stopping';
@@ -1360,7 +1361,7 @@ export async function verify(ctx: OpContext, input: TargetInput = {}, deps: Life
       'INSTANCE_NOT_RUNNING',
       `no healthy monitor for this target (state file: ${workspacePath(ws, 'state.json')})`,
       {
-        hint: `mcs start --task ${ws.slug}`,
+        hint: `${CLI_NAME} start --task ${ws.slug}`,
       },
     );
   }
@@ -1471,7 +1472,7 @@ export async function serveForeground(
       'INSTANCE_RUNNING',
       `the instance '${ws.slug}' is already running (${describePid(probe.pid)}, ${probe.state})`,
       {
-        hint: `mcs stop --task ${ws.slug}`,
+        hint: `${CLI_NAME} stop --task ${ws.slug}`,
       },
     );
   }
@@ -1535,12 +1536,12 @@ export async function serveForeground(
 
   if ('failure' in outcome) {
     throw new McsError('START_FAILED', `cannot start the runtime process (${outcome.failure})`, {
-      hint: `mcs doctor --task ${ws.slug}`,
+      hint: `${CLI_NAME} doctor --task ${ws.slug}`,
     });
   }
   if (outcome.code !== 0) {
     throw new McsError('START_FAILED', `runtime exited (${exitName(outcome.code, outcome.signal)})`, {
-      hint: `mcs doctor --task ${ws.slug}`,
+      hint: `${CLI_NAME} doctor --task ${ws.slug}`,
       details: { exitCode: outcome.code },
     });
   }

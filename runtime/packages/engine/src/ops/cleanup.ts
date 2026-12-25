@@ -18,6 +18,7 @@ import { lstat, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  CLI_NAME,
   McsError,
   RUNTIME_VERSION,
   isoSecondsZ,
@@ -455,8 +456,7 @@ async function policyOf(ctx: OpContext, ws: WorkspaceRef, olderThanDays: number 
   return { sessionsOlderThanDays: retention.sessionsDays, eventsOlderThanDays: retention.eventsDays };
 }
 
-const NO_POLICY_NOTE =
-  'no retention policy: pass --older-than DAYS, or set retention.sessionsDays or retention.eventsDays with mcs configure';
+const NO_POLICY_NOTE = `no retention policy: pass --older-than DAYS, or set retention.sessionsDays or retention.eventsDays with ${CLI_NAME} configure`;
 
 // ---- the run -------------------------------------------------------------------------------------------------------------------
 
@@ -750,7 +750,7 @@ export async function run(ctx: OpContext, input: CleanupInput, deps: CleanupDeps
     throw new McsError(
       'CONFIRMATION_REQUIRED',
       `cleanup --scope data deletes sessions: type the task name with --confirm ${ws.slug}; nothing was changed`,
-      { hint: `mcs cleanup --task ${ws.slug} --scope data --yes --confirm ${ws.slug}` },
+      { hint: `${CLI_NAME} cleanup --task ${ws.slug} --scope data --yes --confirm ${ws.slug}` },
     );
   }
   return withTaskMutex(

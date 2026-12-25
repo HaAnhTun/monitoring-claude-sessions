@@ -403,7 +403,7 @@ export const transcriptsDir: BuiltinCheck = async (e) => {
         'transcripts.dir',
         'warn',
         'no transcripts folder for this repository',
-        'run a Claude Code session in the repository, or set transcripts_dir with `mcs configure`',
+        `run a Claude Code session in the repository, or set transcripts_dir with \`${CLI_NAME} configure\``,
       )
     : ok('transcripts.dir', 'transcripts folder found');
 };
@@ -521,7 +521,7 @@ export const configValid: BuiltinCheck = async (e) => {
       id,
       'error',
       messageOf(error),
-      `mcs check --task ${e.ws?.slug ?? '<slug>'}, then fix the file it names`,
+      `${CLI_NAME} check --task ${e.ws?.slug ?? '<slug>'}, then fix the file it names`,
     );
   }
 };
@@ -544,7 +544,7 @@ export const portFree: BuiltinCheck = async (e) => {
         id,
         'warn',
         `port ${String(port)} is in use by another process`,
-        `stop the other process, or choose another port: mcs configure --task ${e.ws.slug} --set port=<n>`,
+        `stop the other process, or choose another port: ${CLI_NAME} configure --task ${e.ws.slug} --set port=<n>`,
       );
 };
 
@@ -562,10 +562,15 @@ export const instanceIdentity: BuiltinCheck = async (e) => {
   try {
     const instance = await readInstanceFile(e.ws);
     return instance === null
-      ? fail(id, 'warn', 'no instance.json (not initialized for the Node runtime)', `mcs init --slug ${e.ws.slug}`)
+      ? fail(
+          id,
+          'warn',
+          'no instance.json (not initialized for the Node runtime)',
+          `${CLI_NAME} init --slug ${e.ws.slug}`,
+        )
       : ok(id, `instance ${instance.instanceId.slice(0, 8)}`);
   } catch (error) {
-    return fail(id, 'error', messageOf(error), `mcs instances repair --task ${e.ws.slug}`);
+    return fail(id, 'error', messageOf(error), `${CLI_NAME} instances repair --task ${e.ws.slug}`);
   }
 };
 
@@ -574,7 +579,7 @@ export const databaseIntegrity: BuiltinCheck = async (e) => {
   if (e.ws === null) return ok(id, 'no task selected (skipped)');
   const file = workspacePath(e.ws, 'data', 'monitor.db');
   if (!(await e.seams.exists(file))) return ok(id, 'no database yet');
-  const fix = `mcs stop --task ${e.ws.slug}, then restore a backup or rebuild the database`;
+  const fix = `${CLI_NAME} stop --task ${e.ws.slug}, then restore a backup or rebuild the database`;
   try {
     const answer = e.seams.quickCheck(file);
     return answer === 'ok' ? ok(id, 'quick_check ok') : fail(id, 'error', `quick_check: ${answer}`, fix);
@@ -594,10 +599,10 @@ export const stateCurrent: BuiltinCheck = async (e) => {
     case 'stopped':
       return ok(id, probe.state);
     case 'unhealthy':
-      return fail(id, 'warn', `unhealthy: ${probe.reason}`, `mcs restart --task ${e.ws.slug}`);
+      return fail(id, 'warn', `unhealthy: ${probe.reason}`, `${CLI_NAME} restart --task ${e.ws.slug}`);
     case 'stale':
     case 'foreign-pid':
-      return fail(id, 'warn', `${probe.state}: ${probe.reason}`, `mcs stop --task ${e.ws.slug}`);
+      return fail(id, 'warn', `${probe.state}: ${probe.reason}`, `${CLI_NAME} stop --task ${e.ws.slug}`);
     case 'unmanaged-running':
       return fail(id, 'warn', `${probe.state}: ${probe.reason}`, 'stop that monitor with the tool that started it');
   }
@@ -612,7 +617,12 @@ export const runtimeOutdated: BuiltinCheck = async (e) => {
   const stamp = await e.seams.codeStamp(e.ctx.runtimeDir);
   return stamp === null || stamp === running
     ? ok(id, 'the running runtime is current')
-    : fail(id, 'warn', 'the runtime code changed since this instance started', `mcs restart --task ${e.ws.slug}`);
+    : fail(
+        id,
+        'warn',
+        'the runtime code changed since this instance started',
+        `${CLI_NAME} restart --task ${e.ws.slug}`,
+      );
 };
 
 export const workspaceGitignored: BuiltinCheck = async (e) => {
@@ -676,7 +686,7 @@ export const hooksScope: BuiltinCheck = async (e) => {
         id,
         'warn',
         'hooks are enabled, but this instance reads every project and gets no hook events',
-        `turn the hooks off: mcs hooks disable --task ${e.ws.slug}`,
+        `turn the hooks off: ${CLI_NAME} hooks disable --task ${e.ws.slug}`,
       )
     : ok(id, 'every project is read from the transcripts; hooks are off');
 };

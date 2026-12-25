@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  CLI_NAME,
   McsError,
   R_TOP_KEYS,
   RuntimeOverridesSchema,
@@ -1033,7 +1034,7 @@ export function migrateLines(result: ConfigMigrateResult): string[] {
         `migrated task '${result.task}':`,
         ...stepLines,
         `backup: ${result.backup === null ? '-' : folderName(result.backup)}`,
-        ...(result.restartNeeded ? ['restart the server (mcs restart) to read the migrated files'] : []),
+        ...(result.restartNeeded ? [`restart the server (${CLI_NAME} restart) to read the migrated files`] : []),
         ...(result.pruned.length > 0
           ? [`removed ${String(result.pruned.length)} older backups: ${result.pruned.join(', ')}`]
           : []),

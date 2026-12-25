@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { InstanceFileSchema, McsError, RUNTIME_VERSION } from '@mcs/shared';
+import { CLI_NAME, InstanceFileSchema, McsError, RUNTIME_VERSION } from '@mcs/shared';
 import { FakeClock, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -120,9 +120,8 @@ describe('writeInstanceFile and readInstanceFile', () => {
     expect(error).toBeInstanceOf(McsError);
     expect(error).toMatchObject({
       code: 'IDENTITY_MISMATCH',
-      message:
-        "instance.json belongs to 'legacy-demo' but sits in 'copy' (copied workspace?); run `mcs instances repair --task copy`",
-      hint: 'mcs instances repair --task copy',
+      message: `instance.json belongs to 'legacy-demo' but sits in 'copy' (copied workspace?); run \`${CLI_NAME} instances repair --task copy\``,
+      hint: `${CLI_NAME} instances repair --task copy`,
     });
     expect((await readInstanceFile(copy, { allowSlugMismatch: true }))?.slug).toBe('legacy-demo');
   });
@@ -140,7 +139,7 @@ describe('readTaskFile', () => {
     const root = tasksRoot();
     mkdirSync(path.join(root, 'empty'));
     const error = await readTaskFile(resolveWorkspace(root, 'empty')).catch((e: unknown) => e);
-    expect(error).toMatchObject({ code: 'TASK_NOT_FOUND', hint: 'mcs init --slug empty' });
+    expect(error).toMatchObject({ code: 'TASK_NOT_FOUND', hint: `${CLI_NAME} init --slug empty` });
   });
 
   it('IDENTITY_MISMATCH with the legacy wording when task.json names another id', async () => {

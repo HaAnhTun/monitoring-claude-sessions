@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { InstanceFileSchema, McsError } from '@mcs/shared';
+import { CLI_NAME, InstanceFileSchema, McsError } from '@mcs/shared';
 import { INSTALLED_HOOK_EVENTS, normalizePath } from '@mcs/shared/protocol';
 import { FakeClock, buildRepo, buildTaskWorkspace, snapshotTree, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
@@ -503,7 +503,7 @@ describe('the lines of discover and doctor (CR-WP-14-2)', () => {
     await install(w.ctx, { yes: true }, w.deps);
     const ws = { slug: 'demo', root: w.ctx.root, dir: w.ws, realDir: w.ws };
     const disabled = await doctorCheck(w.ctx, ws, w.deps);
-    expect(disabled).toMatchObject({ ok: false, level: 'warn', fix: 'mcs hooks enable --task demo' });
+    expect(disabled).toMatchObject({ ok: false, level: 'warn', fix: `${CLI_NAME} hooks enable --task demo` });
 
     await setEnabled(w.ctx, { task: 'demo', enabled: true }, w.deps);
     expect(await doctorCheck(w.ctx, ws, w.deps)).toMatchObject({
@@ -514,7 +514,7 @@ describe('the lines of discover and doctor (CR-WP-14-2)', () => {
     writeFileSync(w.hookSource, `${HANDLER_V1}// FIXTURE plugin update\n`);
     const stale = await doctorCheck(w.ctx, ws, w.deps);
     expect(stale).toMatchObject({ ok: false, level: 'warn', detail: 'installed (project-local), script stale' });
-    expect(stale.fix).toContain('mcs hooks install --yes');
+    expect(stale.fix).toContain(`${CLI_NAME} hooks install --yes`);
   });
 
   it('the doctor check reports the codes of the handler log, with their counts and last times, and keeps its verdict', async () => {
@@ -537,7 +537,7 @@ describe('the lines of discover and doctor (CR-WP-14-2)', () => {
     await install(w.ctx, { yes: true }, w.deps);
     const ws = { slug: 'demo', root: w.ctx.root, dir: w.ws, realDir: w.ws };
     const disabled = await doctorCheck(w.ctx, ws, w.deps);
-    expect(disabled).toMatchObject({ ok: false, fix: 'mcs hooks enable --task demo' });
+    expect(disabled).toMatchObject({ ok: false, fix: `${CLI_NAME} hooks enable --task demo` });
     expect(disabled.detail).toBe(`installed (project-local), but hooks are not enabled for task demo; ${codes}`);
 
     await setEnabled(w.ctx, { task: 'demo', enabled: true }, w.deps);

@@ -14,7 +14,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { McsError, type Clock } from '@mcs/shared';
+import { CLI_NAME, McsError, type Clock } from '@mcs/shared';
 import { FakeClock, buildRepo, buildTaskWorkspace, makeJunction, snapshotTree, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -1427,7 +1427,7 @@ describe('config migrate (01 2.7)', () => {
     );
     expect(result.steps.map((s) => s.file)).toEqual(['config.json', 'runtime.json']);
     expect(result.restartNeeded).toBe(true);
-    expect(migrateLines(result)).toContain('restart the server (mcs restart) to read the migrated files');
+    expect(migrateLines(result)).toContain(`restart the server (${CLI_NAME} restart) to read the migrated files`);
     expect(await listBackups(resolveWorkspace(ctx.root, 'demo'))).toHaveLength(1);
     expect(JSON.parse(read(ctx, 'demo', 'runtime.json'))).toMatchObject({ schema_version: 2, logLevel: 'info' });
   });

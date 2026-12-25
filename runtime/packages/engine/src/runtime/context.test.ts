@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { McsError, RUNTIME_VERSION, isoSecondsZ, type InstanceFile } from '@mcs/shared';
+import { CLI_NAME, McsError, RUNTIME_VERSION, isoSecondsZ, type InstanceFile } from '@mcs/shared';
 import { FakeClock, makeJunction, useTempDirs } from '@mcs/testkit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -541,11 +541,11 @@ describe('buildInstanceContext: failures map onto the boot exit names of 01 4.1'
     const fx = await fixture();
     rmSync(path.join(fx.ws.dir, 'instance.json'));
     const error = await buildInstanceContext(fx.input).catch((e: unknown) => e);
-    expect(error).toMatchObject({ code: 'WORKSPACE_INVALID', hint: 'mcs init --slug demo' });
+    expect(error).toMatchObject({ code: 'WORKSPACE_INVALID', hint: `${CLI_NAME} init --slug demo` });
     const other = await fixture();
     rmSync(path.join(other.ws.dir, 'task.json'));
     const missingTask = await buildInstanceContext(other.input).catch((e: unknown) => e);
-    expect(missingTask).toMatchObject({ code: 'WORKSPACE_INVALID', hint: 'mcs init --slug demo' });
+    expect(missingTask).toMatchObject({ code: 'WORKSPACE_INVALID', hint: `${CLI_NAME} init --slug demo` });
   });
 
   it('an instance.json of another folder, and a task.json of another id, are IDENTITY_MISMATCH (exit 11)', async () => {

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { McsError, R_KEY_CATALOGUE, toConfigInspection } from '@mcs/shared';
+import { CLI_NAME, McsError, R_KEY_CATALOGUE, toConfigInspection } from '@mcs/shared';
 import { useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -217,7 +217,7 @@ describe('legacy layer: shared defaults, task.json and config.json', () => {
     expect(e.message).toContain(
       'attempts.start: invalid regex (Invalid group; this looks like Python regex syntax; run',
     );
-    expect(e.message).toContain('mcs migrate-workspace --task <slug>');
+    expect(e.message).toContain(`${CLI_NAME} migrate-workspace --task <slug>`);
     expect(e.message).not.toContain("'ok'");
     expect(e.message).not.toContain('attempts.end');
   });
@@ -310,7 +310,7 @@ describe('runtime layers: skill runtime/defaults.json and the instance runtime.j
     put(f, 'runtime.json', { schema_version: 2 });
     const unsupported = await failure(() => resolveConfig(input(f)));
     expect(unsupported.code).toBe('CONFIG_SCHEMA_UNSUPPORTED');
-    expect(unsupported.hint).toContain('mcs config migrate');
+    expect(unsupported.hint).toContain(`${CLI_NAME} config migrate`);
     const g = fixture({ skillRuntime: '{"schema_version": 3}' });
     put(g, 'task.json', {});
     put(g, 'config.json', taskConfig());

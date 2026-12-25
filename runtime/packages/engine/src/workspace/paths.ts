@@ -3,7 +3,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'node:path';
 
-import { McsError, SLUG_RULE_TEXT, isValidSlug } from '@mcs/shared';
+import { CLI_NAME, McsError, SLUG_RULE_TEXT, isValidSlug } from '@mcs/shared';
 
 import { MutexTimeoutError, acquireMutex, mutexName } from '../platform/mutex.ts';
 import { canonicalPath } from '../platform/paths.ts';
@@ -125,7 +125,7 @@ function holds(lease: Lease | undefined, name: string): boolean {
 
 /** `WORKSPACE_BUSY` for a task mutex that stayed held; the details of the timeout (name, waited time) are kept. */
 function busyError(timeout: MutexTimeoutError): McsError {
-  return new McsError('WORKSPACE_BUSY', 'another mcs command is changing this task', {
+  return new McsError('WORKSPACE_BUSY', `another ${CLI_NAME} command is changing this task`, {
     hint: 'wait for the other command to finish, then try again',
     details: { ...timeout.details, reason: 'MUTEX_TIMEOUT' },
     cause: timeout,

@@ -18,6 +18,7 @@ import { setTimeout as sleepMs } from 'node:timers/promises';
 import {
   BACKUP_REASONS,
   BackupManifestSchema,
+  CLI_NAME,
   InstanceFileSchema,
   McsError,
   RUNTIME_VERSION,
@@ -219,10 +220,13 @@ export function dbFailure(error: unknown): unknown {
     });
   }
   if (code === 'db_migration_required') {
-    return new McsError('DB_UPGRADE_REQUIRED', error.message, { hint: 'run `mcs upgrade`', cause: error });
+    return new McsError('DB_UPGRADE_REQUIRED', error.message, { hint: `run \`${CLI_NAME} upgrade\``, cause: error });
   }
   if (code === 'db_identity_mismatch') {
-    return new McsError('IDENTITY_MISMATCH', error.message, { hint: 'run `mcs instances repair`', cause: error });
+    return new McsError('IDENTITY_MISMATCH', error.message, {
+      hint: `run \`${CLI_NAME} instances repair\``,
+      cause: error,
+    });
   }
   return new McsError('DB_ERROR', error.message, { cause: error });
 }
@@ -232,7 +236,7 @@ export async function requireInstance(ws: WorkspaceRef): Promise<InstanceFile> {
   const instance = await readInstanceFile(ws);
   if (instance === null) {
     throw new McsError('INSTANCE_NOT_INITIALIZED', `task '${ws.slug}' has no instance.json; nothing was changed`, {
-      hint: `a workspace from before 4.0 is converted by \`mcs migrate-workspace --task ${ws.slug}\` (a dry run first)`,
+      hint: `a workspace from before 4.0 is converted by \`${CLI_NAME} migrate-workspace --task ${ws.slug}\` (a dry run first)`,
     });
   }
   return instance;
@@ -255,7 +259,7 @@ export function liveError(
     );
   }
   return new McsError('INSTANCE_RUNNING', `a monitor runs '${ws.slug}' (${probe.state}); nothing was changed`, {
-    hint: `stop it first with \`mcs stop --task ${ws.slug}\`${canRestart ? ', or pass --restart' : ''}`,
+    hint: `stop it first with \`${CLI_NAME} stop --task ${ws.slug}\`${canRestart ? ', or pass --restart' : ''}`,
     details,
   });
 }
@@ -378,7 +382,7 @@ export async function verifyBackup(dir: string, manifest: BackupManifest): Promi
 /** One backup by id: `BACKUP_NOT_FOUND` for a name that is no backup id or a folder that is not there, `BACKUP_INVALID` for a damaged manifest. */
 async function loadBackup(ws: WorkspaceRef, id: string): Promise<ListedBackup> {
   const notFound = new McsError('BACKUP_NOT_FOUND', `there is no backup '${id}' for task '${ws.slug}'`, {
-    hint: `mcs backup list --task ${ws.slug}`,
+    hint: `${CLI_NAME} backup list --task ${ws.slug}`,
   });
   if (!BACKUP_ID_RE.test(id)) throw notFound;
   const dir = path.join(backupsDirOf(ws), id);
@@ -387,7 +391,7 @@ async function loadBackup(ws: WorkspaceRef, id: string): Promise<ListedBackup> {
   const read = await readManifest(dir, id);
   if (!read.ok) {
     throw new McsError('BACKUP_INVALID', `backup ${id} cannot be used: ${read.problem}`, {
-      hint: `mcs backup list --task ${ws.slug} --verify`,
+      hint: `${CLI_NAME} backup list --task ${ws.slug} --verify`,
     });
   }
   return { id, dir, manifest: read.manifest };
@@ -524,7 +528,7 @@ async function copyDatabaseViaServer(
   const token = await controlTokenOf(ws);
   if (token === null) {
     throw new McsError('DB_ERROR', 'the running server cannot be asked for a backup: it left no control token', {
-      hint: `mcs doctor --task ${ws.slug}`,
+      hint: `${CLI_NAME} doctor --task ${ws.slug}`,
     });
   }
   const attempt = await (deps.control ?? requestControl)(
@@ -542,7 +546,7 @@ async function copyDatabaseViaServer(
           ? `it did not answer (${attempt.reason})`
           : 'its control channel is gone';
     throw new McsError('DB_ERROR', `the running server did not make the backup: ${why}`, {
-      hint: `mcs doctor --task ${ws.slug}`,
+      hint: `${CLI_NAME} doctor --task ${ws.slug}`,
     });
   }
   if ((await entryOf(dest))?.isFile() !== true) {
@@ -1038,7 +1042,7 @@ function restoreFailure(error: unknown, ws: WorkspaceRef, preRestoreId: string):
   const code = error instanceof McsError ? error.code : 'DB_ERROR';
   const reason = error instanceof McsError ? error.message : `restoring failed (${errorCode(error) ?? 'error'})`;
   return new McsError(code, `${reason}; the backup made before this restore is ${preRestoreId} and was kept`, {
-    hint: `mcs backup restore --task ${ws.slug} --id ${preRestoreId} --yes`,
+    hint: `${CLI_NAME} backup restore --task ${ws.slug} --id ${preRestoreId} --yes`,
     details: { preRestoreBackup: preRestoreId },
     cause: error,
   });
@@ -1063,7 +1067,7 @@ export async function restore(
       const manifest = target.manifest;
       if (manifest.instanceId !== instance.instanceId) {
         throw new McsError('BACKUP_INVALID', `backup ${target.id} belongs to another instance; it is not restored`, {
-          hint: `mcs backup list --task ${ws.slug}`,
+          hint: `${CLI_NAME} backup list --task ${ws.slug}`,
         });
       }
       if (manifest.dbCopy === 'none') {
@@ -1155,7 +1159,7 @@ export function restoreLines(result: BackupRestoreResult): string[] {
   if (result.pruned.length > 0)
     lines.push(`removed ${String(result.pruned.length)} older backups: ${result.pruned.join(', ')}`);
   if (result.upgradeNeeded) {
-    lines.push(`the restored database is older than this runtime: run \`mcs upgrade --task ${result.task}\``);
+    lines.push(`the restored database is older than this runtime: run \`${CLI_NAME} upgrade --task ${result.task}\``);
   }
   return lines;
 }

@@ -5,6 +5,7 @@ import { fromPlain, type JsonDoc } from '../json/index.ts';
 import { compileRegex } from '../regex/index.ts';
 import { planPatterns, sameConfig } from './patterns.ts';
 import { auditSummary, reportLines } from './report.ts';
+import { CLI_NAME } from '@mcs/shared';
 
 type JsonObject = Extract<JsonDoc, { k: 'obj' }>;
 
@@ -110,7 +111,7 @@ describe('report texts', () => {
     expect(lines).toEqual([
       "task 'demo': needs-migration (dry run, nothing written)",
       '  would write config.json',
-      'run `mcs migrate-workspace --task demo --apply` to convert it (a backup is written first)',
+      `run \`${CLI_NAME} migrate-workspace --task demo --apply\` to convert it (a backup is written first)`,
     ]);
   });
 });

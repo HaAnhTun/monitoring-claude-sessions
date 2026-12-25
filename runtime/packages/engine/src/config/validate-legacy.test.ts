@@ -1,4 +1,4 @@
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 import { describe, expect, it } from 'vitest';
 
 import { parseJson, type JsonDoc } from '../json/index.ts';
@@ -300,7 +300,7 @@ describe('legacy behaviours that need a decision', () => {
       `attempts.end: invalid regex (Invalid group; ${PYTHON_SYNTAX_HINT})`,
     ]);
     expect(PYTHON_SYNTAX_HINT).toBe(
-      'this looks like Python regex syntax; run `mcs migrate-workspace --task <slug>` (dry run first)',
+      `this looks like Python regex syntax; run \`${CLI_NAME} migrate-workspace --task <slug>\` (dry run first)`,
     );
   });
 
@@ -447,7 +447,9 @@ describe('compileConfigPatterns (step 7 of resolveConfig)', () => {
     );
     expect(e.code).toBe('CONFIG_INVALID');
     expect(e.message).toContain(`session_rules[1]: invalid regex (Invalid group; ${PYTHON_SYNTAX_HINT})`);
-    expect(e.hint).toBe('Run `mcs migrate-workspace --task <slug>` (dry run first) to convert Python regex syntax.');
+    expect(e.hint).toBe(
+      `Run \`${CLI_NAME} migrate-workspace --task <slug>\` (dry run first) to convert Python regex syntax.`,
+    );
     expect(e.message).toContain('session_rules[1]: ');
     expect(e.message).toContain('session_rules[2]: ');
     expect(e.message).toContain('attempts.end: ');

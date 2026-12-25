@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 import { z } from 'zod';
 
 import { parseJson, formatFloat, quoteText, type JsonDoc, type JsonObject } from '../json/index.ts';
@@ -165,7 +165,7 @@ function isSupportedVersion(v: JsonDoc): boolean {
   return false;
 }
 
-const MIGRATE_HINT = 'Run `mcs config migrate` to update the file explicitly, or update the skill.';
+const MIGRATE_HINT = `Run \`${CLI_NAME} config migrate\` to update the file explicitly, or update the skill.`;
 
 /**
  * The schema gate of 01 2.6 with the legacy texts (`check_schema_version`): a missing or `null` version is

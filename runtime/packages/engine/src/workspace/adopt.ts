@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 
 import {
+  CLI_NAME,
   InstanceFileSchema,
   McsError,
   RUNTIME_VERSION,
@@ -121,7 +122,7 @@ export async function readInstanceFile(
     throw new McsError('WORKSPACE_INVALID', `instance.json is invalid: ${describeIssues(parsed.error.issues)}`);
   }
   if (o.allowSlugMismatch !== true && parsed.data.slug !== ws.slug) {
-    const repair = `mcs instances repair --task ${ws.slug}`;
+    const repair = `${CLI_NAME} instances repair --task ${ws.slug}`;
     throw new McsError(
       'IDENTITY_MISMATCH',
       `instance.json belongs to '${parsed.data.slug}' but sits in '${ws.slug}' (copied workspace?); run \`${repair}\``,
@@ -149,7 +150,9 @@ export async function readTaskFile(ws: Pick<WorkspaceRef, 'dir' | 'slug'>): Prom
   } catch (error) {
     if (error instanceof McsError && error.code === 'CONFIG_UNREADABLE') {
       if (isMissingFileError(error.cause)) {
-        throw new McsError('TASK_NOT_FOUND', `no task.json in ${ws.dir}`, { hint: `mcs init --slug ${ws.slug}` });
+        throw new McsError('TASK_NOT_FOUND', `no task.json in ${ws.dir}`, {
+          hint: `${CLI_NAME} init --slug ${ws.slug}`,
+        });
       }
       throw new McsError('WORKSPACE_INVALID', error.message, { cause: error });
     }

@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 
-import { McsError, SessionIdSchema, type ExportQuery } from '@mcs/shared';
+import { CLI_NAME, McsError, SessionIdSchema, type ExportQuery } from '@mcs/shared';
 import { FakeClock, buildRepo, buildTaskWorkspace, snapshotTree, useTempDirs } from '@mcs/testkit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -363,6 +363,6 @@ describe('DbReader: what it refuses', () => {
     const error = await failure(openDbReader(f.ws, ID, f.deps));
     expect(error.code).toBe('DB_ERROR');
     expect(reasonOf(error)).toBe('no_database');
-    expect(error.hint).toContain('mcs start');
+    expect(error.hint).toContain(`${CLI_NAME} start`);
   });
 });

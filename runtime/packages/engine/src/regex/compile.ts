@@ -6,10 +6,10 @@
 //
 // Errors never contain the pattern text: the reason is the V8 message without its `/source/flags: ` prefix.
 import type { CompiledRegex, RegexContext, RegexMatch } from './types.ts';
+import { CLI_NAME } from '@mcs/shared';
 
 /** Appended to a refusal of a pattern that uses a Python-only construct. */
-export const PYTHON_SYNTAX_HINT =
-  'this looks like Python regex syntax; run `mcs migrate-workspace --task <slug>` (dry run first)';
+export const PYTHON_SYNTAX_HINT = `this looks like Python regex syntax; run \`${CLI_NAME} migrate-workspace --task <slug>\` (dry run first)`;
 
 const MODIFIER_REASON =
   'inline modifier groups such as (?i:...) are not supported; write the letter variants with classes';

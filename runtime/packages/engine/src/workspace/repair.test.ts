@@ -2,7 +2,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 import { FakeClock, buildRepo, buildTaskWorkspace, snapshotTree, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -100,7 +100,7 @@ describe('planRepair', () => {
     rmSync(path.join(copy.dir, 'instance.json'));
     await expect(planRepair(copy, options())).rejects.toMatchObject({
       code: 'INSTANCE_NOT_INITIALIZED',
-      hint: `mcs init --slug ${copy.slug}`,
+      hint: `${CLI_NAME} init --slug ${copy.slug}`,
     });
   });
 });

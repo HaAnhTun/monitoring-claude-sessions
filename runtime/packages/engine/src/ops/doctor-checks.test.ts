@@ -21,6 +21,7 @@ import * as checks from './doctor-checks.ts';
 import type { CheckEnv, DoctorSeams } from './doctor-checks.ts';
 import type { ProbeResult } from './probe.ts';
 import type { OpContext } from './workspace.ts';
+import { CLI_NAME } from '@mcs/shared';
 
 const makeTemp = useTempDirs();
 const NOW = Date.UTC(2026, 9, 19, 10, 0, 0);
@@ -192,7 +193,7 @@ describe('machine-wide checks', () => {
   it('transcripts.dir and transcripts.parse warn without a transcripts folder', async () => {
     const f = fixture();
     const e = envOf(f, {}, { ws: null });
-    expectFail(await checks.transcriptsDir(e), 'warn', /mcs configure/);
+    expectFail(await checks.transcriptsDir(e), 'warn', `${CLI_NAME} configure`);
     expectFail(await checks.transcriptsParse(e), 'warn', 'see transcripts.dir');
   });
 
@@ -302,7 +303,7 @@ describe('workspace checks', () => {
     const bad = await checks.configValid(
       envOf(f, {}, { config: () => Promise.reject(new Error('window_hours: bad')) }),
     );
-    expectFail(bad, 'error', 'mcs check --task demo, then fix the file it names');
+    expectFail(bad, 'error', `${CLI_NAME} check --task demo, then fix the file it names`);
     expect(bad.detail).toBe('window_hours: bad');
   });
 
@@ -315,7 +316,7 @@ describe('workspace checks', () => {
     expectFail(
       foreign,
       'warn',
-      'stop the other process, or choose another port: mcs configure --task demo --set port=<n>',
+      `stop the other process, or choose another port: ${CLI_NAME} configure --task demo --set port=<n>`,
     );
   });
 
@@ -358,10 +359,10 @@ describe('workspace checks', () => {
       copyFileSync(path.join(f.ws.dir, name), path.join(copy, name));
     }
     const copied = await checks.instanceIdentity(envOf(f, {}, { ws: resolveWorkspace(f.ctx.root, 'copy') }));
-    expectFail(copied, 'error', 'mcs instances repair --task copy');
+    expectFail(copied, 'error', `${CLI_NAME} instances repair --task copy`);
     rmSync(path.join(copy, 'instance.json'));
     const missing = await checks.instanceIdentity(envOf(f, {}, { ws: resolveWorkspace(f.ctx.root, 'copy') }));
-    expectFail(missing, 'warn', 'mcs init --slug copy');
+    expectFail(missing, 'warn', `${CLI_NAME} init --slug copy`);
   });
 
   it('database.integrity runs a read-only quick check of a copied database', async () => {
@@ -380,7 +381,7 @@ describe('workspace checks', () => {
     expectFail(
       await checks.databaseIntegrity(envOf(f, real)),
       'error',
-      'mcs stop --task demo, then restore a backup or rebuild the database',
+      `${CLI_NAME} stop --task demo, then restore a backup or rebuild the database`,
     );
   });
 
@@ -390,12 +391,12 @@ describe('workspace checks', () => {
     expectFail(
       await checks.stateCurrent(envOf(f, {}, { probe: { ...STOPPED, state: 'stale' } })),
       'warn',
-      'mcs stop --task demo',
+      `${CLI_NAME} stop --task demo`,
     );
     expectFail(
       await checks.stateCurrent(envOf(f, {}, { probe: { ...STOPPED, state: 'unhealthy' } })),
       'warn',
-      'mcs restart --task demo',
+      `${CLI_NAME} restart --task demo`,
     );
   });
 
@@ -407,7 +408,7 @@ describe('workspace checks', () => {
     const changed = await checks.runtimeOutdated(
       envOf(f, { codeStamp: () => Promise.resolve('0000000000') }, { probe: running }),
     );
-    expectFail(changed, 'warn', 'mcs restart --task demo');
+    expectFail(changed, 'warn', `${CLI_NAME} restart --task demo`);
   });
 
   it('workspace.gitignored: ignored passes, not ignored and no git warn', async () => {
@@ -568,16 +569,16 @@ describe('an instance that reads every project (CAW design 03 2.3)', () => {
         expectFail(
           await checks.transcriptsDir(s.env({ exists: (p) => Promise.resolve(p === s.projects) })),
           'warn',
-          /mcs configure/,
+          `${CLI_NAME} configure`,
         );
       }
     });
 
     it('stays as it was without a task, or when the configuration does not resolve', async () => {
       const s = scene({ instance: USER });
-      expectFail(await checks.transcriptsDir(s.env({}, { ws: null })), 'warn', /mcs configure/);
+      expectFail(await checks.transcriptsDir(s.env({}, { ws: null })), 'warn', `${CLI_NAME} configure`);
       const broken: CheckEnv = { ...s.env(), ctx: { ...s.f.ctx, skillDir: path.join(s.f.root, 'no-skill') } };
-      expectFail(await checks.transcriptsDir(broken), 'warn', /mcs configure/);
+      expectFail(await checks.transcriptsDir(broken), 'warn', `${CLI_NAME} configure`);
     });
   });
 

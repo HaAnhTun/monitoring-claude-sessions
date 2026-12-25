@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import {
+  CLI_NAME,
   McsError,
   instanceKindOf,
   systemClock,
@@ -319,7 +320,9 @@ async function readIdentity(ws: WorkspaceRef): Promise<InstanceFile> {
   try {
     const instance = await readInstanceFile(ws);
     if (instance === null) {
-      throw new McsError('WORKSPACE_INVALID', `${ws.dir} has no instance.json`, { hint: `mcs init --slug ${ws.slug}` });
+      throw new McsError('WORKSPACE_INVALID', `${ws.dir} has no instance.json`, {
+        hint: `${CLI_NAME} init --slug ${ws.slug}`,
+      });
     }
     await readTaskFile(ws);
     return instance;

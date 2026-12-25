@@ -10,6 +10,7 @@
 import { existsSync } from 'node:fs';
 
 import {
+  CLI_NAME,
   McsError,
   RUNTIME_VERSION,
   isoSecondsZ,
@@ -145,7 +146,7 @@ async function rollBack(
   cause: unknown,
   deps: Pick<BackupOpDeps, 'rename'>,
 ): Promise<never> {
-  const hint = `mcs backup restore --task ${ws.slug} --id ${made.id} --yes`;
+  const hint = `${CLI_NAME} backup restore --task ${ws.slug} --id ${made.id} --yes`;
   try {
     await restoreDatabaseFiles(ws, made.dir, made.manifest, deps);
   } catch (restoreError) {
@@ -277,7 +278,7 @@ async function stopForRestart(
   });
   if (stopped.exitCode !== 0) {
     throw new McsError('STOP_FAILED', `the server could not be stopped: ${stopped.message.join(' ')}`, {
-      hint: `mcs stop --task ${ws.slug}`,
+      hint: `${CLI_NAME} stop --task ${ws.slug}`,
     });
   }
   await assertNotLive(ctx, ws, deps);
@@ -289,7 +290,7 @@ function withStoppedNote(error: unknown, ws: WorkspaceRef): unknown {
   if (!(error instanceof McsError)) return error;
   return new McsError(
     error.code,
-    `${error.message}; the server was stopped for the upgrade (\`mcs start --task ${ws.slug}\` starts it again)`,
+    `${error.message}; the server was stopped for the upgrade (\`${CLI_NAME} start --task ${ws.slug}\` starts it again)`,
     {
       ...(error.hint === undefined ? {} : { hint: error.hint }),
       ...(error.details === undefined ? {} : { details: error.details }),
@@ -574,7 +575,7 @@ export async function rebuildDb(
         throw new McsError(
           'CONFIRMATION_REQUIRED',
           `db rebuild moves the database away: type the task name with --confirm ${ws.slug}; nothing was changed`,
-          { hint: `mcs db rebuild --task ${ws.slug} --yes --confirm ${ws.slug}` },
+          { hint: `${CLI_NAME} db rebuild --task ${ws.slug} --yes --confirm ${ws.slug}` },
         );
       }
       if (apply) await assertNotLive(ctx, ws, deps);
@@ -618,15 +619,15 @@ export function rebuildLines(result: DbRebuildResult): string[] {
       `  moves into a db-rebuild backup: ${moved}`,
       '  the next start creates a new database and imports again from the transcripts inside import.lookbackHours and from the spool segments that are still retained',
       '  lost: hook-only evidence older than the spool retention, reconciliation records, alert history and the change log (connected dashboards reload)',
-      `  the old database comes back with: mcs backup restore --task ${result.task} --id <the backup id> --yes`,
+      `  the old database comes back with: ${CLI_NAME} backup restore --task ${result.task} --id <the backup id> --yes`,
       `run again with --yes --confirm ${result.task} to apply`,
     ];
   }
   const id = result.backup ?? '-';
   return [
     `moved the database to ${folderName(id)}: ${moved}`,
-    'the next mcs start creates a new database and re-imports (this can take minutes for large transcripts)',
-    `the old database comes back with: mcs backup restore --task ${result.task} --id ${id} --yes`,
+    `the next ${CLI_NAME} start creates a new database and re-imports (this can take minutes for large transcripts)`,
+    `the old database comes back with: ${CLI_NAME} backup restore --task ${result.task} --id ${id} --yes`,
     ...(result.pruned.length > 0
       ? [`removed ${String(result.pruned.length)} older backups: ${result.pruned.join(', ')}`]
       : []),
@@ -765,8 +766,8 @@ export function reimportLines(result: DbReimportResult): string[] {
         `reset the import cursors: ${size}`,
         ...facts,
         `backup: ${folderName(id)}`,
-        'the next mcs start reads these files again (this can take minutes); stored records are not doubled',
-        `the database as it was comes back with: mcs backup restore --task ${result.task} --id ${id} --yes`,
+        `the next ${CLI_NAME} start reads these files again (this can take minutes); stored records are not doubled`,
+        `the database as it was comes back with: ${CLI_NAME} backup restore --task ${result.task} --id ${id} --yes`,
       ];
     }
   }

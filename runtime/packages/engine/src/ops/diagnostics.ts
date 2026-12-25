@@ -12,6 +12,7 @@ import { mkdir, open, readFile, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  CLI_NAME,
   DIAGNOSTICS_LOG_RECORDS,
   DIAGNOSTICS_SCHEMA,
   DiagnosticsBundleSchema,
@@ -86,7 +87,7 @@ const SECRET_MIN_LENGTH = 6;
 
 /** Failed checks whose detail can quote configuration text (a pattern, a key, a blocker): the text is withheld. */
 const WITHHELD_DETAIL = new Set(['config.valid', 'config.keys', 'workspace.format']);
-const WITHHELD_TEXT = 'details withheld because the message can quote configuration text; run `mcs doctor` to read it';
+const WITHHELD_TEXT = `details withheld because the message can quote configuration text; run \`${CLI_NAME} doctor\` to read it`;
 
 /**
  * The closed word lists of the configuration: a string value is kept only when its key is here and the value is a member.

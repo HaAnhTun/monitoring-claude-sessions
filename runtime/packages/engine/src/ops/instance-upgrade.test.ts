@@ -15,7 +15,7 @@ import {
 import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { BackupManifestSchema, McsError, RUNTIME_VERSION, type InstanceFile } from '@mcs/shared';
+import { BackupManifestSchema, CLI_NAME, McsError, RUNTIME_VERSION, type InstanceFile } from '@mcs/shared';
 import { FakeClock, buildRepo, buildTaskWorkspace, snapshotTree, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -480,7 +480,7 @@ describe('upgrade', () => {
     );
     expect(error.code).toBe('DB_ERROR');
     expect(error.message).toContain('restoring the database from backup 20261020T101500Z-upgrade failed too');
-    expect(error.hint).toBe('mcs backup restore --task demo --id 20261020T101500Z-upgrade --yes');
+    expect(error.hint).toBe(`${CLI_NAME} backup restore --task demo --id 20261020T101500Z-upgrade --yes`);
     expect(auditOf(f)).toBe('');
   });
 
@@ -551,7 +551,7 @@ describe('upgrade', () => {
     for (const apply of [false, true]) {
       const error = await failureOf(() => run(f.ctx, { task: 'demo', yes: apply }));
       expect(error.code).toBe('INSTANCE_NOT_INITIALIZED');
-      expect(error.hint).toContain('mcs migrate-workspace --task demo');
+      expect(error.hint).toContain(`${CLI_NAME} migrate-workspace --task demo`);
     }
     expect((await failureOf(() => migrateDb(f.ctx, { task: 'demo', yes: true }))).code).toBe(
       'INSTANCE_NOT_INITIALIZED',
@@ -709,7 +709,7 @@ describe('upgrade', () => {
         ),
       );
       expect(error.message).toContain(
-        'the server was stopped for the upgrade (`mcs start --task demo` starts it again)',
+        `the server was stopped for the upgrade (\`${CLI_NAME} start --task demo\` starts it again)`,
       );
     });
   });
@@ -820,7 +820,7 @@ describe('db rebuild', () => {
         rebuildDb(f.ctx, { task: 'demo', yes: true, ...(confirm === undefined ? {} : { confirm }) }),
       );
       expect(error.code).toBe('CONFIRMATION_REQUIRED');
-      expect(error.hint).toBe('mcs db rebuild --task demo --yes --confirm demo');
+      expect(error.hint).toBe(`${CLI_NAME} db rebuild --task demo --yes --confirm demo`);
     }
     // --confirm alone is still a dry run
     expect((await rebuildDb(f.ctx, { task: 'demo', confirm: 'demo' })).applied).toBe(false);
@@ -1015,7 +1015,7 @@ describe('db reimport (CAW-158)', () => {
     expect(auditOf(f)).toContain('db-reimport');
     const text = reimportLines(result).join('\n');
     expect(text).toContain(`data/backups/${result.backup ?? ''}/`);
-    expect(text).toContain(`mcs backup restore --task demo --id ${result.backup ?? ''} --yes`);
+    expect(text).toContain(`${CLI_NAME} backup restore --task demo --id ${result.backup ?? ''} --yes`);
   });
 
   it.each(['running', 'starting', 'stopping', 'unhealthy', 'unmanaged-running'] as const)(

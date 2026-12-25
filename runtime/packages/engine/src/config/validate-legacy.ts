@@ -1,7 +1,7 @@
 // Validation of the legacy (L) keys (01 section 2.4): the predicate table of `config.py` `SCHEMA` with the legacy messages
 // (not Zod, so the strings stay byte for byte), plus the documented Node-only additions. The predicates run on the parsed
 // `JsonDoc` so that `true` is not a number and `1.0` is not an integer.
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 
 import { messageJson, quoteText, type JsonDoc } from '../json/index.ts';
 import { hostPlatform, type HostPlatform } from '../platform/host.ts';
@@ -314,7 +314,7 @@ export function compileConfigPatterns(source: PatternSource): CompiledPatterns {
     const python = failures.some((f) => f.pythonSyntax);
     throw new McsError('CONFIG_INVALID', failures.map((f) => `${f.where}: invalid regex (${f.message})`).join('; '), {
       hint: python
-        ? 'Run `mcs migrate-workspace --task <slug>` (dry run first) to convert Python regex syntax.'
+        ? `Run \`${CLI_NAME} migrate-workspace --task <slug>\` (dry run first) to convert Python regex syntax.`
         : 'Write the pattern as a JavaScript regular expression (v flag rules; see reference/configuration.md in the skill folder).',
       details: { patterns: failures.map((f) => ({ where: f.where, pythonSyntax: f.pythonSyntax })) },
     });

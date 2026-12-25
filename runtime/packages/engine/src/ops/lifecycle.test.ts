@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import {
   CHILD_KINDS,
+  CLI_NAME,
   McsError,
   RUNTIME_VERSION,
   StateFileSchema,
@@ -481,7 +482,7 @@ describe('start: a stopped instance (01 4.7)', () => {
     w.probes = [stopped()];
     const error = await failure(start(w.ctx, { task: 'nope' }, w.deps));
     expectCode(error, 'TASK_NOT_FOUND');
-    expect(error.hint).toContain('mcs init');
+    expect(error.hint).toContain(`${CLI_NAME} init`);
     expect(w.spawns).toEqual([]);
   });
 
@@ -596,8 +597,8 @@ describe('start: what is already there (01 4.7 step 6)', () => {
     expectCode(error, 'START_FAILED');
     expect(error.message).toContain('pid 321');
     expect(error.message).toContain('control channel');
-    expect(error.hint).toContain('mcs doctor --task demo');
-    expect(error.hint).toContain('mcs restart --task demo');
+    expect(error.hint).toContain(`${CLI_NAME} doctor --task demo`);
+    expect(error.hint).toContain(`${CLI_NAME} restart --task demo`);
     expect(w.spawns).toEqual([]);
   });
 
@@ -674,7 +675,7 @@ describe('start: checks before anything is spawned (01 4.7 steps 4 and 5, T-LC-0
     w.probes = [stopped()];
     const error = await failure(start(w.ctx, { task: 'demo' }, w.deps));
     expectCode(error, 'DB_UPGRADE_REQUIRED');
-    expect(error.hint).toBe('mcs upgrade --task demo --restart');
+    expect(error.hint).toBe(`${CLI_NAME} upgrade --task demo --restart`);
     expect(w.spawns).toEqual([]);
   });
 
@@ -705,7 +706,7 @@ describe('start: a server that does not come up (01 4.7 steps 9 and 11)', () => 
     expect(error.message).toContain('boot line 30');
     expect(error.message).toContain('boot line 11');
     expect(error.message).not.toContain('boot line 10' + LF);
-    expect(error.hint).toBe('mcs doctor --task demo');
+    expect(error.hint).toBe(`${CLI_NAME} doctor --task demo`);
   });
 
   it('exit code 12 means a concurrent start won: re-probes and reports the winner', async () => {
@@ -771,7 +772,7 @@ describe('start: a server that does not come up (01 4.7 steps 9 and 11)', () => 
     expectCode(error, 'START_TIMEOUT');
     expect(error.message.split(LF)[0]).toBe('runtime did not become healthy within 1.5 s');
     expect(error.message).toContain('still booting');
-    expect(error.hint).toBe('mcs doctor --task demo');
+    expect(error.hint).toBe(`${CLI_NAME} doctor --task demo`);
     expect(error.details).toMatchObject({ pid: SERVER_PID, timeoutMs: 1500 });
     expect(w.killed).toEqual([SERVER_PID]);
     expect(w.waits).toContainEqual({ pid: SERVER_PID, timeoutMs: 5000 });
@@ -1117,7 +1118,7 @@ describe('stop: the forced path verifies the marker before any kill (01 4.9, ADR
     const error = await failure(stop(w.ctx, { task: 'demo' }, w.deps));
     expectCode(error, 'STOP_FAILED');
     expect(error.message).toContain('hung runtime without a known pid');
-    expect(error.hint).toContain('mcs doctor');
+    expect(error.hint).toContain(`${CLI_NAME} doctor`);
     expect(w.killed).toEqual([]);
   });
 
@@ -1344,12 +1345,12 @@ const BODY = {
     features: { transcriptSearch: 'session', costEstimates: false, usageTrend: true, hooks: false },
     retention: { summary: 'FIXTURE retention summary' },
     commands: {
-      status: 'mcs status',
-      restart: 'mcs restart',
-      inspect: 'mcs inspect',
-      export: 'mcs export',
-      backup: 'mcs backup',
-      cleanupDryRun: 'mcs cleanup',
+      status: `${CLI_NAME} status`,
+      restart: `${CLI_NAME} restart`,
+      inspect: `${CLI_NAME} inspect`,
+      export: `${CLI_NAME} export`,
+      backup: `${CLI_NAME} backup`,
+      cleanupDryRun: `${CLI_NAME} cleanup`,
     },
     limits: { pageMax: 200, eventsQueryWindowDays: 7, searchBudgetMsMax: 10_000, textChars: 4000 },
   }),
@@ -1464,7 +1465,7 @@ describe('status (01 4.10)', () => {
     const report = (await status(w.ctx, { task: 'demo' }, w.deps)).report;
     expect(report).toMatchObject({ outdated: true, outdated_reason: 'code_stamp_changed' });
     expect(report.hint).toBe(
-      'the runtime code changed since this instance started: run `mcs restart --task demo` (or `mcs upgrade --task demo --restart` when the database needs an upgrade)',
+      `the runtime code changed since this instance started: run \`${CLI_NAME} restart --task demo\` (or \`${CLI_NAME} upgrade --task demo --restart\` when the database needs an upgrade)`,
     );
   });
 
@@ -1532,7 +1533,7 @@ describe('status (01 4.10)', () => {
     const result = await status(w.ctx, { task: 'demo' }, w.deps);
     expect(result.exitCode).toBe(1);
     expect(result.report).toMatchObject({ running: false, probe: 'unhealthy', pid: 321 });
-    expect(result.report.hint).toContain('mcs doctor --task demo');
+    expect(result.report.hint).toContain(`${CLI_NAME} doctor --task demo`);
   });
 
   it('a monitor that this runtime did not start: unmanaged-running, engine null, exit 1, nothing fetched', async () => {

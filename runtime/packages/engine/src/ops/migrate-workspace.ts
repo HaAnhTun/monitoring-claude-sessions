@@ -8,7 +8,7 @@
 import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { McsError, SLUG_RE, type DoctorCheck } from '@mcs/shared';
+import { CLI_NAME, McsError, SLUG_RE, type DoctorCheck } from '@mcs/shared';
 
 import { appendChange } from '../audit/writer.ts';
 import { resolveConfig } from '../config/resolve.ts';
@@ -102,7 +102,7 @@ async function liveBlocker(ws: WorkspaceRef, deps: MigrateDeps): Promise<string 
     // never signalled by this runtime (ADR 0066): `mcs stop` refuses it, so the hint names the tool that started it
     return `INSTANCE_RUNNING: a monitor that was not started by this runtime runs for this workspace (${state}); stop it with the tool that started it`;
   }
-  return `INSTANCE_RUNNING: a monitor runs for this workspace (${state}); stop it first with \`mcs stop --task ${ws.slug}\``;
+  return `INSTANCE_RUNNING: a monitor runs for this workspace (${state}); stop it first with \`${CLI_NAME} stop --task ${ws.slug}\``;
 }
 
 /** Reads and plans one workspace; writes nothing. */
@@ -371,7 +371,7 @@ export function sweepLines(sweep: MigrationSweep): string[] {
   ];
   lines.push(`${plural(total, 'task workspace')}: ${tally.join(', ')}${dry ? ' (dry run, nothing written)' : ''}`);
   if (dry && needsMigration > 0) {
-    lines.push('run `mcs migrate-workspace --all --apply --yes` to convert them (a backup is written first)');
+    lines.push(`run \`${CLI_NAME} migrate-workspace --all --apply --yes\` to convert them (a backup is written first)`);
   }
   return lines;
 }
@@ -424,7 +424,7 @@ export async function workspaceFormatCheck(_ctx: OpContext, ws: WorkspaceRef | n
   const id = 'workspace.format';
   if (ws === null) return { id, ok: true, level: 'warn', detail: 'no task selected (skipped)' };
   const report = await planWorkspace(ws, NOT_RUNNING);
-  const fix = `mcs migrate-workspace --task ${ws.slug}`;
+  const fix = `${CLI_NAME} migrate-workspace --task ${ws.slug}`;
   switch (report.verdict) {
     case 'current':
       return { id, ok: true, level: 'warn', detail: 'the workspace is in the 4.0 format' };

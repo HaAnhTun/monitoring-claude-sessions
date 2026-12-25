@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { request } from 'node:http';
 
 import {
+  CLI_NAME,
   ErrorEnvelopeSchema,
   ExportLineSchemas,
   McsError,
@@ -274,7 +275,7 @@ export function createApiReader(options: ApiReaderOptions): InstanceReader {
     }
     if (reason === 'timeout') {
       return new McsError('API_ERROR', 'the instance did not answer in time', {
-        hint: 'check `mcs status` and `mcs doctor`; the instance may be busy or hung',
+        hint: `check \`${CLI_NAME} status\` and \`${CLI_NAME} doctor\`; the instance may be busy or hung`,
         details: { reason: 'timeout' },
       });
     }
@@ -290,7 +291,7 @@ export function createApiReader(options: ApiReaderOptions): InstanceReader {
   function checkInstance(headers: Readonly<Record<string, string>>): void {
     if (headers['x-mcs-instance'] !== instanceId) {
       throw new McsError('IDENTITY_MISMATCH', `the server at ${base} answers for another instance; nothing was read`, {
-        hint: 'the monitor may have been replaced; run `mcs instances list` and try again',
+        hint: `the monitor may have been replaced; run \`${CLI_NAME} instances list\` and try again`,
         details: { reason: 'instance_header' },
       });
     }
@@ -361,7 +362,7 @@ export function createApiReader(options: ApiReaderOptions): InstanceReader {
         'API_ERROR',
         `the instance answered ${route.id} with a body that does not match the API contract`,
         {
-          hint: 'the monitor may run another version than this command; restart it with `mcs restart`',
+          hint: `the monitor may run another version than this command; restart it with \`${CLI_NAME} restart\``,
           details: { reason: 'contract', route: route.id },
         },
       );

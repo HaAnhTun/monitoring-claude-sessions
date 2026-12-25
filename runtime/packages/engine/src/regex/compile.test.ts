@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PYTHON_SYNTAX_HINT, RegexCompileError, compileRegex, pythonSyntaxHint, tryCompileRegex } from './compile.ts';
+import { CLI_NAME } from '@mcs/shared';
 
 const LF = String.fromCharCode(10);
 const CR = String.fromCharCode(13);
@@ -155,7 +156,7 @@ describe('compileRegex refusals', () => {
       expect(pythonSyntaxHint(source), source).toBeNull();
     }
     expect(pythonSyntaxHint(String.raw`\(?P<x>`)).toBeNull();
-    expect(PYTHON_SYNTAX_HINT).toContain('mcs migrate-workspace');
+    expect(PYTHON_SYNTAX_HINT).toContain(`${CLI_NAME} migrate-workspace`);
   });
 
   it('never repeats the pattern text in the reason or the message', () => {

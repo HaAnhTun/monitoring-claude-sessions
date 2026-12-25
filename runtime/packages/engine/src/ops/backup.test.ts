@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { BackupManifestSchema, McsError, RUNTIME_VERSION, type InstanceFile } from '@mcs/shared';
+import { BackupManifestSchema, CLI_NAME, McsError, RUNTIME_VERSION, type InstanceFile } from '@mcs/shared';
 import type { ControlRequest } from '@mcs/shared/protocol';
 import { FakeClock, buildRepo, buildTaskWorkspace, makeJunction, snapshotTree, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
@@ -330,7 +330,7 @@ describe('backup create', () => {
     const before = snapshotTree(f.dir);
     const error = await failureOf(() => create(f.ctx, { task: 'demo' }));
     expect(error).toMatchObject({ code: 'INSTANCE_NOT_INITIALIZED' });
-    expect(error.hint).toContain('mcs migrate-workspace --task demo');
+    expect(error.hint).toContain(`${CLI_NAME} migrate-workspace --task demo`);
     expect(snapshotTree(f.dir)).toBe(before);
   });
 
@@ -698,7 +698,7 @@ describe('backup restore', () => {
     const dry = await restore(f.ctx, { task: 'demo', id }, { migrations: twoSteps });
     expect(dry.upgradeNeeded).toBe(true);
     const done = await restore(f.ctx, { task: 'demo', id, yes: true }, { migrations: twoSteps });
-    expect(restoreLines(done).join('\n')).toContain('mcs upgrade --task demo');
+    expect(restoreLines(done).join('\n')).toContain(`${CLI_NAME} upgrade --task demo`);
   });
 
   it('a restore that fails halfway keeps the pre-restore backup, names it, leaves the database as it was and no temp file', async () => {
@@ -721,7 +721,7 @@ describe('backup restore', () => {
     const pre = (await listBackups(f.ws)).find((x) => x.manifest.reason === 'pre-restore');
     expect(pre).toBeDefined();
     expect(error.message).toContain(pre?.id ?? 'missing');
-    expect(error.hint).toBe(`mcs backup restore --task demo --id ${pre?.id ?? ''} --yes`);
+    expect(error.hint).toBe(`${CLI_NAME} backup restore --task demo --id ${pre?.id ?? ''} --yes`);
     expect(error.details).toMatchObject({ preRestoreBackup: pre?.id });
     expect(await verifyBackup(pre?.dir ?? '', pre?.manifest ?? (undefined as never))).toEqual([]);
     expect(markers(f.dbFile)).toEqual(['before-backup', 'live-row']);

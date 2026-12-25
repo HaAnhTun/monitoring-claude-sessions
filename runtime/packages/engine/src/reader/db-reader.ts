@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
+  CLI_NAME,
   McsError,
   RUNTIME_VERSION,
   SessionIdSchema,
@@ -151,7 +152,7 @@ export async function openDbReader(
   const entry = await lstat(file).catch(() => null);
   if (entry === null || entry.isSymbolicLink() || !entry.isFile()) {
     throw new McsError('DB_ERROR', `task '${ws.slug}' has no database yet; the monitor has not run`, {
-      hint: `start it once with \`mcs start --task ${ws.slug}\``,
+      hint: `start it once with \`${CLI_NAME} start --task ${ws.slug}\``,
       details: { reason: 'no_database' },
     });
   }

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { InstanceFileSchema, McsError } from '@mcs/shared';
+import { CLI_NAME, InstanceFileSchema, McsError } from '@mcs/shared';
 import { FakeClock, makeJunction, snapshotTree, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -244,7 +244,9 @@ describe('initWorkspace: validation happens before anything is created', () => {
     const error = await initWorkspace(
       opts(repo, { seedConfig: seed('{"session_rules": [{"match": "(?P<n>a)", "label": "x"}]}') }),
     ).catch((e: unknown) => e);
-    expect((error as McsError).message).toContain('this looks like Python regex syntax; run `mcs migrate-workspace');
+    expect((error as McsError).message).toContain(
+      `this looks like Python regex syntax; run \`${CLI_NAME} migrate-workspace`,
+    );
   });
 
   it('accepts a seed rule with a JavaScript named group', async () => {
@@ -332,7 +334,7 @@ describe('initWorkspace: reuse (nothing is overwritten)', () => {
     const error = await initWorkspace(opts(repo, { seedConfig: differing })).catch((e: unknown) => e);
     expect(error).toMatchObject({
       code: 'WORKSPACE_EXISTS_CONFIG_DIFFERS',
-      hint: 'use mcs configure --task nightly-build',
+      hint: `use ${CLI_NAME} configure --task nightly-build`,
     });
     expect(await codeOf(initWorkspace(opts(repo, { port: 8804 })))).toBe('WORKSPACE_EXISTS_CONFIG_DIFFERS');
     // 12.0 equals 12 in Python (jsonEquals)
