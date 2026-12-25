@@ -140,7 +140,8 @@ export function LayoutBar({ snapshot, preview, onPreview, onExitPreview, onAppli
           onApply={applyProposal}
           onReject={rejectProposal}
           onExit={() => {
-            focusNext.current = 'proposal';
+            // with nothing pending no bar mounts to take the claim, and a later proposal would steal the focus
+            focusNext.current = pending === null ? null : 'proposal';
             setFailure(null);
             onExitPreview();
           }}

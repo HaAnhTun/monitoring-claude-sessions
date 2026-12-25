@@ -14,6 +14,7 @@ import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { qk } from '../data/query-keys.ts';
 import { useWorkspaceSessionContext } from '../pages/workspace/WorkspaceSessionContext.tsx';
 import type { Locale } from '../i18n/types.ts';
 import { errorResponse, etagged, type FakeHandlers } from '../test/fake-api.ts';
@@ -89,6 +90,8 @@ interface Rendered {
   rig: WorkspaceRig;
   world: World;
   search: () => string;
+  /** Asks `GET /layout` again now, as the next poll does. */
+  poll: () => Promise<void>;
 }
 
 function renderPipeline(options: Options = {}): Rendered {
@@ -122,7 +125,7 @@ function renderPipeline(options: Options = {}): Rendered {
     search = useLocation().search;
     return <LayoutHost context={{ session: session.selected, folder: session.folder }} ledger={ledger} state={state} />;
   }
-  renderWithIntl(
+  const { queryClient, instance } = renderWithIntl(
     <rig.Session>
       <Host />
     </rig.Session>,
@@ -135,7 +138,8 @@ function renderPipeline(options: Options = {}): Rendered {
       wrap: rig.wrap,
     },
   );
-  return { rig, world, search: () => search };
+  const poll = () => act(() => queryClient.refetchQueries({ queryKey: qk.layout(instance.instanceId), exact: true }));
+  return { rig, world, search: () => search, poll };
 }
 
 const say = (key: keyof (typeof messages)['en'], args?: Record<string, string | number>, locale: Locale = 'en') =>
@@ -465,6 +469,22 @@ describe('LH-23 the preview', () => {
     expect(rig.fake.sockets.instances).toHaveLength(0);
     await userEvent.click(button(preview, 'preview.exit'));
     await live(rig);
+  });
+
+  it('takes no focus for a later proposal after the exit of a preview that left nothing waiting', async () => {
+    const { rig, world, poll } = renderPipeline({
+      route: `/?session=fixture-term-1&preview=${proposalId(9)}`,
+      handlers: () => ({ layoutProposalGet: () => errorResponse('proposal_not_found') }),
+    });
+    const preview = await banner();
+    await screen.findByRole('button', { name: say('switcher.menu') });
+    await userEvent.click(button(preview, 'preview.exit'));
+    await live(rig);
+    expect(noBar()).toBeNull();
+
+    world.snapshot = makeLayoutSnapshot({ revision: 2, pending: pendingOf(), pendingCount: 1 });
+    await poll();
+    expect(button(await bar(), 'proposal.preview')).not.toHaveFocus();
   });
 
   it('ignores a parameter that is no id and asks for no proposal', async () => {
