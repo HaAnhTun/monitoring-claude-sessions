@@ -16,6 +16,7 @@ vietnamese runtime/packages/shared/src/api/filters.test.ts non-ASCII samples of 
 vietnamese runtime/packages/web/e2e/qa/fixture-api.ts the made-up long title with stacked marks of the UX audit
 vietnamese skills/*/bundle/web/** compiled web assets, which hold the Vietnamese catalogue
 vietnamese skills/*/bundle/mcs-server.mjs character tables of a bundled text decoding package
+vietnamese skills/*/bundle/mcs-cli.mjs the Vietnamese texts of the data panel catalogue, bundled from the checked sources of packages/shared
 
 # Upstream copyright lines, which the licences of the bundled packages require
 email skills/*/bundle/THIRD-PARTY-NOTICES.txt author addresses in upstream copyright lines
