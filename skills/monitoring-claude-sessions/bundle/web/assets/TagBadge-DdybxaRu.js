@@ -1,0 +1,1 @@
+import{_t as e,gt as t}from"./useInstance-scNxdnhE.js";var n=e();function r({tone:e,icon:r,children:i,tip:a,extraClass:o,state:s}){let c=`badge badge--tag tone-${e}${o===void 0?``:` ${o}`}`;return(0,n.jsxs)(`span`,{className:c,title:a,"data-state":s,children:[r===void 0?null:(0,n.jsx)(t,{name:r}),(0,n.jsx)(`span`,{children:i})]})}export{r as t};

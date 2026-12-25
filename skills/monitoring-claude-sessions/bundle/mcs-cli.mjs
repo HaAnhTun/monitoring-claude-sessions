@@ -7034,7 +7034,14 @@ var init_time$1 = __esmMin((() => {
 
 //#endregion
 //#region packages/shared/src/env.ts
-var init_env$1 = __esmMin((() => {}));
+var EVAL_READERS;
+var init_env$1 = __esmMin((() => {
+	EVAL_READERS = [
+		"lib/guard.ts",
+		"paper.live.test.ts",
+		"probes.live.test.ts"
+	].map((file) => `runtime/packages/cli/test/evals/${file}`);
+}));
 
 //#endregion
 //#region packages/shared/src/product.ts
@@ -7666,12 +7673,12 @@ var init_spool = __esmMin((() => {
 
 //#endregion
 //#region packages/shared/src/config/runtime/terminal.ts
-var INPUT_MAX_BYTES, command$41, args, envKeep, TerminalSectionKeys, TerminalSectionSchema;
+var INPUT_MAX_BYTES, command$42, args, envKeep, TERMINAL_RESTORE_POLICIES, restore$2, TerminalSectionKeys, TerminalSectionSchema;
 var init_terminal$2 = __esmMin((() => {
 	init_zod();
 	init_section();
 	INPUT_MAX_BYTES = 256 * KIB$1;
-	command$41 = {
+	command$42 = {
 		/** Program of every new session: a name on PATH or an absolute path. No quotes or control characters. */
 		schema: string().min(1).max(260).regex(/^[\u0020\u0021\u0023-\u007e\u00a1-\uffff]+$/),
 		default: "claude"
@@ -7686,8 +7693,14 @@ var init_terminal$2 = __esmMin((() => {
 		schema: array(string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).max(32),
 		default: []
 	};
+	TERMINAL_RESTORE_POLICIES = ["ask", "off"];
+	restore$2 = {
+		/** `ask` keeps the list of open conversations and offers it after a restart; `off` records and offers nothing. */
+		schema: _enum(TERMINAL_RESTORE_POLICIES),
+		default: "ask"
+	};
 	TerminalSectionKeys = {
-		command: command$41,
+		command: command$42,
 		args,
 		envKeep,
 		/** Live and starting sessions at once; a create over the limit is refused. */
@@ -7701,7 +7714,10 @@ var init_terminal$2 = __esmMin((() => {
 		/** How long to wait for an exit after a kill before the whole process tree is killed. */
 		killTimeoutMs: intKey(500, 3e4, 3e3),
 		/** Use the `conpty.dll` and `OpenConsole.exe` that ship with the terminal package instead of the inbox conhost. */
-		conptyDll: boolKey(false)
+		conptyDll: boolKey(false),
+		restore: restore$2,
+		/** The pause between two restores of one run, in milliseconds. */
+		restoreSpacingMs: intKey(0, 5e3, 400)
 	};
 	TerminalSectionSchema = sectionSchema(TerminalSectionKeys);
 }));
@@ -7963,6 +7979,8 @@ var init_runtime = __esmMin((() => {
 		entry$1("terminal.startTimeoutMs", TerminalSectionKeys.startTimeoutMs, 2e4, "01", "01 1.6"),
 		entry$1("terminal.killTimeoutMs", TerminalSectionKeys.killTimeoutMs, 5e3, "01", "01 1.6"),
 		entry$1("terminal.conptyDll", TerminalSectionKeys.conptyDll, true, "01", "01 1.6"),
+		entry$1("terminal.restore", TerminalSectionKeys.restore, "off", "01", "01 1.6"),
+		entry$1("terminal.restoreSpacingMs", TerminalSectionKeys.restoreSpacingMs, 100, "01", "01 1.6"),
 		entry$1("app.name", AppSectionKeys.name, "Team Workspace", "01", "01 1.6"),
 		entry$1("app.openAppWindow", AppSectionKeys.openAppWindow, true, "01", "01 1.6"),
 		entry$1("projects.scope", ProjectsSectionKeys.scope, "all", "02", "02 2.1"),
@@ -8306,7 +8324,7 @@ function spoolSegmentName(receivedAt) {
 	const two = (n) => String(n).padStart(2, "0");
 	return "hooks-" + (String(year).padStart(4, "0") + two(date.getUTCMonth() + 1) + two(date.getUTCDate())) + "T" + two(date.getUTCHours()) + "Z.ndjson";
 }
-var HANDLER_VERSION, ENVELOPE_MAX_BYTES, PATH_MAX_CHARS, SPOOL_SEGMENT_RE, SID_RE, AGENT_RE, TOOL_ID_RE, RUN_ID_RE, PROBE_SESSION_PREFIX, PROBE_NOTIFICATION_TYPE, ENVELOPE_FLAG_RE;
+var HANDLER_VERSION, ENVELOPE_MAX_BYTES, PATH_MAX_CHARS, SPOOL_SEGMENT_RE, SID_RE, AGENT_RE, TOOL_ID_RE, RUN_ID_RE$1, PROBE_SESSION_PREFIX, PROBE_NOTIFICATION_TYPE, ENVELOPE_FLAG_RE;
 var init_hook_envelope = __esmMin((() => {
 	HANDLER_VERSION = "4.0.0";
 	ENVELOPE_MAX_BYTES = 16384;
@@ -8315,7 +8333,7 @@ var init_hook_envelope = __esmMin((() => {
 	SID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 	AGENT_RE = /^[0-9A-Za-z_-]{3,64}$/;
 	TOOL_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-	RUN_ID_RE = /^wf_[A-Za-z0-9_-]{1,64}$/;
+	RUN_ID_RE$1 = /^wf_[A-Za-z0-9_-]{1,64}$/;
 	PROBE_SESSION_PREFIX = "00000000-0000-4000-8000-";
 	PROBE_NOTIFICATION_TYPE = "mcs_probe";
 	ENVELOPE_FLAG_RE = /^(?:stdin_truncated|event_mismatch|minimal|redacted|routed_by_cwd|routed_by_session_pin|invalid_[a-z_]{1,48}|data_truncated:[A-Za-z_][A-Za-z0-9_]{0,47})$/;
@@ -9335,7 +9353,7 @@ var init_ids = __esmMin((() => {
 	init_ids$1();
 	SessionIdSchema = string().regex(SID_RE);
 	AgentIdSchema = string().regex(AGENT_RE);
-	RunIdSchema = string().regex(RUN_ID_RE);
+	RunIdSchema = string().regex(RUN_ID_RE$1);
 	ToolUseIdSchema = string().regex(TOOL_ID_RE);
 	PROJECT_ID_RE = /^[a-z0-9-]{1,255}$/;
 	ProjectIdSchema = string().regex(PROJECT_ID_RE);
@@ -11568,7 +11586,7 @@ function toConfigInspection(r, engine) {
 		engine
 	};
 }
-var CONFIG_SOURCES, ConfigSourceSchema, CONFIG_FILE_NAMES, ConfigFileStatusSchema, ConfigInspectionEntrySchema, ConfigInspectionSchema, R_TOP$1, InstanceRowSchema, DOCTOR_LEVELS, DoctorCheckSchema, DoctorReportSchema, HOOKS_SCOPES, HooksScopeSchema, HOOKS_WARNING_CODES, HooksWarningSchema, HOOKS_ACTIONS, HOOK_SCRIPT_ACTIONS, HooksScriptResultSchema, HooksApplyResultSchema, HOOKS_VERIFY_CHECKS, HooksVerifyResultSchema, HOOK_SCRIPT_STATES, HooksStatusResultSchema, READER_MODES, ReaderModeSchema, SessionsListResultSchema, SessionEventLineSchema, SessionTranscriptTailSchema, SessionsShowResultSchema, USAGE_GROUPS, UsageResultSchema, ErrorsResultSchema, BackupRowSchema, BackupListResultSchema, BackupCreateResultSchema, BackupRestoreResultSchema, DbMigrationStepSchema, DbPlanSchema, UpgradePlanSchema, UpgradeResultSchema, DbMigrateResultSchema, DbRebuildResultSchema, McpJsonSchema, McpConfigResultSchema, ExportResultSchema, COMPLETION_EXPECTATIONS, CompletionExpectationSchema, VerifyCompletionResultSchema, CLEANUP_SCOPES, CleanupScopeSchema, CleanupTargetSchema, CleanupSkippedSchema, CleanupDataSchema, CleanupResultSchema, CONFIG_MIGRATE_FILES, ConfigMigrateStepSchema, ConfigMigrateResultSchema, DIAGNOSTICS_SCHEMA, DIAGNOSTICS_LOG_RECORDS, SafeValueSchema, LogRecordSchema, NonNegativeInt, DiagnosticsStatusSchema, DiagnosticsAlertSchema, DiagnosticsHealthSchema, DiagnosticsBundleSchema, AutostartStatusSchema;
+var CONFIG_SOURCES, ConfigSourceSchema, CONFIG_FILE_NAMES, ConfigFileStatusSchema, ConfigInspectionEntrySchema, ConfigInspectionSchema, R_TOP$1, InstanceRowSchema, DOCTOR_LEVELS, DoctorCheckSchema, DoctorReportSchema, HOOKS_SCOPES, HooksScopeSchema, HOOKS_WARNING_CODES, HooksWarningSchema, HOOKS_ACTIONS, HOOK_SCRIPT_ACTIONS, HooksScriptResultSchema, HooksApplyResultSchema, HOOKS_VERIFY_CHECKS, HooksVerifyResultSchema, HOOK_SCRIPT_STATES, HooksStatusResultSchema, READER_MODES, ReaderModeSchema, SessionsListResultSchema, SessionEventLineSchema, SessionTranscriptTailSchema, SessionsShowResultSchema, USAGE_GROUPS, UsageResultSchema, ErrorsResultSchema, BackupRowSchema, BackupListResultSchema, BackupCreateResultSchema, BackupRestoreResultSchema, DbMigrationStepSchema, DbPlanSchema, UpgradePlanSchema, UpgradeResultSchema, DbMigrateResultSchema, DbRebuildResultSchema, DbReimportResultSchema, McpJsonSchema, McpConfigResultSchema, ExportResultSchema, COMPLETION_EXPECTATIONS, CompletionExpectationSchema, VerifyCompletionResultSchema, CLEANUP_SCOPES, CleanupScopeSchema, CleanupTargetSchema, CleanupSkippedSchema, CleanupDataSchema, CleanupResultSchema, CONFIG_MIGRATE_FILES, ConfigMigrateStepSchema, ConfigMigrateResultSchema, DIAGNOSTICS_SCHEMA, DIAGNOSTICS_LOG_RECORDS, SafeValueSchema, LogRecordSchema, NonNegativeInt, DiagnosticsStatusSchema, DiagnosticsAlertSchema, DiagnosticsHealthSchema, DiagnosticsBundleSchema, AutostartStatusSchema;
 var init_results = __esmMin((() => {
 	init_zod();
 	init_runtime();
@@ -11965,6 +11983,25 @@ var init_results = __esmMin((() => {
 		/** The `db-rebuild` backup the files were moved into (applied runs only). */
 		backup: string().nullable(),
 		pruned: array(string())
+	});
+	DbReimportResultSchema = strictObject({
+		task: string(),
+		/** `nothing`: no tracked file is on disk. `dry-run`: nothing was written. */
+		outcome: _enum([
+			"no-database",
+			"nothing",
+			"dry-run",
+			"reset"
+		]),
+		/** The transcript files that are (or would be) read again, and their size together. */
+		files: number$1().int().min(0),
+		bytes: number$1().int().min(0),
+		/** Tracked files that are not on disk any more: what they held cannot be read again. */
+		missing: number$1().int().min(0),
+		/** `PERSIST_FAILED` records in the database (retention keeps the newest errors only). */
+		lostRecords: number$1().int().min(0),
+		/** The backup made before the cursors were reset (applied runs only). */
+		backup: string().nullable()
 	});
 	McpJsonSchema = strictObject({ mcpServers: record$1(string(), strictObject({
 		type: literal("stdio"),
@@ -13251,8 +13288,72 @@ var init_terminal$1 = __esmMin((() => {
 }));
 
 //#endregion
+//#region packages/shared/src/api/restore.ts
+var RESTORE_MAX_ENTRIES, RESTORE_ENTRY_ID_RE, RestoreEntryIdSchema, RESTORE_REASONS, RestoreReasonSchema, RESTORE_STATUSES, RESTORE_ORIGINS, RestoreBlockReasonSchema, RestoreLastRunSchema, RestorableEntrySchema, TerminalRestorableResponseSchema, RestoreForgetBodySchema, RestoreForgetResponseSchema;
+var init_restore = __esmMin((() => {
+	init_zod();
+	init_terminal$2();
+	init_folders();
+	init_ids();
+	init_terminal$1();
+	init_time();
+	RESTORE_MAX_ENTRIES = 64;
+	RESTORE_ENTRY_ID_RE = /^r_[0-9a-f]{12}$/;
+	RestoreEntryIdSchema = string().regex(RESTORE_ENTRY_ID_RE);
+	RESTORE_REASONS = [
+		"stop",
+		"restart",
+		"upgrade",
+		"signal",
+		"unclean"
+	];
+	RestoreReasonSchema = _enum(RESTORE_REASONS);
+	RESTORE_STATUSES = [
+		"restorable",
+		"checking",
+		"blocked"
+	];
+	RESTORE_ORIGINS = ["previous", "ended"];
+	RestoreBlockReasonSchema = ResumeReasonSchema.exclude(["live_in_terminal"]);
+	RestoreLastRunSchema = strictObject({
+		id: string().regex(/^[0-9a-f]{12}$/),
+		endedAt: IsoTimeSchema,
+		reason: RestoreReasonSchema,
+		forced: boolean(),
+		/** Terminals that were open when the run ended. */
+		terminals: CountSchema$1
+	});
+	RestorableEntrySchema = strictObject({
+		id: RestoreEntryIdSchema,
+		sessionId: SessionIdSchema,
+		/** The last segment of the path, for display only. */
+		name: string().min(1).max(255),
+		path: FolderPathSchema,
+		folderKey: ProjectIdSchema.nullable(),
+		startedAt: IsoTimeSchema,
+		lastSeenAt: IsoTimeSchema,
+		origin: _enum(RESTORE_ORIGINS),
+		status: _enum(RESTORE_STATUSES),
+		blocked: RestoreBlockReasonSchema.nullable(),
+		forkAllowed: boolean()
+	}).refine((entry) => entry.status === "blocked" === (entry.blocked !== null), { error: "blocked names the reason of a blocked entry only" });
+	TerminalRestorableResponseSchema = strictObject({
+		available: boolean(),
+		policy: _enum(TERMINAL_RESTORE_POLICIES),
+		lastRun: RestoreLastRunSchema.nullable(),
+		entries: array(RestorableEntrySchema).max(64),
+		/** The pause between two restores of one run (`terminal.restoreSpacingMs`). */
+		spacingMs: number$1().int().min(0).max(5e3),
+		maxSessions: CountSchema$1,
+		generatedAt: IsoTimeSchema
+	});
+	RestoreForgetBodySchema = strictObject({ ids: array(RestoreEntryIdSchema).min(1).max(64) });
+	RestoreForgetResponseSchema = strictObject({ forgotten: CountSchema$1 });
+}));
+
+//#endregion
 //#region packages/shared/src/schemas/ingest.ts
-var UUID_RE$1, CONTROL_RE, uuid, timestampMs, count$3, nullableTimestampMs, nameString, pathString, envelopeDataValue, HookEnvelopeV1Schema, HookRouteV1Schema, NudgeBodySchema, looseTyped, TranscriptRecordShape, reasonCode, IngestHealthSchema;
+var UUID_RE$1, CONTROL_RE, uuid, timestampMs, count$3, nullableTimestampMs, receivedAtMs, nameString, pathString, envelopeDataValue, HookEnvelopeV1Schema, HookRouteV1Schema, NudgeBodySchema, looseTyped, TranscriptRecordShape, reasonCode, IngestHealthSchema;
 var init_ingest$2 = __esmMin((() => {
 	init_zod();
 	init_hook_envelope();
@@ -13262,6 +13363,7 @@ var init_ingest$2 = __esmMin((() => {
 	timestampMs = number$1().int().nonnegative();
 	count$3 = number$1().int().nonnegative();
 	nullableTimestampMs = timestampMs.nullable();
+	receivedAtMs = timestampMs.max(Date.UTC(9999, 11, 31, 23, 59, 59, 999));
 	nameString = string().max(64).refine((value) => !CONTROL_RE.test(value), { message: "control characters are not allowed" });
 	pathString = string().max(PATH_MAX_CHARS);
 	envelopeDataValue = union([
@@ -13276,7 +13378,7 @@ var init_ingest$2 = __esmMin((() => {
 		kind: _enum(["hook", "probe"]),
 		instance_id: uuid,
 		event_uid: uuid,
-		received_at: timestampMs,
+		received_at: receivedAtMs,
 		event: string().min(1).max(64),
 		argv_event: string().max(64),
 		session_id: string().regex(SID_RE).nullable(),
@@ -13521,6 +13623,7 @@ var init_routes = __esmMin((() => {
 	init_ids();
 	init_legacy_health();
 	init_panels();
+	init_restore();
 	init_terminal$1();
 	DEFAULT_MAX_BODY_BYTES = 4096;
 	OPEN_WRITE_ROUTE_ID = "ingestNudge";
@@ -14264,6 +14367,34 @@ var init_routes = __esmMin((() => {
 			contentType: "application/json",
 			access: "session"
 		}),
+		terminalRestorable: defineRoute({
+			id: "terminalRestorable",
+			method: "GET",
+			path: "/api/v3/terminal/restorable",
+			params: null,
+			query: null,
+			body: null,
+			response: TerminalRestorableResponseSchema,
+			successStatus: 200,
+			errors: [],
+			summary: "The conversations that were open in the workspace and can be offered for resume, with why one cannot; empty where nothing is kept.",
+			contentType: "application/json",
+			access: "session"
+		}),
+		terminalRestorableForget: defineRoute({
+			id: "terminalRestorableForget",
+			method: "POST",
+			path: "/api/v3/terminal/restorable/forget",
+			params: null,
+			query: null,
+			body: RestoreForgetBodySchema,
+			response: RestoreForgetResponseSchema,
+			successStatus: 200,
+			errors: ["terminal_unavailable"],
+			summary: "Removes entries from the restore list; an unknown id is not an error and the answer counts what went. No process is touched.",
+			contentType: "application/json",
+			access: "session"
+		}),
 		explainCompletion: defineRoute({
 			id: "explainCompletion",
 			method: "GET",
@@ -14399,6 +14530,7 @@ var init_src$1 = __esmMin((() => {
 	init_panels();
 	init_stream();
 	init_terminal$1();
+	init_restore();
 	init_export$2();
 	init_routes();
 	init_ingest$2();
@@ -14680,7 +14812,7 @@ function runChild(spec, signal) {
 			}
 			timer = setTimeout(() => {
 				stop("TIMEOUT");
-			}, Math.min(spec.timeoutMs, MAX_TIMER_MS$5));
+			}, Math.min(spec.timeoutMs, MAX_TIMER_MS$6));
 			signal?.addEventListener("abort", onAbort, { once: true });
 			if (signal?.aborted === true) onAbort();
 		} catch {
@@ -14796,6 +14928,7 @@ function createResolver(deps) {
 			case "powershell": return systemFile("System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 			case "taskkill": return systemFile("System32", "taskkill.exe");
 			case "icacls": return systemFile("System32", "icacls.exe");
+			case "whoami": return systemFile("System32", "whoami.exe");
 			case "opener": return systemFile("explorer.exe");
 			case "git": {
 				const found = await searchPath("git.exe", exists);
@@ -14823,6 +14956,7 @@ function createResolver(deps) {
 			case "powershell":
 			case "taskkill":
 			case "icacls":
+			case "whoami":
 			case "node": return null;
 		}
 	};
@@ -14841,14 +14975,14 @@ function createResolver(deps) {
 }
 /**
 * Absolute path of a program, or null. Windows: fixed `%SystemRoot%` paths for `powershell` (Windows PowerShell 5.1, never
-* pwsh 7), `taskkill`, `icacls`, `explorer.exe` as `opener`; `git` and `docker` from `PATH` (`.exe` only, relative entries
+* pwsh 7), `taskkill`, `icacls`, `whoami`, `explorer.exe` as `opener`; `git` and `docker` from `PATH` (`.exe` only, relative entries
 * ignored, the Git shim swapped for `mingw64\bin\git.exe`). POSIX: the first executable on `PATH`; `opener` is
 * `/usr/bin/open` on macOS and `xdg-open` elsewhere. `node` is always `process.execPath`, never a `PATH` lookup.
 */
 function resolveExecutable(name) {
 	return realResolver(name);
 }
-var MAX_STDIN_BYTES, MAX_RUNNING, MAX_QUEUED, EXIT_GRACE_MS, MAX_TIMER_MS$5, ENV_ALLOW_LIST, DOCKER_PASSTHROUGH, counters, logSink, running$1, queue, RESOLVE_TTL_MS, RESOLVE_MISS_TTL_MS, realResolver;
+var MAX_STDIN_BYTES, MAX_RUNNING, MAX_QUEUED, EXIT_GRACE_MS, MAX_TIMER_MS$6, ENV_ALLOW_LIST, DOCKER_PASSTHROUGH, counters, logSink, running$1, queue, RESOLVE_TTL_MS, RESOLVE_MISS_TTL_MS, realResolver;
 var init_exec = __esmMin((() => {
 	init_src$1();
 	init_host$1();
@@ -14856,7 +14990,7 @@ var init_exec = __esmMin((() => {
 	MAX_RUNNING = 2;
 	MAX_QUEUED = 8;
 	EXIT_GRACE_MS = 300;
-	MAX_TIMER_MS$5 = 2147483647;
+	MAX_TIMER_MS$6 = 2147483647;
 	ENV_ALLOW_LIST = [
 		"PATH",
 		"SystemRoot",
@@ -20018,8 +20152,15 @@ var init_writer$1 = __esmMin((() => {
 		"hooks-uninstall",
 		"instances-repair",
 		"db-rebuild",
+		"db-reimport",
 		"ingest-replay",
-		"migrate-workspace"
+		"migrate-workspace",
+		"customize.apply",
+		"customize.undo",
+		"customize.switch",
+		"customize.reset",
+		"customize.rollback",
+		"customize.tampered"
 	];
 	CHANGES_HEADER = "# Changes\n\n";
 	DECISIONS_HEADER = "# Decisions\n\n";
@@ -20706,7 +20847,7 @@ function errorCode$2(error) {
 function compactStamp(ms) {
 	return isoSecondsZ(ms).replaceAll("-", "").replaceAll(":", "");
 }
-async function entryOf$2(file) {
+async function entryOf$3(file) {
 	try {
 		return await lstat(file);
 	} catch (error) {
@@ -20731,7 +20872,7 @@ async function loadInstance(ws) {
 async function planRepair(ws, o = {}) {
 	const instance = await loadInstance(ws);
 	const nowMs = (o.clock ?? systemClock).now();
-	const moveData = (await entryOf$2(workspacePath(ws, "data")))?.isDirectory() === true;
+	const moveData = (await entryOf$3(workspacePath(ws, "data")))?.isDirectory() === true;
 	return {
 		slug: ws.slug,
 		oldSlug: instance.slug,
@@ -20740,7 +20881,7 @@ async function planRepair(ws, o = {}) {
 		mismatch: instance.slug !== ws.slug,
 		moveData,
 		orphanedDir: moveData ? `data/backups/orphaned-${compactStamp(nowMs)}` : null,
-		removeState: await entryOf$2(workspacePath(ws, "state.json")) !== null,
+		removeState: await entryOf$3(workspacePath(ws, "state.json")) !== null,
 		removeRun: await runHasFiles(ws)
 	};
 }
@@ -20762,7 +20903,7 @@ async function renameWithRetry$2(from, to) {
 async function moveDataAside(ws, orphanedDir) {
 	const data = workspacePath(ws, "data");
 	const target = workspacePath(ws, ...orphanedDir.split("/"));
-	if (await entryOf$2(target) !== null) throw new McsError("WORKSPACE_INVALID", `${orphanedDir} already exists; repair again in a second`);
+	if (await entryOf$3(target) !== null) throw new McsError("WORKSPACE_INVALID", `${orphanedDir} already exists; repair again in a second`);
 	const parked = workspacePath(ws, `data.orphaning-${randomBytes(4).toString("hex")}`);
 	await renameWithRetry$2(data, parked);
 	try {
@@ -20960,7 +21101,7 @@ function sessionLine(s) {
 	return `  ${s.id}  ${age}s ago  ${bytes} B  ${clipPrompt(s.firstPrompt)}`;
 }
 /** A short, safe label of a failure for the log: an engine or errno code, never a message (it may hold a path or a prompt). */
-function failureCode$2(error) {
+function failureCode$3(error) {
 	if (error instanceof McsError) return error.code;
 	const code = typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
 	return typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "ERROR";
@@ -20972,7 +21113,7 @@ async function optionalPiece(ctx, piece, load, missing, event = "discover.degrad
 	} catch (error) {
 		ctx.log.debug(event, {
 			phase: piece,
-			code: failureCode$2(error)
+			code: failureCode$3(error)
 		});
 		return missing;
 	}
@@ -21625,7 +21766,7 @@ function folderName(id) {
 	return `data/backups/${id}/`;
 }
 /** `lstat`, or `null` for a path that is not there. */
-async function entryOf$1(file) {
+async function entryOf$2(file) {
 	try {
 		return await lstat(file);
 	} catch (error) {
@@ -21829,7 +21970,7 @@ async function listBackups(ws) {
 	for (const id of names) {
 		if (!BACKUP_ID_RE.test(id)) continue;
 		const dir = path.join(backupsDirOf(ws), id);
-		if ((await entryOf$1(dir))?.isDirectory() !== true) continue;
+		if ((await entryOf$2(dir))?.isDirectory() !== true) continue;
 		const read = await readManifest$1(dir, id);
 		if (read.ok) found.push({
 			id,
@@ -21847,7 +21988,7 @@ async function verifyBackup(dir, manifest) {
 	const problems = [];
 	for (const file of manifest.files) {
 		const full = path.join(dir, file.path);
-		const entry = await entryOf$1(full);
+		const entry = await entryOf$2(full);
 		if (entry === null) problems.push(`${file.path} is missing`);
 		else if (!entry.isFile()) problems.push(`${file.path} is not a regular file`);
 		else {
@@ -21864,7 +22005,7 @@ async function loadBackup(ws, id) {
 	if (!BACKUP_ID_RE.test(id)) throw notFound;
 	const dir = path.join(backupsDirOf(ws), id);
 	assertNotLink(dir);
-	if ((await entryOf$1(dir))?.isDirectory() !== true) throw notFound;
+	if ((await entryOf$2(dir))?.isDirectory() !== true) throw notFound;
 	const read = await readManifest$1(dir, id);
 	if (!read.ok) throw new McsError("BACKUP_INVALID", `backup ${id} cannot be used: ${read.problem}`, { hint: `mcs backup list --task ${ws.slug} --verify` });
 	return {
@@ -21883,7 +22024,7 @@ async function stage(ws, reason, nowMs) {
 	for (let n = 1; n < 100; n += 1) {
 		const id = `${stamp}-${reason}${n === 1 ? "" : `-${String(n)}`}`;
 		const final = path.join(backups, id);
-		if (await entryOf$1(final) !== null) continue;
+		if (await entryOf$2(final) !== null) continue;
 		const partial = `${final}${PARTIAL_SUFFIX}`;
 		try {
 			await mkdir(partial);
@@ -21949,7 +22090,7 @@ async function copyDatabaseRaw(ws, partial) {
 	for (const name of DB_FILES) {
 		const source = workspacePath(ws, "data", name);
 		assertNotLink(source);
-		if (await entryOf$1(source) === null) continue;
+		if (await entryOf$2(source) === null) continue;
 		const copy = path.join(partial, name);
 		await copyFile(source, copy, constants.COPYFILE_EXCL);
 		out.push({
@@ -21995,7 +22136,7 @@ async function copyDatabaseViaServer(ws, instance, partial, deps) {
 		const why = attempt.kind === "refusal" ? `it refused (${attempt.error})` : attempt.kind === "silent" ? `it did not answer (${attempt.reason})` : "its control channel is gone";
 		throw new McsError("DB_ERROR", `the running server did not make the backup: ${why}`, { hint: `mcs doctor --task ${ws.slug}` });
 	}
-	if ((await entryOf$1(dest))?.isFile() !== true) throw new McsError("DB_ERROR", "the running server reported a backup but left no file");
+	if ((await entryOf$2(dest))?.isFile() !== true) throw new McsError("DB_ERROR", "the running server reported a backup but left no file");
 	return {
 		files: [{
 			path: DB_FILE,
@@ -22061,7 +22202,7 @@ function manifestOf(staging, ws, instance, reason, nowMs, copy, files) {
 async function make(ctx, ws, instance, o, deps = {}) {
 	const dbFile = workspacePath(ws, "data", DB_FILE);
 	assertNotLink(dbFile);
-	const hasDb = o.filesOnly !== true && await entryOf$1(dbFile) !== null;
+	const hasDb = o.filesOnly !== true && await entryOf$2(dbFile) !== null;
 	let viaServer = false;
 	if (hasDb) {
 		const probe = await probeOf$1(ctx, ws, deps);
@@ -22101,7 +22242,7 @@ async function databaseFiles(ws) {
 	for (const name of DB_FILES) {
 		const file = workspacePath(ws, "data", name);
 		assertNotLink(file);
-		const entry = await entryOf$1(file);
+		const entry = await entryOf$2(file);
 		if (entry?.isFile() === true) out.push({
 			path: `data/${name}`,
 			bytes: entry.size
@@ -22125,7 +22266,7 @@ async function moveDatabase(ctx, ws, instance, deps = {}) {
 		for (const name of DB_FILES) {
 			const from = workspacePath(ws, "data", name);
 			assertNotLink(from);
-			if (await entryOf$1(from) === null) continue;
+			if (await entryOf$2(from) === null) continue;
 			const to = path.join(staging.partial, name);
 			await (deps.rename ?? renameWithRetry$1)(from, to);
 			moved.push({
@@ -23580,7 +23721,7 @@ function projectFolderName(directory) {
 		truncated: false
 	};
 }
-function isPlain$4(value) {
+function isPlain$5(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /** The `cwd` of the first record with a truthy one within the first 61 lines of a file ('' when there is none). */
@@ -23595,7 +23736,7 @@ async function firstCwd(fs, file) {
 		} catch {
 			continue;
 		}
-		if (isPlain$4(record)) {
+		if (isPlain$5(record)) {
 			const cwd = record["cwd"];
 			if (typeof cwd === "string" && cwd !== "") return cwd;
 		}
@@ -23716,7 +23857,7 @@ async function walkSubagents(fs, dir, rel, sessionId, counters, out) {
 	} catch {
 		return;
 	}
-	const runId = rel.length === 2 && rel[0] === "workflows" && RUN_ID_RE.test(rel[1] ?? "") ? rel[1] ?? null : null;
+	const runId = rel.length === 2 && rel[0] === "workflows" && RUN_ID_RE$1.test(rel[1] ?? "") ? rel[1] ?? null : null;
 	for (const name of names) {
 		if (over(counters)) return;
 		counters.entries += 1;
@@ -23762,7 +23903,7 @@ async function walkWorkflowStatus(fs, dir, sessionId, counters, out) {
 		counters.entries += 1;
 		if (!name.endsWith(".json")) continue;
 		const runId = name.slice(0, -5);
-		if (!RUN_ID_RE.test(runId)) continue;
+		if (!RUN_ID_RE$1.test(runId)) continue;
 		const full = path.join(dir, name);
 		const stat = await fs.lstat(full);
 		if (stat === null) continue;
@@ -23911,7 +24052,7 @@ async function readObject(fs, file, maxBytes) {
 	if (body === null) return null;
 	try {
 		const value = JSON.parse(body);
-		return isPlain$4(value) ? value : null;
+		return isPlain$5(value) ? value : null;
 	} catch {
 		return null;
 	}
@@ -23944,7 +24085,7 @@ async function readWorkflowStatus(file, fs = nodeDiscoveryFs) {
 	if (doc === null) return null;
 	const status = {};
 	const runId = doc["runId"];
-	if (typeof runId === "string" && RUN_ID_RE.test(runId)) status.runId = runId;
+	if (typeof runId === "string" && RUN_ID_RE$1.test(runId)) status.runId = runId;
 	const state = text(doc["status"], 32, false);
 	if (state !== void 0) status.status = state;
 	const name = text(doc["workflowName"], 120, true);
@@ -24149,7 +24290,7 @@ var init_transitions$1 = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/db/repos/alerts.ts
-function toRow$5(row) {
+function toRow$6(row) {
 	let detail = {};
 	try {
 		const parsed = DetailSchema$1.safeParse(JSON.parse(row.detail));
@@ -24160,7 +24301,7 @@ function toRow$5(row) {
 		detail
 	};
 }
-var DetailSchema$1, COLUMNS$6, AlertsRepo;
+var DetailSchema$1, COLUMNS$7, AlertsRepo;
 var init_alerts$1 = __esmMin((() => {
 	init_zod();
 	init_transitions$1();
@@ -24170,7 +24311,7 @@ var init_alerts$1 = __esmMin((() => {
 		boolean(),
 		_null()
 	]));
-	COLUMNS$6 = `id, rule_id AS ruleId, rule_kind AS ruleKind, scope_kind AS scopeKind, scope_key AS scopeKey,
+	COLUMNS$7 = `id, rule_id AS ruleId, rule_kind AS ruleKind, scope_kind AS scopeKind, scope_key AS scopeKey,
   session_id AS sessionId, severity, status, title, detail, first_fired_at AS firstFiredAt, last_fired_at AS lastFiredAt,
   fire_count AS fireCount, resolved_at AS resolvedAt, resolved_reason AS resolvedReason, updated_seq AS updatedSeq`;
 	AlertsRepo = class {
@@ -24181,24 +24322,24 @@ var init_alerts$1 = __esmMin((() => {
 		/** The one open alert of a rule and scope (`ux_alerts_live`). */
 		openFor(ctx, ruleId, scopeKey) {
 			this.db.assertScope(ctx);
-			const row = this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM alerts WHERE rule_id = :ruleId AND scope_key = :scopeKey AND status = 'open'`).get({
+			const row = this.db.driver.prepare(`SELECT ${COLUMNS$7} FROM alerts WHERE rule_id = :ruleId AND scope_key = :scopeKey AND status = 'open'`).get({
 				ruleId,
 				scopeKey
 			});
-			return row === void 0 ? void 0 : toRow$5(row);
+			return row === void 0 ? void 0 : toRow$6(row);
 		}
 		byId(ctx, id) {
 			this.db.assertScope(ctx);
-			const row = this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM alerts WHERE id = :id`).get({ id });
-			return row === void 0 ? void 0 : toRow$5(row);
+			const row = this.db.driver.prepare(`SELECT ${COLUMNS$7} FROM alerts WHERE id = :id`).get({ id });
+			return row === void 0 ? void 0 : toRow$6(row);
 		}
 		/** Newest firing first. */
 		list(ctx, q) {
 			this.db.assertScope(ctx);
-			return (q.status === void 0 ? this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM alerts ORDER BY last_fired_at DESC, id DESC LIMIT :limit`).all({ limit: rowLimit(q.limit) }) : this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM alerts WHERE status = :status ORDER BY last_fired_at DESC, id DESC LIMIT :limit`).all({
+			return (q.status === void 0 ? this.db.driver.prepare(`SELECT ${COLUMNS$7} FROM alerts ORDER BY last_fired_at DESC, id DESC LIMIT :limit`).all({ limit: rowLimit(q.limit) }) : this.db.driver.prepare(`SELECT ${COLUMNS$7} FROM alerts WHERE status = :status ORDER BY last_fired_at DESC, id DESC LIMIT :limit`).all({
 				status: q.status,
 				limit: rowLimit(q.limit)
-			})).map(toRow$5);
+			})).map(toRow$6);
 		}
 		countOpen(ctx) {
 			this.db.assertScope(ctx);
@@ -24550,6 +24691,25 @@ var init_sessions$1 = __esmMin((() => {
 				created
 			};
 		}
+		/**
+		* Announces a session whose summary changed through another table (`workItemIds`): reserves its `session/upsert` and
+		* stamps `updated_seq`, without which a client drops the frame as not newer. No such session: nothing.
+		*/
+		announce(ctx, tx, id) {
+			this.db.assertScope(ctx);
+			const { driver } = this.db;
+			const uid = driver.prepare("SELECT session_uid AS uid FROM sessions WHERE id = :id").get({ id })?.uid;
+			if (uid === void 0) return;
+			const seq = tx.changes.reserve("session", "upsert", {
+				entityId: id,
+				sessionUid: uid
+			});
+			driver.prepare("UPDATE sessions SET updated_seq = :seq, updated_at = :now WHERE id = :id").run({
+				id,
+				seq,
+				now: tx.now
+			});
+		}
 		idByUid(ctx, sessionUid) {
 			this.db.assertScope(ctx);
 			return this.db.driver.prepare("SELECT id FROM sessions WHERE session_uid = :uid").get({ uid: sessionUid })?.id;
@@ -24667,6 +24827,24 @@ var init_sessions$1 = __esmMin((() => {
                       ORDER BY f.id LIMIT 1)) AS transcriptPath
              FROM sessions s WHERE s.project_id IS NULL AND s.id > :afterId)
          WHERE transcriptPath IS NOT NULL ORDER BY id LIMIT :limit`).all({
+				afterId,
+				limit: rowLimit(limit)
+			});
+		}
+		/** The next sessions after `afterId`, in row id order, with their stored times. */
+		activityRows(ctx, afterId, limit) {
+			this.db.assertScope(ctx);
+			return this.db.driver.prepare(`SELECT id, session_uid AS sessionUid, started_at AS startedAt, last_activity_at AS lastActivityAt
+           FROM sessions WHERE id > :afterId ORDER BY id LIMIT :limit`).all({
+				afterId,
+				limit: rowLimit(limit)
+			});
+		}
+		/** The next sessions after `afterId`, in row id order, that have no transcript record time. */
+		withoutTranscriptTime(ctx, afterId, limit) {
+			this.db.assertScope(ctx);
+			return this.db.driver.prepare(`SELECT id, session_uid AS sessionUid FROM sessions
+           WHERE id > :afterId AND last_transcript_at IS NULL ORDER BY id LIMIT :limit`).all({
 				afterId,
 				limit: rowLimit(limit)
 			});
@@ -24904,6 +25082,14 @@ function parseStoredIngestHealth(reportJson) {
 	const parsed = IngestHealthSchema.safeParse(value);
 	return parsed.success ? parsed.data : null;
 }
+/** `report` is what `db` could not store; `null` after a report was stored. */
+function holdUnstoredHealth(db, report) {
+	if (report === null) unstored.delete(db);
+	else unstored.set(db, report);
+}
+function unstoredHealth(db) {
+	return unstored.get(db) ?? null;
+}
 /**
 * What `GET /health/ingest` answers before the ingest service stored its first report (the first seconds after a start,
 * and a runtime without the service). It says so: status `degraded` with the one reason `NOT_EVALUATED`; every block
@@ -24987,7 +25173,7 @@ function sum(values) {
 	for (const value of values) total += value;
 	return total;
 }
-function iso$3(ms) {
+function iso$4(ms) {
 	return ms === null ? null : isoMsZ(ms);
 }
 function ingestionStatus(report, o) {
@@ -25058,8 +25244,8 @@ function projectIngestion(report, o) {
 		hooks: {
 			enabled: o.hooksEnabled,
 			installed: hooks.status !== "not_installed",
-			lastReceivedAt: iso$3(hooks.lastEnvelopeAt),
-			lastEventAt: iso$3(report.persisted.lastCommitAt),
+			lastReceivedAt: iso$4(hooks.lastEnvelopeAt),
+			lastEventAt: iso$4(report.persisted.lastCommitAt),
 			spoolPendingBytes: spool.bytesBehind,
 			spoolLagMs: spool.oldestPendingReceivedAt === null ? null : Math.max(0, o.nowMs - spool.oldestPendingReceivedAt),
 			errorsLastHour: hooks.invalid1h + handlerErrorsLastHour,
@@ -25068,8 +25254,8 @@ function projectIngestion(report, o) {
 		transcripts: {
 			dirFound: transcripts.dirFound,
 			filesTracked: transcripts.filesTracked,
-			lastScanAt: iso$3(transcripts.lastScanAt),
-			lastImportedAt: iso$3(transcripts.lastSyncAt),
+			lastScanAt: iso$4(transcripts.lastScanAt),
+			lastImportedAt: iso$4(transcripts.lastSyncAt),
 			importLagMs: transcripts.maxLagMs,
 			pendingBytes: transcripts.bytesBehind + transcripts.backfillRemainingBytes,
 			invalidLines: sum(INVALID_LINE_CODES.map((code) => transcripts.errors[code] ?? 0)),
@@ -25184,7 +25370,7 @@ function toAlertItem(row, sessionUid) {
 		since: isoMsZ(row.firstFiredAt),
 		lastFiredAt: isoMsZ(row.lastFiredAt),
 		fireCount: row.fireCount,
-		resolvedAt: iso$3(row.resolvedAt),
+		resolvedAt: iso$4(row.resolvedAt),
 		resolvedReason: row.resolvedReason,
 		detail: { ...row.detail }
 	};
@@ -25226,7 +25412,7 @@ function eventLoopDelayP99Ms(nowMs) {
 	}
 	return Number.isFinite(p99) && p99 > 0 ? p99 : 0;
 }
-var INGEST_NOT_EVALUATED, HOUR_MS$11, DISK_CACHE_MS, LOOP_RESET_MS, INVALID_LINE_CODES, CODE_MAX_CHARS, zero$1, loopHistogram, loopResetAt;
+var INGEST_NOT_EVALUATED, HOUR_MS$11, DISK_CACHE_MS, LOOP_RESET_MS, INVALID_LINE_CODES, CODE_MAX_CHARS, unstored, zero$1, loopHistogram, loopResetAt;
 var init_health = __esmMin((() => {
 	init_src$1();
 	INGEST_NOT_EVALUATED = "NOT_EVALUATED";
@@ -25239,6 +25425,7 @@ var init_health = __esmMin((() => {
 		"shape_invalid"
 	];
 	CODE_MAX_CHARS = 64;
+	unstored = /* @__PURE__ */ new WeakMap();
 	zero$1 = () => ({
 		spawned: 0,
 		failed: 0,
@@ -25269,7 +25456,7 @@ function requireWorkflowRun(db, runId, sessionId) {
 	if (runId === null || runId === void 0) return;
 	requireRef(db, "workflow run", "SELECT 1 FROM workflow_runs WHERE id = ? AND session_id = ?", [runId, sessionId]);
 }
-var AGENT_COLUMNS$1, UPSERT_SQL$1, WRITE_VIEW_SQL$1, VIEW_KEY_COLUMNS, VIEW_COLUMNS, AgentsRepo;
+var AGENT_COLUMNS$1, UPSERT_SQL$2, WRITE_VIEW_SQL$1, VIEW_KEY_COLUMNS, VIEW_COLUMNS, AgentsRepo;
 var init_agents$1 = __esmMin((() => {
 	init_shared$1();
 	init_transitions$1();
@@ -25278,7 +25465,7 @@ var init_agents$1 = __esmMin((() => {
   workflow_run_id AS workflowRunId, workflow_phase AS workflowPhase, model, transcript_file_id AS transcriptFileId,
   first_seen_at AS firstSeenAt, started_at AS startedAt, last_activity_at AS lastActivityAt, ended_at AS endedAt, state,
   tool_call_count AS toolCallCount, error_count AS errorCount, updated_seq AS updatedSeq, updated_at AS updatedAt`;
-	UPSERT_SQL$1 = `INSERT INTO agents (session_id, agent_uid, parent_agent_id, kind, depth, agent_type, label, description,
+	UPSERT_SQL$2 = `INSERT INTO agents (session_id, agent_uid, parent_agent_id, kind, depth, agent_type, label, description,
     request_shape, spawn_tool_use_id, workflow_run_id, workflow_phase, model, transcript_file_id, first_seen_at,
     started_at, last_activity_at, updated_seq, updated_at)
   VALUES (:sessionId, :agentUid, :parentAgentId, :kind, :depth, :agentType, :label, :description, :requestShape,
@@ -25333,7 +25520,7 @@ var init_agents$1 = __esmMin((() => {
 				sessionId: a.sessionId,
 				agentUid: a.agentUid
 			}) === void 0;
-			const row = this.db.driver.prepare(UPSERT_SQL$1).get({
+			const row = this.db.driver.prepare(UPSERT_SQL$2).get({
 				sessionId: a.sessionId,
 				agentUid: a.agentUid,
 				parentAgentId: a.parentAgentId,
@@ -25710,7 +25897,7 @@ var init_attempts = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/db/repos/cost-states.ts
-function toRow$4(row) {
+function toRow$5(row) {
 	let modelUsage = {};
 	try {
 		const parsed = ModelUsageSchema.safeParse(JSON.parse(row.modelUsageJson));
@@ -25726,12 +25913,12 @@ function toRow$4(row) {
 		observedAt: row.observedAt
 	};
 }
-var ModelUsageSchema, COLUMNS$5, CostStatesRepo;
+var ModelUsageSchema, COLUMNS$6, CostStatesRepo;
 var init_cost_states = __esmMin((() => {
 	init_zod();
 	init_transitions$1();
 	ModelUsageSchema = record$1(string(), record$1(string(), number$1()));
-	COLUMNS$5 = `file_id AS fileId, session_id AS sessionId, total_cost_usd AS totalCostUsd,
+	COLUMNS$6 = `file_id AS fileId, session_id AS sessionId, total_cost_usd AS totalCostUsd,
   model_usage_json AS modelUsageJson, byte_offset AS byteOffset, is_trailing AS isTrailing, observed_at AS observedAt`;
 	CostStatesRepo = class {
 		db;
@@ -25763,12 +25950,12 @@ var init_cost_states = __esmMin((() => {
 		}
 		byFile(ctx, fileId) {
 			this.db.assertScope(ctx);
-			const row = this.db.driver.prepare(`SELECT ${COLUMNS$5} FROM cost_states WHERE file_id = :fileId`).get({ fileId });
-			return row === void 0 ? void 0 : toRow$4(row);
+			const row = this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM cost_states WHERE file_id = :fileId`).get({ fileId });
+			return row === void 0 ? void 0 : toRow$5(row);
 		}
 		listBySession(ctx, sessionId) {
 			this.db.assertScope(ctx);
-			return this.db.driver.prepare(`SELECT ${COLUMNS$5} FROM cost_states WHERE session_id = :sessionId ORDER BY file_id`).all({ sessionId }).map(toRow$4);
+			return this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM cost_states WHERE session_id = :sessionId ORDER BY file_id`).all({ sessionId }).map(toRow$5);
 		}
 		/**
 		* The latest trailing cost the provider reported for a session (the value `sessions.reported_cost_usd` mirrors):
@@ -25814,7 +26001,7 @@ var init_cost_states = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/db/repos/tool-calls.ts
-function toRow$3(r) {
+function toRow$4(r) {
 	return {
 		id: r.id,
 		sessionId: r.session_id,
@@ -25859,6 +26046,7 @@ var init_tool_calls$1 = __esmMin((() => {
 		["ended_at", "coalesce(max(tool_calls.ended_at, excluded.ended_at), tool_calls.ended_at, excluded.ended_at)"],
 		["batch_at", "coalesce(max(tool_calls.batch_at, excluded.batch_at), tool_calls.batch_at, excluded.batch_at)"],
 		["sources", "tool_calls.sources | excluded.sources"],
+		["name", "CASE WHEN tool_calls.name = 'unknown' THEN excluded.name ELSE tool_calls.name END"],
 		["outcome", `CASE WHEN ${rank("excluded.outcome")} > ${rank("tool_calls.outcome")} THEN excluded.outcome ELSE tool_calls.outcome END`],
 		["duration_ms", "coalesce(CASE WHEN excluded.duration_source = 'hook' THEN excluded.duration_ms END, tool_calls.duration_ms, excluded.duration_ms)"],
 		["duration_source", "CASE WHEN excluded.duration_source = 'hook' THEN 'hook' ELSE coalesce(tool_calls.duration_source, excluded.duration_source) END"],
@@ -25960,14 +26148,14 @@ var init_tool_calls$1 = __esmMin((() => {
 		get(ctx, toolUseId) {
 			this.#db.assertScope(ctx);
 			const row = this.#db.driver.prepare("SELECT * FROM tool_calls WHERE tool_use_id = ?").get([toolUseId]);
-			return row === void 0 ? void 0 : toRow$3(row);
+			return row === void 0 ? void 0 : toRow$4(row);
 		}
 		/** The calls of a session with neither an end nor a batch, oldest first (`idx_tool_calls_open`). */
 		openForSession(ctx, sessionId, limit) {
 			this.#db.assertScope(ctx);
 			if (!(limit > 0)) return [];
 			return this.#db.driver.prepare(`SELECT * FROM tool_calls WHERE session_id = ? AND ended_at IS NULL AND batch_at IS NULL
-           ORDER BY started_at, id LIMIT ?`).all([sessionId, Math.floor(limit)]).map(toRow$3);
+           ORDER BY started_at, id LIMIT ?`).all([sessionId, Math.floor(limit)]).map(toRow$4);
 		}
 		/** Validates the soft references; returns the uid of the session for the change row. */
 		#requireRefs(call) {
@@ -26004,14 +26192,14 @@ var init_tool_calls$1 = __esmMin((() => {
 function keyChanged(old, next) {
 	return old.state !== next.state || old.staleKind !== next.staleKind || old.basis !== next.basis || old.confidence !== next.confidence || old.ruleId !== next.ruleId;
 }
-var RUN_COLUMNS, UPSERT_SQL, WRITE_VIEW_SQL, WorkflowRunsRepo;
+var RUN_COLUMNS, UPSERT_SQL$1, WRITE_VIEW_SQL, WorkflowRunsRepo;
 var init_workflow_runs = __esmMin((() => {
 	init_shared$1();
 	RUN_COLUMNS = `id, session_id AS sessionId, run_uid AS runUid, workflow_name AS workflowName,
   launch_tool_use_id AS launchToolUseId, status_file AS statusFile, agent_count AS agentCount,
   started_count AS startedCount, result_count AS resultCount, failed_count AS failedCount, started_at AS startedAt,
   ended_at AS endedAt, duration_ms AS durationMs, state, updated_seq AS updatedSeq, updated_at AS updatedAt`;
-	UPSERT_SQL = `INSERT INTO workflow_runs (session_id, run_uid, workflow_name, launch_tool_use_id, status_file, agent_count,
+	UPSERT_SQL$1 = `INSERT INTO workflow_runs (session_id, run_uid, workflow_name, launch_tool_use_id, status_file, agent_count,
     started_count, result_count, failed_count, started_at, ended_at, duration_ms, updated_seq, updated_at)
   VALUES (:sessionId, :runUid, :workflowName, :launchToolUseId, :statusFile, :agentCount, :startedCount, :resultCount,
     :failedCount, :startedAt, :endedAt, :durationMs, coalesce(:seq, 0), :now)
@@ -26049,7 +26237,7 @@ var init_workflow_runs = __esmMin((() => {
 				sessionId: r.sessionId,
 				runUid: r.runUid
 			}) === void 0;
-			const row = this.db.driver.prepare(UPSERT_SQL).get({
+			const row = this.db.driver.prepare(UPSERT_SQL$1).get({
 				sessionId: r.sessionId,
 				runUid: r.runUid,
 				workflowName: r.workflowName ?? null,
@@ -27503,6 +27691,27 @@ function resolvedAt(hash, facts, tools) {
 	}
 	return best;
 }
+/**
+* The SessionEnd that a `resume` SessionStart followed by more than the tolerance, else null (ADR 0109): a new process
+* holds the session, and nothing that was open in the closed one (turn, dialog, tool, background task, subagent, workflow
+* run) is open in it.
+*/
+function endBeforeResume(facts, cfg) {
+	const resume = facts.starts.resume;
+	if (facts.end === null || resume === void 0) return null;
+	return resume.at > facts.end.stamp.at + cfg.reopenToleranceMs ? facts.end.stamp : null;
+}
+/**
+* Whether the registry shows that the permission dialog asked for at `askedAt` was answered (ADR 0109): the latest
+* observation says `busy` for a live process and is later than the request by more than one poll. Never for `waiting` or
+* `idle`. The observation is not required to be `registryLive`: an unchanged status is announced only once a minute, and
+* a wait that came back in between would alert again and again.
+*/
+function answeredPerRegistry(askedAt, facts, cfg) {
+	const seen = facts.registry;
+	if (seen === null || !seen.value.pidAlive || seen.value.status !== "busy") return false;
+	return seen.stamp.at > askedAt + cfg.registryPollMs;
+}
 function sessionSignals(facts, rows, now, cfg) {
 	const tol = cfg.crossSourceToleranceMs;
 	const lastEvidence = maxOf$2([
@@ -27516,7 +27725,7 @@ function sessionSignals(facts, rows, now, cfg) {
 	const hookTurnAt = maxOf$2([facts.lastPromptHook?.at, facts.lastTurnEndHook?.stamp.at]);
 	const txTurnAt = maxOf$2([facts.lastPromptTx?.at, facts.lastTurnEndTx?.stamp.at]);
 	const hookPath = facts.lastPromptHook !== null && hookTurnAt !== null && (txTurnAt === null || hookTurnAt >= txTurnAt - tol);
-	const prompt = hookPath ? facts.lastPromptHook : facts.lastPromptTx;
+	const latestPrompt = hookPath ? facts.lastPromptHook : facts.lastPromptTx;
 	const endRegister = hookPath ? facts.lastTurnEndHook : facts.lastTurnEndTx;
 	const endBoundary = endRegister === null ? null : {
 		stamp: endRegister.stamp,
@@ -27530,6 +27739,9 @@ function sessionSignals(facts, rows, now, cfg) {
 	};
 	let turnEnd = endBoundary;
 	if (interrupt !== null && (endBoundary === null || compareStamp(interrupt.stamp, endBoundary.stamp) > 0)) turnEnd = interrupt;
+	const closed = endBeforeResume(facts, cfg);
+	const ofClosedProcess = (stamp) => closed !== null && compareStamp(stamp, closed) <= 0;
+	const prompt = latestPrompt !== null && ofClosedProcess(latestPrompt) ? null : latestPrompt;
 	const inTurn = prompt !== null && (turnEnd === null || compareStamp(prompt, turnEnd.stamp) > 0);
 	const mainTools = rows.tools.filter((row) => row.agentId === null);
 	const openTools = inTurn ? mainTools.filter((row) => row.endedAt === null && row.batchAt === null && row.startedAt !== null && row.startedAt >= prompt.at - tol).sort(byStartThenId) : [];
@@ -27539,6 +27751,7 @@ function sessionSignals(facts, rows, now, cfg) {
 		if (requested === null || requested.at < prompt.at - tol) continue;
 		const resolved = resolvedAt(hash, facts, rows.tools);
 		if (resolved !== null && resolved >= requested.at) continue;
+		if (answeredPerRegistry(requested.at, facts, cfg)) continue;
 		if (openPermission === null || compareStamp(requested, openPermission.requested) > 0) openPermission = { requested };
 	}
 	let blockingNotification = null;
@@ -27546,18 +27759,22 @@ function sessionSignals(facts, rows, now, cfg) {
 		const stamp = Object.hasOwn(facts.notifications, type) ? facts.notifications[type] : void 0;
 		if (stamp === void 0) continue;
 		if (facts.lastActivity !== null && compareStamp(stamp, facts.lastActivity) <= 0) continue;
+		if (ofClosedProcess(stamp)) continue;
+		if (type === "permission_prompt" && answeredPerRegistry(stamp.at, facts, cfg)) continue;
 		if (blockingNotification === null || compareStamp(stamp, blockingNotification.stamp) > 0) blockingNotification = {
 			type,
 			stamp
 		};
 	}
 	const registryLive = facts.registry !== null && facts.registry.value.pidAlive && now - facts.registry.stamp.at <= 2 * cfg.registryPollMs;
-	const activeAgents = rows.agents.filter((agent) => ACTIVE_CHILD_STATES.has(agent.state));
-	const activeRuns = rows.workflows.filter((run) => run.state === "running");
+	const sinceClose = (...times) => closed === null || (maxOf$2(times) ?? 0) > closed.at + cfg.reopenToleranceMs;
+	const activeAgents = rows.agents.filter((agent) => ACTIVE_CHILD_STATES.has(agent.state) && sinceClose(agent.lastActivityAt, agent.fileMtime));
+	const activeRuns = rows.workflows.filter((run) => run.state === "running" && sinceClose(run.lastAgentActivity, run.launchedAt));
 	let pendingAtEnd = 0;
 	for (const register of [facts.lastTurnEndHook, facts.lastTurnEndTx]) {
 		if (register === null) continue;
 		if (prompt !== null && compareStamp(register.stamp, prompt) < 0) continue;
+		if (ofClosedProcess(register.stamp)) continue;
 		const info = register.value;
 		pendingAtEnd = Math.max(pendingAtEnd, info.backgroundTasks ?? 0, (info.pendingBackgroundAgents ?? 0) + (info.pendingWorkflows ?? 0));
 	}
@@ -27581,7 +27798,7 @@ function sessionSignals(facts, rows, now, cfg) {
 		pendingAtEnd,
 		unrecoveredApiError: facts.lastApiError !== null && (facts.lastAssistantOk === null || compareStamp(facts.lastApiError, facts.lastAssistantOk) > 0),
 		reopened,
-		ended: facts.end !== null && !reopened,
+		ended: facts.end !== null && !reopened && closed === null,
 		jobSuperseded: isJobSuperseded(facts, cfg),
 		costStateTrailing: rows.costStateTrailing === true
 	};
@@ -28381,6 +28598,7 @@ function deriveModel(model, now, cfg, inputs = {}) {
 				state: view.state,
 				basis: view.basis,
 				lastAgentActivity: facts.lastAgentActivity,
+				launchedAt: facts.launched?.at ?? null,
 				nextCheckAt: view.nextCheckAt
 			});
 		}
@@ -28423,7 +28641,7 @@ var init_derive_session = __esmMin((() => {
 //#endregion
 //#region packages/engine/src/external/jobs.ts
 /** A time field as epoch milliseconds: ISO-8601 text or a positive finite number; anything else is null. */
-function timeOf$1(value) {
+function timeOf$2(value) {
 	if (typeof value === "number") return Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
 	if (typeof value !== "string" || value.length > 40 || !ISO_TIME_RE.test(value)) return null;
 	const ms = Date.parse(value);
@@ -28437,10 +28655,10 @@ function timeOf$1(value) {
 function jobEventTime(file, state, nowMs, mtimeMs) {
 	const fields = JOB_TERMINAL_STATES.has(state) ? TERMINAL_TIME_FIELDS : OTHER_TIME_FIELDS;
 	for (const field of fields) {
-		const at = Object.hasOwn(file, field) ? timeOf$1(file[field]) : null;
+		const at = Object.hasOwn(file, field) ? timeOf$2(file[field]) : null;
 		if (at !== null) return Math.min(at, nowMs);
 	}
-	const mtime = timeOf$1(mtimeMs);
+	const mtime = timeOf$2(mtimeMs);
 	return mtime === null ? null : Math.min(mtime, nowMs);
 }
 function createJobsReader(options) {
@@ -28729,6 +28947,117 @@ var init_registry$1 = __esmMin((() => {
 		]),
 		waitingFor: string().optional()
 	});
+}));
+
+//#endregion
+//#region packages/engine/src/hooks/installer/handler-log.ts
+/** `<mcsHome>/logs/hook-handler.jsonl` */
+function handlerLogPath(mcsHome) {
+	return path.join(mcsHome, "logs", HANDLER_LOG_FILE);
+}
+/** The file the handler renames a full log to: `hook-handler.jsonl` becomes `hook-handler.1.jsonl` in the same folder. */
+function rotatedLogPath(file) {
+	return file.endsWith(".jsonl") ? `${file.slice(0, -6)}.1.jsonl` : `${file}.1`;
+}
+/**
+* The last `maxBytes` bytes of a regular file, or `null` when it does not exist, is not a file or cannot be read. Never throws.
+* A link is followed (the file behind it is read).
+*/
+async function readFileTail(file, maxBytes) {
+	if (maxBytes <= 0) return {
+		text: "",
+		cutAtStart: false,
+		bytes: 0
+	};
+	let handle;
+	try {
+		handle = await open(file, "r");
+	} catch {
+		return null;
+	}
+	try {
+		const info = await handle.stat();
+		if (!info.isFile()) return null;
+		const length = Math.min(info.size, maxBytes);
+		const buffer = Buffer.alloc(length);
+		let filled = 0;
+		while (filled < length) {
+			const { bytesRead } = await handle.read(buffer, filled, length - filled, info.size - length + filled);
+			if (bytesRead === 0) break;
+			filled += bytesRead;
+		}
+		return {
+			text: buffer.subarray(0, filled).toString("utf8"),
+			cutAtStart: info.size > length,
+			bytes: filled
+		};
+	} catch {
+		return null;
+	} finally {
+		await handle.close().catch(() => void 0);
+	}
+}
+/**
+* The lines of a tail that can be trusted to be whole: the first one is dropped when the window cut it. A last piece that no
+* newline ends is torn unless it parses on its own (the handler appends the newline with the line); the JSON parse decides.
+*/
+function wholeLines(tail) {
+	const lines = tail.text.split(LF$9);
+	if (tail.cutAtStart) lines.shift();
+	return lines;
+}
+function addLine(tally, text) {
+	if (text === "") return;
+	let value;
+	try {
+		value = JSON.parse(text);
+	} catch {
+		return;
+	}
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return;
+	const at = Reflect.get(value, "at");
+	if (typeof at !== "number" || !Number.isFinite(at) || at < 0 || at > HANDLER_LOG_MAX_AT) return;
+	const raw = Reflect.get(value, "code");
+	let code = typeof raw === "string" && CODE_SHAPE.test(raw) ? raw : UNKNOWN_LOG_CODE;
+	if (!tally.has(code) && code !== "UNKNOWN" && tally.size >= 64) code = UNKNOWN_LOG_CODE;
+	const known = tally.get(code);
+	if (known === void 0) tally.set(code, {
+		count: 1,
+		lastAt: at
+	});
+	else {
+		known.count += 1;
+		known.lastAt = Math.max(known.lastAt, at);
+	}
+}
+/**
+* Count and last time per code from the tail of the log at `file` and of its rotated file (at most 64 KiB in all). The result
+* is sorted by the newest time first, then by code. A missing, empty or unreadable log gives an empty list. Never throws.
+*/
+async function summarizeHandlerLog(file) {
+	const tally = /* @__PURE__ */ new Map();
+	const current = await readFileTail(file, HANDLER_LOG_TAIL_BYTES$1);
+	const room = HANDLER_LOG_TAIL_BYTES$1 - (current?.bytes ?? 0);
+	const rotated = room > 0 ? await readFileTail(rotatedLogPath(file), room) : null;
+	for (const tail of [rotated, current]) {
+		if (tail === null) continue;
+		for (const text of wholeLines(tail)) addLine(tally, text);
+	}
+	return [...tally.entries()].map(([code, t]) => ({
+		code,
+		count: t.count,
+		lastAt: t.lastAt
+	})).sort((a, b) => b.lastAt - a.lastAt || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+}
+var HANDLER_LOG_TAIL_BYTES$1, HANDLER_LOG_FILE, HANDLER_LOG_MAX_CODES$1, UNKNOWN_LOG_CODE, CODE_SHAPE, HANDLER_LOG_MAX_AT, LF$9;
+var init_handler_log = __esmMin((() => {
+	HANDLER_LOG_TAIL_BYTES$1 = 65536;
+	HANDLER_LOG_FILE = "hook-handler.jsonl";
+	HANDLER_LOG_MAX_CODES$1 = 64;
+	UNKNOWN_LOG_CODE = "UNKNOWN";
+	CODE_SHAPE = /^[A-Z][A-Z0-9_]{0,39}$/;
+	HANDLER_LOG_MAX_AT = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+	LF$9 = String.fromCharCode(10);
 }));
 
 //#endregion
@@ -29120,7 +29449,8 @@ function computeIngestHealth(f, t, since = /* @__PURE__ */ new Map()) {
 }
 /**
 * The failures of the hook handler in the last hour, from the tail of `hook-handler.jsonl`: the lines of this instance and the
-* lines without an instance (the handler could not know it). A line that is damaged, cut by the tail or of another shape is skipped.
+* lines without an instance (the handler could not know it). A line that is damaged, cut by the tail or of another shape is skipped,
+* and so is a line of `EXPECTED_HANDLER_CODES`.
 */
 function parseHandlerLog(text, instanceId, now) {
 	const byCode = /* @__PURE__ */ new Map();
@@ -29135,6 +29465,7 @@ function parseHandlerLog(text, instanceId, now) {
 		const parsed = HandlerLogLineSchema.safeParse(value);
 		if (!parsed.success) continue;
 		const entry = parsed.data;
+		if (EXPECTED_HANDLER_CODES.has(entry.code)) continue;
 		if (entry.instanceId !== null && entry.instanceId !== instanceId) continue;
 		if (now - entry.at > HOUR_MS$9) continue;
 		const known = byCode.get(entry.code);
@@ -29150,7 +29481,7 @@ function parseHandlerLog(text, instanceId, now) {
 	}
 	const all = [...byCode.values()].sort((a, b) => b.lastAt - a.lastAt || (a.code < b.code ? -1 : 1));
 	return {
-		errors: all.slice(0, HANDLER_LOG_MAX_CODES$1),
+		errors: all.slice(0, HANDLER_LOG_MAX_CODES),
 		failing: all.some((e) => FAILING_HANDLER_CODES.has(e.code))
 	};
 }
@@ -29258,7 +29589,6 @@ function createIngestHealthEvaluator(ctx, sources, alertTarget = ctx) {
 	let backlogSince = null;
 	let report = null;
 	let hourly = null;
-	let handlerLog = null;
 	let running = null;
 	const resolve = () => typeof sources === "function" ? sources() : sources;
 	/** A failed query reads as 0 for the rules and is counted in failed, so that the report says so (INGEST_HEALTH_PARTIAL). */
@@ -29311,14 +29641,9 @@ function createIngestHealthEvaluator(ctx, sources, alertTarget = ctx) {
 		};
 		return value;
 	}
+	/** Read at every refresh: a tail of 64 KiB is cheap, and a broken hook spool has to show within 10 s (04 11.4). */
 	async function handlerFacts(now) {
-		if (handlerLog !== null && now >= handlerLog.at && now - handlerLog.at < SLOW_QUERY_CACHE_MS) return handlerLog.value;
-		const value = parseHandlerLog(await readTail(path.join(ctx.mcsHome, "logs", "hook-handler.jsonl"), HANDLER_LOG_TAIL_BYTES$1), ctx.instanceId, now);
-		handlerLog = {
-			at: now,
-			value
-		};
-		return value;
+		return parseHandlerLog(await readTail(path.join(ctx.mcsHome, "logs", "hook-handler.jsonl"), HANDLER_LOG_TAIL_BYTES), ctx.instanceId, now);
 	}
 	async function newestSpoolMtime(dir) {
 		try {
@@ -29435,7 +29760,9 @@ function createIngestHealthEvaluator(ctx, sources, alertTarget = ctx) {
 				});
 				if (changed) createChangeSink(tx).record("ingest_health", INSTANCE_KEY, "update");
 			});
+			holdUnstoredHealth(db, null);
 		} catch (error) {
+			holdUnstoredHealth(db, next);
 			ctx.logger.warn("ingest_health_write_failed", { code: error instanceof Error ? error.name : "unknown" });
 		}
 	}
@@ -29586,21 +29913,22 @@ function safeJson(text) {
 		return null;
 	}
 }
-var HOUR_MS$9, TEN_MINUTES_MS, SLOW_QUERY_CACHE_MS, HANDLER_LOG_TAIL_BYTES$1, HANDLER_LOG_MAX_CODES$1, EVENT_LOOP_WARN_MS, INGEST_HEALTH_PARTIAL, FAILING_HANDLER_CODES, DB_ERROR_CODES, SPOOL_INVALID_CODES, HandlerLogLineSchema, boundSources, evaluators, WindowedCounter, CountersSchema$1;
+var HOUR_MS$9, TEN_MINUTES_MS, SLOW_QUERY_CACHE_MS, HANDLER_LOG_TAIL_BYTES, HANDLER_LOG_MAX_CODES, EVENT_LOOP_WARN_MS, INGEST_HEALTH_PARTIAL, FAILING_HANDLER_CODES, EXPECTED_HANDLER_CODES, DB_ERROR_CODES, SPOOL_INVALID_CODES, HandlerLogLineSchema, boundSources, evaluators, WindowedCounter, CountersSchema$1;
 var init_ingest_health = __esmMin((() => {
 	init_src$1();
 	init_zod();
 	init_change_sink();
 	init_ingest_health$1();
 	init_write();
+	init_handler_log();
 	init_segments();
 	init_health();
 	init_alert_inputs();
 	HOUR_MS$9 = 36e5;
 	TEN_MINUTES_MS = 6e5;
 	SLOW_QUERY_CACHE_MS = 3e4;
-	HANDLER_LOG_TAIL_BYTES$1 = 65536;
-	HANDLER_LOG_MAX_CODES$1 = 20;
+	HANDLER_LOG_TAIL_BYTES = 65536;
+	HANDLER_LOG_MAX_CODES = 20;
 	EVENT_LOOP_WARN_MS = 50;
 	INGEST_HEALTH_PARTIAL = "INGEST_HEALTH_PARTIAL";
 	FAILING_HANDLER_CODES = /* @__PURE__ */ new Set([
@@ -29608,6 +29936,7 @@ var init_ingest_health = __esmMin((() => {
 		"SPOOL_FULL",
 		"SPOOL_WRITE_FAILED"
 	]);
+	EXPECTED_HANDLER_CODES = /* @__PURE__ */ new Set(["FOREIGN_CALLER"]);
 	DB_ERROR_CODES = /* @__PURE__ */ new Set([
 		"db_full",
 		"db_io",
@@ -29624,7 +29953,7 @@ var init_ingest_health = __esmMin((() => {
 		"INVALID_SESSION_ID"
 	];
 	HandlerLogLineSchema = looseObject({
-		at: number$1().int().nonnegative(),
+		at: number$1().int().nonnegative().max(HANDLER_LOG_MAX_AT),
 		code: string().min(1).max(64),
 		instanceId: string().nullable()
 	});
@@ -29739,10 +30068,10 @@ var init_changes = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/db/repos/ingest-errors.ts
-var COLUMNS$4, DETAIL_CAP, SEGMENT_CAP, IngestErrorsRepo;
+var COLUMNS$5, DETAIL_CAP, SEGMENT_CAP, IngestErrorsRepo;
 var init_ingest_errors = __esmMin((() => {
 	init_shared$1();
-	COLUMNS$4 = `id, at, source, code, file_id AS fileId, segment, byte_offset AS byteOffset, session_uid AS sessionUid, detail`;
+	COLUMNS$5 = `id, at, source, code, file_id AS fileId, segment, byte_offset AS byteOffset, session_uid AS sessionUid, detail`;
 	DETAIL_CAP = 200;
 	SEGMENT_CAP = 128;
 	IngestErrorsRepo = class {
@@ -29768,7 +30097,7 @@ var init_ingest_errors = __esmMin((() => {
 		/** Newest first; `beforeId` continues after the last id of the previous page (keyset, `idx_ingest_errors_at`). */
 		recent(ctx, limit, beforeId) {
 			this.db.assertScope(ctx);
-			return this.db.driver.prepare(`SELECT ${COLUMNS$4} FROM ingest_errors
+			return this.db.driver.prepare(`SELECT ${COLUMNS$5} FROM ingest_errors
          WHERE (:beforeId IS NULL OR id < :beforeId) ORDER BY id DESC LIMIT :limit`).all({
 				beforeId,
 				limit: rowLimit(limit)
@@ -29806,7 +30135,7 @@ var init_ingest_errors = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/db/repos/reconciliations.ts
-function toRow$2(row) {
+function toRow$3(row) {
 	let detail = {};
 	try {
 		const parsed = DetailSchema.safeParse(JSON.parse(row.detail));
@@ -29821,7 +30150,7 @@ function toRow$2(row) {
 function eventKindOf(kind) {
 	return kind === "runtime_unavailable" || kind === "hook_gap" ? "monitor.gap" : "monitor.reconcile";
 }
-var DetailSchema, COLUMNS$3, ReconciliationsRepo;
+var DetailSchema, COLUMNS$4, ReconciliationsRepo;
 var init_reconciliations = __esmMin((() => {
 	init_zod();
 	init_transitions$1();
@@ -29831,7 +30160,7 @@ var init_reconciliations = __esmMin((() => {
 		boolean(),
 		_null()
 	]));
-	COLUMNS$3 = "id, session_id AS sessionId, scope_key AS scopeKey, kind, at, detail";
+	COLUMNS$4 = "id, session_id AS sessionId, scope_key AS scopeKey, kind, at, detail";
 	ReconciliationsRepo = class {
 		db;
 		constructor(db) {
@@ -29895,19 +30224,19 @@ var init_reconciliations = __esmMin((() => {
 		/** Newest first (`idx_reconciliations_session`). */
 		listBySession(ctx, sessionId, limit) {
 			this.db.assertScope(ctx);
-			return this.db.driver.prepare(`SELECT ${COLUMNS$3} FROM reconciliations WHERE session_id = :sessionId ORDER BY at DESC, id DESC LIMIT :limit`).all({
+			return this.db.driver.prepare(`SELECT ${COLUMNS$4} FROM reconciliations WHERE session_id = :sessionId ORDER BY at DESC, id DESC LIMIT :limit`).all({
 				sessionId,
 				limit: rowLimit(limit)
-			}).map(toRow$2);
+			}).map(toRow$3);
 		}
 		/** Records of one kind strictly newer than `at`, newest first (`idx_reconciliations_kind_at`). */
 		newerThan(ctx, kind, at, limit) {
 			this.db.assertScope(ctx);
-			return this.db.driver.prepare(`SELECT ${COLUMNS$3} FROM reconciliations WHERE kind = :kind AND at > :at ORDER BY at DESC, id DESC LIMIT :limit`).all({
+			return this.db.driver.prepare(`SELECT ${COLUMNS$4} FROM reconciliations WHERE kind = :kind AND at > :at ORDER BY at DESC, id DESC LIMIT :limit`).all({
 				kind,
 				at,
 				limit: rowLimit(limit)
-			}).map(toRow$2);
+			}).map(toRow$3);
 		}
 		/** Automatic retention (03 3.8): at most `limit` instance level rows older than the cutoff. Returns the count. */
 		deleteInstanceLevelBefore(ctx, _tx, cutoffAt, limit) {
@@ -30732,7 +31061,7 @@ var init_retention = __esmMin((() => {
 //#endregion
 //#region packages/engine/src/maintenance/schedule.ts
 /** What a log line or the error ring may say about a failure: its code or its name, never its message (a path may be in it). */
-function failureCode$1(error) {
+function failureCode$2(error) {
 	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
 	return error instanceof Error ? error.name : "unknown";
 }
@@ -30862,26 +31191,26 @@ function createDbSchedulerWith(ctx, seams) {
 				source: "maintenance",
 				code: "SCHEDULE_JOB_FAILED",
 				where: `schedule.${job.name}`,
-				message: `the job ${job.name} failed (${failureCode$1(error)})`
+				message: `the job ${job.name} failed (${failureCode$2(error)})`
 			});
 		}
 	}
-	/** Runs the jobs that are due, one after the other; a call while a pass runs returns that pass. */
+	/** One look at the clock: the jobs that are due, one after the other. With none due it ends without an await. */
+	async function pass() {
+		for (const job of jobs) {
+			if (!armed) return;
+			const now = clock.now();
+			if ((dueAt.get(job.name) ?? Number.POSITIVE_INFINITY) > now) continue;
+			dueAt.set(job.name, now + job.intervalMs);
+			await runOne(job, false);
+		}
+	}
+	/** A call while a pass runs returns that pass. */
 	function runDue() {
 		if (running !== null) return running;
-		const current = (async () => {
-			try {
-				for (const job of jobs) {
-					if (!armed) return;
-					const now = clock.now();
-					if ((dueAt.get(job.name) ?? Number.POSITIVE_INFINITY) > now) continue;
-					dueAt.set(job.name, now + job.intervalMs);
-					await runOne(job, false);
-				}
-			} finally {
-				running = null;
-			}
-		})();
+		const current = pass().finally(() => {
+			running = null;
+		});
 		running = current;
 		return current;
 	}
@@ -30892,7 +31221,7 @@ function createDbSchedulerWith(ctx, seams) {
 			runDue().then(() => {
 				if (armed) arm(pollMs);
 			});
-		}, Math.min(delayMs, MAX_TIMER_MS$4));
+		}, Math.min(delayMs, MAX_TIMER_MS$5));
 		timer.unref();
 	}
 	return {
@@ -30925,7 +31254,7 @@ function createDbSchedulerWith(ctx, seams) {
 function createDbScheduler(ctx) {
 	return createDbSchedulerWith(ctx, { evaluator: ingestHealthEvaluatorOf(ctx) });
 }
-var POLL_MS$1, LIVENESS_MS, HEALTH_MS, ANNOUNCE_MS, WAL_CHECK_MS, WAL_EVERY_MS, WAL_LARGE_BYTES, OPTIMIZE_MS, RETENTION_FIRST_MS, RETENTION_MS, MAX_TIMER_MS$4, activityFlushes, scheduledRuns;
+var POLL_MS$1, LIVENESS_MS, HEALTH_MS, ANNOUNCE_MS, WAL_CHECK_MS, WAL_EVERY_MS, WAL_LARGE_BYTES, OPTIMIZE_MS, RETENTION_FIRST_MS, RETENTION_MS, MAX_TIMER_MS$5, activityFlushes, scheduledRuns;
 var init_schedule = __esmMin((() => {
 	init_meta();
 	init_write();
@@ -30941,16 +31270,16 @@ var init_schedule = __esmMin((() => {
 	OPTIMIZE_MS = 216e5;
 	RETENTION_FIRST_MS = 6e4;
 	RETENTION_MS = 216e5;
-	MAX_TIMER_MS$4 = 2 ** 31 - 1;
+	MAX_TIMER_MS$5 = 2 ** 31 - 1;
 	activityFlushes = /* @__PURE__ */ new WeakMap();
 	scheduledRuns = /* @__PURE__ */ new WeakMap();
 }));
 
 //#endregion
 //#region packages/engine/src/db/repos/projects.ts
-var COLUMNS$2, ProjectsRepo;
+var COLUMNS$3, ProjectsRepo;
 var init_projects$1 = __esmMin((() => {
-	COLUMNS$2 = `id, project_key AS projectKey, dir_name AS dirName, root_path AS rootPath, first_seen_at AS firstSeenAt,
+	COLUMNS$3 = `id, project_key AS projectKey, dir_name AS dirName, root_path AS rootPath, first_seen_at AS firstSeenAt,
   last_activity_at AS lastActivityAt`;
 	ProjectsRepo = class {
 		db;
@@ -30976,12 +31305,12 @@ var init_projects$1 = __esmMin((() => {
 		}
 		byKey(ctx, projectKey) {
 			this.db.assertScope(ctx);
-			return this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM projects WHERE project_key = :projectKey`).get({ projectKey });
+			return this.db.driver.prepare(`SELECT ${COLUMNS$3} FROM projects WHERE project_key = :projectKey`).get({ projectKey });
 		}
 		/** Most recently active first. */
 		list(ctx) {
 			this.db.assertScope(ctx);
-			return this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM projects ORDER BY last_activity_at DESC, id DESC`).all();
+			return this.db.driver.prepare(`SELECT ${COLUMNS$3} FROM projects ORDER BY last_activity_at DESC, id DESC`).all();
 		}
 	};
 }));
@@ -31096,6 +31425,408 @@ var init_backfill = __esmMin((() => {
 	init_write();
 	init_folder_key();
 	BACKFILL_BATCH = 500;
+}));
+
+//#endregion
+//#region packages/engine/src/db/repos/events.ts
+function notFound$2(what) {
+	return new DbError("db_constraint", `the ${what} does not exist`, { constraint: "foreignkey" });
+}
+var INSERT$1, EventsRepo;
+var init_events$2 = __esmMin((() => {
+	init_errors$5();
+	INSERT$1 = `INSERT INTO events (session_id, agent_id, kind, entry_kind, severity, sources, ts, ts_rank, ts_tie, ts_source,
+    received_at, event_uid, natural_key, record_uuid, hook_event, content_hash, spool_segment, spool_offset, flags, prompt_id,
+    tool_use_id, tool_name, message_id, file_id, byte_offset, byte_length, line_no, record_type, subtype, text_len, summary,
+    detail, change_seq)
+  VALUES (:sessionId, :agentId, :kind, :entryKind, :severity, :sources, :ts, :tsRank, :tsTie, :tsSource, :receivedAt,
+    :eventUid, :naturalKey, :recordUuid, :hookEvent, :contentHash, :spoolSegment, :spoolOffset, :flags, :promptId,
+    :toolUseId, :toolName, :messageId, :fileId, :byteOffset, :byteLength, :lineNo, :recordType, :subtype, :textLen,
+    :summary, :detail, 0)
+  ON CONFLICT(event_uid) WHERE event_uid IS NOT NULL DO NOTHING
+  ON CONFLICT(record_uuid) WHERE record_uuid IS NOT NULL DO NOTHING
+  ON CONFLICT(natural_key) WHERE natural_key IS NOT NULL DO UPDATE SET
+    sources     = events.sources | excluded.sources,
+    kind        = CASE WHEN excluded.kind = 'tool.failure' THEN 'tool.failure' ELSE events.kind END,
+    severity    = max(events.severity, excluded.severity),
+    event_uid   = coalesce(events.event_uid, excluded.event_uid),
+    record_uuid = coalesce(events.record_uuid, excluded.record_uuid),
+    hook_event  = coalesce(events.hook_event, excluded.hook_event),
+    entry_kind  = coalesce(events.entry_kind, excluded.entry_kind),
+    file_id     = coalesce(events.file_id, excluded.file_id),
+    byte_offset = coalesce(events.byte_offset, excluded.byte_offset),
+    byte_length = coalesce(events.byte_length, excluded.byte_length),
+    summary     = coalesce(events.summary, excluded.summary),
+    ts          = CASE WHEN events.ts_source = 'record' THEN events.ts
+                       WHEN excluded.ts_source = 'record' THEN excluded.ts
+                       ELSE min(events.ts, excluded.ts) END,
+    ts_source   = CASE WHEN excluded.ts_source = 'record' THEN 'record' ELSE events.ts_source END
+  RETURNING id, change_seq`;
+	EventsRepo = class {
+		#db;
+		constructor(db) {
+			this.#db = db;
+		}
+		/**
+		* Inserts the event, merges it into the row of its natural key, or recognises it as already stored. A new row is announced
+		* as `event/append` (one change per transaction and session, listing the ids); a duplicate and a merge write no change row.
+		* A session, agent or transcript file that does not exist is a `db_constraint` error.
+		*/
+		insert(ctx, tx, row) {
+			this.#db.assertScope(ctx);
+			const driver = this.#db.driver;
+			const session = driver.prepare("SELECT id FROM sessions WHERE session_uid = ?").get([row.sessionUid]);
+			if (session === void 0) throw notFound$2("session");
+			let agentId = null;
+			if (row.agentUid !== null) {
+				const agent = driver.prepare("SELECT id FROM agents WHERE session_id = ? AND agent_uid = ?").get([session.id, row.agentUid]);
+				if (agent === void 0) throw notFound$2("agent");
+				agentId = agent.id;
+			}
+			if (row.fileId !== null && driver.prepare("SELECT 1 FROM transcript_files WHERE id = ?").get([row.fileId]) === void 0) throw notFound$2("transcript file");
+			const written = driver.prepare(INSERT$1).get({
+				sessionId: session.id,
+				agentId,
+				kind: row.kind,
+				entryKind: row.entryKind,
+				severity: row.severity,
+				sources: row.sources,
+				ts: row.stamp.at,
+				tsRank: row.stamp.rank,
+				tsTie: row.stamp.tie,
+				tsSource: row.tsSource,
+				receivedAt: row.receivedAt,
+				eventUid: row.eventUid,
+				naturalKey: row.naturalKey,
+				recordUuid: row.recordUuid,
+				hookEvent: row.hookEvent,
+				contentHash: row.contentHash,
+				spoolSegment: row.spoolSegment,
+				spoolOffset: row.spoolOffset,
+				flags: JSON.stringify(row.flags),
+				promptId: row.promptId,
+				toolUseId: row.toolUseId,
+				toolName: row.toolName,
+				messageId: row.messageId,
+				fileId: row.fileId,
+				byteOffset: row.byteOffset,
+				byteLength: row.byteLength,
+				lineNo: row.lineNo,
+				recordType: row.recordType,
+				subtype: row.subtype,
+				textLen: row.textLen,
+				summary: row.summary,
+				detail: row.detail === null ? null : JSON.stringify(row.detail)
+			});
+			if (written === void 0) return {
+				outcome: "duplicate",
+				occurrence: this.#recordOccurrence(row)
+			};
+			if (written.change_seq !== 0) return {
+				outcome: "merged",
+				id: written.id
+			};
+			const seq = tx.changes.reserve("event", "append", {
+				entityId: session.id,
+				sessionUid: row.sessionUid
+			});
+			tx.changes.noteId(seq, written.id);
+			driver.prepare("UPDATE events SET change_seq = ? WHERE id = ?").run([seq, written.id]);
+			return {
+				outcome: "inserted",
+				id: written.id,
+				seq
+			};
+		}
+		/** D-2 (02 4.4): the row of a natural key, if any. */
+		findByNaturalKey(ctx, naturalKey) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare("SELECT id, sources FROM events WHERE natural_key = ?").get([naturalKey]) ?? null;
+		}
+		/** D-3 (02 4.4): a hook row of the same session, event and content hash received within the window (`idx_events_content`). */
+		findByContent(ctx, query) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare(`SELECT id, sources FROM events
+             WHERE session_id = (SELECT id FROM sessions WHERE session_uid = :sessionUid)
+               AND hook_event = :hookEvent AND content_hash = :contentHash
+               AND received_at BETWEEN :from AND :to
+             ORDER BY received_at LIMIT 1`).get({
+				sessionUid: query.sessionUid,
+				hookEvent: query.hookEvent,
+				contentHash: query.contentHash,
+				from: query.receivedAt - query.windowMs,
+				to: query.receivedAt + query.windowMs
+			}) ?? null;
+		}
+		/**
+		* The time of the newest record or hook event stored for the session, of any of its agents; `null` when it has none
+		* (`idx_events_session_ts`). A note of the monitor (`sources` 4 alone) is not activity of the session and is skipped.
+		*/
+		newestActivityAt(ctx, sessionId) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare("SELECT ts FROM events WHERE session_id = ? AND (sources & 3) != 0 ORDER BY ts DESC, id DESC LIMIT 1").get([sessionId])?.ts ?? null;
+		}
+		/**
+		* The time of the newest transcript record stored for the session, of any of its agents; `null` when it has none
+		* (`idx_events_session_ts`). A row that a hook delivered too carries the record time.
+		*/
+		newestTranscriptAt(ctx, sessionId) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare("SELECT ts FROM events WHERE session_id = ? AND (sources & 2) != 0 ORDER BY ts DESC, id DESC LIMIT 1").get([sessionId])?.ts ?? null;
+		}
+		/**
+		* The times of the oldest and of the newest record or hook event stored for every agent of the session (`idx_events_session_ts`;
+		* `agentId` null for rows that name no agent). Notes of the monitor are skipped. It reads every event of the session once.
+		*/
+		activitySpans(ctx, sessionId) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare(`SELECT agent_id AS agentId, min(ts) AS oldest, max(ts) AS newest FROM events
+          WHERE session_id = ? AND (sources & 3) != 0 GROUP BY agent_id`).all([sessionId]);
+		}
+		/** Identity reset of a file (02 5.3): deletes the rows that only the transcript knew about, and returns how many. */
+		deleteTranscriptOnly(ctx, _tx, fileId) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare("DELETE FROM events WHERE file_id = ? AND sources = 2").run([fileId]).changes;
+		}
+		/**
+		* Identity reset of a file (02 5.3): a row that also came from a hook keeps its hook part; the transcript reference and
+		* the transcript source bit go, so that the re-read merges again through the natural key. Returns how many rows.
+		*/
+		detachTranscript(ctx, _tx, fileId) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare(`UPDATE events SET sources = sources & ~2, record_uuid = NULL, file_id = NULL, byte_offset = NULL,
+             byte_length = NULL, line_no = NULL
+           WHERE file_id = ? AND sources & 1 = 1 AND (event_uid IS NOT NULL OR natural_key IS NOT NULL)`).run([fileId]).changes;
+		}
+		/** Identity reset of a file (02 5.3): the second and later occurrences of records that this file held. */
+		deleteOccurrences(ctx, _tx, fileId) {
+			this.#db.assertScope(ctx);
+			return this.#db.driver.prepare("DELETE FROM entry_occurrences WHERE file_id = ?").run([fileId]).changes;
+		}
+		/**
+		* A record whose `record_uuid` exists: when the stored row is at another place (another file, or another offset) this
+		* is a resume copy, and its place is recorded. The same place read again is no occurrence.
+		*/
+		#recordOccurrence(row) {
+			if (row.recordUuid === null || row.fileId === null || row.byteOffset === null) return false;
+			const driver = this.#db.driver;
+			const stored = driver.prepare("SELECT file_id, byte_offset FROM events WHERE record_uuid = ?").get([row.recordUuid]);
+			if (stored === void 0 || stored.file_id === row.fileId && stored.byte_offset === row.byteOffset) return false;
+			driver.prepare("INSERT OR IGNORE INTO entry_occurrences (file_id, byte_offset, record_uuid) VALUES (?, ?, ?)").run([
+				row.fileId,
+				row.byteOffset,
+				row.recordUuid
+			]);
+			return true;
+		}
+	};
+}));
+
+//#endregion
+//#region packages/engine/src/ingest/activity-times.ts
+/** `span` widened to hold `at`. */
+function widenSpan(span, at) {
+	if (span === void 0) return {
+		oldest: at,
+		newest: at
+	};
+	return {
+		oldest: Math.min(span.oldest, at),
+		newest: Math.max(span.newest, at)
+	};
+}
+/**
+* What the records and hooks of a non-main agent say about its times: its stored or just-read events and the stamps of its own
+* facts. The link and the notification of the parent are records of the parent and are left out. `undefined` when there is
+* nothing.
+*/
+function agentEvidence(facts, events) {
+	let span = events;
+	for (const stamp of [
+		facts.started,
+		facts.stopped,
+		facts.final,
+		facts.lastActivity,
+		facts.lastTurnEnd?.stamp,
+		facts.lastPrompt,
+		facts.lastApiError,
+		facts.lastAssistantOk
+	]) if (stamp !== null && stamp !== void 0) span = widenSpan(span, stamp.at);
+	return span;
+}
+/**
+* The times a non-main agent row should hold. The start only moves earlier, except that the stand-in of the creation (the
+* start equals `first_seen_at`, the clock of the ingest) gives way to any evidence. The last activity is the newest evidence
+* and never below the start; without evidence the row keeps what it has.
+*/
+function agentTimes(facts, events, stored) {
+	const evidence = agentEvidence(facts, events);
+	let startedAt = stored.startedAt;
+	if (evidence !== void 0) startedAt = stored.startedAt === stored.firstSeenAt ? evidence.oldest : Math.min(stored.startedAt, evidence.oldest);
+	return {
+		startedAt,
+		lastActivityAt: Math.max(startedAt, evidence?.newest ?? stored.lastActivityAt),
+		endedAt: facts.stopped === null ? stored.endedAt : Math.max(startedAt, facts.stopped.at)
+	};
+}
+/**
+* `sessions.last_activity_at` (CAW-147, UI review R-36): the newest of the activity of the main agent, the hook events of the
+* session, the activity of every agent of the session (a subagent or a workflow agent that still writes after the last record
+* of its parent) and the newest record or hook event stored for the session (a record that closes a turn is no activity fact,
+* but a timeline that shows it after the "last activity" contradicts itself). So no stored record or hook event of a session is
+* later than its last activity, in whatever order its files arrive. It never falls below the start of the session.
+*/
+function sessionLastActivity(input) {
+	let newest = Number.NEGATIVE_INFINITY;
+	const note = (at) => {
+		if (at !== null && at !== void 0 && at > newest) newest = at;
+	};
+	note(input.session.lastActivity?.at);
+	note(input.session.lastHookAt);
+	note(input.newestEventAt);
+	for (const agent of input.agents) note(agent.lastActivity?.at);
+	return Math.max(input.startedAt, Number.isFinite(newest) ? newest : input.stored);
+}
+var init_activity_times = __esmMin((() => {}));
+
+//#endregion
+//#region packages/engine/src/ingest/activity-repair.ts
+/**
+* Runs a pass that is not recorded yet: a batch of sessions per transaction, the record written with the last batch. The loop
+* yields to the event loop between transactions.
+*/
+async function runSessionPass(db, scope, batchSize, pass) {
+	if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new RangeError("the repair batch is a positive whole number of sessions");
+	const meta = new MetaRepo(db);
+	if (meta.get(scope, pass.key) === pass.rule) return;
+	let afterId = 0;
+	for (;;) {
+		if (withWriteTx(db, scope, (tx) => {
+			const batch = pass.rows(afterId, batchSize);
+			const sink = createChangeSink(tx);
+			for (const row of batch) {
+				pass.repair(tx, sink, row);
+				afterId = row.id;
+			}
+			if (batch.length < batchSize) meta.set(scope, tx, pass.key, pass.rule);
+			return batch.length;
+		}) < batchSize) return;
+		await setImmediate$1();
+	}
+}
+/** The stored facts; a damaged or empty column counts as no facts, as for the writer. */
+function factsOf(json, parse) {
+	try {
+		return json === void 0 ? null : parse(JSON.parse(json));
+	} catch {
+		return null;
+	}
+}
+/** Repairs the rows of one database. Safe to call at every start. */
+async function repairActivityTimes(db, scope, options = {}) {
+	const sessions = new SessionsRepo(db);
+	const agents = new AgentsRepo(db);
+	const events = new EventsRepo(db);
+	/** Puts one session and its agents right; answers how many rows of each changed. */
+	function repair(tx, sink, row) {
+		const spans = /* @__PURE__ */ new Map();
+		let newestEventAt = null;
+		for (const { agentId, oldest, newest } of events.activitySpans(scope, row.id)) {
+			spans.set(agentId, {
+				oldest,
+				newest
+			});
+			newestEventAt = Math.max(newestEventAt ?? newest, newest);
+		}
+		let changed = 0;
+		const update = (id, patch) => {
+			agents.update(scope, tx, id, patch, sink.record("agent", `${String(id)}:${row.sessionUid}`, "update"));
+			changed += 1;
+		};
+		const facts = [];
+		const rows = agents.listBySession(scope, row.id);
+		for (const agent of rows) {
+			if (agent.kind === "main") continue;
+			const own = factsOf(agents.readView(scope, agent.id)?.factsJson, parseAgentFacts) ?? emptyAgentFacts();
+			facts.push(own);
+			const wanted = agentTimes(own, spans.get(agent.id), agent);
+			if (wanted.startedAt !== agent.startedAt || wanted.lastActivityAt !== agent.lastActivityAt || wanted.endedAt !== agent.endedAt) update(agent.id, wanted);
+		}
+		const lastActivityAt = sessionLastActivity({
+			session: factsOf(sessions.readView(scope, row.id)?.factsJson, parseSessionFacts) ?? emptySessionFacts(),
+			agents: facts,
+			newestEventAt,
+			startedAt: row.startedAt,
+			stored: row.lastActivityAt
+		});
+		const main = rows.find((agent) => agent.kind === "main");
+		if (main !== void 0 && main.lastActivityAt !== lastActivityAt) update(main.id, { lastActivityAt });
+		if (lastActivityAt === row.lastActivityAt) return {
+			session: 0,
+			agents: changed
+		};
+		const seq = sink.record("session", `${String(row.id)}:${row.sessionUid}`, "update");
+		sessions.update(scope, tx, row.id, { lastActivityAt }, seq);
+		return {
+			session: 1,
+			agents: changed
+		};
+	}
+	const total = {
+		scanned: 0,
+		sessions: 0,
+		agents: 0
+	};
+	await runSessionPass(db, scope, options.batchSize ?? 100, {
+		key: ACTIVITY_REPAIR_KEY,
+		rule: RULE,
+		rows: (afterId, limit) => sessions.activityRows(scope, afterId, limit),
+		repair: (tx, sink, row) => {
+			const done = repair(tx, sink, row);
+			total.scanned += 1;
+			total.sessions += done.session;
+			total.agents += done.agents;
+		}
+	});
+	return total;
+}
+/** Fills the missing transcript record times of one database from its events. Safe to call at every start. */
+async function backfillLastTranscriptTimes(db, scope, options = {}) {
+	const sessions = new SessionsRepo(db);
+	const events = new EventsRepo(db);
+	const total = {
+		scanned: 0,
+		sessions: 0
+	};
+	await runSessionPass(db, scope, options.batchSize ?? 100, {
+		key: TRANSCRIPT_TIME_BACKFILL_KEY,
+		rule: "1",
+		rows: (afterId, limit) => sessions.withoutTranscriptTime(scope, afterId, limit),
+		repair: (tx, sink, row) => {
+			total.scanned += 1;
+			const lastTranscriptAt = events.newestTranscriptAt(scope, row.id);
+			if (lastTranscriptAt === null) return;
+			const seq = sink.record("session", `${String(row.id)}:${row.sessionUid}`, "update");
+			sessions.update(scope, tx, row.id, { lastTranscriptAt }, seq);
+			total.sessions += 1;
+		}
+	});
+	return total;
+}
+var ACTIVITY_REPAIR_KEY, RULE, TRANSCRIPT_TIME_BACKFILL_KEY, REPAIR_BATCH;
+var init_activity_repair = __esmMin((() => {
+	init_change_sink();
+	init_agents$1();
+	init_events$2();
+	init_meta();
+	init_sessions$1();
+	init_write();
+	init_facts();
+	init_activity_times();
+	ACTIVITY_REPAIR_KEY = "activity_times_repaired";
+	RULE = "1";
+	TRANSCRIPT_TIME_BACKFILL_KEY = "last_transcript_times_backfilled";
+	REPAIR_BATCH = 100;
 }));
 
 //#endregion
@@ -31233,15 +31964,15 @@ var init_routes_file = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/db/repos/spool-cursors.ts
-function toRow$1(row) {
+function toRow$2(row) {
 	return {
 		...row,
 		sealed: row.sealed === 1
 	};
 }
-var COLUMNS$1, SpoolCursorsRepo;
+var COLUMNS$2, SpoolCursorsRepo;
 var init_spool_cursors = __esmMin((() => {
-	COLUMNS$1 = `segment, offset_bytes AS offsetBytes, size_seen AS sizeSeen, ino, head_hash AS headHash, lines,
+	COLUMNS$2 = `segment, offset_bytes AS offsetBytes, size_seen AS sizeSeen, ino, head_hash AS headHash, lines,
   partial_bytes AS partialBytes, sealed, errors, oldest_received_at AS oldestReceivedAt,
   newest_received_at AS newestReceivedAt, first_seen_at AS firstSeenAt, drained_at AS drainedAt, updated_at AS updatedAt`;
 	SpoolCursorsRepo = class {
@@ -31279,18 +32010,18 @@ var init_spool_cursors = __esmMin((() => {
 		}
 		get(ctx, segment) {
 			this.db.assertScope(ctx);
-			const row = this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM spool_cursors WHERE segment = :segment`).get({ segment });
-			return row === void 0 ? void 0 : toRow$1(row);
+			const row = this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM spool_cursors WHERE segment = :segment`).get({ segment });
+			return row === void 0 ? void 0 : toRow$2(row);
 		}
 		/** Every cursor, by segment name (the names sort by hour). */
 		list(ctx) {
 			this.db.assertScope(ctx);
-			return this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM spool_cursors ORDER BY segment`).all().map(toRow$1);
+			return this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM spool_cursors ORDER BY segment`).all().map(toRow$2);
 		}
 		/** The segments a server start must drain (02 2.7: every segment whose cursor is not sealed). */
 		listUnsealed(ctx) {
 			this.db.assertScope(ctx);
-			return this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM spool_cursors WHERE sealed = 0 ORDER BY segment`).all().map(toRow$1);
+			return this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM spool_cursors WHERE sealed = 0 ORDER BY segment`).all().map(toRow$2);
 		}
 		/**
 		* Replay (02 2.7): `offset_bytes = 0, partial_bytes = 0, sealed = 0, lines = 0` for each segment; a segment without a
@@ -31444,9 +32175,9 @@ function emptyCounters() {
 function hasBom(bytes) {
 	return bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191;
 }
-var LF$9, CR, LineSplitter;
+var LF$8, CR, LineSplitter;
 var init_line_splitter = __esmMin((() => {
-	LF$9 = 10;
+	LF$8 = 10;
 	CR = 13;
 	LineSplitter = class {
 		counters = emptyCounters();
@@ -31486,7 +32217,7 @@ var init_line_splitter = __esmMin((() => {
 		push(chunk, chunkStart, stop, out) {
 			let from = 0;
 			for (;;) {
-				const lf = chunk.indexOf(LF$9, from);
+				const lf = chunk.indexOf(LF$8, from);
 				if (lf < 0) {
 					this.#hold(chunk.subarray(from));
 					return false;
@@ -31607,6 +32338,7 @@ async function readLines(path, from, to, deadline, opts) {
 	const lines = [];
 	const sliceBytes = opts.sliceBytes ?? Number.POSITIVE_INFINITY;
 	const timeUp = () => performance.now() >= deadline || splitter.lineStart - from >= sliceBytes;
+	const wholeChunks = opts.wholeChunks ?? false;
 	let pos = from;
 	let stopped = false;
 	if (from < to) {
@@ -31619,6 +32351,7 @@ async function readLines(path, from, to, deadline, opts) {
 				if (bytesRead === 0) break;
 				stopped = splitter.push(buffer.subarray(0, bytesRead), pos, timeUp, lines);
 				pos += bytesRead;
+				stopped ||= wholeChunks && pos < to && pos - from >= sliceBytes && splitter.lineStart > from;
 				if (stopped) break;
 			}
 		} finally {
@@ -31773,186 +32506,8 @@ var init_jsonl_tailer = __esmMin((() => {
 }));
 
 //#endregion
-//#region packages/engine/src/db/repos/events.ts
-function notFound$2(what) {
-	return new DbError("db_constraint", `the ${what} does not exist`, { constraint: "foreignkey" });
-}
-var INSERT$1, EventsRepo;
-var init_events$2 = __esmMin((() => {
-	init_errors$5();
-	INSERT$1 = `INSERT INTO events (session_id, agent_id, kind, entry_kind, severity, sources, ts, ts_rank, ts_tie, ts_source,
-    received_at, event_uid, natural_key, record_uuid, hook_event, content_hash, spool_segment, spool_offset, flags, prompt_id,
-    tool_use_id, tool_name, message_id, file_id, byte_offset, byte_length, line_no, record_type, subtype, text_len, summary,
-    detail, change_seq)
-  VALUES (:sessionId, :agentId, :kind, :entryKind, :severity, :sources, :ts, :tsRank, :tsTie, :tsSource, :receivedAt,
-    :eventUid, :naturalKey, :recordUuid, :hookEvent, :contentHash, :spoolSegment, :spoolOffset, :flags, :promptId,
-    :toolUseId, :toolName, :messageId, :fileId, :byteOffset, :byteLength, :lineNo, :recordType, :subtype, :textLen,
-    :summary, :detail, 0)
-  ON CONFLICT(event_uid) WHERE event_uid IS NOT NULL DO NOTHING
-  ON CONFLICT(record_uuid) WHERE record_uuid IS NOT NULL DO NOTHING
-  ON CONFLICT(natural_key) WHERE natural_key IS NOT NULL DO UPDATE SET
-    sources     = events.sources | excluded.sources,
-    kind        = CASE WHEN excluded.kind = 'tool.failure' THEN 'tool.failure' ELSE events.kind END,
-    severity    = max(events.severity, excluded.severity),
-    event_uid   = coalesce(events.event_uid, excluded.event_uid),
-    record_uuid = coalesce(events.record_uuid, excluded.record_uuid),
-    hook_event  = coalesce(events.hook_event, excluded.hook_event),
-    entry_kind  = coalesce(events.entry_kind, excluded.entry_kind),
-    file_id     = coalesce(events.file_id, excluded.file_id),
-    byte_offset = coalesce(events.byte_offset, excluded.byte_offset),
-    byte_length = coalesce(events.byte_length, excluded.byte_length),
-    summary     = coalesce(events.summary, excluded.summary),
-    ts          = CASE WHEN events.ts_source = 'record' THEN events.ts
-                       WHEN excluded.ts_source = 'record' THEN excluded.ts
-                       ELSE min(events.ts, excluded.ts) END,
-    ts_source   = CASE WHEN excluded.ts_source = 'record' THEN 'record' ELSE events.ts_source END
-  RETURNING id, change_seq`;
-	EventsRepo = class {
-		#db;
-		constructor(db) {
-			this.#db = db;
-		}
-		/**
-		* Inserts the event, merges it into the row of its natural key, or recognises it as already stored. A new row is announced
-		* as `event/append` (one change per transaction and session, listing the ids); a duplicate and a merge write no change row.
-		* A session, agent or transcript file that does not exist is a `db_constraint` error.
-		*/
-		insert(ctx, tx, row) {
-			this.#db.assertScope(ctx);
-			const driver = this.#db.driver;
-			const session = driver.prepare("SELECT id FROM sessions WHERE session_uid = ?").get([row.sessionUid]);
-			if (session === void 0) throw notFound$2("session");
-			let agentId = null;
-			if (row.agentUid !== null) {
-				const agent = driver.prepare("SELECT id FROM agents WHERE session_id = ? AND agent_uid = ?").get([session.id, row.agentUid]);
-				if (agent === void 0) throw notFound$2("agent");
-				agentId = agent.id;
-			}
-			if (row.fileId !== null && driver.prepare("SELECT 1 FROM transcript_files WHERE id = ?").get([row.fileId]) === void 0) throw notFound$2("transcript file");
-			const written = driver.prepare(INSERT$1).get({
-				sessionId: session.id,
-				agentId,
-				kind: row.kind,
-				entryKind: row.entryKind,
-				severity: row.severity,
-				sources: row.sources,
-				ts: row.stamp.at,
-				tsRank: row.stamp.rank,
-				tsTie: row.stamp.tie,
-				tsSource: row.tsSource,
-				receivedAt: row.receivedAt,
-				eventUid: row.eventUid,
-				naturalKey: row.naturalKey,
-				recordUuid: row.recordUuid,
-				hookEvent: row.hookEvent,
-				contentHash: row.contentHash,
-				spoolSegment: row.spoolSegment,
-				spoolOffset: row.spoolOffset,
-				flags: JSON.stringify(row.flags),
-				promptId: row.promptId,
-				toolUseId: row.toolUseId,
-				toolName: row.toolName,
-				messageId: row.messageId,
-				fileId: row.fileId,
-				byteOffset: row.byteOffset,
-				byteLength: row.byteLength,
-				lineNo: row.lineNo,
-				recordType: row.recordType,
-				subtype: row.subtype,
-				textLen: row.textLen,
-				summary: row.summary,
-				detail: row.detail === null ? null : JSON.stringify(row.detail)
-			});
-			if (written === void 0) return {
-				outcome: "duplicate",
-				occurrence: this.#recordOccurrence(row)
-			};
-			if (written.change_seq !== 0) return {
-				outcome: "merged",
-				id: written.id
-			};
-			const seq = tx.changes.reserve("event", "append", {
-				entityId: session.id,
-				sessionUid: row.sessionUid
-			});
-			tx.changes.noteId(seq, written.id);
-			driver.prepare("UPDATE events SET change_seq = ? WHERE id = ?").run([seq, written.id]);
-			return {
-				outcome: "inserted",
-				id: written.id,
-				seq
-			};
-		}
-		/** D-2 (02 4.4): the row of a natural key, if any. */
-		findByNaturalKey(ctx, naturalKey) {
-			this.#db.assertScope(ctx);
-			return this.#db.driver.prepare("SELECT id, sources FROM events WHERE natural_key = ?").get([naturalKey]) ?? null;
-		}
-		/** D-3 (02 4.4): a hook row of the same session, event and content hash received within the window (`idx_events_content`). */
-		findByContent(ctx, query) {
-			this.#db.assertScope(ctx);
-			return this.#db.driver.prepare(`SELECT id, sources FROM events
-             WHERE session_id = (SELECT id FROM sessions WHERE session_uid = :sessionUid)
-               AND hook_event = :hookEvent AND content_hash = :contentHash
-               AND received_at BETWEEN :from AND :to
-             ORDER BY received_at LIMIT 1`).get({
-				sessionUid: query.sessionUid,
-				hookEvent: query.hookEvent,
-				contentHash: query.contentHash,
-				from: query.receivedAt - query.windowMs,
-				to: query.receivedAt + query.windowMs
-			}) ?? null;
-		}
-		/**
-		* The time of the newest record or hook event stored for the session, of any of its agents; `null` when it has none
-		* (`idx_events_session_ts`). A note of the monitor (`sources` 4 alone) is not activity of the session and is skipped.
-		*/
-		newestActivityAt(ctx, sessionId) {
-			this.#db.assertScope(ctx);
-			return this.#db.driver.prepare("SELECT ts FROM events WHERE session_id = ? AND (sources & 3) != 0 ORDER BY ts DESC, id DESC LIMIT 1").get([sessionId])?.ts ?? null;
-		}
-		/** Identity reset of a file (02 5.3): deletes the rows that only the transcript knew about, and returns how many. */
-		deleteTranscriptOnly(ctx, _tx, fileId) {
-			this.#db.assertScope(ctx);
-			return this.#db.driver.prepare("DELETE FROM events WHERE file_id = ? AND sources = 2").run([fileId]).changes;
-		}
-		/**
-		* Identity reset of a file (02 5.3): a row that also came from a hook keeps its hook part; the transcript reference and
-		* the transcript source bit go, so that the re-read merges again through the natural key. Returns how many rows.
-		*/
-		detachTranscript(ctx, _tx, fileId) {
-			this.#db.assertScope(ctx);
-			return this.#db.driver.prepare(`UPDATE events SET sources = sources & ~2, record_uuid = NULL, file_id = NULL, byte_offset = NULL,
-             byte_length = NULL, line_no = NULL
-           WHERE file_id = ? AND sources & 1 = 1 AND (event_uid IS NOT NULL OR natural_key IS NOT NULL)`).run([fileId]).changes;
-		}
-		/** Identity reset of a file (02 5.3): the second and later occurrences of records that this file held. */
-		deleteOccurrences(ctx, _tx, fileId) {
-			this.#db.assertScope(ctx);
-			return this.#db.driver.prepare("DELETE FROM entry_occurrences WHERE file_id = ?").run([fileId]).changes;
-		}
-		/**
-		* A record whose `record_uuid` exists: when the stored row is at another place (another file, or another offset) this
-		* is a resume copy, and its place is recorded. The same place read again is no occurrence.
-		*/
-		#recordOccurrence(row) {
-			if (row.recordUuid === null || row.fileId === null || row.byteOffset === null) return false;
-			const driver = this.#db.driver;
-			const stored = driver.prepare("SELECT file_id, byte_offset FROM events WHERE record_uuid = ?").get([row.recordUuid]);
-			if (stored === void 0 || stored.file_id === row.fileId && stored.byte_offset === row.byteOffset) return false;
-			driver.prepare("INSERT OR IGNORE INTO entry_occurrences (file_id, byte_offset, record_uuid) VALUES (?, ?, ?)").run([
-				row.fileId,
-				row.byteOffset,
-				row.recordUuid
-			]);
-			return true;
-		}
-	};
-}));
-
-//#endregion
 //#region packages/engine/src/db/repos/transcript-files.ts
-function toRow(r) {
+function toRow$1(r) {
 	return {
 		id: r.id,
 		path: r.path,
@@ -32007,7 +32562,7 @@ function toRow(r) {
 function notFound$1(what) {
 	return new DbError("db_constraint", `the ${what} does not exist`, { constraint: "foreignkey" });
 }
-var SELECT, INSERT, RELINK, SCALARS, COUNTERS, RESET_IDENTITY, TranscriptFilesRepo;
+var SELECT, INSERT, RELINK, SCALARS, COUNTERS, FROM_THE_START, RESET_IDENTITY, RESTART_IMPORT, TranscriptFilesRepo;
 var init_transcript_files = __esmMin((() => {
 	init_errors$5();
 	SELECT = "SELECT * FROM transcript_files";
@@ -32060,14 +32615,17 @@ var init_transcript_files = __esmMin((() => {
 		["unknownTypes", "unknown_types"],
 		["readErrors", "read_errors"]
 	];
-	RESET_IDENTITY = `UPDATE transcript_files SET
-    ino = :ino, head_len = :headLen, head_hash = :headHash,
-    head_end = 0, backfill_offset = 0, tail_start = 0, tail_offset = 0, partial_bytes = 0, line_count = 0,
+	FROM_THE_START = `head_end = 0, backfill_offset = 0, tail_start = 0, tail_offset = 0, partial_bytes = 0, line_count = 0,
     usage_state = 'partial', classified_lines = 0, label_cache = NULL, first_ts_in_order = NULL, max_ts_string = NULL,
     last_stop_legacy = NULL, behind_since = NULL,
     invalid_json = 0, not_object = 0, shape_invalid = 0, oversized = 0, utf8_invalid = 0, bom_stripped = 0, crlf_lines = 0,
-    unknown_types = 0, identity_resets = identity_resets + 1, updated_at = :now
+    unknown_types = 0`;
+	RESET_IDENTITY = `UPDATE transcript_files SET
+    ino = :ino, head_len = :headLen, head_hash = :headHash, ${FROM_THE_START},
+    identity_resets = identity_resets + 1, updated_at = :now
   WHERE id = :id`;
+	RESTART_IMPORT = `UPDATE transcript_files SET ${FROM_THE_START}, state = 'active', updated_at = :now
+  WHERE id = :id AND state <> 'retired'`;
 	TranscriptFilesRepo = class {
 		#db;
 		constructor(db) {
@@ -32121,23 +32679,23 @@ var init_transcript_files = __esmMin((() => {
 		get(ctx, id) {
 			this.#db.assertScope(ctx);
 			const row = this.#db.driver.prepare(`${SELECT} WHERE id = ?`).get([id]);
-			return row === void 0 ? void 0 : toRow(row);
+			return row === void 0 ? void 0 : toRow$1(row);
 		}
 		findByPathKey(ctx, pathKey) {
 			this.#db.assertScope(ctx);
 			const row = this.#db.driver.prepare(`${SELECT} WHERE path_key = ?`).get([pathKey]);
-			return row === void 0 ? void 0 : toRow(row);
+			return row === void 0 ? void 0 : toRow$1(row);
 		}
 		/** Every file of a session (its main file, subagent and workflow files) in id order. */
 		listForSession(ctx, sessionUid) {
 			this.#db.assertScope(ctx);
-			return this.#db.driver.prepare(`${SELECT} WHERE session_uid = ? ORDER BY id`).all([sessionUid]).map(toRow);
+			return this.#db.driver.prepare(`${SELECT} WHERE session_uid = ? ORDER BY id`).all([sessionUid]).map(toRow$1);
 		}
 		/** The files in any of `states`, in id order, at most `limit`. */
 		listByStates(ctx, states, limit) {
 			this.#db.assertScope(ctx);
 			if (states.length === 0 || !(limit > 0)) return [];
-			return this.#db.driver.prepare(`${SELECT} WHERE state IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT ?`).all([JSON.stringify(states), Math.floor(limit)]).map(toRow);
+			return this.#db.driver.prepare(`${SELECT} WHERE state IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT ?`).all([JSON.stringify(states), Math.floor(limit)]).map(toRow$1);
 		}
 		/**
 		* Writes the fields that are present in `update` (counters are added to the stored ones) and stamps `updated_at`. When
@@ -32202,6 +32760,18 @@ var init_transcript_files = __esmMin((() => {
 			});
 			if (changes === 0) throw notFound$1("transcript file");
 		}
+		/**
+		* Puts the import cursors and the content counters of a file back to the start, so that the importer reads it again from
+		* its first line, and makes it `active`. Its rows stay: the read recognises what is stored. A retired file is refused.
+		*/
+		restartImport(ctx, tx, id) {
+			this.#db.assertScope(ctx);
+			const { changes } = this.#db.driver.prepare(RESTART_IMPORT).run({
+				id,
+				now: tx.now
+			});
+			if (changes === 0) throw notFound$1("transcript file");
+		}
 		setState(ctx, tx, id, state) {
 			this.#db.assertScope(ctx);
 			const { changes } = this.#db.driver.prepare("UPDATE transcript_files SET state = ?, updated_at = ? WHERE id = ?").run([
@@ -32251,19 +32821,19 @@ function toTurn(row) {
 		toolCount: row.tool_count
 	};
 }
-var NEWER, UPSERT$1, TurnsRepo;
+var NEWER$1, UPSERT$1, TurnsRepo;
 var init_turns = __esmMin((() => {
 	init_errors$5();
-	NEWER = `(excluded.ended_at IS NOT NULL AND (turns.ended_at IS NULL OR
+	NEWER$1 = `(excluded.ended_at IS NOT NULL AND (turns.ended_at IS NULL OR
   (excluded.ended_at, excluded.end_rank, excluded.end_tie) > (turns.ended_at, turns.end_rank, turns.end_tie)))`;
 	UPSERT$1 = `INSERT INTO turns (session_id, agent_id, prompt_id, started_at, ended_at, end_kind, end_rank, end_tie, origin, tool_count)
 VALUES (:sessionId, :agentId, :promptId, :startedAt, :endedAt, :endKind, :endRank, :endTie, :origin, :toolCount)
 ON CONFLICT(session_id, prompt_id) DO UPDATE SET
   started_at = coalesce(min(turns.started_at, excluded.started_at), turns.started_at, excluded.started_at),
-  end_kind = CASE WHEN ${NEWER} THEN excluded.end_kind ELSE turns.end_kind END,
-  end_rank = CASE WHEN ${NEWER} THEN excluded.end_rank ELSE turns.end_rank END,
-  end_tie = CASE WHEN ${NEWER} THEN excluded.end_tie ELSE turns.end_tie END,
-  ended_at = CASE WHEN ${NEWER} THEN excluded.ended_at ELSE turns.ended_at END,
+  end_kind = CASE WHEN ${NEWER$1} THEN excluded.end_kind ELSE turns.end_kind END,
+  end_rank = CASE WHEN ${NEWER$1} THEN excluded.end_rank ELSE turns.end_rank END,
+  end_tie = CASE WHEN ${NEWER$1} THEN excluded.end_tie ELSE turns.end_tie END,
+  ended_at = CASE WHEN ${NEWER$1} THEN excluded.ended_at ELSE turns.ended_at END,
   origin = coalesce(turns.origin, excluded.origin),
   tool_count = max(turns.tool_count, excluded.tool_count)`;
 	TurnsRepo = class {
@@ -32711,7 +33281,7 @@ function eventsOf(env, sid, stamp) {
 				stamp
 			});
 			const runId = str$2(data, "run_id");
-			if (toolUseId !== null && str$2(data, "tool_name") === "Workflow" && runId !== void 0 && RUN_ID_RE.test(runId)) {
+			if (toolUseId !== null && str$2(data, "tool_name") === "Workflow" && runId !== void 0 && RUN_ID_RE$1.test(runId)) {
 				const name = strMax(data, "workflow_name", TITLE_MAX_CP$1);
 				out.push({
 					k: "workflow.launch",
@@ -33107,6 +33677,7 @@ function changedSessionPatch(row, wanted) {
 	if (wanted.startedAt !== void 0 && wanted.startedAt !== row.startedAt) patch.startedAt = wanted.startedAt;
 	if (wanted.lastActivityAt !== void 0 && wanted.lastActivityAt !== row.lastActivityAt) patch.lastActivityAt = wanted.lastActivityAt;
 	if (wanted.lastHookAt !== void 0 && wanted.lastHookAt !== row.lastHookAt) patch.lastHookAt = wanted.lastHookAt;
+	if (wanted.lastTranscriptAt !== void 0 && wanted.lastTranscriptAt !== row.lastTranscriptAt) patch.lastTranscriptAt = wanted.lastTranscriptAt;
 	if (wanted.endedAt !== void 0 && wanted.endedAt !== row.endedAt) patch.endedAt = wanted.endedAt;
 	if (wanted.eventCount !== void 0 && wanted.eventCount !== row.eventCount) patch.eventCount = wanted.eventCount;
 	if (wanted.errorCount !== void 0 && wanted.errorCount !== row.errorCount) patch.errorCount = wanted.errorCount;
@@ -33130,6 +33701,10 @@ function referenceOf(item, origin) {
 		...origin?.kind === "spool" ? { segment: origin.segment } : {},
 		...typeof sessionUid === "string" && sessionUid.length === 36 ? { sessionUid } : {}
 	};
+}
+function isStorageFault(error) {
+	if (isDbError(error)) return STORAGE_FAULTS.has(error.code);
+	return error instanceof Error && error.message.includes("ENOSPC");
 }
 function createIngestWriter(options) {
 	const { db, scope } = options;
@@ -33312,6 +33887,7 @@ function createIngestWriter(options) {
 			agentIds: /* @__PURE__ */ new Map([["main", ensured.agentId]]),
 			agentUids: /* @__PURE__ */ new Map([[ensured.agentId, "main"]]),
 			runIds: /* @__PURE__ */ new Map(),
+			agentSpans: /* @__PURE__ */ new Map(),
 			touchedAgents: /* @__PURE__ */ new Set(),
 			touchedRuns: /* @__PURE__ */ new Set(),
 			turnPrompts: /* @__PURE__ */ new Set(),
@@ -33342,13 +33918,15 @@ function createIngestWriter(options) {
 		};
 	}
 	function upsertAgent(c, w, a) {
+		const before = agents.byUid(scope, w.rowId, a.agentUid);
+		const startedAt = before === void 0 ? a.startedAt : Math.min(before.startedAt, a.startedAt);
 		const spec = {
 			...a,
+			startedAt,
 			sessionId: w.rowId,
 			parentAgentId: w.mainAgentId,
 			depth: 1
 		};
-		const before = agents.byUid(scope, w.rowId, a.agentUid);
 		const first = agents.upsert(scope, c.tx, spec, null);
 		if (before === void 0 || rowKey(before) !== rowKey(agents.byUid(scope, w.rowId, a.agentUid))) {
 			const seq = c.sink.record("agent", `${String(first.id)}:${w.uid}`, first.created ? "insert" : "update");
@@ -33498,6 +34076,9 @@ function createIngestWriter(options) {
 		end_turn: "end_turn",
 		turn_duration: "turn_duration"
 	};
+	function noteTranscriptRecord(w, at) {
+		w.transcriptAt = maxOf$1(w.transcriptAt, at);
+	}
 	/** Applies one logical event to the entity rows (sessions, agents, runs, turns, tool calls) and to the working facts. */
 	function applyEventToEntities(c, event, origin, nameRow) {
 		const w = openWorking(c, event.sessionId, atOf(event, c.tx.now));
@@ -33628,6 +34209,7 @@ function createIngestWriter(options) {
 				w.copiedFrom = event.source;
 				break;
 			case "activity":
+				if (origin === "transcript") noteTranscriptRecord(w, event.stamp.at);
 				if (event.agentId !== null) agentRowOf(c, w, event.agentId, event.stamp.at);
 				break;
 			case "interrupt":
@@ -33659,6 +34241,8 @@ function createIngestWriter(options) {
 				const r = row.row;
 				const w = openWorking(c, r.sessionUid, r.stamp.at);
 				if (r.agentUid !== null) agentRowOf(c, w, r.agentUid, r.stamp.at);
+				if (r.agentUid !== null && r.agentUid !== "main" && (r.sources & 3) !== 0) w.agentSpans.set(r.agentUid, widenSpan(w.agentSpans.get(r.agentUid), r.stamp.at));
+				if ((r.sources & 2) !== 0) noteTranscriptRecord(w, r.stamp.at);
 				if (r.eventUid !== null) {
 					c.envelopes += 1;
 					c.lastEnvelopeAt = Math.max(c.lastEnvelopeAt ?? 0, r.receivedAt);
@@ -33725,8 +34309,9 @@ function createIngestWriter(options) {
 		if (!c.linkedFiles.has(row.fileId)) {
 			const file = transcriptFiles.get(scope, row.fileId);
 			if (file === void 0) throw new RangeError("usage of a transcript file that has no row");
-			const w = openWorking(c, file.sessionUid, c.tx.now);
-			if (file.agentUid !== null) agentRowOf(c, w, file.agentUid, c.tx.now);
+			const at = row.values.ts ?? c.tx.now;
+			const w = openWorking(c, file.sessionUid, at);
+			if (file.agentUid !== null) agentRowOf(c, w, file.agentUid, at);
 			if (linkTranscriptFile(scope, c.tx, linkRepos, file) === null) throw new RangeError("usage of a transcript file without a session");
 			c.linkedFiles.add(row.fileId);
 		}
@@ -33835,29 +34420,25 @@ function createIngestWriter(options) {
 			since: first
 		};
 	}
-	/**
-	* `sessions.last_activity_at` (02 7.3; CAW-147, UI review R-36): the newest of the activity of the main agent, the hook
-	* events of the session, the activity of every agent of the session (a subagent or a workflow agent that still writes
-	* after the last record of its parent) and the newest record or hook event stored for the session (a record that closes
-	* a turn is no activity fact, but a timeline that shows it after the "last activity" contradicts itself). So no stored
-	* record or hook event of a session is later than its last activity, in whatever order its files arrive.
-	*
-	* The value is derived from this evidence every time and not accumulated: the time a row was created with is only a
-	* stand-in while nothing is known (the first thing seen of a session may carry no time of its own, as the meta file of a
-	* subagent, and then that time is the clock of the ingest), and a row that an earlier version stored too early or too
-	* late is put right the next time its session is derived. A note of the monitor, the mtime of a file and the time of a
-	* poll or of the ingest are bookkeeping and never count.
-	*/
+	/** `sessions.last_activity_at` from the facts of the working copy and the stored events (`activity-times.ts`). */
 	function lastActivityOf(w, startedAt, stored) {
-		const facts = w.model.session;
-		let newest = maxOf$1(facts.lastActivity?.at, facts.lastHookAt, events.newestActivityAt(scope, w.rowId));
-		for (const agent of Object.values(w.model.agents)) newest = maxOf$1(newest, agent.lastActivity?.at);
-		return Math.max(startedAt, Number.isFinite(newest) ? newest : stored);
+		return sessionLastActivity({
+			session: w.model.session,
+			agents: Object.values(w.model.agents),
+			newestEventAt: events.newestActivityAt(scope, w.rowId),
+			startedAt,
+			stored
+		});
 	}
 	function finalizeSession(c, w) {
 		const now = c.tx.now;
 		const views = deriveModel(w.model, now, cfg, { costStateTrailing: costStates.sessionTrailing(scope, w.rowId) });
 		const facts = w.model.session;
+		let storedSpans;
+		const storedSpanOf = (agentId) => {
+			storedSpans ??= new Map(events.activitySpans(scope, w.rowId).map((span) => [span.agentId, span]));
+			return storedSpans.get(agentId);
+		};
 		for (const agentUid of w.touchedAgents) {
 			const id = w.agentIds.get(agentUid);
 			if (id === void 0) continue;
@@ -33871,11 +34452,14 @@ function createIngestWriter(options) {
 				at: now
 			});
 			if (row === void 0) continue;
-			const wanted = {
-				lastActivityAt: Math.max(row.startedAt, maxOf$1(row.lastActivityAt, facts_.lastActivity?.at)),
-				endedAt: facts_.stopped === null ? row.endedAt : Math.max(row.startedAt, facts_.stopped.at)
-			};
-			if (wanted.lastActivityAt !== row.lastActivityAt || wanted.endedAt !== row.endedAt) {
+			let span = w.agentSpans.get(agentUid);
+			const newest = agentEvidence(facts_, span)?.newest ?? Number.NEGATIVE_INFINITY;
+			if (row.lastActivityAt !== row.firstSeenAt && row.lastActivityAt > newest) {
+				const stored = storedSpanOf(id);
+				if (stored !== void 0) span = widenSpan(widenSpan(span, stored.oldest), stored.newest);
+			}
+			const wanted = agentTimes(facts_, span, row);
+			if (wanted.startedAt !== row.startedAt || wanted.lastActivityAt !== row.lastActivityAt || wanted.endedAt !== row.endedAt) {
 				const seq = result?.seq ?? c.sink.record("agent", `${String(id)}:${w.uid}`, "update");
 				agents.update(scope, c.tx, id, wanted, seq);
 			}
@@ -33913,6 +34497,7 @@ function createIngestWriter(options) {
 				startedAt,
 				lastActivityAt,
 				lastHookAt: facts.lastHookAt ?? row.lastHookAt,
+				...w.transcriptAt === void 0 ? {} : { lastTranscriptAt: maxOf$1(row.lastTranscriptAt, w.transcriptAt) },
 				endedAt: facts.end === null ? row.endedAt : Math.max(startedAt, facts.end.stamp.at),
 				eventCount: row.eventCount + w.eventsInserted,
 				errorCount: row.errorCount + w.errorEvents,
@@ -34111,11 +34696,13 @@ function createIngestWriter(options) {
 	/**
 	* The one item that cannot be stored: recorded by reference, its cursor advances, the pipeline goes on (02 4.6 step 7). The
 	* record names what failed (the constraint and the table SQLite named, the kind of the item) and where the item was read
-	* (`origin` is the cursor of the batch it was split from), never a value of the item.
+	* (`origin` is the cursor of the batch it was split from), never a value of the item. `true` only when the record is
+	* committed: an item without a record is never dropped, or a later batch would move the cursor past its lines. The cursor
+	* itself may be what fails, so a refused record is written once more without it. `false` = keep the batch and try again.
 	*/
 	function dropPoison(batch, error, origin) {
 		const [item] = batch.items;
-		try {
+		const record = (cursor) => {
 			withWriteTx(db, scope, (tx) => {
 				const c = {
 					tx,
@@ -34141,15 +34728,29 @@ function createIngestWriter(options) {
 					...referenceOf(item, batch.cursor ?? origin),
 					detail: persistFailedDetail(describeFailure$2(error), batch.source, item)
 				});
-				if (batch.cursor !== void 0) applyCursor(c, batch.cursor);
+				if (cursor !== void 0) applyCursor(c, cursor);
 				finalizeHealth(c, [batch.source]);
 			});
+		};
+		for (const cursor of batch.cursor === void 0 ? [void 0] : [batch.cursor, void 0]) try {
+			record(cursor);
+			return true;
 		} catch (second) {
 			options.logger?.error("ingest_drop_failed", commitFailureLogFields(describeFailure$2(second), {
 				source: batch.source,
 				items: batch.items
 			}));
+			if (isStorageFault(second)) return false;
 		}
+		return false;
+	}
+	/**
+	* Waits before a batch that the database could not take is tried again. The turn of the event loop is given up in any
+	* case, so that a delay that ends at once never starves the timers and the I/O of the process.
+	*/
+	async function backOff() {
+		await Promise.race([sleep(retryMaxMs), closing]);
+		await new Promise((resolve) => setImmediate(resolve));
 	}
 	/**
 	* Counts the failure and logs what failed in names only (`commitFailureLogFields`): the error, the constraint and the table
@@ -34220,13 +34821,22 @@ function createIngestWriter(options) {
 							...from
 						}], 1);
 					}
-					dropPoison(batch, error, origin);
-					return true;
+					if (dropPoison(batch, error, origin)) return true;
+					stats.paused = false;
+					return false;
 				}
 				for (const part of group) if (!await process([part], 1)) return false;
 				return true;
 			}
 		}
+	}
+	/** True from the moment a batch is put back until a commit works again. */
+	let stalled = false;
+	const stallWaiters = /* @__PURE__ */ new Set();
+	function noteStall() {
+		stalled = true;
+		for (const wake of stallWaiters) wake();
+		stallWaiters.clear();
 	}
 	function room() {
 		return queuedItems === 0 || queuedItems < queueMaxItems && queuedBytes < queueMaxBytes;
@@ -34290,9 +34900,11 @@ function createIngestWriter(options) {
 					}
 					stats.queued = queuedItems;
 					stats.queuedBytes = queuedBytes;
-					if (!stats.paused) break;
+					noteStall();
+					if (!stats.paused) await backOff();
 					continue;
 				}
+				stalled = false;
 				notifyDrain();
 			}
 		} finally {
@@ -34326,7 +34938,21 @@ function createIngestWriter(options) {
 			kick();
 		});
 	}
-	return {
+	const writer = {
+		async flushUnlessRefused(work = Promise.resolve()) {
+			let wake = () => void 0;
+			const refusal = new Promise((resolve) => {
+				wake = resolve;
+			});
+			if (stalled) wake();
+			else stallWaiters.add(wake);
+			try {
+				await Promise.race([work.then(() => writer.flushNow()), refusal]);
+			} finally {
+				stallWaiters.delete(wake);
+			}
+			return !stalled;
+		},
 		submit(batch) {
 			if (closed) throw new IngestWriterClosedError();
 			const n = itemCount(batch);
@@ -34387,6 +35013,7 @@ function createIngestWriter(options) {
 			stats.queuedBytes = 0;
 		}
 	};
+	return writer;
 }
 /**
 * The item of one validated envelope: its logical events and its `events` row, or the probe record of a probe (a probe never
@@ -34436,7 +35063,7 @@ function usageItems(fileId, list) {
 	});
 	return items;
 }
-var DEFAULT_QUEUE_ITEMS, DEFAULT_QUEUE_BYTES, DEFAULT_ITEMS_PER_TX, MIN_ITEMS_PER_TX, TARGET_TX_MS, DEFAULT_CACHE, ERRORS_KEPT, TRIM_EVERY_ERRORS, TOOLS_KEPT_IN_MODEL, USAGE_ROWS_PER_ITEM, MODEL_USAGE_JSON_MAX, CountersSchema;
+var DEFAULT_QUEUE_ITEMS, DEFAULT_QUEUE_BYTES, DEFAULT_ITEMS_PER_TX, MIN_ITEMS_PER_TX, TARGET_TX_MS, DEFAULT_CACHE, ERRORS_KEPT, TRIM_EVERY_ERRORS, TOOLS_KEPT_IN_MODEL, USAGE_ROWS_PER_ITEM, MODEL_USAGE_JSON_MAX, CountersSchema, STORAGE_FAULTS;
 var init_writer = __esmMin((() => {
 	init_protocol$1();
 	init_zod();
@@ -34463,6 +35090,7 @@ var init_writer = __esmMin((() => {
 	init_merge$1();
 	init_fsx();
 	init_folder_key();
+	init_activity_times();
 	init_commit_failure();
 	init_dedupe();
 	init_errors$4();
@@ -34486,6 +35114,15 @@ var init_writer = __esmMin((() => {
 		duplicates: record$1(string(), number$1().int().nonnegative()),
 		errors: record$1(string(), number$1().int().nonnegative())
 	});
+	STORAGE_FAULTS = /* @__PURE__ */ new Set([
+		"db_busy",
+		"db_locked",
+		"db_full",
+		"db_io",
+		"db_readonly",
+		"db_cantopen",
+		"db_corrupt"
+	]);
 }));
 
 //#endregion
@@ -34763,10 +35400,16 @@ function createSpoolDrainer(options) {
 			if (poll.eof) return;
 		}
 	}
+	/**
+	* Deletes a segment past its retention, only once the database holds its sealed cursor. That row is committed with, or
+	* after, the rows of the segment's last line: until then the file is the only durable copy of its envelopes (a full disk, a
+	* stop with batches queued). `state.sealed` alone says only that the lines were read. Not committed yet: a later pass tries.
+	*/
 	async function retire(state) {
+		if (cursors.get(scope, state.name)?.sealed !== true) return;
 		await unlinkWithRetry(`${spoolDir}/${state.name}`);
 		states.delete(state.name);
-		if (state.persisted) await give({
+		await give({
 			source: "spool",
 			items: [],
 			bytes: 0,
@@ -34873,8 +35516,7 @@ function createSpoolDrainer(options) {
 			stopped = false;
 			startedAt = clock.now();
 			firstPass = true;
-			await run();
-			await writer.flushNow();
+			await writer.flushUnlessRefused(run());
 			schedule();
 		},
 		async stop() {
@@ -34891,8 +35533,7 @@ function createSpoolDrainer(options) {
 			run();
 		},
 		async drainNow() {
-			await run();
-			await writer.flushNow();
+			await writer.flushUnlessRefused(run());
 		},
 		async replay(fromSegment) {
 			return serial(async () => {
@@ -35124,7 +35765,7 @@ function messageKeyOf(record, site) {
 	return `line:${String(site.fileId)}:${String(site.byteOffset)}`;
 }
 function read(from, key) {
-	if (from === void 0 || !Object.hasOwn(from, key)) return ABSENT;
+	if (from === void 0 || !Object.hasOwn(from, key)) return ABSENT$1;
 	const value = from[key];
 	return isValid$1(value) ? {
 		value,
@@ -35213,12 +35854,12 @@ function usageOfRecord(record, site) {
 		}
 	};
 }
-var SYNTHETIC_MODEL$1, MESSAGE_KEY_PART_MAX, MODEL_MAX, ABSENT, MAIN_KEYS;
+var SYNTHETIC_MODEL$1, MESSAGE_KEY_PART_MAX, MODEL_MAX, ABSENT$1, MAIN_KEYS;
 var init_accumulate = __esmMin((() => {
 	SYNTHETIC_MODEL$1 = "<synthetic>";
 	MESSAGE_KEY_PART_MAX = 128;
 	MODEL_MAX = 128;
-	ABSENT = {
+	ABSENT$1 = {
 		value: null,
 		invalid: 0
 	};
@@ -35246,18 +35887,18 @@ function compileSessionRules(rules) {
 		};
 	});
 }
-function isPlain$3(value) {
+function isPlain$4(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /** The text blocks of a user record (legacy `_blocks`): the string content, or the `text` of every `type: 'text'` block. */
 function blocksOf$1(record) {
 	const message = record["message"];
-	const content = isPlain$3(message) ? message["content"] : void 0;
+	const content = isPlain$4(message) ? message["content"] : void 0;
 	if (typeof content === "string") return [content];
 	if (!Array.isArray(content)) return [];
 	const blocks = content;
 	const texts = [];
-	for (const block of blocks) if (isPlain$3(block) && block["type"] === "text") texts.push(block["text"] ?? "");
+	for (const block of blocks) if (isPlain$4(block) && block["type"] === "text") texts.push(block["text"] ?? "");
 	return texts;
 }
 function nonEmpty$1(value) {
@@ -35287,7 +35928,7 @@ function userTexts(head, limit = USER_TEXT_LIMIT) {
 	const out = [];
 	for (const { lineNo, record } of head) {
 		if (lineNo > 401 || out.length >= limit) break;
-		if (!isPlain$3(record) || record["type"] !== "user") continue;
+		if (!isPlain$4(record) || record["type"] !== "user") continue;
 		for (const text of blocksOf$1(record)) if (nonEmpty$1(text) && !BOILER.test(text)) out.push(text);
 	}
 	return out;
@@ -35296,7 +35937,7 @@ function userTexts(head, limit = USER_TEXT_LIMIT) {
 function firstUserText(head) {
 	for (const { lineNo, record } of head) {
 		if (lineNo > FIRST_TEXT_LINE_LIMIT) break;
-		if (!isPlain$3(record) || record["type"] !== "user") continue;
+		if (!isPlain$4(record) || record["type"] !== "user") continue;
 		for (const text of blocksOf$1(record)) if (nonEmpty$1(text)) return text;
 	}
 	return "";
@@ -35786,7 +36427,7 @@ function toolResults(c, blocks) {
 			stamp
 		});
 		const runId = sOf(result["runId"]);
-		if (runId !== void 0 && RUN_ID_RE.test(runId)) {
+		if (runId !== void 0 && RUN_ID_RE$1.test(runId)) {
 			const name = sOf(result["workflowName"]);
 			c.events.push({
 				k: "workflow.launch",
@@ -36501,6 +37142,7 @@ function createTranscriptImporter(options) {
 			const res = await readLines(file.path, pos, size, performance$1.now() + settings.sliceMs, {
 				chunkBytes,
 				sliceBytes: chunkBytes,
+				wholeChunks: true,
 				acceptValidUnterminatedTail: true,
 				firstLineNo: lineNo,
 				resumeSkip: skipping,
@@ -36685,6 +37327,7 @@ function createTranscriptImporter(options) {
 		const res = await readLines(file.path, from, to, deadline, {
 			chunkBytes,
 			sliceBytes: chunkBytes,
+			wholeChunks: true,
 			acceptValidUnterminatedTail: acceptTail,
 			firstLineNo,
 			resumeSkip,
@@ -37303,11 +37946,20 @@ function createTranscriptImporter(options) {
 		for (const session of found) await refreshSmallFiles(session, session.files);
 		return fresh.length;
 	}
+	/**
+	* The file has bytes that were never read: the head, the tail or the history behind the tail. Such a file is not untracked,
+	* or a file whose cursors were reset (CAW-158) would be dropped before it is read.
+	*/
+	function hasUnread(file) {
+		if (!headDone(file)) return file.observedSize > file.headPos + file.headPartial;
+		if (file.usageState === "partial" && file.backfillOffset < file.tailStart) return true;
+		return file.observedSize > file.tailOffset + file.partialBytes;
+	}
 	function untrackIdle(now) {
 		for (const file of states.values()) {
 			if (file.busy || !active(file) || file.kind === "workflow_status") continue;
 			if (now - (file.lastGrowthAt ?? file.mtimeSeen ?? file.discoveredAt) <= settings.untrackAfterHours * HOUR_MS$7) continue;
-			if (headDone(file) && file.observedSize > file.tailOffset + file.partialBytes) continue;
+			if (hasUnread(file)) continue;
 			const view = sessions.byUid(scope, file.sessionUid)?.state;
 			if (view === "completed" || view === "failed" || view === "stale") markState(file, "untracked");
 		}
@@ -37607,6 +38259,561 @@ var init_importer = __esmMin((() => {
 }));
 
 //#endregion
+//#region packages/engine/src/db/repos/work-items.ts
+function toRow(row) {
+	let evidence = [];
+	try {
+		const parsed = EvidenceSchema.safeParse(JSON.parse(row.evidence));
+		if (parsed.success) evidence = parsed.data;
+	} catch {}
+	return {
+		...row,
+		evidence
+	};
+}
+var EvidenceSchema, COLUMNS$1, UPSERT_SQL, RECOUNT_SQL, WorkItemsRepo;
+var init_work_items$2 = __esmMin((() => {
+	init_zod();
+	EvidenceSchema = array(object$1({
+		sessionId: string(),
+		state: string(),
+		ruleId: string()
+	}));
+	COLUMNS$1 = `id, item_key AS itemKey, kind, title, state, rule, board_reason AS boardReason, evidence,
+  state_since AS stateSince, session_count AS sessionCount, last_activity_at AS lastActivityAt, created_at AS createdAt,
+  updated_seq AS updatedSeq, updated_at AS updatedAt`;
+	UPSERT_SQL = `INSERT INTO work_items (item_key, kind, title, state, rule, board_reason, evidence, state_since,
+    last_activity_at, created_at, updated_seq, updated_at)
+  VALUES (:itemKey, :kind, :title, :state, :rule, :boardReason, :evidence, :stateSince, :lastActivityAt, :now,
+    coalesce(:seq, 0), :now)
+  ON CONFLICT(item_key) DO UPDATE SET
+    kind = excluded.kind, title = excluded.title, state = excluded.state, rule = excluded.rule,
+    board_reason = excluded.board_reason, evidence = excluded.evidence, state_since = excluded.state_since,
+    last_activity_at = excluded.last_activity_at, updated_seq = coalesce(:seq, work_items.updated_seq),
+    updated_at = excluded.updated_at
+  RETURNING id`;
+	RECOUNT_SQL = `UPDATE work_items SET session_count = (SELECT count(*) FROM work_item_sessions WHERE work_item_id = :id)
+  WHERE id = :id`;
+	WorkItemsRepo = class {
+		db;
+		constructor(db) {
+			this.db = db;
+		}
+		/**
+		* Inserts the item or replaces its derived columns (`item_key` is the identity; `created_at` stays). `seq` stamps
+		* `updated_seq` when the caller reserved a `work_item/upsert` for a real change; `session_count` is kept by
+		* `setSessions`.
+		*/
+		upsert(ctx, tx, item, seq) {
+			this.db.assertScope(ctx);
+			const created = this.db.driver.prepare("SELECT 1 FROM work_items WHERE item_key = :itemKey").get({ itemKey: item.itemKey }) === void 0;
+			const row = this.db.driver.prepare(UPSERT_SQL).get({
+				itemKey: item.itemKey,
+				kind: item.kind,
+				title: item.title,
+				state: item.state,
+				rule: item.rule,
+				boardReason: item.boardReason,
+				evidence: JSON.stringify(item.evidence),
+				stateSince: item.stateSince,
+				lastActivityAt: item.lastActivityAt,
+				now: tx.now,
+				seq
+			});
+			if (row === void 0) throw new Error("INSERT ... RETURNING answered no row");
+			return {
+				id: row.id,
+				created
+			};
+		}
+		byKey(ctx, itemKey) {
+			this.db.assertScope(ctx);
+			const row = this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM work_items WHERE item_key = :itemKey`).get({ itemKey });
+			return row === void 0 ? void 0 : toRow(row);
+		}
+		byId(ctx, id) {
+			this.db.assertScope(ctx);
+			const row = this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM work_items WHERE id = :id`).get({ id });
+			return row === void 0 ? void 0 : toRow(row);
+		}
+		/** Most recently active first (`idx_work_items_state` order is applied by the query layer for filtered lists). */
+		list(ctx) {
+			this.db.assertScope(ctx);
+			return this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM work_items ORDER BY last_activity_at DESC, id DESC`).all().map(toRow);
+		}
+		/**
+		* Makes `sessionIds` the sessions of the item. A session belongs to at most one item, so a session that is linked to
+		* another item moves; `session_count` of every touched item is recomputed.
+		*/
+		setSessions(ctx, _tx, itemId, sessionIds, linkedAt) {
+			this.db.assertScope(ctx);
+			const { driver } = this.db;
+			const wanted = [...new Set(sessionIds)];
+			const wantedJson = JSON.stringify(wanted);
+			const current = new Set(driver.prepare("SELECT session_id AS sessionId FROM work_item_sessions WHERE work_item_id = :itemId").all({ itemId }).map((row) => row.sessionId));
+			const removed = driver.prepare(`DELETE FROM work_item_sessions WHERE work_item_id = :itemId
+           AND session_id NOT IN (SELECT value FROM json_each(:wantedJson))`).run({
+				itemId,
+				wantedJson
+			}).changes;
+			const touchedItems = /* @__PURE__ */ new Set([itemId]);
+			let added = 0;
+			for (const sessionId of wanted) {
+				if (current.has(sessionId)) continue;
+				const previous = driver.prepare("SELECT work_item_id AS itemId FROM work_item_sessions WHERE session_id = :sessionId").get({ sessionId });
+				if (previous !== void 0) {
+					touchedItems.add(previous.itemId);
+					driver.prepare("DELETE FROM work_item_sessions WHERE session_id = :sessionId").run({ sessionId });
+				}
+				driver.prepare("INSERT INTO work_item_sessions (work_item_id, session_id, linked_at) VALUES (:itemId, :sessionId, :linkedAt)").run({
+					itemId,
+					sessionId,
+					linkedAt
+				});
+				added += 1;
+			}
+			for (const id of touchedItems) driver.prepare(RECOUNT_SQL).run({ id });
+			return {
+				added,
+				removed
+			};
+		}
+		/** Session row ids of an item, ascending. */
+		sessionsOf(ctx, itemId) {
+			this.db.assertScope(ctx);
+			return this.db.driver.prepare("SELECT session_id AS sessionId FROM work_item_sessions WHERE work_item_id = :itemId ORDER BY session_id").all({ itemId }).map((row) => row.sessionId);
+		}
+		itemOfSession(ctx, sessionId) {
+			this.db.assertScope(ctx);
+			return this.db.driver.prepare("SELECT work_item_id AS itemId FROM work_item_sessions WHERE session_id = :sessionId").get({ sessionId })?.itemId;
+		}
+		/** The linked session row ids of every item that has one (one statement for the whole board). */
+		links(ctx) {
+			this.db.assertScope(ctx);
+			const links = /* @__PURE__ */ new Map();
+			for (const row of this.db.driver.prepare("SELECT work_item_id AS itemId, session_id AS sessionId FROM work_item_sessions").all()) {
+				const members = links.get(row.itemId);
+				if (members === void 0) links.set(row.itemId, /* @__PURE__ */ new Set([row.sessionId]));
+				else members.add(row.sessionId);
+			}
+			return links;
+		}
+		/** The sessions the board is derived from: the matched and pinned ones and those named in `sessionUids`. */
+		boardSessions(ctx, sessionUids) {
+			this.db.assertScope(ctx);
+			return this.db.driver.prepare(`SELECT id AS rowId, session_uid AS sessionId, label, (matched = 1 OR pinned = 1) AS matched,
+                rule_index AS ruleIndex, state, state_rule AS ruleId, started_at AS startedAt,
+                last_activity_at AS lastActivityAt
+           FROM sessions
+          WHERE matched = 1 OR pinned = 1 OR session_uid IN (SELECT value FROM json_each(:uidsJson))`).all({ uidsJson: JSON.stringify(sessionUids) }).map((row) => ({
+				...row,
+				matched: row.matched === 1
+			}));
+		}
+		/** Every attempt of the chain log, in start order. */
+		boardAttempts(ctx) {
+			this.db.assertScope(ctx);
+			return this.db.driver.prepare(`SELECT r.part AS part, r.started_at AS startedAt, r.end_reason AS endReason, r.state AS state,
+                s.session_uid AS sessionId
+           FROM attempt_runs r LEFT JOIN sessions s ON s.id = r.session_id
+          ORDER BY r.started_at, r.id`).all();
+		}
+		/** Deletes the item; its links go with it (cascade). True when it existed. */
+		delete(ctx, _tx, id) {
+			this.db.assertScope(ctx);
+			return this.db.driver.prepare("DELETE FROM work_items WHERE id = :id").run({ id }).changes > 0;
+		}
+	};
+}));
+
+//#endregion
+//#region packages/engine/src/lifecycle/work-items.ts
+function compareText$1(a, b) {
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+function minOf(values) {
+	let best = null;
+	for (const value of values) if (value !== null && (best === null || value < best)) best = value;
+	return best;
+}
+function maxOf(values) {
+	let best = null;
+	for (const value of values) if (value !== null && (best === null || value > best)) best = value;
+	return best;
+}
+/** The latest row by start; ties break on the other columns so the choice never depends on the input order. */
+function latestRow(rows) {
+	let best = null;
+	for (const row of rows) {
+		if (best === null) {
+			best = row;
+			continue;
+		}
+		if ((row.startedAt - best.startedAt || compareText$1(row.endReason, best.endReason) || compareText$1(row.state, best.state) || compareText$1(row.sessionId ?? "", best.sessionId ?? "")) > 0) best = row;
+	}
+	return best;
+}
+function boardStateOf(members, rows) {
+	const latest = latestRow(rows);
+	if (latest !== null && latest.endReason === "ended") return {
+		state: latest.state === "COMPLETED" ? "completed" : latest.state === "FAILED" ? "failed" : "unknown",
+		rule: 1,
+		reason: `latest attempt of ${latest.part === "" ? "(no part)" : latest.part} ended: ${latest.state}`
+	};
+	const ordered = [...members].sort((a, b) => compareText$1(a.sessionId, b.sessionId));
+	const working = ordered.find((member) => WORKING_STATES.has(member.state));
+	if (working !== void 0) return {
+		state: "working",
+		rule: 2,
+		reason: `member session ${working.sessionId} is ${working.state}`
+	};
+	const waiting = ordered.find((member) => member.state === "waiting_input");
+	if (waiting !== void 0) return {
+		state: "waiting",
+		rule: 3,
+		reason: `member session ${waiting.sessionId} waits for input`
+	};
+	const newest = [...ordered].sort((a, b) => (b.startedAt ?? -Infinity) - (a.startedAt ?? -Infinity) || compareText$1(a.sessionId, b.sessionId))[0];
+	if (newest !== void 0 && (newest.state === "completed" || newest.state === "failed")) return {
+		state: newest.state,
+		rule: 4,
+		reason: `the latest session ${newest.sessionId} is ${newest.state}`
+	};
+	const stale = ordered.find((member) => member.state === "stale");
+	if (stale !== void 0) return {
+		state: "stale",
+		rule: 5,
+		reason: `member session ${stale.sessionId} is stale and needs investigation`
+	};
+	const open = ordered.filter((member) => member.state !== "completed" && member.state !== "failed");
+	if (open.length > 0 && open.every((member) => member.state === "turn_ended")) return {
+		state: "waiting",
+		rule: 6,
+		reason: "all open member sessions ended their turn: finished or waiting cannot be told"
+	};
+	return {
+		state: "unknown",
+		rule: 7,
+		reason: members.length === 0 ? "no member session" : "the member sessions give no clear state"
+	};
+}
+function build(key, title, rule, source, members, rows) {
+	const decision = boardStateOf(members, rows);
+	const ordered = [...members].sort((a, b) => compareText$1(a.sessionId, b.sessionId));
+	return {
+		key,
+		title,
+		rule,
+		source,
+		state: decision.state,
+		boardRule: decision.rule,
+		boardReason: decision.reason,
+		evidence: ordered.map((member) => ({
+			sessionId: member.sessionId,
+			state: member.state,
+			ruleId: member.ruleId
+		})),
+		sessionIds: ordered.map((member) => member.sessionId),
+		since: minOf([...members.map((member) => member.startedAt), ...rows.map((row) => row.startedAt)]),
+		lastActivityAt: maxOf(members.map((member) => member.lastActivityAt))
+	};
+}
+/**
+* The work items of the board: declared items first (W-DECL), then one item per attempt part (W-ATT), then one per label
+* (W-LBL). A session is a member of at most one item, the first that claims it; unmatched sessions without an explicit
+* declaration belong to none.
+*/
+function deriveWorkItems(input) {
+	const sessions = [...input.sessions].sort((a, b) => compareText$1(a.sessionId, b.sessionId));
+	const claimed = /* @__PURE__ */ new Set();
+	const items = [];
+	const declaredParts = new Set(input.declared.flatMap((item) => item.match.attemptParts ?? []));
+	for (const declaration of input.declared) {
+		const match = declaration.match;
+		const rows = input.attempts.filter((row) => match.attemptParts?.includes(row.part) === true);
+		const rowSessions = new Set(rows.flatMap((row) => row.sessionId === null ? [] : [row.sessionId]));
+		const members = sessions.filter((candidate) => {
+			if (claimed.has(candidate.sessionId)) return false;
+			if (match.sessionIds?.includes(candidate.sessionId) === true) return true;
+			if (rowSessions.has(candidate.sessionId)) return true;
+			if (!candidate.matched || candidate.label === null) return false;
+			if (match.labels?.includes(candidate.label) === true) return true;
+			return match.labelPrefix !== void 0 && candidate.label.startsWith(match.labelPrefix);
+		});
+		for (const member of members) claimed.add(member.sessionId);
+		items.push(build(declaration.key, declaration.title, "W-DECL", "declared", members, rows));
+	}
+	const parts = /* @__PURE__ */ new Map();
+	for (const row of input.attempts) {
+		if (declaredParts.has(row.part)) continue;
+		const group = parts.get(row.part);
+		if (group === void 0) parts.set(row.part, [row]);
+		else group.push(row);
+	}
+	const partOrder = [...parts.entries()].map(([part, rows]) => ({
+		part,
+		rows,
+		first: minOf(rows.map((row) => row.startedAt)) ?? 0
+	})).sort((a, b) => a.first - b.first || compareText$1(a.part, b.part));
+	for (const { part, rows } of partOrder) {
+		const rowSessions = new Set(rows.flatMap((row) => row.sessionId === null ? [] : [row.sessionId]));
+		const members = sessions.filter((candidate) => !claimed.has(candidate.sessionId) && rowSessions.has(candidate.sessionId));
+		for (const member of members) claimed.add(member.sessionId);
+		items.push(build(`attempt:${part}`, `${input.labelPrefix}${part}`, "W-ATT", "attempts", members, rows));
+	}
+	const labels = /* @__PURE__ */ new Map();
+	for (const candidate of sessions) {
+		if (claimed.has(candidate.sessionId) || !candidate.matched || candidate.label === null) continue;
+		const group = labels.get(candidate.label);
+		if (group === void 0) labels.set(candidate.label, [candidate]);
+		else group.push(candidate);
+	}
+	for (const [label, members] of [...labels.entries()].sort(([a], [b]) => compareText$1(a, b))) items.push(build(`label:${label}`, label, "W-LBL", "label", members, []));
+	return items;
+}
+var WORKING_STATES;
+var init_work_items$1 = __esmMin((() => {
+	WORKING_STATES = /* @__PURE__ */ new Set([
+		"working",
+		"running",
+		"waiting_tool",
+		"waiting_agent"
+	]);
+}));
+
+//#endregion
+//#region packages/engine/src/ingest/work-item-board.ts
+/** A key that fits the column and stays different for different inputs; a short declared key gets a prefix. */
+function storedKey(key) {
+	const length = Array.from(key).length;
+	if (length < MIN_KEY_CP) return `declared:${key}`;
+	if (length <= MAX_KEY_CP) return key;
+	const hash = createHash("sha256").update(key).digest("hex").slice(0, KEY_HASH_CHARS);
+	return `${clipCodePoints$1(key, 183)}~${hash}`;
+}
+/** Two items of one run never share a key (a declared key may spell a generated one): the later one is numbered. */
+function uniqueKey(key, used) {
+	let candidate = storedKey(key);
+	for (let n = 2; used.has(candidate); n += 1) candidate = storedKey(`${key}#${String(n)}`);
+	used.add(candidate);
+	return candidate;
+}
+/**
+* The evidence that fits the column: all of it, else that of the members that were active last. The board state itself is
+* decided over every member, and `session_count` says how many there are.
+*/
+function storedEvidence$1(evidence, activity) {
+	if (JSON.stringify(evidence).length <= MAX_EVIDENCE_CHARS) return [...evidence];
+	const newestFirst = [...evidence].sort((a, b) => (activity.get(b.sessionId) ?? 0) - (activity.get(a.sessionId) ?? 0));
+	const kept = /* @__PURE__ */ new Set();
+	let size = 1;
+	for (const entry of newestFirst) {
+		size += JSON.stringify(entry).length + 1;
+		if (size > MAX_EVIDENCE_CHARS) break;
+		kept.add(entry.sessionId);
+	}
+	return evidence.filter((entry) => kept.has(entry.sessionId));
+}
+function sameMembers(stored, wanted) {
+	return (stored?.size ?? 0) === wanted.length && wanted.every((id) => stored?.has(id) === true);
+}
+function sameItem(stored, wanted) {
+	return stored.kind === wanted.kind && stored.title === wanted.title && stored.state === wanted.state && stored.rule === wanted.rule && stored.boardReason === wanted.boardReason && stored.stateSince === wanted.stateSince && stored.lastActivityAt === wanted.lastActivityAt && JSON.stringify(stored.evidence) === JSON.stringify(wanted.evidence);
+}
+/** The item of every linked session (a session has at most one). */
+function itemBySession(links) {
+	const items = /* @__PURE__ */ new Map();
+	for (const [itemId, members] of links) for (const sessionId of members) items.set(sessionId, itemId);
+	return items;
+}
+/**
+* Derives the board from the database and writes what differs. Nothing is written (and no transaction is opened) when the
+* stored board is already right.
+*/
+function refreshWorkItemBoard(db, scope, settings) {
+	const repo = new WorkItemsRepo(db);
+	const attempts = repo.boardAttempts(scope);
+	const named = new Set(settings.declared.flatMap((item) => item.match.sessionIds ?? []));
+	for (const attempt of attempts) if (attempt.sessionId !== null) named.add(attempt.sessionId);
+	const rowIds = /* @__PURE__ */ new Map();
+	const activity = /* @__PURE__ */ new Map();
+	const sessions = repo.boardSessions(scope, [...named]).map((row) => {
+		rowIds.set(row.sessionId, row.rowId);
+		activity.set(row.sessionId, row.lastActivityAt);
+		return {
+			sessionId: row.sessionId,
+			label: row.label === "" ? null : row.label,
+			matched: row.matched,
+			ruleIndex: row.ruleIndex,
+			state: row.state,
+			ruleId: row.ruleId,
+			startedAt: row.startedAt,
+			lastActivityAt: row.lastActivityAt
+		};
+	});
+	const derived = deriveWorkItems({
+		sessions,
+		attempts,
+		declared: settings.declared,
+		labelPrefix: settings.labelPrefix
+	});
+	const stored = new Map(repo.list(scope).map((row) => [row.itemKey, row]));
+	const links = repo.links(scope);
+	const used = /* @__PURE__ */ new Set();
+	const now = db.clock.now();
+	const changed = [];
+	for (const item of derived) {
+		const key = uniqueKey(item.key, used);
+		const known = stored.get(key);
+		const members = item.sessionIds.flatMap((uid) => rowIds.get(uid) ?? []);
+		const wanted = {
+			itemKey: key,
+			kind: item.source === "attempts" ? "attempt" : item.source,
+			title: clipCodePoints$1(item.title, MAX_TITLE_CP) || "(no part)",
+			state: item.state,
+			rule: item.rule,
+			boardReason: String(item.boardRule),
+			evidence: storedEvidence$1(item.evidence, activity),
+			stateSince: item.since ?? known?.stateSince ?? now,
+			lastActivityAt: item.lastActivityAt
+		};
+		if (known === void 0 || !sameItem(known, wanted) || known.sessionCount !== members.length || !sameMembers(links.get(known.id), members)) changed.push({
+			item: wanted,
+			members,
+			stored: known
+		});
+	}
+	const obsolete = [...stored.values()].filter((row) => !used.has(row.itemKey));
+	if (changed.length === 0 && obsolete.length === 0) return {
+		written: 0,
+		removed: 0
+	};
+	withWriteTx(db, scope, (tx) => {
+		for (const row of obsolete) {
+			repo.delete(scope, tx, row.id);
+			tx.changes.reserve("work_item", "upsert", {
+				entityId: row.id,
+				sessionUid: null
+			});
+		}
+		for (const { item, members, stored: known } of changed) {
+			const id = known?.id ?? repo.upsert(scope, tx, item, null).id;
+			const seq = tx.changes.reserve("work_item", "upsert", {
+				entityId: id,
+				sessionUid: null
+			});
+			repo.upsert(scope, tx, item, seq);
+			repo.setSessions(scope, tx, id, members, tx.now);
+		}
+		const before = itemBySession(links);
+		const after = itemBySession(repo.links(scope));
+		const sessionRows = new SessionsRepo(db);
+		for (const sessionId of /* @__PURE__ */ new Set([...before.keys(), ...after.keys()])) if (before.get(sessionId) !== after.get(sessionId)) sessionRows.announce(scope, tx, sessionId);
+	});
+	return {
+		written: changed.length,
+		removed: obsolete.length
+	};
+}
+/** What a log line or the error ring may say about a failure: its code or its name, never its message. */
+function failureCode$1(error) {
+	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
+	return error instanceof Error ? error.name : "unknown";
+}
+function createWorkItemBoardRefresher(deps) {
+	const { db, scope, clock, writer, settings, logger, errors } = deps;
+	const intervalMs = Math.min(deps.intervalMs ?? 1e3, MAX_TIMER_MS$4);
+	let unsubscribe = null;
+	let timer = null;
+	let running = null;
+	let stale = false;
+	let deriving = false;
+	let seenSeq = 0;
+	let lastRunAt = Number.NEGATIVE_INFINITY;
+	function clearTimer() {
+		if (timer !== null) clearTimeout(timer);
+		timer = null;
+	}
+	function arm() {
+		if (timer !== null || unsubscribe === null) return;
+		const wait = Math.min(Math.max(0, lastRunAt + intervalMs - clock.now()), intervalMs);
+		timer = setTimeout(() => {
+			timer = null;
+			flush();
+		}, wait);
+		timer.unref();
+	}
+	/** A listener of `onCommitted`: it only looks and arms the timer, the derivation writes and must not run inside it. */
+	function noteCommit(headSeq) {
+		if (!stale && !deriving) stale = db.driver.prepare("SELECT 1 FROM changes WHERE seq > :since AND kind IN ('session', 'attempt') LIMIT 1").get({ since: seenSeq }) !== void 0;
+		seenSeq = headSeq;
+		if (stale) arm();
+	}
+	function derive() {
+		stale = false;
+		lastRunAt = clock.now();
+		deriving = true;
+		try {
+			refreshWorkItemBoard(db, scope, settings);
+		} finally {
+			deriving = false;
+		}
+	}
+	function flush() {
+		if (running !== null) return running.then(flush);
+		if (!stale || unsubscribe === null) return Promise.resolve();
+		clearTimer();
+		running = writer.runExclusive(derive).catch((error) => {
+			stale = false;
+			if (error instanceof IngestWriterClosedError) return;
+			const code = failureCode$1(error);
+			logger.warn("work_items_refresh_failed", { code });
+			errors.push({
+				source: "ingest",
+				code: "WORK_ITEMS_REFRESH_FAILED",
+				where: "ingest.work-items",
+				message: `the task board could not be derived (${code})`
+			});
+		}).finally(() => {
+			running = null;
+		});
+		return running;
+	}
+	return {
+		start() {
+			if (unsubscribe !== null) return;
+			seenSeq = db.headSeq();
+			unsubscribe = onCommitted(db, noteCommit);
+			stale = true;
+			arm();
+		},
+		flush,
+		stop() {
+			unsubscribe?.();
+			unsubscribe = null;
+			clearTimer();
+			stale = false;
+		}
+	};
+}
+var BOARD_REFRESH_INTERVAL_MS, MAX_KEY_CP, MIN_KEY_CP, MAX_TITLE_CP, MAX_EVIDENCE_CHARS, KEY_HASH_CHARS, MAX_TIMER_MS$4;
+var init_work_item_board = __esmMin((() => {
+	init_sessions$1();
+	init_work_items$2();
+	init_write();
+	init_work_items$1();
+	init_fsx();
+	init_errors$4();
+	BOARD_REFRESH_INTERVAL_MS = 1e3;
+	MAX_KEY_CP = 200;
+	MIN_KEY_CP = 3;
+	MAX_TITLE_CP = 200;
+	MAX_EVIDENCE_CHARS = 8192;
+	KEY_HASH_CHARS = 16;
+	MAX_TIMER_MS$4 = 2 ** 31 - 1;
+}));
+
+//#endregion
 //#region packages/engine/src/ingest/service.ts
 /** The thresholds of 02 7.8; a derived key that no layer set reads as its default. */
 function lifecycleCfgOf(config) {
@@ -37769,6 +38976,18 @@ function createIngestService(ctx, options = {}) {
 		rules: sessionRulesOf(ctx.config),
 		pinned: ctx.config.monitor.session_ids,
 		logger
+	});
+	const board = createWorkItemBoardRefresher({
+		db,
+		scope,
+		clock,
+		writer,
+		settings: {
+			declared: ctx.config.runtime.board.items,
+			labelPrefix: ctx.config.monitor.attempts?.label_prefix ?? ""
+		},
+		logger,
+		errors: ctx.errors
 	});
 	let transcriptsDir = null;
 	async function writeRoute(state) {
@@ -37950,6 +39169,30 @@ function createIngestService(ctx, options = {}) {
 		};
 	}
 	/**
+	* Rows an earlier version stored with a wrong last activity are put right, once per database (CAW-152). Like the project
+	* backfill it runs before the producers start, and a failure is logged as a code and never stops ingestion.
+	*/
+	async function repairStoredActivityTimes() {
+		try {
+			const result = await (options.repairActivityTimes ?? repairActivityTimes)(db, scope);
+			if (result.sessions > 0 || result.agents > 0) logger.info("activity_times_repair", { ...result });
+		} catch (error) {
+			logger.warn("activity_times_repair_failed", { code: failureCode(error) });
+		}
+	}
+	/**
+	* Sessions imported before the writer kept the time of their last transcript record get it from their stored events, once
+	* per database (CAW-175). The same rules as for the repair above: before the producers, a failure never stops ingestion.
+	*/
+	async function backfillStoredTranscriptTimes() {
+		try {
+			const result = await (options.backfillLastTranscriptTimes ?? backfillLastTranscriptTimes)(db, scope);
+			if (result.sessions > 0) logger.info("transcript_time_backfill", { ...result });
+		} catch (error) {
+			logger.warn("transcript_time_backfill_failed", { code: failureCode(error) });
+		}
+	}
+	/**
 	* Sessions written before the project dimension was filled get their project now, once per start (CAW design 03 2.5). It runs
 	* before the producers start, so it never competes with the writer; a failure is logged as a code and never stops ingestion.
 	*/
@@ -37969,12 +39212,16 @@ function createIngestService(ctx, options = {}) {
 			unsubscribeCommits = onCommitted(db, noteCommit);
 			accepting = true;
 			bindActivityFlush(ctx, () => writer.flushActivity());
+			await repairStoredActivityTimes();
+			await backfillStoredTranscriptTimes();
 			await backfillProjectDimension();
 			transcriptsDir = await resolveTranscriptsDir(ctx);
 			importer.setTranscriptsDir(transcriptsDir);
 			await writeRoute({ stoppedAt: null });
 			routeWritten = true;
 			await drainer.start();
+			board.start();
+			if (await writer.flushUnlessRefused()) await board.flush();
 			scheduler.start();
 			registryPoller.start();
 			jobsPoller.start();
@@ -38010,6 +39257,7 @@ function createIngestService(ctx, options = {}) {
 			jobsPoller.stop(deadlineMs)
 		]));
 		importer.close();
+		board.stop();
 		await within(deadlineMs, writer.flushNow());
 		await within(deadlineMs + WRITER_CLOSE_GRACE_MS, writer.close());
 		unsubscribeCommits?.();
@@ -38038,15 +39286,18 @@ function createIngestService(ctx, options = {}) {
 		if (!Number.isFinite(o.timeoutMs) || o.timeoutMs < 0) throw new RangeError(`untilIdle: timeoutMs must be a finite number of at least 0, got ${String(o.timeoutMs)}`);
 		if (isStopped()) throw new IngestWriterClosedError();
 		const deadline = clock.now() + o.timeoutMs;
-		await importerPort.discover();
+		const discovery = importerPort.discover();
+		await writer.flushUnlessRefused(discovery);
 		for (;;) {
 			if (isStopped()) throw new IngestWriterClosedError();
 			options.onIdlePoll?.();
 			await drainer.drainNow();
 			await importer.statTick();
 			if (idleNow()) {
-				await writer.flushNow();
-				if (idleNow()) return;
+				if (await writer.flushUnlessRefused(discovery) && idleNow()) {
+					await board.flush();
+					if (idleNow()) return;
+				}
 			}
 			const remaining = deadline - clock.now();
 			if (remaining <= 0) throw new IngestIdleTimeoutError(stats());
@@ -38088,6 +39339,7 @@ var init_service$4 = __esmMin((() => {
 	init_schedule();
 	init_process();
 	init_backfill();
+	init_activity_repair();
 	init_scope();
 	init_errors$4();
 	init_routes_file();
@@ -38096,6 +39348,7 @@ var init_service$4 = __esmMin((() => {
 	init_discovery();
 	init_importer();
 	init_writer();
+	init_work_item_board();
 	IngestIdleTimeoutError = class extends Error {
 		pending;
 		constructor(pending) {
@@ -38479,7 +39732,7 @@ function agentRowId(db, sessionRowIdValue, agentUid) {
 		uid: agentUid
 	})?.id;
 }
-function iso$2(ms) {
+function iso$3(ms) {
 	return isoMsZ(ms);
 }
 function isoOrNull(ms) {
@@ -38718,7 +39971,7 @@ function idsParam(ids) {
 function toTransitionItem(row, nowMs) {
 	return {
 		id: row.id,
-		at: iso$2(row.at),
+		at: iso$3(row.at),
 		agentId: row.agentUid,
 		from: row.fromState,
 		to: row.toState,
@@ -39017,8 +40270,8 @@ function agentNodes(db, deps, rows) {
 			},
 			requestShape: row.requestShape,
 			model: row.model,
-			startedAt: iso$2(row.startedAt),
-			lastActivityAt: iso$2(row.lastActivityAt),
+			startedAt: iso$3(row.startedAt),
+			lastActivityAt: iso$3(row.lastActivityAt),
 			endedAt: isoOrNull(row.endedAt),
 			state: assessmentOf(row, nowMs),
 			usage: tokenUsageOf({
@@ -39241,9 +40494,9 @@ function eventItems(db, rows) {
 			sessionLabel: row.sessionLabel,
 			agentId: row.agentUid,
 			agentLabel: agentLabelOf(row),
-			at: iso$2(row.ts),
+			at: iso$3(row.ts),
 			atSource: row.tsSource,
-			receivedAt: iso$2(row.receivedAt),
+			receivedAt: iso$3(row.receivedAt),
 			sources,
 			source: sources[0] ?? "monitor",
 			type: kind,
@@ -39628,7 +40881,7 @@ function summaryOf$2(row, side, nowMs) {
 	}, files);
 	const reported = row.reportedCostUsd === null || row.reportedCostAt === null ? null : {
 		amountUsd: row.reportedCostUsd,
-		at: iso$2(row.reportedCostAt),
+		at: iso$3(row.reportedCostAt),
 		trailing: side.trailing.get(row.id) ?? false,
 		label: "Reported by Claude Code (cumulative, not a bill)"
 	};
@@ -39648,8 +40901,8 @@ function summaryOf$2(row, side, nowMs) {
 		ccVersion: row.ccVersion,
 		models: stringList(row.models),
 		lastModel: row.lastModel,
-		startedAt: iso$2(row.startedAt),
-		lastActivityAt: iso$2(row.lastActivityAt),
+		startedAt: iso$3(row.startedAt),
+		lastActivityAt: iso$3(row.lastActivityAt),
 		endedAt: isoOrNull(row.endedAt),
 		durationMs: Math.max(0, (row.endedAt ?? row.lastActivityAt) - row.startedAt),
 		state: assessmentOf(row, nowMs),
@@ -39713,7 +40966,7 @@ function detailOf(db, deps, row) {
 	const external = driver.prepare(`SELECT source, observed_at AS observedAt, value_json AS value FROM external_observations
         WHERE session_id = :sid ORDER BY source`).all({ sid: row.id }).map((item) => ({
 		source: item.source,
-		observedAt: iso$2(item.observedAt),
+		observedAt: iso$3(item.observedAt),
 		value: flatRecord(item.value)
 	}));
 	const workItems = driver.prepare(`SELECT w.id AS id, w.title AS title, w.state AS state FROM work_item_sessions ws
@@ -39732,7 +40985,7 @@ function detailOf(db, deps, row) {
 		limit: MAX_RECONCILIATIONS
 	}).map((item) => ({
 		kind: item.kind,
-		at: iso$2(item.at),
+		at: iso$3(item.at),
 		detail: flatRecord(item.detail)
 	}));
 	return {
@@ -39749,7 +41002,7 @@ function detailOf(db, deps, row) {
 		},
 		external,
 		workItems,
-		files: files.slice(0, MAX_FILES).map((file) => ({
+		files: files.slice(0, MAX_FILES$1).map((file) => ({
 			agentId: file.agentUid ?? "main",
 			kind: file.kind,
 			state: file.state,
@@ -39759,7 +41012,7 @@ function detailOf(db, deps, row) {
 			entries: file.entriesTotal,
 			usageState: file.usageState
 		})),
-		filesTruncated: files.length > MAX_FILES,
+		filesTruncated: files.length > MAX_FILES$1,
 		copiedMessages: copied?.n ?? 0,
 		reconciliations,
 		auditRefs: []
@@ -39832,7 +41085,7 @@ function createSessionQueries(db, deps) {
 		})
 	};
 }
-var SORT_EXPRESSIONS$1, SESSION_COLUMNS, SESSION_FROM, MAX_FILES, MAX_RECONCILIATIONS;
+var SORT_EXPRESSIONS$1, SESSION_COLUMNS, SESSION_FROM, MAX_FILES$1, MAX_RECONCILIATIONS;
 var init_sessions = __esmMin((() => {
 	init_src$1();
 	init_scope();
@@ -39859,7 +41112,7 @@ var init_sessions = __esmMin((() => {
   s.tok_cache_creation_missing AS missCacheCreation, s.reported_cost_usd AS reportedCostUsd,
   s.reported_cost_at AS reportedCostAt, s.updated_seq AS updatedSeq, ${viewColumns("s")}`;
 	SESSION_FROM = "sessions s LEFT JOIN projects p ON p.id = s.project_id";
-	MAX_FILES = 500;
+	MAX_FILES$1 = 500;
 	MAX_RECONCILIATIONS = 20;
 }));
 
@@ -40100,7 +41353,7 @@ var init_alerts = __esmMin((() => {
 /** A stored row as the API item: the detail is the message (the code when there is none), the segment is the place. */
 function itemOf(row) {
 	return {
-		at: iso$2(row.at),
+		at: iso$3(row.at),
 		source: row.source,
 		code: row.code,
 		where: row.segment,
@@ -41308,7 +42561,7 @@ function itemsOf(db, rows) {
 			state: row.state,
 			boardReason: row.boardReason,
 			evidence: lines,
-			since: iso$2(row.stateSince),
+			since: iso$3(row.stateSince),
 			sessionIds: sessionIds.get(row.id) ?? [],
 			sessionCount: row.sessionCount,
 			lastActivityAt: isoOrNull(row.lastActivityAt),
@@ -41355,7 +42608,7 @@ function createWorkItemQueries(db, deps) {
 	};
 }
 var BOARD_CAP, MAX_SESSION_IDS, MAX_MEMBER_SESSIONS, BOARD_DERIVATION, WorkItemNotFoundError, ITEM_COLUMNS, StoredEvidenceSchema;
-var init_work_items$1 = __esmMin((() => {
+var init_work_items = __esmMin((() => {
 	init_src$1();
 	init_zod();
 	init_sessions();
@@ -41482,7 +42735,7 @@ var init_checkpoints = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/transcript/entries.ts
-function isPlain$2(value) {
+function isPlain$3(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function listOf$1(value) {
@@ -41526,7 +42779,7 @@ function toJsonDoc(value, depth) {
 		k: "arr",
 		v: items.map((item) => toJsonDoc(item, depth + 1))
 	};
-	if (isPlain$2(value)) {
+	if (isPlain$3(value)) {
 		const fields = [];
 		for (const [key, item] of Object.entries(value)) if (item !== void 0) fields.push([key, toJsonDoc(item, depth + 1)]);
 		return {
@@ -41552,7 +42805,7 @@ function reprOf(value) {
 	if (typeof value === "number") return Number.isInteger(value) ? String(value) : formatFloat(value);
 	const items = listOf$1(value);
 	if (items !== void 0) return `[${items.map(reprOf).join(", ")}]`;
-	if (isPlain$2(value)) return `{${Object.entries(value).map(([key, item]) => `${quoteText(key)}: ${reprOf(item)}`).join(", ")}}`;
+	if (isPlain$3(value)) return `{${Object.entries(value).map(([key, item]) => `${quoteText(key)}: ${reprOf(item)}`).join(", ")}}`;
 	return "";
 }
 /** Python `str()` of a JSON value, for the summary key of a tool input. */
@@ -41599,20 +42852,20 @@ function hasContent(text) {
 }
 /** The record time as the legacy code reads it: `timestamp` when it is a text, else the empty text. */
 function recordTimestamp(record) {
-	if (!isPlain$2(record)) return "";
+	if (!isPlain$3(record)) return "";
 	const stamp = record["timestamp"];
 	return typeof stamp === "string" ? stamp : "";
 }
 /** The `message.content` of a record: undefined unless `message` is an object. */
 function contentOf(record) {
 	const message = record["message"];
-	return isPlain$2(message) ? message["content"] : void 0;
+	return isPlain$3(message) ? message["content"] : void 0;
 }
 /** The text of a `tool_result` block: a list of text parts is joined with LF (legacy), a falsy value is the empty text. */
 function resultText(content) {
 	let value = content;
 	const parts = listOf$1(value);
-	if (parts !== void 0) value = parts.filter(isPlain$2).map((part) => typeof part["text"] === "string" ? part["text"] : "").join(LF$8);
+	if (parts !== void 0) value = parts.filter(isPlain$3).map((part) => typeof part["text"] === "string" ? part["text"] : "").join(LF$7);
 	return truthy(value) ? value : "";
 }
 /** The first line of the first truthy of `command`, `file_path`, `pattern`, `description`, `prompt`, `script` (legacy `key`). */
@@ -41621,7 +42874,7 @@ function summaryOf$1(input) {
 		const value = input[key];
 		if (truthy(value)) {
 			const text = pyStr(value);
-			const line = text.indexOf(LF$8);
+			const line = text.indexOf(LF$7);
 			return clipText(line < 0 ? text : text.slice(0, line), 160);
 		}
 	}
@@ -41632,7 +42885,7 @@ function summaryOf$1(input) {
 * `assistant` records produce entries; anything else, and any block of an unexpected shape, produces none.
 */
 function displayEntries(record, opts) {
-	if (!isPlain$2(record)) return [];
+	if (!isPlain$3(record)) return [];
 	const type = record["type"];
 	const content = contentOf(record);
 	const blocks = listOf$1(content);
@@ -41645,7 +42898,7 @@ function displayEntries(record, opts) {
 			text: clipText(content, opts.textChars)
 		});
 		else if (blocks !== void 0) for (const block of blocks) {
-			if (!isPlain$2(block)) continue;
+			if (!isPlain$3(block)) continue;
 			if (block["type"] === "text") out.push({
 				t,
 				k: "prompt",
@@ -41663,7 +42916,7 @@ function displayEntries(record, opts) {
 			}
 		}
 	} else if (type === "assistant" && blocks !== void 0) for (const block of blocks) {
-		if (!isPlain$2(block)) continue;
+		if (!isPlain$3(block)) continue;
 		const blockType = block["type"];
 		if (blockType === "text") {
 			const text = block["text"];
@@ -41674,7 +42927,7 @@ function displayEntries(record, opts) {
 			});
 		} else if (blockType === "tool_use") {
 			const rawInput = block["input"];
-			const input = isPlain$2(rawInput) ? rawInput : {};
+			const input = isPlain$3(rawInput) ? rawInput : {};
 			const id = block["id"];
 			const name = block["name"];
 			out.push({
@@ -41695,16 +42948,16 @@ function displayEntries(record, opts) {
 }
 /** `displayEntries(record, ...).length` without building any text (the entry index counts with this, 7.2). */
 function countEntries(record) {
-	if (!isPlain$2(record)) return 0;
+	if (!isPlain$3(record)) return 0;
 	const type = record["type"];
 	const content = contentOf(record);
 	const blocks = listOf$1(content);
 	let count = 0;
 	if (type === "user") {
 		if (typeof content === "string") return 1;
-		for (const block of blocks ?? []) if (isPlain$2(block) && (block["type"] === "text" || block["type"] === "tool_result")) count += 1;
+		for (const block of blocks ?? []) if (isPlain$3(block) && (block["type"] === "text" || block["type"] === "tool_result")) count += 1;
 	} else if (type === "assistant") for (const block of blocks ?? []) {
-		if (!isPlain$2(block)) continue;
+		if (!isPlain$3(block)) continue;
 		const blockType = block["type"];
 		if (blockType === "text") {
 			const text = block["text"];
@@ -41714,13 +42967,13 @@ function countEntries(record) {
 	}
 	return count;
 }
-var TOOL_INPUT_CHARS, THINK_CHARS, SUMMARY_CHARS, LF$8, SUMMARY_KEYS, FLOAT_FORM_FROM, MAX_JSON_DEPTH;
+var TOOL_INPUT_CHARS, THINK_CHARS, SUMMARY_CHARS, LF$7, SUMMARY_KEYS, FLOAT_FORM_FROM, MAX_JSON_DEPTH;
 var init_entries = __esmMin((() => {
 	init_json$1();
 	TOOL_INPUT_CHARS = 4e3;
 	THINK_CHARS = 1500;
 	SUMMARY_CHARS = 160;
-	LF$8 = String.fromCharCode(10);
+	LF$7 = String.fromCharCode(10);
 	SUMMARY_KEYS = [
 		"command",
 		"file_path",
@@ -43520,10 +44773,13 @@ function metaQueries(db, deps) {
 	const startedAtMs = () => proc?.startedAtMs ?? createdAtMs;
 	const version = proc?.runtimeVersion ?? "4.0.0";
 	const codeStamp = proc?.bootCodeStamp ?? UNKNOWN_STAMP;
-	/** The stored ingestion report of this instance, or `null` when there is none or it is damaged. */
+	/**
+	* The newest ingestion report of this instance: the one the database refused to store, else the stored one; `null` when
+	* there is none or it is damaged.
+	*/
 	function storedReport(ctx) {
 		const row = ingestRepo.get(ctx);
-		return row === void 0 ? null : parseStoredIngestHealth(row.reportJson);
+		return unstoredHealth(db) ?? (row === void 0 ? null : parseStoredIngestHealth(row.reportJson));
 	}
 	function openAlerts(ctx) {
 		const rows = alertRepo.list(ctx, {
@@ -43658,7 +44914,7 @@ var init_query = __esmMin((() => {
 	init_alerts();
 	init_errors$3();
 	init_overview();
-	init_work_items$1();
+	init_work_items();
 	init_window();
 	init_service$3();
 	init_series();
@@ -44020,7 +45276,7 @@ var init_context = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/runtime/state-watchdog.ts
-function parseState$1(bytes) {
+function parseState$2(bytes) {
 	try {
 		const parsed = StateFileSchema.safeParse(JSON.parse(Buffer.from(bytes).toString("utf8")));
 		return parsed.success ? parsed.data : null;
@@ -44066,7 +45322,7 @@ function createStateWatchdog(ctx, deps) {
 			conflict = false;
 			return;
 		}
-		const state = parseState$1(current);
+		const state = parseState$2(current);
 		if (state === null) {
 			await restore(ours, "unparsable");
 			return;
@@ -44165,7 +45421,10 @@ function decideShutdown(i) {
 		};
 	}
 	try {
-		i.census.beginDrain();
+		i.census.beginDrain({
+			reason: i.reason,
+			force: i.force
+		});
 	} catch {
 		return {
 			allow: true,
@@ -46225,7 +47484,7 @@ function clipLine(line) {
 	return clipCodePoints$1(window, MAX_MATCH_CODE_POINTS);
 }
 /** Epoch ms of a `time` group, or `null` when it is absent, does not follow the format, or has no ISO year-four-digit instant. */
-function timeOf(text, format) {
+function timeOf$1(text, format) {
 	if (text === null || text === void 0) return null;
 	const fields = parseTimeWithFormat(text, format);
 	if (fields === null) return null;
@@ -46241,7 +47500,7 @@ function parseChainLine(line, patterns, labelPrefix) {
 	const start = patterns.start.exec(text);
 	if (start !== null) {
 		const groups = start.groupdict();
-		const startedAt = timeOf(groups["time"], patterns.timeFormat);
+		const startedAt = timeOf$1(groups["time"], patterns.timeFormat);
 		if (startedAt === null) return null;
 		const part = groups["part"] ?? "";
 		const model = groups["model"];
@@ -46264,7 +47523,7 @@ function parseChainLine(line, patterns, labelPrefix) {
 		kind: "end",
 		part,
 		label: part === null ? null : labelPrefix + part,
-		endedAt: timeOf(groups["time"], patterns.timeFormat),
+		endedAt: timeOf$1(groups["time"], patterns.timeFormat),
 		exitRaw: groups["exit"] ?? null,
 		statusRaw: groups["status"] ?? null
 	};
@@ -47964,7 +49223,7 @@ var init_catalog = __esmMin((() => {
 function defaultDaMemoryDir() {
 	return path.join(os.homedir(), ".claude", "memory");
 }
-function isPlain$1(value) {
+function isPlain$2(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function parseJson(text) {
@@ -47992,10 +49251,10 @@ function cleanSummary(value) {
 }
 /** The fields of one folder from a `meta.json` object or an `index.json` entry; null without a non-empty string `path`. */
 function rawFolderOf(slug, value) {
-	if (!isPlain$1(value)) return null;
+	if (!isPlain$2(value)) return null;
 	const rawPath = value["path"];
 	if (typeof rawPath !== "string" || rawPath.trim() === "") return null;
-	const counts = isPlain$1(value["counts"]) ? value["counts"] : {};
+	const counts = isPlain$2(value["counts"]) ? value["counts"] : {};
 	return {
 		slug,
 		rawPath,
@@ -48079,12 +49338,12 @@ async function readIndex(dir, fs) {
 	const text = await fs.readText(path.join(dir, "index.json"), DA_INDEX_MAX_BYTES);
 	if (text === null) return [];
 	const parsed = parseJson(text);
-	const folders = isPlain$1(parsed) ? parsed["folders"] : void 0;
+	const folders = isPlain$2(parsed) ? parsed["folders"] : void 0;
 	if (!Array.isArray(folders)) return [];
 	const out = [];
 	const entries = folders.slice(0, MAX_INDEX_ENTRIES);
 	for (const entry of entries) {
-		const folder = rawFolderOf(isPlain$1(entry) && typeof entry["slug"] === "string" ? entry["slug"] : "", entry);
+		const folder = rawFolderOf(isPlain$2(entry) && typeof entry["slug"] === "string" ? entry["slug"] : "", entry);
 		if (folder !== null) out.push(folder);
 	}
 	return out;
@@ -48173,7 +49432,7 @@ function newestMs(values) {
 	}
 	return best;
 }
-function compareText$1(a, b) {
+function compareText(a, b) {
 	const x = a.toLowerCase();
 	const y = b.toLowerCase();
 	if (x < y) return -1;
@@ -48183,7 +49442,7 @@ function compareText$1(a, b) {
 function shown$2(raw, win32) {
 	if (raw === null || raw === void 0 || raw === "") return null;
 	const normalized = windowsFolderPath(raw, win32);
-	return normalized === null || normalized.length > PATH_MAX ? null : normalized;
+	return normalized === null || normalized.length > PATH_MAX$1 ? null : normalized;
 }
 function mergeFolders(input) {
 	const win32 = input.win32 ?? hostPlatform === "win32";
@@ -48229,7 +49488,7 @@ function mergeFolders(input) {
 	}
 	const ranked = [];
 	for (const bucket of buckets.values()) ranked.push(rowOf$1(bucket, input.nowMs, win32, input.exists));
-	const outside = ranked.filter((entry) => entry.row.group === "outside-da").sort((a, b) => b.sortMs - a.sortMs || compareText$1(a.row.name, b.row.name) || compareText$1(a.row.key, b.row.key));
+	const outside = ranked.filter((entry) => entry.row.group === "outside-da").sort((a, b) => b.sortMs - a.sortMs || compareText(a.row.name, b.row.name) || compareText(a.row.key, b.row.key));
 	const inDa = ranked.filter((entry) => entry.row.group === "da").sort((a, b) => a.order - b.order);
 	let rows = [...outside, ...inDa].map((entry) => entry.row);
 	if (rows.length > maxRows) {
@@ -48292,9 +49551,9 @@ function rowOf$1(bucket, nowMs, win32, existence) {
 			origins,
 			group: da === void 0 ? "outside-da" : "da",
 			activity: activityMarkOf(lastActivityMs, nowMs),
-			lastActivityAt: lastActivityMs === null ? null : iso$1(lastActivityMs),
+			lastActivityAt: lastActivityMs === null ? null : iso$2(lastActivityMs),
 			da: da === void 0 ? null : {
-				lastUpdatedAt: da.folder.lastUpdatedMs === null ? null : iso$1(da.folder.lastUpdatedMs),
+				lastUpdatedAt: da.folder.lastUpdatedMs === null ? null : iso$2(da.folder.lastUpdatedMs),
 				activity: activityMarkOf(da.folder.lastUpdatedMs, nowMs),
 				summary: da.folder.summary,
 				brain: da.brain,
@@ -48305,7 +49564,7 @@ function rowOf$1(bucket, nowMs, win32, existence) {
 				sessionsInWindow: stat?.sessionsInWindow ?? 0,
 				activeSessions: stat?.activeSessions ?? 0,
 				totalSessions: stat?.totalSessions ?? 0,
-				lastSessionAt: stat === void 0 || stat.totalSessions === 0 || stat.lastActivityAt <= 0 ? null : iso$1(stat.lastActivityAt)
+				lastSessionAt: stat === void 0 || stat.totalSessions === 0 || stat.lastActivityAt <= 0 ? null : iso$2(stat.lastActivityAt)
 			},
 			canStart: path !== null && exists !== false,
 			userAdded: user !== void 0
@@ -48336,15 +49595,15 @@ function homeRow(homeDir, win32, existence) {
 		userAdded: false
 	};
 }
-var FOLDER_LIST_MAX, PATH_MAX, NAME_MAX, iso$1;
+var FOLDER_LIST_MAX, PATH_MAX$1, NAME_MAX, iso$2;
 var init_merge = __esmMin((() => {
 	init_src$1();
 	init_host$1();
 	init_folder_key();
 	FOLDER_LIST_MAX = 500;
-	PATH_MAX = 1024;
+	PATH_MAX$1 = 1024;
 	NAME_MAX = 255;
-	iso$1 = (ms) => new Date(ms).toISOString();
+	iso$2 = (ms) => new Date(ms).toISOString();
 }));
 
 //#endregion
@@ -48464,7 +49723,7 @@ var init_resume = __esmMin((() => {
 
 //#endregion
 //#region packages/engine/src/folders/user-folders.ts
-function isPlain(value) {
+function isPlain$1(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /** The identity of a stored folder: its key, and the whole path too when the key is only the cut prefix of a long name. */
@@ -48488,7 +49747,7 @@ function toFolder(rawPath, addedAt, win32) {
 		addedAtMs
 	};
 }
-function parseState(text, max, win32) {
+function parseState$1(text, max, win32) {
 	let parsed;
 	try {
 		parsed = JSON.parse(text);
@@ -48500,7 +49759,7 @@ function parseState(text, max, win32) {
 			unreadable: false
 		};
 	}
-	if (!isPlain(parsed)) return {
+	if (!isPlain$1(parsed)) return {
 		state: "corrupt",
 		folders: [],
 		keepBad: true,
@@ -48525,7 +49784,7 @@ function parseState(text, max, win32) {
 	const candidates = entries;
 	for (const entry of candidates) {
 		if (folders.length >= max) break;
-		if (!isPlain(entry) || typeof entry["path"] !== "string") continue;
+		if (!isPlain$1(entry) || typeof entry["path"] !== "string") continue;
 		const folder = toFolder(entry["path"], entry["addedAt"], win32);
 		if (folder === null) continue;
 		const id = identityOf$1(folder.path, folderKeyOfPath(folder.path));
@@ -48573,7 +49832,7 @@ function createUserFolders(options) {
 				keepBad: false,
 				unreadable: true
 			};
-			case "text": return parseState(read.text, max, win32);
+			case "text": return parseState$1(read.text, max, win32);
 		}
 	}
 	async function reload() {
@@ -49539,13 +50798,14 @@ function envValue(env, name, platform) {
 }
 /**
 * The one loop of both builders. Removed, unless named in `keep`: the `CLAUDE_CODE_*` family, `STRIPPED_NAMES` and `extraStripped`
-* (case-insensitive on win32). Dropped because no child can receive them: an undefined value, a NUL, a name that is empty or holds
-* `=`. On win32 the first spelling of two keys that differ only in case wins. `fixed` is set last over any value of the same name.
+* (case-insensitive on win32). The `MARKERS` are removed always. Dropped because no child can receive them: an undefined value,
+* a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins. `fixed` is set
+* last over any value of the same name.
 */
 function buildEnv(source, o) {
 	const fold = foldsCase(o.platform) ? (name) => name.toUpperCase() : (name) => name;
 	const keep = new Set(o.keep.map(fold));
-	const fixed = new Set(o.fixed.map(([name]) => fold(name)));
+	const replaced = new Set([...MARKERS, ...o.fixed.map(([name]) => name)].map(fold));
 	const seen = /* @__PURE__ */ new Set();
 	const entries = /* @__PURE__ */ new Map();
 	for (const name of Object.keys(source)) {
@@ -49556,7 +50816,7 @@ function buildEnv(source, o) {
 		if (seen.has(key)) continue;
 		seen.add(key);
 		if ((key.startsWith(STRIPPED_PREFIX) || STRIPPED_NAMES.has(key) || o.extraStripped.has(key)) && !keep.has(key)) continue;
-		if (fixed.has(key)) continue;
+		if (replaced.has(key)) continue;
 		entries.set(name, value);
 	}
 	for (const [name, value] of o.fixed) entries.set(name, value);
@@ -49564,23 +50824,28 @@ function buildEnv(source, o) {
 }
 /**
 * The environment for a new `claude` session in the in-app terminal. Removed, unless named in `keep`: `CLAUDE_CODE_*`, `CLAUDECODE`,
-* `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR` and `MCS_HOOK_DISABLE` (case-insensitive on win32, exact elsewhere). Dropped
-* because no child can receive them: an undefined value, a NUL, a name that is empty or holds `=`. On win32 the first spelling
-* of two keys that differ only in case wins, because node-pty builds the environment block from the keys and would pass both.
-* Everything else passes through. The input is not changed.
+* `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `MCS_HOOK_DISABLE` and the identity of the parent terminal (`WT_SESSION`, `TMUX`
+* and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere. Set: the terminal variables,
+* `CAW_ENV=1`, and `CAW_TERMINAL` when `terminalName` is a session name. Dropped because no child can receive them: an undefined
+* value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins, because
+* node-pty builds the environment block from the keys and would pass both. Everything else passes through. The input is not
+* changed.
 */
 function buildTerminalEnv(source, o) {
+	const marker = [["CAW_ENV", "1"]];
+	if (o.terminalName !== void 0 && TERMINAL_NAME_RE.test(o.terminalName)) marker.push(["CAW_TERMINAL", o.terminalName]);
 	return buildEnv(source, {
 		...o,
 		extraStripped: TERMINAL_ONLY_STRIPPED,
-		fixed: FIXED
+		fixed: [...FIXED, ...marker]
 	});
 }
 /**
 * The environment of a window of the person's own terminal (CAW-145, ADR 0136): the same strip of the Claude markers as the
 * terminal (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, `MCS_HOOK_DISABLE`, unless named in `keep`), but the colour
 * variables stay as the person set them and `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set (the terminal of the person sets
-* its own). Everything else, `PATH` first, passes through. `NoDefaultCurrentDirectoryInExePath` is set like in the terminal.
+* its own). Everything else, `PATH` first, passes through. `NoDefaultCurrentDirectoryInExePath` is set like in the terminal. An
+* inherited session marker is removed: the window is not a terminal of the app.
 */
 function buildNativeEnv(source, o) {
 	return buildEnv(source, {
@@ -49589,8 +50854,9 @@ function buildNativeEnv(source, o) {
 		fixed: [NO_DEFAULT_CWD]
 	});
 }
-var foldsCase, STRIPPED_PREFIX, STRIPPED_NAMES, TERMINAL_ONLY_STRIPPED, NO_DEFAULT_CWD, FIXED;
+var foldsCase, STRIPPED_PREFIX, STRIPPED_NAMES, TERMINAL_ONLY_STRIPPED, MARKERS, NO_DEFAULT_CWD, FIXED;
 var init_env = __esmMin((() => {
+	init_src$1();
 	init_limits();
 	foldsCase = (platform) => platform === "win32";
 	STRIPPED_PREFIX = "CLAUDE_CODE_";
@@ -49599,7 +50865,20 @@ var init_env = __esmMin((() => {
 		"CLAUDE_SESSION_ID",
 		"MCS_HOOK_DISABLE"
 	]);
-	TERMINAL_ONLY_STRIPPED = /* @__PURE__ */ new Set(["NO_COLOR", "FORCE_COLOR"]);
+	TERMINAL_ONLY_STRIPPED = /* @__PURE__ */ new Set([
+		"NO_COLOR",
+		"FORCE_COLOR",
+		"WT_SESSION",
+		"WT_PROFILE_ID",
+		"ITERM_SESSION_ID",
+		"TERM_SESSION_ID",
+		"KITTY_WINDOW_ID",
+		"WEZTERM_PANE",
+		"TMUX",
+		"TMUX_PANE",
+		"TERM_PROGRAM_VERSION"
+	]);
+	MARKERS = ["CAW_ENV", "CAW_TERMINAL"];
 	NO_DEFAULT_CWD = ["NoDefaultCurrentDirectoryInExePath", "1"];
 	FIXED = [
 		["TERM", "xterm-256color"],
@@ -49904,6 +51183,267 @@ var init_names = __esmMin((() => {
 }));
 
 //#endregion
+//#region packages/engine/src/terminal/registry.ts
+function registryFileName(owner) {
+	return `${String(owner.pid)}-${String(owner.startedAtMs)}.json`;
+}
+function errnoCode$2(error) {
+	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
+}
+/** The record of a file whose name and content agree, or null. */
+function parseRecord(bytes, match) {
+	let json;
+	try {
+		json = JSON.parse(bytes.toString("utf8"));
+	} catch {
+		return null;
+	}
+	const parsed = RegistryFileSchema.safeParse(json);
+	if (!parsed.success) return null;
+	const { owner } = parsed.data;
+	if (String(owner.pid) !== match[1] || String(owner.startedAtMs) !== match[2]) return null;
+	return parsed.data;
+}
+/**
+* Builds the registry of one owner process. `add` and `remove` are synchronous and cheap: the file is rewritten by one writer
+* at a time, changes made meanwhile are coalesced, and a failed write is logged by its code and retried at the next change.
+* The file exists only while there is a child, so it outlives `close()` when one was never removed. `sweep()` never throws.
+*/
+function createChildRegistry(options) {
+	const deps = {
+		pidAlive,
+		processStartTimes,
+		killTree: forceKillTree,
+		writeFile: (file, text) => atomicWriteFile(file, text, { mode: 384 }),
+		...options.deps
+	};
+	const dir = path.join(options.mcsHome, REGISTRY_DIR);
+	const ownName = registryFileName(options.owner);
+	const ownFile = path.join(dir, ownName);
+	const children = /* @__PURE__ */ new Map();
+	let closed = false;
+	let dirty = false;
+	let running = null;
+	function warn(error) {
+		try {
+			const code = errnoCode$2(error);
+			options.logger?.warn("terminal.registry", {
+				phase: "write_failed",
+				...code === void 0 ? {} : { code }
+			});
+		} catch {}
+	}
+	async function persist() {
+		if (children.size === 0) {
+			await unlinkWithRetry(ownFile);
+			return;
+		}
+		const file = {
+			schemaVersion: 1,
+			owner: {
+				pid: options.owner.pid,
+				startedAtMs: options.owner.startedAtMs
+			},
+			children: [...children].map(([pid, spawnedAtMs]) => ({
+				pid,
+				spawnedAtMs
+			}))
+		};
+		await mkdir(dir, { recursive: true });
+		await deps.writeFile(ownFile, `${JSON.stringify(file, null, 2)}\n`);
+	}
+	async function drain() {
+		try {
+			while (dirty) {
+				dirty = false;
+				try {
+					await persist();
+				} catch (error) {
+					warn(error);
+				}
+			}
+		} finally {
+			running = null;
+		}
+	}
+	function schedule() {
+		if (closed) return;
+		dirty = true;
+		running ??= drain();
+	}
+	async function flush() {
+		while (running !== null) await running;
+	}
+	function add(pid, spawnedAtMs) {
+		if (closed || !isValidPid(pid) || !Number.isSafeInteger(spawnedAtMs) || spawnedAtMs < 0) return;
+		if (!children.has(pid) && children.size >= 64) return;
+		children.set(pid, spawnedAtMs);
+		schedule();
+	}
+	function remove(pid) {
+		if (closed || !children.delete(pid)) return;
+		schedule();
+	}
+	async function close() {
+		closed = true;
+		dirty = false;
+		await flush();
+		try {
+			await persist();
+		} catch (error) {
+			warn(error);
+		}
+	}
+	async function removeFile(file, killed) {
+		try {
+			await unlinkWithRetry(file);
+			return {
+				kind: "removed",
+				killed
+			};
+		} catch {
+			return {
+				kind: "kept",
+				killed
+			};
+		}
+	}
+	async function startTimesOf(pids) {
+		try {
+			return await deps.processStartTimes(pids);
+		} catch {
+			return null;
+		}
+	}
+	async function sweepFile(file, match) {
+		let bytes;
+		try {
+			bytes = await readSmallFile(file, REGISTRY_FILE_MAX_BYTES);
+		} catch (error) {
+			if (errnoCode$2(error) === "ENOENT") return {
+				kind: "vanished",
+				killed: 0
+			};
+			if (error instanceof SmallFileError && error.code === "E_FILE_TOO_LARGE") return removeFile(file, 0);
+			return {
+				kind: "kept",
+				killed: 0
+			};
+		}
+		const record = parseRecord(bytes, match);
+		if (record === null) return removeFile(file, 0);
+		if (deps.pidAlive(record.owner.pid)) {
+			const times = await startTimesOf([record.owner.pid]);
+			if (times === null) return {
+				kind: "kept",
+				killed: 0
+			};
+			const start = times.get(record.owner.pid);
+			if (start !== void 0 && Math.abs(start - record.owner.startedAtMs) <= 5e3) return {
+				kind: "kept",
+				killed: 0
+			};
+		}
+		const living = record.children.filter((child) => deps.pidAlive(child.pid));
+		if (living.length === 0) return removeFile(file, 0);
+		const times = await startTimesOf(living.map((child) => child.pid));
+		if (times === null) return {
+			kind: "kept",
+			killed: 0
+		};
+		let killed = 0;
+		let failed = false;
+		for (const child of living) {
+			const created = times.get(child.pid);
+			if (created === void 0) continue;
+			if (created < child.spawnedAtMs - 1e4 || created > child.spawnedAtMs + 2e3) continue;
+			try {
+				await deps.killTree(child.pid);
+				killed += 1;
+			} catch {
+				failed = true;
+			}
+		}
+		return failed ? {
+			kind: "kept",
+			killed
+		} : removeFile(file, killed);
+	}
+	async function sweep() {
+		let files = 0;
+		let killed = 0;
+		let skipped = 0;
+		try {
+			let names;
+			try {
+				names = await readdir(dir);
+			} catch {
+				return {
+					files,
+					killed,
+					skipped
+				};
+			}
+			for (const name of names.sort()) {
+				const match = FILE_NAME_RE.exec(name);
+				if (match === null || name === ownName) continue;
+				let outcome;
+				try {
+					outcome = await sweepFile(path.join(dir, name), match);
+				} catch {
+					outcome = {
+						kind: "kept",
+						killed: 0
+					};
+				}
+				if (outcome.kind === "vanished") continue;
+				files += 1;
+				killed += outcome.killed;
+				if (outcome.kind === "kept") skipped += 1;
+			}
+		} catch {}
+		return {
+			files,
+			killed,
+			skipped
+		};
+	}
+	return {
+		add,
+		remove,
+		close,
+		sweep,
+		flush
+	};
+}
+var REGISTRY_DIR, REGISTRY_FILE_MAX_BYTES, REGISTRY_MAX_CHILDREN, SPAWN_WINDOW_BEFORE_MS, SPAWN_WINDOW_AFTER_MS, OWNER_START_TOLERANCE_MS, PidSchema, TimeSchema, RegistryFileSchema, FILE_NAME_RE;
+var init_registry = __esmMin((() => {
+	init_zod();
+	init_fsx();
+	init_process();
+	REGISTRY_DIR = "terminals";
+	REGISTRY_FILE_MAX_BYTES = 65536;
+	REGISTRY_MAX_CHILDREN = 64;
+	SPAWN_WINDOW_BEFORE_MS = 1e4;
+	SPAWN_WINDOW_AFTER_MS = 2e3;
+	OWNER_START_TOLERANCE_MS = 5e3;
+	PidSchema = number$1().int().refine(isValidPid);
+	TimeSchema = number$1().int().min(0).max(Number.MAX_SAFE_INTEGER);
+	RegistryFileSchema = strictObject({
+		schemaVersion: literal(1),
+		owner: strictObject({
+			pid: PidSchema,
+			startedAtMs: TimeSchema
+		}),
+		children: array(strictObject({
+			pid: PidSchema,
+			spawnedAtMs: TimeSchema
+		})).max(64)
+	});
+	FILE_NAME_RE = /^([1-9][0-9]{0,9})-([0-9]{1,16})\.json$/;
+}));
+
+//#endregion
 //#region packages/engine/src/terminal/replay.ts
 function isContinuationByte(byte) {
 	return byte !== void 0 && (byte & 192) === 128;
@@ -49916,7 +51456,7 @@ function isContinuationByte(byte) {
 function prepareReplay(snapshot, trimmed) {
 	let bytes = snapshot;
 	if (trimmed) {
-		const lineFeed = bytes.subarray(0, LINE_SEARCH_BYTES).indexOf(LF$7);
+		const lineFeed = bytes.subarray(0, LINE_SEARCH_BYTES).indexOf(LF$6);
 		if (lineFeed !== -1) bytes = bytes.subarray(lineFeed + 1);
 		bytes = Buffer.concat([SGR_RESET, stripTerminalQueries(bytes)]);
 		return bytes;
@@ -50094,12 +51634,12 @@ function* replayFrames(bytes, maxFrame = REPLAY_FRAME_BYTES) {
 	const size = Math.min(maxFrame, REPLAY_FRAME_BYTES);
 	for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
 }
-var ESC$1, BEL, LF$7, LEFT_BRACKET, RIGHT_BRACKET, BACKSLASH, UPPER_P, MAX_CONTINUATION_BYTES, LINE_SEARCH_BYTES, SGR_RESET, ReplayBuffer, MARKER_MIN, MARKER_MAX, QUESTION, GREATER, EQUALS, DOLLAR, LOWER_Q, DIGIT_ZERO, DIGIT_NINE, SEMICOLON, COLON, WINDOW_REPORTS, OSC_QUERY_NUMBERS;
+var ESC$1, BEL, LF$6, LEFT_BRACKET, RIGHT_BRACKET, BACKSLASH, UPPER_P, MAX_CONTINUATION_BYTES, LINE_SEARCH_BYTES, SGR_RESET, ReplayBuffer, MARKER_MIN, MARKER_MAX, QUESTION, GREATER, EQUALS, DOLLAR, LOWER_Q, DIGIT_ZERO, DIGIT_NINE, SEMICOLON, COLON, WINDOW_REPORTS, OSC_QUERY_NUMBERS;
 var init_replay = __esmMin((() => {
 	init_limits();
 	ESC$1 = 27;
 	BEL = 7;
-	LF$7 = 10;
+	LF$6 = 10;
 	LEFT_BRACKET = 91;
 	RIGHT_BRACKET = 93;
 	BACKSLASH = 92;
@@ -50562,6 +52102,30 @@ function compareSessions(a, b) {
 	if (a.name === b.name) return 0;
 	return a.name < b.name ? -1 : 1;
 }
+/**
+* The spawn time written to the child registry. The sweep takes a child that was created up to `SPAWN_WINDOW_BEFORE_MS` before
+* that time, and the first output or the failure of a start may come later than that after the spawn.
+*/
+function recordedSpawnTime(spawnedAtMs, now) {
+	return Math.min(now, spawnedAtMs + SPAWN_WINDOW_BEFORE_MS);
+}
+/** Listens for the exit from the spawn on: a failed start must know whether its child has already ended. */
+function watchChild(pty, spawnedAtMs) {
+	let exited = false;
+	let resolve = () => void 0;
+	return {
+		pty,
+		spawnedAtMs,
+		exited: () => exited,
+		exit: new Promise((done) => {
+			resolve = done;
+		}),
+		unwatch: pty.onExit(() => {
+			exited = true;
+			resolve();
+		})
+	};
+}
 /** Resolves when `work` settles or after `ms`, whichever comes first; the timer never outlives the call. */
 function settleWithin(work, ms) {
 	return new Promise((resolve) => {
@@ -50583,7 +52147,9 @@ function createTerminalService(deps) {
 	const names = new NameAllocator();
 	const live = /* @__PURE__ */ new Map();
 	const starting = /* @__PURE__ */ new Map();
-	/** Sessions that ended as `lost` while their process was still alive: they stay counted until it is gone. */
+	/** The children of failed starts that are not known to be gone, each with the work that ends it. */
+	const abandoned = /* @__PURE__ */ new Map();
+	/** Processes that could not be ended (of a session that ended as `lost`, or of a failed start): counted until they are gone. */
 	const lost = /* @__PURE__ */ new Map();
 	/** Consecutive failed probes per live session. */
 	const misses = /* @__PURE__ */ new Map();
@@ -50672,7 +52238,7 @@ function createTerminalService(deps) {
 		emitEnded(info, exit);
 		stopWatchdogWhenIdle();
 	}
-	function register(name, cwd, pty, size) {
+	function register(name, cwd, pty, size, spawnedAtMs) {
 		const startedAt = clock.now();
 		const session = new Session({
 			name,
@@ -50696,7 +52262,7 @@ function createTerminalService(deps) {
 		});
 		live.set(name, session);
 		starting.delete(name);
-		deps.registry?.add(pty.pid, startedAt);
+		deps.registry?.add(pty.pid, recordedSpawnTime(spawnedAtMs, startedAt));
 		ensureWatchdog();
 		const info = session.info();
 		emitSession("created", info);
@@ -50728,6 +52294,52 @@ function createTerminalService(deps) {
 			entry.abort = null;
 		}
 	}
+	/**
+	* Ends the child of a failed start and records it while it may run. `pty.kill()` alone is not enough: on Windows node-pty
+	* holds it back until the child has printed something. So a child that reports no exit within `killTimeoutMs` gets the tree
+	* kill, and one that survives that as well is counted and recorded like a lost session.
+	*/
+	async function reap(name, child) {
+		let recorded = 0;
+		const record = () => {
+			const pid = child.pty.spawnedPid;
+			if (recorded !== 0 || pid <= 0) return;
+			recorded = pid;
+			deps.registry?.add(pid, recordedSpawnTime(child.spawnedAtMs, clock.now()));
+		};
+		record();
+		await settleWithin(child.exit, config.killTimeoutMs);
+		if (!child.exited()) {
+			record();
+			if (recorded !== 0 && deps.pidAlive(recorded)) {
+				logger.warn("terminal.kill", {
+					pid: recorded,
+					phase: "escalate"
+				});
+				try {
+					deps.killTree(recorded).catch(() => void 0);
+				} catch {}
+				await settleWithin(child.exit, KILL_TREE_WAIT_MS);
+			}
+		}
+		if (recorded === 0) return;
+		if (!child.exited() && deps.pidAlive(recorded)) {
+			lost.set(name, recorded);
+			logger.error("terminal.kill", {
+				pid: recorded,
+				phase: "lost"
+			});
+			if (shutdownPromise === null) ensureWatchdog();
+		} else deps.registry?.remove(recorded);
+	}
+	function abandon(name, child) {
+		killQuietly(child.pty);
+		if (child.exited()) return;
+		const done = () => {
+			abandoned.delete(child);
+		};
+		abandoned.set(child, reap(name, child).then(done, done));
+	}
 	function logSpawnFailure(error) {
 		if (error.code !== "SHUTTING_DOWN") logger.warn("terminal.spawn_failed", { code: error.code });
 	}
@@ -50754,20 +52366,22 @@ function createTerminalService(deps) {
 			...req.resume === void 0 ? {} : { resume: req.resume },
 			...req.fork === void 0 ? {} : { fork: req.fork }
 		});
-		const childEnv = buildTerminalEnv(env, {
-			keep: config.envKeep,
-			platform
-		});
 		const size = clampSessionSize(req.cols !== void 0 && Number.isFinite(req.cols) ? req.cols : 120, req.rows !== void 0 && Number.isFinite(req.rows) ? req.rows : 30) ?? {
 			cols: 120,
 			rows: 30
 		};
 		const name = names.next(sessionBase(folder));
+		const childEnv = buildTerminalEnv(env, {
+			keep: config.envKeep,
+			platform,
+			terminalName: name
+		});
 		const entry = {
-			pty: null,
+			child: null,
 			abort: null
 		};
 		starting.set(name, entry);
+		const spawnedAtMs = clock.now();
 		let pty;
 		try {
 			pty = deps.backend.spawn(launch.file, launch.args, folder, size.cols, size.rows, childEnv);
@@ -50777,18 +52391,20 @@ function createTerminalService(deps) {
 			logSpawnFailure(failure);
 			throw failure;
 		}
-		entry.pty = pty;
+		const child = watchChild(pty, spawnedAtMs);
+		entry.child = child;
 		try {
 			await awaitStart(entry, pty);
 			if (isDraining()) throw new TerminalError("SHUTTING_DOWN");
 		} catch (error) {
-			killQuietly(pty);
 			starting.delete(name);
+			abandon(name, child);
 			const failure = startFailure(error);
 			logSpawnFailure(failure);
 			throw failure;
 		}
-		return register(name, folder, pty, size);
+		child.unwatch();
+		return register(name, folder, pty, size, spawnedAtMs);
 	}
 	function create(req) {
 		const attempt = start(req);
@@ -50890,7 +52506,8 @@ function createTerminalService(deps) {
 		stopWatchdog();
 		for (const entry of starting.values()) entry.abort?.();
 		await settleWithin(Promise.allSettled([...inflight]), config.startTimeoutMs);
-		await settleWithin(killEverything("shutdown"), config.killTimeoutMs + SHUTDOWN_GRACE_MS);
+		await settleWithin(Promise.all([killEverything("shutdown"), ...abandoned.values()]), config.killTimeoutMs + SHUTDOWN_GRACE_MS);
+		pruneLost();
 		try {
 			await deps.registry?.close();
 		} catch {}
@@ -50905,7 +52522,9 @@ function createTerminalService(deps) {
 		const roots = [];
 		for (const [name, session] of live) if (!deadByWatchdog.has(name)) roots.push(session.info().pid);
 		for (const pid of lost.values()) if (deps.pidAlive(pid)) roots.push(pid);
-		for (const entry of starting.values()) if (entry.pty !== null) roots.push(entry.pty.pid);
+		const children = [...abandoned.keys()];
+		for (const entry of starting.values()) if (entry.child !== null) children.push(entry.child);
+		for (const child of children) if (!child.exited()) roots.push(child.pty.spawnedPid);
 		for (const pid of roots) {
 			if (pid <= 0) continue;
 			try {
@@ -50943,6 +52562,7 @@ var init_manager = __esmMin((() => {
 	init_folder();
 	init_limits();
 	init_names();
+	init_registry();
 	init_session();
 	CLAUDE_PIDS_TTL_MS = 5e3;
 	WATCHDOG_MISSES = 2;
@@ -51211,6 +52831,11 @@ var init_node_pty_backend = __esmMin((() => {
 		get pid() {
 			return this.#pid;
 		}
+		/** node-pty knows the pid once the console is connected, which is before the first output (and may be without one). */
+		get spawnedPid() {
+			const pid = this.#term.pid;
+			return Number.isInteger(pid) && pid > 0 ? pid : this.#pid;
+		}
 		onData(listener) {
 			this.#dataListeners.add(listener);
 			if (this.#held.length > 0) {
@@ -51356,267 +52981,6 @@ var init_node_pty_backend = __esmMin((() => {
 }));
 
 //#endregion
-//#region packages/engine/src/terminal/registry.ts
-function registryFileName(owner) {
-	return `${String(owner.pid)}-${String(owner.startedAtMs)}.json`;
-}
-function errnoCode$2(error) {
-	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
-}
-/** The record of a file whose name and content agree, or null. */
-function parseRecord(bytes, match) {
-	let json;
-	try {
-		json = JSON.parse(bytes.toString("utf8"));
-	} catch {
-		return null;
-	}
-	const parsed = RegistryFileSchema.safeParse(json);
-	if (!parsed.success) return null;
-	const { owner } = parsed.data;
-	if (String(owner.pid) !== match[1] || String(owner.startedAtMs) !== match[2]) return null;
-	return parsed.data;
-}
-/**
-* Builds the registry of one owner process. `add` and `remove` are synchronous and cheap: the file is rewritten by one writer
-* at a time, changes made meanwhile are coalesced, and a failed write is logged by its code and retried at the next change.
-* The file exists only while there is a child. `sweep()` never throws.
-*/
-function createChildRegistry(options) {
-	const deps = {
-		pidAlive,
-		processStartTimes,
-		killTree: forceKillTree,
-		writeFile: (file, text) => atomicWriteFile(file, text, { mode: 384 }),
-		...options.deps
-	};
-	const dir = path.join(options.mcsHome, REGISTRY_DIR);
-	const ownName = registryFileName(options.owner);
-	const ownFile = path.join(dir, ownName);
-	const children = /* @__PURE__ */ new Map();
-	let closed = false;
-	let dirty = false;
-	let running = null;
-	function warn(error) {
-		try {
-			const code = errnoCode$2(error);
-			options.logger?.warn("terminal.registry", {
-				phase: "write_failed",
-				...code === void 0 ? {} : { code }
-			});
-		} catch {}
-	}
-	async function persist() {
-		if (children.size === 0) {
-			await unlinkWithRetry(ownFile);
-			return;
-		}
-		const file = {
-			schemaVersion: 1,
-			owner: {
-				pid: options.owner.pid,
-				startedAtMs: options.owner.startedAtMs
-			},
-			children: [...children].map(([pid, spawnedAtMs]) => ({
-				pid,
-				spawnedAtMs
-			}))
-		};
-		await mkdir(dir, { recursive: true });
-		await deps.writeFile(ownFile, `${JSON.stringify(file, null, 2)}\n`);
-	}
-	async function drain() {
-		try {
-			while (dirty) {
-				dirty = false;
-				try {
-					await persist();
-				} catch (error) {
-					warn(error);
-				}
-			}
-		} finally {
-			running = null;
-		}
-	}
-	function schedule() {
-		if (closed) return;
-		dirty = true;
-		running ??= drain();
-	}
-	async function flush() {
-		while (running !== null) await running;
-	}
-	function add(pid, spawnedAtMs) {
-		if (closed || !isValidPid(pid) || !Number.isSafeInteger(spawnedAtMs) || spawnedAtMs < 0) return;
-		if (!children.has(pid) && children.size >= 64) return;
-		children.set(pid, spawnedAtMs);
-		schedule();
-	}
-	function remove(pid) {
-		if (closed || !children.delete(pid)) return;
-		schedule();
-	}
-	async function close() {
-		closed = true;
-		dirty = false;
-		await flush();
-		try {
-			await unlinkWithRetry(ownFile);
-		} catch (error) {
-			warn(error);
-		}
-	}
-	async function removeFile(file, killed) {
-		try {
-			await unlinkWithRetry(file);
-			return {
-				kind: "removed",
-				killed
-			};
-		} catch {
-			return {
-				kind: "kept",
-				killed
-			};
-		}
-	}
-	async function startTimesOf(pids) {
-		try {
-			return await deps.processStartTimes(pids);
-		} catch {
-			return null;
-		}
-	}
-	async function sweepFile(file, match) {
-		let bytes;
-		try {
-			bytes = await readSmallFile(file, REGISTRY_FILE_MAX_BYTES);
-		} catch (error) {
-			if (errnoCode$2(error) === "ENOENT") return {
-				kind: "vanished",
-				killed: 0
-			};
-			if (error instanceof SmallFileError && error.code === "E_FILE_TOO_LARGE") return removeFile(file, 0);
-			return {
-				kind: "kept",
-				killed: 0
-			};
-		}
-		const record = parseRecord(bytes, match);
-		if (record === null) return removeFile(file, 0);
-		if (deps.pidAlive(record.owner.pid)) {
-			const times = await startTimesOf([record.owner.pid]);
-			if (times === null) return {
-				kind: "kept",
-				killed: 0
-			};
-			const start = times.get(record.owner.pid);
-			if (start !== void 0 && Math.abs(start - record.owner.startedAtMs) <= 5e3) return {
-				kind: "kept",
-				killed: 0
-			};
-		}
-		const living = record.children.filter((child) => deps.pidAlive(child.pid));
-		if (living.length === 0) return removeFile(file, 0);
-		const times = await startTimesOf(living.map((child) => child.pid));
-		if (times === null) return {
-			kind: "kept",
-			killed: 0
-		};
-		let killed = 0;
-		let failed = false;
-		for (const child of living) {
-			const created = times.get(child.pid);
-			if (created === void 0) continue;
-			if (created < child.spawnedAtMs - 1e4 || created > child.spawnedAtMs + 2e3) continue;
-			try {
-				await deps.killTree(child.pid);
-				killed += 1;
-			} catch {
-				failed = true;
-			}
-		}
-		return failed ? {
-			kind: "kept",
-			killed
-		} : removeFile(file, killed);
-	}
-	async function sweep() {
-		let files = 0;
-		let killed = 0;
-		let skipped = 0;
-		try {
-			let names;
-			try {
-				names = await readdir(dir);
-			} catch {
-				return {
-					files,
-					killed,
-					skipped
-				};
-			}
-			for (const name of names.sort()) {
-				const match = FILE_NAME_RE.exec(name);
-				if (match === null || name === ownName) continue;
-				let outcome;
-				try {
-					outcome = await sweepFile(path.join(dir, name), match);
-				} catch {
-					outcome = {
-						kind: "kept",
-						killed: 0
-					};
-				}
-				if (outcome.kind === "vanished") continue;
-				files += 1;
-				killed += outcome.killed;
-				if (outcome.kind === "kept") skipped += 1;
-			}
-		} catch {}
-		return {
-			files,
-			killed,
-			skipped
-		};
-	}
-	return {
-		add,
-		remove,
-		close,
-		sweep,
-		flush
-	};
-}
-var REGISTRY_DIR, REGISTRY_FILE_MAX_BYTES, REGISTRY_MAX_CHILDREN, SPAWN_WINDOW_BEFORE_MS, SPAWN_WINDOW_AFTER_MS, OWNER_START_TOLERANCE_MS, PidSchema, TimeSchema, RegistryFileSchema, FILE_NAME_RE;
-var init_registry = __esmMin((() => {
-	init_zod();
-	init_fsx();
-	init_process();
-	REGISTRY_DIR = "terminals";
-	REGISTRY_FILE_MAX_BYTES = 65536;
-	REGISTRY_MAX_CHILDREN = 64;
-	SPAWN_WINDOW_BEFORE_MS = 1e4;
-	SPAWN_WINDOW_AFTER_MS = 2e3;
-	OWNER_START_TOLERANCE_MS = 5e3;
-	PidSchema = number$1().int().refine(isValidPid);
-	TimeSchema = number$1().int().min(0).max(Number.MAX_SAFE_INTEGER);
-	RegistryFileSchema = strictObject({
-		schemaVersion: literal(1),
-		owner: strictObject({
-			pid: PidSchema,
-			startedAtMs: TimeSchema
-		}),
-		children: array(strictObject({
-			pid: PidSchema,
-			spawnedAtMs: TimeSchema
-		})).max(64)
-	});
-	FILE_NAME_RE = /^([1-9][0-9]{0,9})-([0-9]{1,16})\.json$/;
-}));
-
-//#endregion
 //#region packages/engine/src/terminal/default.ts
 function statOf(target) {
 	try {
@@ -51749,8 +53113,8 @@ function withFakeTerminals(census, env = process.env) {
 	return {
 		count: () => census.count() + n,
 		sessions: (limit) => [...fakes, ...census.sessions(limit)].slice(0, Math.max(0, limit)),
-		beginDrain: () => {
-			census.beginDrain();
+		beginDrain: (info) => {
+			census.beginDrain(info);
 		}
 	};
 }
@@ -51848,9 +53212,12 @@ function isoOf(ms) {
 function createTerminalHost(deps) {
 	const { service, linker, picker, clock } = deps;
 	const native = deps.native ?? null;
+	const restore = deps.restore ?? null;
 	/** The viewers of each live session, for the size changes. */
 	const attached = /* @__PURE__ */ new Map();
 	const listeners = /* @__PURE__ */ new Set();
+	/** The resumes (not the copies) under way, by session id: the reason another call for that session is refused for. */
+	const underWay = /* @__PURE__ */ new Map();
 	let closed = false;
 	function notify() {
 		for (const listener of [...listeners]) try {
@@ -51987,6 +53354,25 @@ function createTerminalHost(deps) {
 			}], { cause: error });
 		}
 	}
+	/**
+	* Runs a resume or a copy unless a resume of the same session is under way: that one is not in the linker or the registry yet, so
+	* the plan would allow a second writer on one transcript. As in the plan, a copy is refused beside a terminal of this app and
+	* allowed beside another program. The check and the entry come before the first await, so that of two calls one passes.
+	*/
+	async function oneResumeAtATime(sessionId, fork, holder, run) {
+		const held = underWay.get(sessionId);
+		if (held !== void 0 && !(fork && held === "live_elsewhere")) throw new TerminalApiError("resume_unavailable", [{
+			path: "sessionId",
+			issue: held
+		}]);
+		if (fork) return run();
+		underWay.set(sessionId, holder);
+		try {
+			return await run();
+		} finally {
+			underWay.delete(sessionId);
+		}
+	}
 	return {
 		capabilities: () => {
 			const status = service.status();
@@ -51998,25 +53384,29 @@ function createTerminalHost(deps) {
 		},
 		sessions,
 		picker,
-		resume: async ({ sessionId, fork }) => {
+		resume: ({ sessionId, fork }) => oneResumeAtATime(sessionId, fork, "live_in_terminal", async () => {
 			const plan = await planOf(sessionId, fork);
-			return createTracked({
+			const row = await createTracked({
 				folder: plan.folderPath,
 				resume: plan.sessionId,
 				...fork ? { fork: true } : {}
 			});
-		},
+			if (!fork) restore?.adopt(row.name, plan.sessionId);
+			return row;
+		}),
 		openNative: async ({ sessionId, fork }) => {
 			if (native?.capabilities().available !== true) throw new TerminalApiError("terminal_unavailable");
-			const plan = await planOf(sessionId, fork);
-			return {
-				via: await native.open({
-					folder: plan.folderPath,
-					sessionId: plan.sessionId,
+			return oneResumeAtATime(sessionId, fork, "live_elsewhere", async () => {
+				const plan = await planOf(sessionId, fork);
+				return {
+					via: await native.open({
+						folder: plan.folderPath,
+						sessionId: plan.sessionId,
+						fork
+					}),
 					fork
-				}),
-				fork
-			};
+				};
+			});
 		},
 		census: {
 			count: () => service.liveCount(),
@@ -52024,10 +53414,12 @@ function createTerminalHost(deps) {
 				name: info.name,
 				startedAt: isoOf(info.startedAt)
 			})),
-			beginDrain: () => {
+			beginDrain: (info) => {
+				restore?.freeze(info);
 				service.beginDrain();
 			}
 		},
+		restore,
 		close: () => {
 			if (closed) return;
 			closed = true;
@@ -52279,10 +53671,12 @@ function createNativeTerminal(deps) {
 			programArgs = launch.args;
 		} else {
 			if (!isCmdSafeArg(resolved.path)) throw new TerminalError("ARGS_UNSAFE");
+			if (CMD_DELIMITER.test(resolved.path) && !resolved.path.includes(" ")) throw new TerminalError("ARGS_UNSAFE");
 			program = launch.file;
 			programArgs = [
 				"/d",
 				"/k",
+				"call",
 				resolved.path,
 				...allArgs
 			];
@@ -52349,7 +53743,7 @@ function createRealNativeTerminal(o) {
 		logger: o.logger
 	});
 }
-var WT_PREFIX, WT_SEPARATOR, WT_CACHE_MS, NATIVE_SPAWN_TIMEOUT_MS, NATIVE_MIN_GAP_MS, NATIVE_PER_MINUTE, MINUTE_MS$1, realNativeFs, DRIVE_ABSOLUTE;
+var WT_PREFIX, WT_SEPARATOR, WT_CACHE_MS, NATIVE_SPAWN_TIMEOUT_MS, NATIVE_MIN_GAP_MS, NATIVE_PER_MINUTE, MINUTE_MS$1, realNativeFs, CMD_DELIMITER, DRIVE_ABSOLUTE;
 var init_native_terminal = __esmMin((() => {
 	init_exec();
 	init_command();
@@ -52376,7 +53770,706 @@ var init_native_terminal = __esmMin((() => {
 			}
 		}
 	};
+	CMD_DELIMITER = /[=,]/u;
 	DRIVE_ABSOLUTE = /^[A-Za-z]:[\\/]/u;
+}));
+
+//#endregion
+//#region packages/engine/src/terminal/restore-store.ts
+/** The restore file of an instance folder. */
+function restoreFileOf(instanceDir) {
+	return path.join(instanceDir, "data", "terminal-restore.json");
+}
+/** Twelve lower case hex characters: a run id, and the tail of an entry id. */
+function newRestoreId() {
+	return randomBytes(6).toString("hex");
+}
+function emptySnapshot(state) {
+	return {
+		state,
+		running: false,
+		runId: null,
+		lastRun: null,
+		entries: [],
+		updatedAtMs: null,
+		dropped: 0
+	};
+}
+function isPlain(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function timeOf(value) {
+	if (typeof value !== "string") return null;
+	const parsed = Date.parse(value);
+	return Number.isFinite(parsed) && parsed >= 0 && parsed <= TIME_MAX_MS ? parsed : null;
+}
+function entryOf$1(value, win32) {
+	if (!isPlain(value)) return null;
+	const { id, sessionId, path: folder } = value;
+	if (typeof id !== "string" || !RESTORE_ENTRY_ID_RE.test(id)) return null;
+	if (typeof sessionId !== "string" || !SID_RE.test(sessionId)) return null;
+	if (typeof folder !== "string" || folder.length > PATH_MAX) return null;
+	const normalized = windowsFolderPath(folder, win32);
+	const startedAtMs = timeOf(value["startedAt"]);
+	const lastSeenAtMs = timeOf(value["lastSeenAt"]);
+	if (normalized === null || startedAtMs === null || lastSeenAtMs === null) return null;
+	return {
+		id,
+		sessionId,
+		path: normalized,
+		startedAtMs,
+		lastSeenAtMs
+	};
+}
+function lastRunOf(value) {
+	const parsed = RestoreLastRunSchema.safeParse(value);
+	if (!parsed.success) return null;
+	const { id, endedAt, reason, forced, terminals } = parsed.data;
+	const endedAtMs = timeOf(endedAt);
+	return endedAtMs === null ? null : {
+		id,
+		endedAtMs,
+		reason,
+		forced,
+		terminals
+	};
+}
+/** At most 64 entries, the oldest last-seen dropped first; the order of the list is kept. */
+function capped(entries) {
+	const over = entries.length - 64;
+	if (over <= 0) return entries;
+	const oldest = new Set([...entries].sort((a, b) => a.lastSeenAtMs - b.lastSeenAtMs).slice(0, over));
+	return entries.filter((entry) => !oldest.has(entry));
+}
+function parseState(text, now, win32) {
+	let parsed;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		return DAMAGED;
+	}
+	if (!isPlain(parsed)) return DAMAGED;
+	const version = parsed["schema_version"];
+	if (typeof version === "number" && Number.isInteger(version) && version > 1) return NEWER;
+	const list = parsed["entries"];
+	const running = parsed["running"];
+	if (version !== 1 || !Array.isArray(list) || typeof running !== "boolean") return DAMAGED;
+	const candidates = list;
+	const entries = [];
+	const ids = /* @__PURE__ */ new Set();
+	const sessions = /* @__PURE__ */ new Set();
+	let dropped = 0;
+	for (const candidate of candidates) {
+		const entry = entryOf$1(candidate, win32);
+		if (entry === null || ids.has(entry.id) || sessions.has(entry.sessionId)) {
+			dropped += 1;
+			continue;
+		}
+		ids.add(entry.id);
+		sessions.add(entry.sessionId);
+		if (now - entry.lastSeenAtMs <= TTL_MS) entries.push(entry);
+	}
+	const runId = parsed["runId"];
+	return {
+		snapshot: {
+			state: "ok",
+			running,
+			runId: typeof runId === "string" && RUN_ID_RE.test(runId) ? runId : null,
+			lastRun: lastRunOf(parsed["lastRun"]),
+			entries: capped(entries),
+			updatedAtMs: timeOf(parsed["updatedAt"]),
+			dropped
+		},
+		keepBad: false,
+		unreadable: false
+	};
+}
+async function readState(fs, file, now, win32) {
+	try {
+		const read = await fs.readText(file, RESTORE_READ_MAX_BYTES);
+		switch (read.kind) {
+			case "absent": return ABSENT;
+			case "too_large": return DAMAGED;
+			case "unreadable": return UNREADABLE;
+			case "text": return parseState(read.text, now, win32);
+		}
+	} catch {
+		return UNREADABLE;
+	}
+}
+function bodyOf(snapshot, now) {
+	const { running, runId, lastRun, entries } = snapshot;
+	const body = {
+		schema_version: 1,
+		updatedAt: iso$1(now),
+		running,
+		runId,
+		lastRun: lastRun === null ? null : {
+			id: lastRun.id,
+			endedAt: iso$1(lastRun.endedAtMs),
+			reason: lastRun.reason,
+			forced: lastRun.forced,
+			terminals: lastRun.terminals
+		},
+		entries: entries.map((entry) => ({
+			id: entry.id,
+			sessionId: entry.sessionId,
+			path: entry.path,
+			startedAt: iso$1(entry.startedAtMs),
+			lastSeenAt: iso$1(entry.lastSeenAtMs)
+		}))
+	};
+	return `${JSON.stringify(body, null, 2)}\n`;
+}
+function createRestoreStore(options) {
+	const fs = options.fs ?? nodeUserFoldersFs;
+	const win32 = options.win32 ?? hostPlatform === "win32";
+	const newId = options.newId ?? newRestoreId;
+	const badFile = `${options.file}.bad`;
+	let current = ABSENT.snapshot;
+	let chain = Promise.resolve();
+	/** Between `begin()` and `finish()` the memory is the truth: a later write recreates a file that was lost. */
+	let open = false;
+	/** One change at a time, in call order; a failed change does not stop the next one. */
+	function serialized(job) {
+		const run = chain.then(job, job);
+		chain = run.catch(() => void 0);
+		return run;
+	}
+	/** The file as it is now; refuses to go on when a write would destroy a newer or an unreadable one. */
+	async function writableState() {
+		const loaded = await readState(fs, options.file, options.now(), win32);
+		if (loaded.unreadable || loaded.snapshot.state === "newer_version") throw new RestoreStoreError();
+		return loaded;
+	}
+	async function write(next, keepBad) {
+		const now = options.now();
+		const snapshot = {
+			state: "ok",
+			running: next.running,
+			runId: next.runId,
+			lastRun: next.lastRun,
+			entries: capped(next.entries),
+			updatedAtMs: now,
+			dropped: 0
+		};
+		try {
+			if (keepBad) await fs.keepCopy(options.file, badFile);
+			await fs.writeAtomic(options.file, bodyOf(snapshot, now));
+		} catch (error) {
+			throw new RestoreStoreError(error);
+		}
+		current = snapshot;
+	}
+	return {
+		load: () => serialized(async () => {
+			const { snapshot } = await readState(fs, options.file, options.now(), win32);
+			if (!open) current = snapshot;
+			return snapshot;
+		}),
+		snapshot: () => current,
+		begin: () => serialized(async () => {
+			const loaded = await writableState();
+			const { snapshot } = loaded;
+			const previous = snapshot.running ? {
+				id: snapshot.runId ?? newId(),
+				endedAtMs: snapshot.updatedAtMs ?? options.now(),
+				reason: "unclean",
+				forced: false,
+				terminals: snapshot.entries.length
+			} : snapshot.lastRun;
+			await write({
+				running: true,
+				runId: newId(),
+				lastRun: previous,
+				entries: snapshot.entries
+			}, loaded.keepBad);
+			open = true;
+			return {
+				previous,
+				entries: current.entries
+			};
+		}),
+		replace: (entries) => serialized(async () => {
+			const { keepBad } = await writableState();
+			await write({
+				running: current.running,
+				runId: current.runId,
+				lastRun: current.lastRun,
+				entries
+			}, keepBad);
+		}),
+		finish: (lastRun, entries) => serialized(async () => {
+			const { keepBad } = await writableState();
+			await write({
+				running: false,
+				runId: current.runId,
+				lastRun,
+				entries: entries ?? current.entries
+			}, keepBad);
+			open = false;
+		})
+	};
+}
+/** Read-only, for `caw status` and the doctor: works while the app is down and never writes. */
+async function readRestoreSummary(file, fs = nodeUserFoldersFs, options = {}) {
+	const { snapshot } = await readState(fs, file, (options.now ?? Date.now)(), options.win32 ?? hostPlatform === "win32");
+	return {
+		state: snapshot.state,
+		running: snapshot.running,
+		entries: snapshot.entries.length,
+		lastRun: snapshot.lastRun,
+		runId: snapshot.runId,
+		updatedAtMs: snapshot.updatedAtMs
+	};
+}
+var RESTORE_SCHEMA_VERSION, RESTORE_READ_MAX_BYTES, PATH_MAX, TTL_MS, TIME_MAX_MS, RUN_ID_RE, RestoreStoreError, ABSENT, DAMAGED, UNREADABLE, NEWER, iso$1;
+var init_restore_store = __esmMin((() => {
+	init_src$1();
+	init_protocol$1();
+	init_user_folders();
+	init_host$1();
+	RESTORE_SCHEMA_VERSION = 1;
+	RESTORE_READ_MAX_BYTES = 131072;
+	PATH_MAX = 1024;
+	TTL_MS = 14 * 24 * 60 * 60 * 1e3;
+	TIME_MAX_MS = Date.UTC(9999, 11, 31);
+	RUN_ID_RE = /^[0-9a-f]{12}$/;
+	RestoreStoreError = class extends Error {
+		code = "state_unwritable";
+		constructor(cause) {
+			super("restore store: state_unwritable", cause === void 0 ? void 0 : { cause });
+			this.name = "RestoreStoreError";
+		}
+	};
+	ABSENT = {
+		snapshot: emptySnapshot("absent"),
+		keepBad: false,
+		unreadable: false
+	};
+	DAMAGED = {
+		snapshot: emptySnapshot("corrupt"),
+		keepBad: true,
+		unreadable: false
+	};
+	UNREADABLE = {
+		snapshot: emptySnapshot("corrupt"),
+		keepBad: false,
+		unreadable: true
+	};
+	NEWER = {
+		snapshot: emptySnapshot("newer_version"),
+		keepBad: false,
+		unreadable: false
+	};
+	iso$1 = (ms) => new Date(ms).toISOString();
+}));
+
+//#endregion
+//#region packages/engine/src/terminal/restore-recorder.ts
+function createRestoreRecorder(deps) {
+	const { store, clock, logger } = deps;
+	const newId = deps.newId ?? newRestoreId;
+	const list = /* @__PURE__ */ new Map();
+	const terminals = /* @__PURE__ */ new Map();
+	/** The pending removals of RR6, by entry id. */
+	const graces = /* @__PURE__ */ new Map();
+	const ended = /* @__PURE__ */ new Set();
+	let writeTimer = null;
+	let warnedAt = null;
+	let freezing = null;
+	let disposed = false;
+	const closed = () => freezing !== null || disposed;
+	function warn() {
+		const now = clock.now();
+		if (warnedAt !== null && now - warnedAt < WARN_EVERY_MS) return;
+		warnedAt = now;
+		logger.warn("terminal.restore_write_failed", { code: "state_unwritable" });
+	}
+	/** RR4: the first change of a burst sets the timer; what follows is in the same write. */
+	function changed() {
+		if (writeTimer !== null) return;
+		writeTimer = setTimeout(() => {
+			writeTimer = null;
+			store.replace([...list.values()]).catch(warn);
+		}, 500);
+		writeTimer.unref();
+	}
+	function owned(entryId, except) {
+		for (const terminal of terminals.values()) if (terminal !== except && terminal.entryId === entryId) return true;
+		return false;
+	}
+	function entryOfSession(sessionId) {
+		for (const entry of list.values()) if (entry.sessionId === sessionId) return entry;
+	}
+	/** The entry is in use again, or gone: no grace runs and it is not an ended one. */
+	function release(entryId) {
+		clearTimeout(graces.get(entryId));
+		graces.delete(entryId);
+		ended.delete(entryId);
+	}
+	function remove(entryId) {
+		release(entryId);
+		list.delete(entryId);
+		for (const terminal of terminals.values()) if (terminal.entryId === entryId) terminal.entryId = null;
+		changed();
+	}
+	function put(entry) {
+		list.set(entry.id, entry);
+		changed();
+	}
+	/** RR10. */
+	function cap() {
+		while (list.size > 64) {
+			let oldest;
+			for (const entry of list.values()) if (!owned(entry.id) && (oldest === void 0 || entry.lastSeenAtMs < oldest.lastSeenAtMs)) oldest = entry;
+			const gone = oldest ?? list.values().next().value;
+			if (gone === void 0) return;
+			remove(gone.id);
+		}
+	}
+	/** RR3. */
+	function touch(terminal) {
+		const entry = terminal.entryId === null ? void 0 : list.get(terminal.entryId);
+		const now = clock.now();
+		if (entry !== void 0 && now - entry.lastSeenAtMs >= 6e4) put({
+			...entry,
+			lastSeenAtMs: now
+		});
+	}
+	/** RR1 and RR2. */
+	function record(terminal, sessionId) {
+		const own = terminal.entryId === null ? void 0 : list.get(terminal.entryId);
+		if (own?.sessionId === sessionId) {
+			touch(terminal);
+			return;
+		}
+		const now = clock.now();
+		const other = entryOfSession(sessionId);
+		if (own !== void 0 && !owned(own.id, terminal)) {
+			if (other !== void 0 && owned(other.id)) {
+				remove(own.id);
+				terminal.entryId = other.id;
+				return;
+			}
+			if (other !== void 0) remove(other.id);
+			put({
+				...own,
+				sessionId,
+				lastSeenAtMs: now
+			});
+			return;
+		}
+		if (other !== void 0) {
+			terminal.entryId = other.id;
+			release(other.id);
+			put({
+				...other,
+				path: terminal.cwd,
+				lastSeenAtMs: now
+			});
+			return;
+		}
+		const id = `r_${newId()}`;
+		terminal.entryId = id;
+		put({
+			id,
+			sessionId,
+			path: terminal.cwd,
+			startedAtMs: terminal.startedAtMs,
+			lastSeenAtMs: now
+		});
+		cap();
+	}
+	/** RR5 to RR8, once the terminal is no longer a live one. */
+	function onEnded(entry, exit) {
+		const { id } = entry;
+		switch (exit.reason) {
+			case "shutdown": return;
+			case "killed":
+				remove(id);
+				return;
+			case "exited":
+			case "lost": {
+				put({
+					...entry,
+					lastSeenAtMs: clock.now()
+				});
+				if (exit.reason !== "exited" || exit.code !== 0) {
+					ended.add(id);
+					return;
+				}
+				release(id);
+				const grace = setTimeout(() => {
+					graces.delete(id);
+					if (!owned(id)) remove(id);
+				}, RESTORE_EXIT_GRACE_MS);
+				grace.unref();
+				graces.set(id, grace);
+			}
+		}
+	}
+	function clearTimers() {
+		if (writeTimer !== null) clearTimeout(writeTimer);
+		writeTimer = null;
+		for (const grace of graces.values()) clearTimeout(grace);
+		graces.clear();
+	}
+	return {
+		seed(entries) {
+			for (const entry of entries) if (!list.has(entry.id) && entryOfSession(entry.sessionId) === void 0) list.set(entry.id, entry);
+		},
+		entries: () => [...list.values()],
+		onTerminalChange(change) {
+			if (closed()) return;
+			const { name, cwd, startedAt } = change.session;
+			if (change.type !== "ended") {
+				if (!terminals.has(name)) terminals.set(name, {
+					cwd,
+					startedAtMs: startedAt,
+					entryId: null
+				});
+				return;
+			}
+			const entryId = terminals.get(name)?.entryId ?? null;
+			terminals.delete(name);
+			const entry = entryId === null ? void 0 : list.get(entryId);
+			if (entry !== void 0 && !owned(entry.id)) onEnded(entry, change.exit);
+		},
+		onLinkChange(name, link) {
+			const terminal = terminals.get(name);
+			if (closed() || terminal === void 0) return;
+			const { status, sessionId, transcript } = link;
+			if (status === "linked" && transcript === "tracked" && sessionId !== null && SID_RE.test(sessionId)) record(terminal, sessionId);
+			else touch(terminal);
+		},
+		adopt(terminalName, sessionId) {
+			const terminal = terminals.get(terminalName);
+			const entry = entryOfSession(sessionId);
+			if (closed() || terminal === void 0 || entry === void 0 || terminal.entryId === entry.id) return;
+			if (terminal.entryId !== null) {
+				if (!owned(entry.id)) remove(entry.id);
+				return;
+			}
+			terminal.entryId = entry.id;
+			release(entry.id);
+			put({
+				...entry,
+				path: terminal.cwd,
+				lastSeenAtMs: clock.now()
+			});
+		},
+		forget(ids) {
+			if (closed()) return 0;
+			let count = 0;
+			for (const id of ids) {
+				if (!list.has(id) || owned(id)) continue;
+				remove(id);
+				count += 1;
+			}
+			return count;
+		},
+		endedThisRun: () => new Set(ended),
+		freeze(info, liveTerminals) {
+			if (freezing !== null) return freezing;
+			clearTimers();
+			const now = clock.now();
+			for (const entry of list.values()) if (owned(entry.id)) list.set(entry.id, {
+				...entry,
+				lastSeenAtMs: now
+			});
+			const lastRun = {
+				id: store.snapshot().runId ?? newId(),
+				endedAtMs: now,
+				reason: info.reason,
+				forced: info.force,
+				terminals: liveTerminals
+			};
+			freezing = store.finish(lastRun, [...list.values()]).catch(warn);
+			return freezing;
+		},
+		frozen: () => freezing !== null,
+		dispose() {
+			disposed = true;
+			clearTimers();
+		}
+	};
+}
+var RESTORE_EXIT_GRACE_MS, RESTORE_WRITE_DEBOUNCE_MS, RESTORE_TOUCH_MS, WARN_EVERY_MS;
+var init_restore_recorder = __esmMin((() => {
+	init_src$1();
+	init_protocol$1();
+	init_restore_store();
+	RESTORE_EXIT_GRACE_MS = 5e3;
+	RESTORE_WRITE_DEBOUNCE_MS = 500;
+	RESTORE_TOUCH_MS = 6e4;
+	WARN_EVERY_MS = 6e4;
+}));
+
+//#endregion
+//#region packages/engine/src/terminal/restore-service.ts
+/** Runs at most `max` of the jobs at once, the others wait in call order. */
+function limiter(max) {
+	let active = 0;
+	const waiting = [];
+	return async (job) => {
+		if (active < max) active += 1;
+		else await new Promise((resolve) => {
+			waiting.push(resolve);
+		});
+		try {
+			return await job();
+		} finally {
+			const next = waiting.shift();
+			if (next === void 0) active -= 1;
+			else next();
+		}
+	};
+}
+/** The last folder of a path, for display. */
+function nameOf(folder) {
+	return (folder.split(/[\\/]/).findLast((part) => part !== "") ?? folder).slice(0, 255);
+}
+function createRestoreService(deps) {
+	const { store, recorder, clock, logger, policy, folders, linker } = deps;
+	const limited = limiter(8);
+	let starting = null;
+	/** True while `start` has not answered yet. */
+	let opening = false;
+	/** True once a run is open: only then does anything read the list or change the file. */
+	let active = false;
+	let lastRun = null;
+	async function open() {
+		try {
+			const found = await store.load();
+			if (found.dropped > 0) logger.warn("terminal.restore_dropped", { count: found.dropped });
+			const { previous, entries } = await store.begin();
+			lastRun = previous;
+			recorder.seed(entries);
+			active = true;
+			logger.info("terminal.restore_loaded", { count: entries.length });
+			if (found.running) logger.info("terminal.restore_unclean", { count: previous?.terminals ?? 0 });
+			for (const entry of entries) deps.hintSession(entry.sessionId);
+		} catch {
+			logger.warn("terminal.restore_unavailable", { code: "state_unwritable" });
+		} finally {
+			opening = false;
+		}
+	}
+	/** Null for an entry that a terminal turned out to own. */
+	async function statusOf(sessionId) {
+		let decision;
+		try {
+			decision = await folders.resumeEligibility(sessionId);
+		} catch (error) {
+			if (!(error instanceof ResumeRefusal) || error.code !== "session_not_found") throw error;
+			return clock.now() - deps.bootedAtMs < 3e4 ? {
+				status: "checking",
+				blocked: null,
+				forkAllowed: false
+			} : {
+				status: "blocked",
+				blocked: "transcript_gone",
+				forkAllowed: false
+			};
+		}
+		const { allowed, reason, forkAllowed } = decision;
+		if (reason === "live_in_terminal") return null;
+		if (allowed) return {
+			status: "restorable",
+			blocked: null,
+			forkAllowed
+		};
+		return {
+			status: "blocked",
+			blocked: reason ?? "folder_unknown",
+			forkAllowed
+		};
+	}
+	async function rowOf(entry, ended) {
+		const status = await limited(() => statusOf(entry.sessionId));
+		if (status === null) return null;
+		const key = folderKeyOfPath(entry.path);
+		return {
+			id: entry.id,
+			sessionId: entry.sessionId,
+			name: nameOf(entry.path),
+			path: entry.path,
+			folderKey: key.prefix || key.key === "" ? null : key.key,
+			startedAt: isoMsZ(entry.startedAtMs),
+			lastSeenAt: isoMsZ(entry.lastSeenAtMs),
+			origin: ended.has(entry.id) ? "ended" : "previous",
+			...status
+		};
+	}
+	function freeze(info = {
+		reason: "signal",
+		force: false
+	}) {
+		if (active) return recorder.freeze(info, deps.liveCount());
+		if (opening && starting !== null) return starting.then(() => freeze(info));
+		return Promise.resolve();
+	}
+	return {
+		start() {
+			if (policy === "off") return Promise.resolve();
+			if (starting === null) {
+				opening = true;
+				starting = open();
+			}
+			return starting;
+		},
+		async list() {
+			const answer = {
+				policy,
+				spacingMs: deps.spacingMs,
+				maxSessions: deps.maxSessions
+			};
+			if (!active) return {
+				...answer,
+				available: false,
+				lastRun: null,
+				entries: []
+			};
+			const ended = recorder.endedThisRun();
+			const rows = await Promise.all(recorder.entries().filter((entry) => linker.sessionOwner(entry.sessionId) === null).map((entry) => rowOf(entry, ended)));
+			return {
+				...answer,
+				available: true,
+				lastRun: lastRun === null ? null : {
+					id: lastRun.id,
+					endedAt: isoMsZ(lastRun.endedAtMs),
+					reason: lastRun.reason,
+					forced: lastRun.forced,
+					terminals: lastRun.terminals
+				},
+				entries: rows.filter((row) => row !== null)
+			};
+		},
+		forget: (ids) => Promise.resolve(active ? recorder.forget(ids) : 0),
+		adopt(terminalName, sessionId) {
+			if (active) recorder.adopt(terminalName, sessionId);
+		},
+		onTerminalChange(change) {
+			if (active) recorder.onTerminalChange(change);
+		},
+		onLinkChange(name, link) {
+			if (active) recorder.onLinkChange(name, link);
+		},
+		freeze,
+		async stop() {
+			await freeze();
+			recorder.dispose();
+		}
+	};
+}
+var RESTORE_CHECKING_MS, RESTORE_CHECK_PARALLEL;
+var init_restore_service = __esmMin((() => {
+	init_src$1();
+	init_resume();
+	init_folder_key();
+	RESTORE_CHECKING_MS = 3e4;
+	RESTORE_CHECK_PARALLEL = 8;
 }));
 
 //#endregion
@@ -52642,13 +54735,46 @@ function createUserServices(ctx, services, options = {}) {
 		platform: options.terminal?.platform ?? hostPlatform,
 		...options.terminal?.env === void 0 ? {} : { env: options.terminal.env }
 	});
+	/** The restore list, or none: with the policy `off` or without a backend its file is left as it is. */
+	function restoreList() {
+		const { restore: policy, restoreSpacingMs, maxSessions } = ctx.config.runtime.terminal;
+		if (policy === "off" || !terminal.status().supported) return null;
+		const store = createRestoreStore({
+			file: restoreFileOf(ctx.instanceDir),
+			now: () => ctx.clock.now()
+		});
+		return createRestoreService({
+			store,
+			recorder: createRestoreRecorder({
+				store,
+				clock: ctx.clock,
+				logger: ctx.logger
+			}),
+			clock: ctx.clock,
+			logger: ctx.logger,
+			policy,
+			spacingMs: restoreSpacingMs,
+			maxSessions,
+			folders,
+			linker,
+			hintSession: (sessionUid) => {
+				services.ingest.hintSession(sessionUid);
+			},
+			liveCount: () => terminal.liveCount(),
+			bootedAtMs: ctx.clock.now()
+		});
+	}
+	const restore = restoreList();
+	/** The ways out of the listeners of the restore list. */
+	const unheard = [];
 	const host = createTerminalHost({
 		service: terminal,
 		folders,
 		linker,
 		picker,
 		native,
-		clock: ctx.clock
+		clock: ctx.clock,
+		restore
 	});
 	const access = createAccessService({
 		clock: ctx.clock,
@@ -52699,12 +54825,22 @@ function createUserServices(ctx, services, options = {}) {
 				start: async () => {
 					exitHook.on("exit", onExit);
 					await sweepWithinBudget();
+					if (restore === null) return;
+					await restore.start();
+					unheard.push(terminal.onChange((change) => {
+						restore.onTerminalChange(change);
+					}), linker.onChange((name, link) => {
+						restore.onLinkChange(name, link);
+					}));
 				},
 				stop: async () => {
-					exitHook.off("exit", onExit);
 					try {
+						await restore?.freeze();
 						await terminal.shutdown();
 					} finally {
+						await restore?.stop();
+						for (const off of unheard.splice(0)) off();
+						if (terminal.liveCount() === 0) exitHook.off("exit", onExit);
 						host.close();
 					}
 				}
@@ -52723,6 +54859,9 @@ var init_create_user_services = __esmMin((() => {
 	init_folder_picker();
 	init_host();
 	init_native_terminal();
+	init_restore_recorder();
+	init_restore_service();
+	init_restore_store();
 	init_fsio();
 	init_access_service();
 	SWEEP_BUDGET_MS = 1e4;
@@ -53419,7 +55558,7 @@ function isOurs$1(probe, pid) {
 }
 async function failedStart(ws, headline, hint, details) {
 	const tail = await bootLogTail(ws);
-	return new McsError("START_FAILED", [headline, ...tail].join(LF$6), {
+	return new McsError("START_FAILED", [headline, ...tail].join(LF$5), {
 		hint,
 		details
 	});
@@ -53444,7 +55583,7 @@ async function timedOut(e, ws, pid, timeoutMs) {
 		await removeStateOf(ws, pid);
 	}
 	const tail = await bootLogTail(ws);
-	throw new McsError("START_TIMEOUT", [`runtime did not become healthy within ${secondsText(timeoutMs)} s`, ...tail].join(LF$6), {
+	throw new McsError("START_TIMEOUT", [`runtime did not become healthy within ${secondsText(timeoutMs)} s`, ...tail].join(LF$5), {
 		hint: `mcs doctor --task ${ws.slug}`,
 		details: {
 			pid,
@@ -53465,7 +55604,7 @@ async function markRouteStopped(ctx, instanceId, spoolHours) {
 			spoolUntil: spoolHours === null ? null : now + spoolHours * HOUR_MS$1,
 			updatedAt: now
 		};
-		await atomicWriteFile(routeFilePath(mcsHome, instanceId), `${JSON.stringify(stopped, null, 2)}${LF$6}`);
+		await atomicWriteFile(routeFilePath(mcsHome, instanceId), `${JSON.stringify(stopped, null, 2)}${LF$5}`);
 	} catch (error) {
 		ctx.log.warn("route_stop_failed", { code: errnoOf(error) });
 	}
@@ -53917,8 +56056,8 @@ async function openWhenReady(ctx, e, ws, timeoutMs, cancelled) {
 }
 /**
 * `ops.lifecycle.serveForeground` (01 4.10): the server runs attached to this terminal, with the same argv (and so the same
-* marker) as `start`. SIGINT, SIGBREAK and SIGHUP are forwarded as the control `shutdown` (and, where the host has real
-* signals, as the signal itself). The exit code of the server is mapped: 0 to 0, anything else is an error that names it.
+* marker) as `start`. SIGINT, SIGTERM, SIGBREAK and SIGHUP are forwarded as the control `shutdown` (and, where the host has
+* real signals, as the signal itself). The exit code of the server is mapped: 0 to 0, anything else is an error that names it.
 */
 async function serveForeground(ctx, input = {}, deps = {}) {
 	const e = effects$1(deps);
@@ -54004,7 +56143,7 @@ async function serveForeground(ctx, input = {}, deps = {}) {
 		interrupted
 	};
 }
-var LF$6, DEFAULT_SLUG, DEFAULT_NAME, FALLBACK_STOP_TIMEOUT_MS, FORCED_KILL_WAIT_MS, POLL_MS, BOOT_LOG_TAIL_LINES, BOOT_LOG_LINE_CHARS, HTTP_TIMEOUT_MS, CONTROL_TIMEOUT_MS, TOKEN_RE, HOUR_MS$1, REAL_PROCESSES, INSTANCE_LOCKED, endedLine, staleMessage, UNKNOWN_CENSUS, NO_TERMINALS, NAMES_SHOWN, PURPOSE_WORDS, SESSION_PAGES_MAX, SESSION_PAGE_SIZE, outdatedHint, VERIFY_ENDPOINTS, FORWARDED_SIGNALS;
+var LF$5, DEFAULT_SLUG, DEFAULT_NAME, FALLBACK_STOP_TIMEOUT_MS, FORCED_KILL_WAIT_MS, POLL_MS, BOOT_LOG_TAIL_LINES, BOOT_LOG_LINE_CHARS, HTTP_TIMEOUT_MS, CONTROL_TIMEOUT_MS, TOKEN_RE, HOUR_MS$1, REAL_PROCESSES, INSTANCE_LOCKED, endedLine, staleMessage, UNKNOWN_CENSUS, NO_TERMINALS, NAMES_SHOWN, PURPOSE_WORDS, SESSION_PAGES_MAX, SESSION_PAGE_SIZE, outdatedHint, VERIFY_ENDPOINTS, FORWARDED_SIGNALS;
 var init_lifecycle = __esmMin((() => {
 	init_src$1();
 	init_protocol$1();
@@ -54023,7 +56162,7 @@ var init_lifecycle = __esmMin((() => {
 	init_paths$1();
 	init_probe();
 	init_workspace();
-	LF$6 = String.fromCharCode(10);
+	LF$5 = String.fromCharCode(10);
 	DEFAULT_SLUG = "default";
 	DEFAULT_NAME = "Default monitor";
 	FALLBACK_STOP_TIMEOUT_MS = 1e4;
@@ -54103,6 +56242,7 @@ var init_lifecycle = __esmMin((() => {
 	];
 	FORWARDED_SIGNALS = [
 		"SIGINT",
+		"SIGTERM",
 		"SIGBREAK",
 		"SIGHUP"
 	];
@@ -54357,7 +56497,7 @@ function needsTask(id, ws) {
 function configOf(ctx, ws, deps) {
 	return check$1(ctx, ws === null ? {} : { task: ws.slug }, deps);
 }
-var NODE_FLOOR, DISK_FREE_MIN_BYTES, TRANSCRIPTS_SAMPLE, TRANSCRIPT_TAIL_BYTES, LF$5, nodeDoctorSeams, ok, fail$1, nodeVersion, nodeSqlite, runtimeLayout, bundleIntegrity, claudeHome, scopeFactsOf, transcriptsDir, transcriptsParse, mcsHomeWritable, diskFree, configValid, portFree, workspaceWritable, instanceIdentity, databaseIntegrity, stateCurrent, runtimeOutdated, workspaceGitignored, OPEN_GROUPS, workspacePermissions, hooksScope, hooksDefault, BUILTIN_CHECKS;
+var NODE_FLOOR, DISK_FREE_MIN_BYTES, TRANSCRIPTS_SAMPLE, TRANSCRIPT_TAIL_BYTES, LF$4, nodeDoctorSeams, ok, fail$1, nodeVersion, nodeSqlite, runtimeLayout, bundleIntegrity, claudeHome, scopeFactsOf, transcriptsDir, transcriptsParse, mcsHomeWritable, diskFree, configValid, portFree, workspaceWritable, instanceIdentity, databaseIntegrity, stateCurrent, runtimeOutdated, workspaceGitignored, OPEN_GROUPS, workspacePermissions, hooksScope, hooksDefault, BUILTIN_CHECKS;
 var init_doctor_checks = __esmMin((() => {
 	init_protocol$1();
 	init_resolve();
@@ -54376,7 +56516,7 @@ var init_doctor_checks = __esmMin((() => {
 	DISK_FREE_MIN_BYTES = 1024 ** 3;
 	TRANSCRIPTS_SAMPLE = 5;
 	TRANSCRIPT_TAIL_BYTES = 1048576;
-	LF$5 = String.fromCharCode(10);
+	LF$4 = String.fromCharCode(10);
 	nodeDoctorSeams = {
 		nodeVersion: process.versions.node,
 		platform: hostPlatform,
@@ -54581,7 +56721,7 @@ var init_doctor_checks = __esmMin((() => {
 		let bad = 0;
 		for (const file of files) {
 			const { text, truncated } = await e.seams.readTail(file, TRANSCRIPT_TAIL_BYTES);
-			const lines = text.split(LF$5);
+			const lines = text.split(LF$4);
 			if (truncated) lines.shift();
 			for (const line of lines) {
 				if (line.trim() === "") continue;
@@ -54888,161 +57028,6 @@ function claudeArgsWithoutHooks(args) {
 var DISABLE_ALL_HOOKS_SETTINGS;
 var init_launch_claude = __esmMin((() => {
 	DISABLE_ALL_HOOKS_SETTINGS = "{\"disableAllHooks\":true}";
-}));
-
-//#endregion
-//#region packages/engine/src/lifecycle/work-items.ts
-function compareText(a, b) {
-	return a < b ? -1 : a > b ? 1 : 0;
-}
-function minOf(values) {
-	let best = null;
-	for (const value of values) if (value !== null && (best === null || value < best)) best = value;
-	return best;
-}
-function maxOf(values) {
-	let best = null;
-	for (const value of values) if (value !== null && (best === null || value > best)) best = value;
-	return best;
-}
-/** The latest row by start; ties break on the other columns so the choice never depends on the input order. */
-function latestRow(rows) {
-	let best = null;
-	for (const row of rows) {
-		if (best === null) {
-			best = row;
-			continue;
-		}
-		if ((row.startedAt - best.startedAt || compareText(row.endReason, best.endReason) || compareText(row.state, best.state) || compareText(row.sessionId ?? "", best.sessionId ?? "")) > 0) best = row;
-	}
-	return best;
-}
-function boardStateOf(members, rows) {
-	const latest = latestRow(rows);
-	if (latest !== null && latest.endReason === "ended") return {
-		state: latest.state === "COMPLETED" ? "completed" : latest.state === "FAILED" ? "failed" : "unknown",
-		rule: 1,
-		reason: `latest attempt of ${latest.part === "" ? "(no part)" : latest.part} ended: ${latest.state}`
-	};
-	const ordered = [...members].sort((a, b) => compareText(a.sessionId, b.sessionId));
-	const working = ordered.find((member) => WORKING_STATES.has(member.state));
-	if (working !== void 0) return {
-		state: "working",
-		rule: 2,
-		reason: `member session ${working.sessionId} is ${working.state}`
-	};
-	const waiting = ordered.find((member) => member.state === "waiting_input");
-	if (waiting !== void 0) return {
-		state: "waiting",
-		rule: 3,
-		reason: `member session ${waiting.sessionId} waits for input`
-	};
-	const newest = [...ordered].sort((a, b) => (b.startedAt ?? -Infinity) - (a.startedAt ?? -Infinity) || compareText(a.sessionId, b.sessionId))[0];
-	if (newest !== void 0 && (newest.state === "completed" || newest.state === "failed")) return {
-		state: newest.state,
-		rule: 4,
-		reason: `the latest session ${newest.sessionId} is ${newest.state}`
-	};
-	const stale = ordered.find((member) => member.state === "stale");
-	if (stale !== void 0) return {
-		state: "stale",
-		rule: 5,
-		reason: `member session ${stale.sessionId} is stale and needs investigation`
-	};
-	const open = ordered.filter((member) => member.state !== "completed" && member.state !== "failed");
-	if (open.length > 0 && open.every((member) => member.state === "turn_ended")) return {
-		state: "waiting",
-		rule: 6,
-		reason: "all open member sessions ended their turn: finished or waiting cannot be told"
-	};
-	return {
-		state: "unknown",
-		rule: 7,
-		reason: members.length === 0 ? "no member session" : "the member sessions give no clear state"
-	};
-}
-function build(key, title, rule, source, members, rows) {
-	const decision = boardStateOf(members, rows);
-	const ordered = [...members].sort((a, b) => compareText(a.sessionId, b.sessionId));
-	return {
-		key,
-		title,
-		rule,
-		source,
-		state: decision.state,
-		boardRule: decision.rule,
-		boardReason: decision.reason,
-		evidence: ordered.map((member) => ({
-			sessionId: member.sessionId,
-			state: member.state,
-			ruleId: member.ruleId
-		})),
-		sessionIds: ordered.map((member) => member.sessionId),
-		since: minOf([...members.map((member) => member.startedAt), ...rows.map((row) => row.startedAt)]),
-		lastActivityAt: maxOf(members.map((member) => member.lastActivityAt))
-	};
-}
-/**
-* The work items of the board: declared items first (W-DECL), then one item per attempt part (W-ATT), then one per label
-* (W-LBL). A session is a member of at most one item, the first that claims it; unmatched sessions without an explicit
-* declaration belong to none.
-*/
-function deriveWorkItems(input) {
-	const sessions = [...input.sessions].sort((a, b) => compareText(a.sessionId, b.sessionId));
-	const claimed = /* @__PURE__ */ new Set();
-	const items = [];
-	const declaredParts = new Set(input.declared.flatMap((item) => item.match.attemptParts ?? []));
-	for (const declaration of input.declared) {
-		const match = declaration.match;
-		const rows = input.attempts.filter((row) => match.attemptParts?.includes(row.part) === true);
-		const rowSessions = new Set(rows.flatMap((row) => row.sessionId === null ? [] : [row.sessionId]));
-		const members = sessions.filter((candidate) => {
-			if (claimed.has(candidate.sessionId)) return false;
-			if (match.sessionIds?.includes(candidate.sessionId) === true) return true;
-			if (rowSessions.has(candidate.sessionId)) return true;
-			if (!candidate.matched || candidate.label === null) return false;
-			if (match.labels?.includes(candidate.label) === true) return true;
-			return match.labelPrefix !== void 0 && candidate.label.startsWith(match.labelPrefix);
-		});
-		for (const member of members) claimed.add(member.sessionId);
-		items.push(build(declaration.key, declaration.title, "W-DECL", "declared", members, rows));
-	}
-	const parts = /* @__PURE__ */ new Map();
-	for (const row of input.attempts) {
-		if (declaredParts.has(row.part)) continue;
-		const group = parts.get(row.part);
-		if (group === void 0) parts.set(row.part, [row]);
-		else group.push(row);
-	}
-	const partOrder = [...parts.entries()].map(([part, rows]) => ({
-		part,
-		rows,
-		first: minOf(rows.map((row) => row.startedAt)) ?? 0
-	})).sort((a, b) => a.first - b.first || compareText(a.part, b.part));
-	for (const { part, rows } of partOrder) {
-		const rowSessions = new Set(rows.flatMap((row) => row.sessionId === null ? [] : [row.sessionId]));
-		const members = sessions.filter((candidate) => !claimed.has(candidate.sessionId) && rowSessions.has(candidate.sessionId));
-		for (const member of members) claimed.add(member.sessionId);
-		items.push(build(`attempt:${part}`, `${input.labelPrefix}${part}`, "W-ATT", "attempts", members, rows));
-	}
-	const labels = /* @__PURE__ */ new Map();
-	for (const candidate of sessions) {
-		if (claimed.has(candidate.sessionId) || !candidate.matched || candidate.label === null) continue;
-		const group = labels.get(candidate.label);
-		if (group === void 0) labels.set(candidate.label, [candidate]);
-		else group.push(candidate);
-	}
-	for (const [label, members] of [...labels.entries()].sort(([a], [b]) => compareText(a, b))) items.push(build(`label:${label}`, label, "W-LBL", "label", members, []));
-	return items;
-}
-var WORKING_STATES;
-var init_work_items = __esmMin((() => {
-	WORKING_STATES = /* @__PURE__ */ new Set([
-		"working",
-		"running",
-		"waiting_tool",
-		"waiting_agent"
-	]);
 }));
 
 //#endregion
@@ -56458,116 +58443,6 @@ var init_uninstall$1 = __esmMin((() => {
 }));
 
 //#endregion
-//#region packages/engine/src/hooks/installer/handler-log.ts
-/** `<mcsHome>/logs/hook-handler.jsonl` */
-function handlerLogPath(mcsHome) {
-	return path.join(mcsHome, "logs", HANDLER_LOG_FILE);
-}
-/** The file the handler renames a full log to: `hook-handler.jsonl` becomes `hook-handler.1.jsonl` in the same folder. */
-function rotatedLogPath(file) {
-	return file.endsWith(".jsonl") ? `${file.slice(0, -6)}.1.jsonl` : `${file}.1`;
-}
-/**
-* The last `maxBytes` bytes of a regular file, or `null` when it does not exist, is not a file or cannot be read. Never throws.
-* A link is followed (the file behind it is read).
-*/
-async function readFileTail(file, maxBytes) {
-	if (maxBytes <= 0) return {
-		text: "",
-		cutAtStart: false,
-		bytes: 0
-	};
-	let handle;
-	try {
-		handle = await open(file, "r");
-	} catch {
-		return null;
-	}
-	try {
-		const info = await handle.stat();
-		if (!info.isFile()) return null;
-		const length = Math.min(info.size, maxBytes);
-		const buffer = Buffer.alloc(length);
-		let filled = 0;
-		while (filled < length) {
-			const { bytesRead } = await handle.read(buffer, filled, length - filled, info.size - length + filled);
-			if (bytesRead === 0) break;
-			filled += bytesRead;
-		}
-		return {
-			text: buffer.subarray(0, filled).toString("utf8"),
-			cutAtStart: info.size > length,
-			bytes: filled
-		};
-	} catch {
-		return null;
-	} finally {
-		await handle.close().catch(() => void 0);
-	}
-}
-/**
-* The lines of a tail that can be trusted to be whole: the first one is dropped when the window cut it. A last piece that no
-* newline ends is torn unless it parses on its own (the handler appends the newline with the line); the JSON parse decides.
-*/
-function wholeLines(tail) {
-	const lines = tail.text.split(LF$4);
-	if (tail.cutAtStart) lines.shift();
-	return lines;
-}
-function addLine(tally, text) {
-	if (text === "") return;
-	let value;
-	try {
-		value = JSON.parse(text);
-	} catch {
-		return;
-	}
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return;
-	const at = Reflect.get(value, "at");
-	if (typeof at !== "number" || !Number.isFinite(at) || at < 0) return;
-	const raw = Reflect.get(value, "code");
-	let code = typeof raw === "string" && CODE_SHAPE.test(raw) ? raw : UNKNOWN_LOG_CODE;
-	if (!tally.has(code) && code !== "UNKNOWN" && tally.size >= 64) code = UNKNOWN_LOG_CODE;
-	const known = tally.get(code);
-	if (known === void 0) tally.set(code, {
-		count: 1,
-		lastAt: at
-	});
-	else {
-		known.count += 1;
-		known.lastAt = Math.max(known.lastAt, at);
-	}
-}
-/**
-* Count and last time per code from the tail of the log at `file` and of its rotated file (at most 64 KiB in all). The result
-* is sorted by the newest time first, then by code. A missing, empty or unreadable log gives an empty list. Never throws.
-*/
-async function summarizeHandlerLog(file) {
-	const tally = /* @__PURE__ */ new Map();
-	const current = await readFileTail(file, HANDLER_LOG_TAIL_BYTES);
-	const room = HANDLER_LOG_TAIL_BYTES - (current?.bytes ?? 0);
-	const rotated = room > 0 ? await readFileTail(rotatedLogPath(file), room) : null;
-	for (const tail of [rotated, current]) {
-		if (tail === null) continue;
-		for (const text of wholeLines(tail)) addLine(tally, text);
-	}
-	return [...tally.entries()].map(([code, t]) => ({
-		code,
-		count: t.count,
-		lastAt: t.lastAt
-	})).sort((a, b) => b.lastAt - a.lastAt || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
-}
-var HANDLER_LOG_TAIL_BYTES, HANDLER_LOG_FILE, HANDLER_LOG_MAX_CODES, UNKNOWN_LOG_CODE, CODE_SHAPE, LF$4;
-var init_handler_log = __esmMin((() => {
-	HANDLER_LOG_TAIL_BYTES = 65536;
-	HANDLER_LOG_FILE = "hook-handler.jsonl";
-	HANDLER_LOG_MAX_CODES = 64;
-	UNKNOWN_LOG_CODE = "UNKNOWN";
-	CODE_SHAPE = /^[A-Z][A-Z0-9_]{0,39}$/;
-	LF$4 = String.fromCharCode(10);
-}));
-
-//#endregion
 //#region packages/engine/src/hooks/installer/status.ts
 function absolute$1(file, what) {
 	if (!path.isAbsolute(file)) throw new McsError("USAGE", `the ${what} must be an absolute path`, { details: { value: file.slice(0, 200) } });
@@ -57366,14 +59241,9 @@ async function summary(ctx, deps = {}) {
 	if (result.script.state === "missing") return `${head}, script missing`;
 	return head;
 }
-/**
-* The `hooks` line of `mcs doctor` (the key `hooks` of `DoctorDeps.extraChecks`). Hooks are opt-in, so "not installed" is fine;
-* a stale or missing copy, an incomplete install, or an install that is not enabled for the selected task is a warning with the
-* command that repairs it. It reads only: the probe of `hooks verify` is a separate command.
-*/
-async function doctorCheck(ctx, ws, deps = {}) {
+/** The verdict of the `hooks` line of doctor: what is installed, and what repairs it. */
+async function installVerdict(result, ws) {
 	const id = "hooks";
-	const result = await statusOf$1(ctx, void 0, deps);
 	if (result.installs.length === 0) return {
 		id,
 		ok: true,
@@ -57412,6 +59282,23 @@ async function doctorCheck(ctx, ws, deps = {}) {
 		ok: true,
 		level: "warn",
 		detail: `installed (${scopes}), script ${result.script.state}`
+	};
+}
+/**
+* The `hooks` line of `mcs doctor` (the key `hooks` of `DoctorDeps.extraChecks`). Hooks are opt-in, so "not installed" is fine;
+* a stale or missing copy, an incomplete install, or an install that is not enabled for the selected task is a warning with the
+* command that repairs it. The codes of the handler log follow in the detail, with their counts and last times; they do not
+* change the verdict, because the log has no time window and a code such as `FOREIGN_CALLER` reports something done on
+* purpose. It reads only: the probe of `hooks verify` is a separate command.
+*/
+async function doctorCheck(ctx, ws, deps = {}) {
+	const result = await statusOf$1(ctx, void 0, deps);
+	const check = await installVerdict(result, ws);
+	if (result.handlerLog.length === 0) return check;
+	const codes = result.handlerLog.map((entry) => `${entry.code} x${String(entry.count)} (last ${isoSecondsZ(entry.lastAt)})`).join(", ");
+	return {
+		...check,
+		detail: `${check.detail}; handler log: ${codes}`
 	};
 }
 /** The route file of the instance from its configuration as it is now, with the lifecycle part kept (02 2.6.2). */
@@ -59654,6 +61541,58 @@ var init_export_file = __esmMin((() => {
 }));
 
 //#endregion
+//#region packages/engine/src/ingest/reimport.ts
+async function sizeOnDisk(path) {
+	try {
+		const entry = await stat(path);
+		return entry.isFile() ? entry.size : null;
+	} catch {
+		return null;
+	}
+}
+/** What a reset would do. Reads only. */
+async function planImportReset(db, scope) {
+	const tracked = new TranscriptFilesRepo(db).listByStates(scope, [
+		"active",
+		"missing",
+		"unreadable",
+		"untracked"
+	], MAX_FILES).filter((file) => file.kind !== "workflow_status");
+	const fileIds = [];
+	let bytes = 0;
+	let missing = 0;
+	for (const file of tracked) {
+		const size = await sizeOnDisk(file.path);
+		if (size === null) missing += 1;
+		else {
+			fileIds.push(file.id);
+			bytes += size;
+		}
+	}
+	const lostRecords = new IngestErrorsRepo(db).countByCodeSince(scope, "PERSIST_FAILED", 0);
+	return {
+		fileIds,
+		bytes,
+		missing,
+		lostRecords
+	};
+}
+/** Puts the cursors of the files of `plan` back to the start, all of them in one transaction. */
+function resetImportCursors(db, scope, plan) {
+	const files = new TranscriptFilesRepo(db);
+	withWriteTx(db, scope, (tx) => {
+		for (const id of plan.fileIds) files.restartImport(scope, tx, id);
+	});
+}
+var MAX_FILES;
+var init_reimport = __esmMin((() => {
+	init_ingest_errors();
+	init_transcript_files();
+	init_write();
+	MAX_FILES = 1e6;
+}));
+
+//#endregion
 //#region packages/engine/src/ops/instance-upgrade.ts
 var instance_upgrade_exports = /* @__PURE__ */ __exportAll({
 	compareSemver: () => compareSemver,
@@ -59661,6 +61600,8 @@ var instance_upgrade_exports = /* @__PURE__ */ __exportAll({
 	migrateLines: () => migrateLines,
 	rebuildDb: () => rebuildDb,
 	rebuildLines: () => rebuildLines,
+	reimportDb: () => reimportDb,
+	reimportLines: () => reimportLines,
 	run: () => run$1,
 	runLines: () => runLines
 });
@@ -60115,12 +62056,123 @@ function rebuildLines(result) {
 		...result.pruned.length > 0 ? [`removed ${String(result.pruned.length)} older backups: ${result.pruned.join(", ")}`] : []
 	];
 }
+/** Runs `fn` over the database of a task in the given mode and closes it whatever happens. */
+async function withDatabase(ctx, ws, instance, mode, deps, fn) {
+	const file = workspacePath(ws, "data", "monitor.db");
+	assertNotLink(file);
+	let db;
+	try {
+		db = openInstanceDb({
+			path: file,
+			expectedInstanceId: instance.instanceId,
+			mode,
+			runtimeVersion: RUNTIME_VERSION,
+			clock: ctx.clock,
+			...migrationsOf(ctx, deps)
+		});
+		return await fn(db);
+	} catch (error) {
+		throw dbFailure(error);
+	} finally {
+		db?.close();
+	}
+}
+/**
+* `ops.instanceUpgrade.reimportDb` (`mcs db reimport`, 01 5.4, CAW-158): for records that an earlier write lost (CAW-146). The
+* import cursors of the transcript files on disk go back to the start, so the next `start` reads them again; what is stored
+* stays and is not doubled. The instance must be stopped. A `manual` backup of the database is made first. Without `--yes`
+* it prints the plan.
+*/
+async function reimportDb(ctx, input, deps = {}) {
+	const ws = await openWorkspace(ctx, input.task);
+	const apply = input.yes === true && input.dryRun !== true;
+	return withTaskMutex(ws, async () => {
+		const instance = await requireInstance(ws);
+		const base = {
+			task: ws.slug,
+			files: 0,
+			bytes: 0,
+			missing: 0,
+			lostRecords: 0,
+			backup: null
+		};
+		if (!(await databaseFiles(ws)).some((f) => f.path === "data/monitor.db")) return {
+			...base,
+			outcome: "no-database"
+		};
+		if (apply) await assertNotLive(ctx, ws, deps);
+		const counted = (plan) => ({
+			...base,
+			files: plan.fileIds.length,
+			bytes: plan.bytes,
+			missing: plan.missing,
+			lostRecords: plan.lostRecords
+		});
+		const plan = await withDatabase(ctx, ws, instance, "readonly", deps, (db) => planImportReset(db, { instanceId: instance.instanceId }));
+		if (!apply) return {
+			...counted(plan),
+			outcome: "dry-run"
+		};
+		if (plan.fileIds.length === 0) return {
+			...counted(plan),
+			outcome: "nothing"
+		};
+		await deps.beforeStep?.("backup");
+		const made = await make(ctx, ws, instance, { reason: "manual" }, deps);
+		await withDatabase(ctx, ws, instance, "maintenance", deps, (db) => {
+			resetImportCursors(db, { instanceId: instance.instanceId }, plan);
+			return Promise.resolve();
+		});
+		await deps.beforeStep?.("audit");
+		await appendChange(ws, {
+			action: "db-reimport",
+			summary: `import cursors of ${String(plan.fileIds.length)} transcript files reset; the next start reads them again`,
+			reason: null,
+			files: ["data/monitor.db"],
+			validation: "one transaction; no row removed",
+			outcome: `reset; backup ${made.id}`
+		}, ctx.clock.now());
+		return {
+			...counted(plan),
+			outcome: "reset",
+			backup: made.id
+		};
+	}, mutexOptions$1(deps));
+}
+/** The text of `db reimport`. */
+function reimportLines(result) {
+	const size = `${String(result.files)} transcript file(s), ${humanBytes(result.bytes)}`;
+	const facts = [`  not on disk, left as they are: ${String(result.missing)}`, `  records the monitor could not store (PERSIST_FAILED in the error list): ${String(result.lostRecords)}`];
+	switch (result.outcome) {
+		case "no-database": return [`task '${result.task}' has no database; there is nothing to import again`];
+		case "nothing": return [`task '${result.task}' has no transcript file on disk to read again; nothing was changed`, ...facts];
+		case "dry-run": return [
+			`task '${result.task}': db reimport plan (dry run, nothing written)`,
+			`  read again from the start: ${size}`,
+			...facts,
+			`  backup first: ${folderName("<UTC stamp>-manual")}`,
+			"run again with --yes to apply"
+		];
+		case "reset": {
+			const id = result.backup ?? "-";
+			return [
+				`reset the import cursors: ${size}`,
+				...facts,
+				`backup: ${folderName(id)}`,
+				"the next mcs start reads these files again (this can take minutes); stored records are not doubled",
+				`the database as it was comes back with: mcs backup restore --task ${result.task} --id ${id} --yes`
+			];
+		}
+	}
+}
 var SEMVER_RE, mutexOptions$1;
 var init_instance_upgrade = __esmMin((() => {
 	init_src$1();
 	init_writer$1();
 	init_driver();
 	init_migrations$1();
+	init_open$2();
+	init_reimport();
 	init_backup$2();
 	init_adopt();
 	init_fsio();
@@ -64386,10 +66438,57 @@ var init_autostart$1 = __esmMin((() => {
 }));
 
 //#endregion
+//#region packages/engine/src/platform/elevation.ts
+/** The highest `S-1-16-<rid>` in the text, or null. */
+function integrityLevelOf(stdout) {
+	const levels = [...stdout.matchAll(INTEGRITY_SID)].map((match) => Number(match[1]));
+	return levels.length === 0 ? null : Math.max(...levels);
+}
+/** Runs `whoami /groups` once on Windows, nothing elsewhere. Never throws. The argument list is fixed. */
+async function probeElevation(deps = {}) {
+	if ((deps.platform ?? hostPlatform) !== "win32") return "not-windows";
+	try {
+		const file = await (deps.resolve ?? (() => resolveExecutable("whoami")))();
+		if (file === null) return "unknown";
+		const result = await (deps.exec ?? execFileText)({
+			kind: "icacls",
+			file,
+			args: ["/groups"],
+			timeoutMs: WHOAMI_TIMEOUT_MS,
+			maxOutputBytes: WHOAMI_MAX_OUTPUT_BYTES,
+			encoding: "latin1"
+		});
+		if (!result.ok || result.truncated) return "unknown";
+		const level = integrityLevelOf(result.stdout);
+		if (level === null) return "unknown";
+		return level >= HIGH_INTEGRITY_RID ? "elevated" : "standard";
+	} catch {
+		return "unknown";
+	}
+}
+/**
+* The probe of a command that has the environment `env`. In test mode (`MCS_TEST=1`) the answer is `unknown` and nothing is run,
+* so that no test depends on the integrity level of the machine that runs it.
+*/
+function elevationProbeOf(env, probe = () => probeElevation()) {
+	return env["MCS_TEST"] === "1" ? () => Promise.resolve("unknown") : probe;
+}
+var HIGH_INTEGRITY_RID, WHOAMI_TIMEOUT_MS, WHOAMI_MAX_OUTPUT_BYTES, INTEGRITY_SID;
+var init_elevation = __esmMin((() => {
+	init_exec();
+	init_host$1();
+	HIGH_INTEGRITY_RID = 12288;
+	WHOAMI_TIMEOUT_MS = 5e3;
+	WHOAMI_MAX_OUTPUT_BYTES = 65536;
+	INTEGRITY_SID = /(?<![\w-])S-1-16-(\d{1,10})(?![\w-])/g;
+}));
+
+//#endregion
 //#region packages/engine/src/ops/app.ts
 var app_exports = /* @__PURE__ */ __exportAll({
 	openUser: () => openUser,
 	restartUser: () => restartUser,
+	restoreStatusText: () => restoreStatusText,
 	serveUser: () => serveUser,
 	startUser: () => startUser,
 	statusUser: () => statusUser,
@@ -64406,7 +66505,8 @@ async function realSettings$1(ctx, ws, cli) {
 	});
 	return {
 		effectivePort: config.effectivePort,
-		openAppWindow: config.runtime.app.openAppWindow
+		openAppWindow: config.runtime.app.openAppWindow,
+		restorePolicy: config.runtime.terminal.restore
 	};
 }
 function effects(deps) {
@@ -64431,8 +66531,22 @@ function effects(deps) {
 		autostartStatus: deps.autostartStatus ?? ((ctx, o) => autostartStatus(ctx, o)),
 		settings: deps.settings ?? realSettings$1,
 		stamp: deps.stamp ?? readCodeStamp,
-		nodePath: deps.nodePath ?? process.execPath
+		restore: deps.restore ?? ((file) => readRestoreSummary(file)),
+		nodePath: deps.nodePath ?? process.execPath,
+		elevation: (ctx) => (deps.elevation ?? elevationProbeOf(ctx.env))()
 	};
+}
+/**
+* The guard of a start of the server: an elevated shell is refused, or with `allow` gets the warning to show. Only a verdict of
+* `elevated` blocks: a probe that cannot tell (`unknown`) lets the start go on.
+*/
+function elevationGate(verdict, allow) {
+	if (verdict !== "elevated") return [];
+	if (allow === true) return [ELEVATED_WARNING];
+	throw new McsError("START_FAILED", "the app will not start from an elevated (Administrator) terminal: every Claude session would run as Administrator", {
+		hint: `open a normal terminal and run \`${CLI_NAME} start\`; to accept that every session runs as Administrator run \`${CLI_NAME} start --allow-elevated\``,
+		details: { reason: "elevated" }
+	});
 }
 /** True when `<MCS_HOME>/instances/user/task.json` exists: the workspace of the app was made. Only the environment is read. */
 async function userInstanceExists(ctx) {
@@ -64601,6 +66715,7 @@ async function begin(ctx, e, input) {
 			warnings.push(await outdatedWarning(e, ws, instanceId));
 		}
 	} else {
+		warnings.push(...elevationGate(await e.elevation(ctx), input.allowElevated));
 		if (!isLiveState(probe.state)) upgraded = await upgradeIfNeeded(ctx, e);
 		started = await e.lifecycle.start(ctx, {
 			task: USER_INSTANCE_SLUG,
@@ -64723,19 +66838,26 @@ function stopUser(ctx, input = {}, deps = {}) {
 }
 /**
 * `caw restart`: the guarded stop, and only when it succeeded the same start as `startUser`, which also upgrades: a restart that
-* applies an update migrates too.
+* applies an update migrates too. An elevated shell is refused before the stop, so a refused restart leaves the app running.
 */
 async function restartUser(ctx, input = {}, deps = {}) {
 	const uctx = userContext(ctx);
-	const stopped = await stopFor(uctx, effects(deps), input.force === true ? { force: true } : {}, "restart", deps);
+	const e = effects(deps);
+	const verdict = await e.elevation(uctx);
+	elevationGate(verdict, input.allowElevated);
+	const stopped = await stopFor(uctx, e, input.force === true ? { force: true } : {}, "restart", deps);
 	const started = await startUser(uctx, {
 		...input.port === void 0 ? {} : { port: input.port },
 		...input.logLevel === void 0 ? {} : { logLevel: input.logLevel },
 		...input.timeoutMs === void 0 ? {} : { timeoutMs: input.timeoutMs },
 		...input.open === void 0 ? {} : { open: input.open },
 		...input.browser === void 0 ? {} : { browser: input.browser },
-		...input.print === void 0 ? {} : { print: input.print }
-	}, deps);
+		...input.print === void 0 ? {} : { print: input.print },
+		...input.allowElevated === void 0 ? {} : { allowElevated: input.allowElevated }
+	}, {
+		...deps,
+		elevation: () => Promise.resolve(verdict)
+	});
 	return {
 		scope: "user",
 		stop: stopped,
@@ -64748,6 +66870,54 @@ async function restartUser(ctx, input = {}, deps = {}) {
 function autostartValue(state) {
 	if (!state.supported) return "unsupported";
 	return state.enabled ? "on" : "off";
+}
+/** The age in its largest unit: `9 h`, `1 d`. An age below zero is none. */
+function ageText(ms) {
+	const seconds = Math.max(0, Math.floor(ms / 1e3));
+	if (seconds >= 86400) return `${String(Math.floor(seconds / 86400))} d`;
+	if (seconds >= 3600) return `${String(Math.floor(seconds / 3600))} h`;
+	if (seconds >= 60) return `${String(Math.floor(seconds / 60))} min`;
+	return `${String(seconds)} s`;
+}
+/** The text of the `restore:` line of `caw status`; `running` is whether the app runs now. */
+function restoreStatusText(restore, running, nowMs) {
+	if (restore.policy === "off") return "off (terminal.restore)";
+	if (restore.state === "newer_version") return "the list cannot be used (the file is of a newer version)";
+	if (restore.state === "corrupt") return "the list cannot be used (the file is damaged)";
+	const { entries, lastRun } = restore;
+	if (entries === 0) return "nothing to restore";
+	const sessions = `${String(entries)} ${plural(entries, "session", "sessions")}`;
+	const head = running ? `the list holds ${sessions}` : `${sessions} can be restored after the next start`;
+	if (lastRun === null) return head;
+	const terminals = `${String(lastRun.terminals)} ${plural(lastRun.terminals, "terminal", "terminals")}`;
+	if (lastRun.reason === "unclean") return `${head} (last run did not end cleanly, ${terminals} ${plural(lastRun.terminals, "was", "were")} open)`;
+	const how = `${lastRun.reason}${lastRun.forced ? " (forced)" : ""}`;
+	return `${head} (last run ended ${ageText(nowMs - Date.parse(lastRun.endedAt))} ago by ${how}, ${terminals})`;
+}
+/**
+* The restore list as `status` reports it. A file that says a run is open while no process of the app is there means that run
+* did not end cleanly: that is the run to report, not the one before it.
+*/
+function restoreReport(summary, policy, appIsDown, nowMs) {
+	const lastRun = policy === "ask" && appIsDown && summary.running ? {
+		id: summary.runId ?? "0".repeat(12),
+		endedAtMs: summary.updatedAtMs ?? nowMs,
+		reason: "unclean",
+		forced: false,
+		terminals: summary.entries
+	} : summary.lastRun;
+	return {
+		policy,
+		state: summary.state,
+		entries: summary.entries,
+		lastRun: lastRun === null ? null : {
+			id: lastRun.id,
+			endedAt: new Date(lastRun.endedAtMs).toISOString(),
+			reason: lastRun.reason,
+			forced: lastRun.forced,
+			terminals: lastRun.terminals
+		}
+	};
 }
 /**
 * `caw status` of the user instance: the legacy report of `lifecycle.status` and the scope, the configured port and the note of a
@@ -64774,7 +66944,8 @@ async function statusUser(ctx, deps = {}) {
 			terminals: null,
 			autostart: autostartValue(autostart),
 			home: dir,
-			logs_dir: path.join(dir, "logs")
+			logs_dir: path.join(dir, "logs"),
+			restore: null
 		},
 		exitCode: 1,
 		warnings
@@ -64788,6 +66959,7 @@ async function statusUser(ctx, deps = {}) {
 		if (port !== settings.effectivePort) portNote = `${String(settings.effectivePort)} was busy; using ${String(port)}`;
 	}
 	const terminals = report.running && report.instance_id !== null ? await liveTerminals(e, ws, report.instance_id) : null;
+	const restore = restoreReport(await e.restore(restoreFileOf(ws.dir)), settings.restorePolicy ?? "ask", !report.running && !isLiveState(report.probe), uctx.clock.now());
 	return {
 		report: {
 			...report,
@@ -64797,7 +66969,8 @@ async function statusUser(ctx, deps = {}) {
 			terminals,
 			autostart: autostartValue(autostart),
 			home: ws.dir,
-			logs_dir: path.join(ws.dir, "logs")
+			logs_dir: path.join(ws.dir, "logs"),
+			restore
 		},
 		exitCode,
 		warnings
@@ -64842,14 +67015,19 @@ async function openUser(ctx, input = {}, deps = {}) {
 async function serveUser(ctx, input = {}, deps = {}) {
 	const uctx = userContext(ctx);
 	const e = effects(deps);
+	const elevated = elevationGate(await e.elevation(uctx), input.allowElevated);
 	const { ws } = await e.ensure(uctx);
 	const probe = await e.probe(ws, { runtimeDir: uctx.runtimeDir });
 	if (!isLiveState(probe.state)) await upgradeIfNeeded(uctx, e);
-	return e.lifecycle.serveForeground(uctx, {
+	const served = await e.lifecycle.serveForeground(uctx, {
 		task: USER_INSTANCE_SLUG,
 		...input.port === void 0 ? {} : { port: input.port },
 		...input.logLevel === void 0 ? {} : { logLevel: input.logLevel }
 	}, deps);
+	return elevated.length === 0 ? served : {
+		...served,
+		warnings: [...elevated, ...served.warnings]
+	};
 }
 /** `caw verify`: the five endpoint checks against the user instance; an app that was never started is `INSTANCE_NOT_RUNNING`. */
 async function verifyUser(ctx, deps = {}) {
@@ -64857,12 +67035,14 @@ async function verifyUser(ctx, deps = {}) {
 	if (!await userInstanceExists(uctx)) throw new McsError("INSTANCE_NOT_RUNNING", "the app was never started: there is nothing to verify", { hint: "run `caw start`" });
 	return effects(deps).lifecycle.verify(uctx, { task: USER_INSTANCE_SLUG }, deps);
 }
-var NEXT_LINE, NEVER_STARTED, userContext, userWorkspace, NOTHING_SHOWN, FALLBACK_WHY;
+var ELEVATED_WARNING, NEXT_LINE, NEVER_STARTED, userContext, userWorkspace, NOTHING_SHOWN, FALLBACK_WHY;
 var init_app = __esmMin((() => {
 	init_src$1();
 	init_protocol$1();
 	init_resolve();
 	init_browser();
+	init_elevation();
+	init_restore_store();
 	init_ensure();
 	init_paths();
 	init_paths$1();
@@ -64871,6 +67051,7 @@ var init_app = __esmMin((() => {
 	init_instances$1();
 	init_lifecycle();
 	init_probe();
+	ELEVATED_WARNING = "the app runs elevated: every terminal session runs as Administrator (--allow-elevated)";
 	NEXT_LINE = "next: caw open  (caw open --print gives a login URL)";
 	NEVER_STARTED = "never started: run `caw start`";
 	userContext = (ctx) => userOpContext(ctx);
@@ -65064,6 +67245,7 @@ async function realSettings(ctx, ws) {
 			conptyDll: config.runtime.terminal.conptyDll
 		},
 		openAppWindow: config.runtime.app.openAppWindow,
+		restorePolicy: config.runtime.terminal.restore,
 		effectivePort: own ? config.effectivePort : USER_DEFAULT_PORT,
 		portScan: config.runtime.server.portScan
 	};
@@ -65108,7 +67290,7 @@ function provider(run) {
 	return Object.assign(check, { timeoutMs: APP_CHECK_TIMEOUT_MS });
 }
 /**
-* The eight providers, keyed by id, for `DoctorDeps.extraChecks`. Each answers `null` outside the user scope. Every provider names
+* The nine providers, keyed by id, for `DoctorDeps.extraChecks`. Each answers `null` outside the user scope. Every provider names
 * a time budget of its own (`timeoutMs`), longer than the default of the doctor, because some of them start a program.
 */
 function appCheckProviders(deps = {}) {
@@ -65132,6 +67314,7 @@ function appCheckProviders(deps = {}) {
 	const autostart = deps.autostart ?? ((ctx, o) => autostartStatus(ctx, o));
 	const stampOf = deps.codeStamp ?? readCodeStamp;
 	const icacls = deps.icacls ?? realIcacls;
+	const restoreOf = deps.restore ?? ((file) => readRestoreSummary(file));
 	const diagnosisOf = async (ctx, ws) => {
 		const settings = await settingsOf(ctx, ws);
 		return {
@@ -65257,20 +67440,44 @@ function appCheckProviders(deps = {}) {
 				});
 			}
 			return problems.length === 0 ? pass(id, "warn", line) : fail(id, "warn", problems.map((problem) => problem.detail).join("; "), problems.map((problem) => problem.fix).join("; "));
+		}),
+		"app.elevated": provider(async (ctx) => {
+			const id = "app.elevated";
+			switch (await (deps.elevation ?? elevationProbeOf(ctx.env))()) {
+				case "elevated": return fail(id, "warn", "this terminal is elevated (Administrator): the app refuses to start from here", `open a normal terminal; ${CLI_NAME} start --allow-elevated accepts it`);
+				case "standard": return pass(id, "warn", "this terminal is not elevated");
+				case "unknown": return pass(id, "warn", "could not tell whether this terminal is elevated");
+				case "not-windows": return pass(id, "warn", "not Windows (not needed)");
+			}
+		}),
+		"app.restore": provider(async (ctx, ws) => {
+			const id = "app.restore";
+			if (ws === null) return pass(id, "warn", "the app instance has not been created yet (caw start creates it)");
+			if ((await settingsOf(ctx, ws)).restorePolicy === "off") return pass(id, "warn", "restore is off (terminal.restore)");
+			const summary = await restoreOf(restoreFileOf(ws.dir));
+			if (summary.state === "newer_version") return fail(id, "warn", "the restore list cannot be used: the file is of a newer version", `update ${PRODUCT_NAME}, or delete data/terminal-restore.json of the app instance`);
+			if (summary.state === "corrupt") return fail(id, "warn", "the restore list cannot be used: the file is damaged or cannot be read", "check that data/terminal-restore.json of the app instance can be read; a damaged file is kept as .bad and replaced at the next start");
+			const count = summary.entries;
+			const sessions = `${String(count)} ${count === 1 ? "session" : "sessions"}`;
+			if (summary.running && !isLiveState((await probe(ws, ctx.runtimeDir)).state)) return fail(id, "warn", `the last run did not end cleanly; ${sessions} ${count === 1 ? "was" : "were"} open`, count === 0 ? `${CLI_NAME} start` : "start the app and press Restore all in the Workspace");
+			return pass(id, "warn", count === 0 ? "nothing to restore" : `${sessions} on the restore list`);
 		})
 	};
 }
 var APP_CHECK_IDS, userCheckIds, APP_CHECK_TIMEOUT_MS, VERSION_TIMEOUT_MS, ICACLS_TIMEOUT_MS, MTOP_TIMEOUT_MS, pass, fail, PLAIN_SHIM_PATH, VERSION_RE, OPEN_ACCOUNTS, FLAG_TOKENS, OPEN_RIGHTS, WINDOWS_FIX, REINSTALL_FIX, SET_COMMAND_FIX;
 var init_app_checks = __esmMin((() => {
+	init_src$1();
 	init_resolve();
 	init_discovery();
 	init_browser();
+	init_elevation();
 	init_exec();
 	init_host$1();
 	init_command();
 	init_default$1();
 	init_diagnose();
 	init_native_targets();
+	init_restore_store();
 	init_paths();
 	init_autostart$1();
 	init_doctor_checks();
@@ -65284,7 +67491,9 @@ var init_app_checks = __esmMin((() => {
 		"app.memory",
 		"app.browser",
 		"app.autostart",
-		"app.instance"
+		"app.instance",
+		"app.elevated",
+		"app.restore"
 	];
 	userCheckIds = [
 		"node.version",
@@ -65433,7 +67642,7 @@ var src_exports = /* @__PURE__ */ __exportAll({
 	RUNTIME_ENTRIES: () => RUNTIME_ENTRIES,
 	RUNTIME_ENTRY: () => RUNTIME_ENTRY,
 	RUNTIME_MUTABLE_PATHS: () => RUNTIME_MUTABLE_PATHS,
-	RUN_ID_RE: () => RUN_ID_RE,
+	RUN_ID_RE: () => RUN_ID_RE$1,
 	RegexCompileError: () => RegexCompileError,
 	SID_RE: () => SID_RE,
 	SKILL_FOLDER_NAME: () => SKILL_FOLDER_NAME,
@@ -65945,7 +68154,7 @@ var init_src = __esmMin((() => {
 	init_rules$2();
 	init_legacy();
 	init_next_check();
-	init_work_items();
+	init_work_items$1();
 	init_completion$1();
 	init_errors$3();
 	init_overview();
@@ -66409,11 +68618,11 @@ function appErrorOf(error) {
 
 //#endregion
 //#region packages/cli/src/commands/discover.ts
-var discover_exports = /* @__PURE__ */ __exportAll({ command: () => command$40 });
-var command$40;
+var discover_exports = /* @__PURE__ */ __exportAll({ command: () => command$41 });
+var command$41;
 var init_discover = __esmMin((() => {
 	init_src();
-	command$40 = {
+	command$41 = {
 		name: "discover",
 		summary: "show the transcripts, recent sessions, log candidates, tasks and runtime of this repository",
 		synopsis: "[--repo PATH]",
@@ -66430,11 +68639,11 @@ var init_discover = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/init.ts
-var init_exports = /* @__PURE__ */ __exportAll({ command: () => command$39 });
-var command$39;
+var init_exports = /* @__PURE__ */ __exportAll({ command: () => command$40 });
+var command$40;
 var init_init = __esmMin((() => {
 	init_src();
-	command$39 = {
+	command$40 = {
 		name: "init",
 		aliases: ["init-task"],
 		summary: "create a task workspace (or reuse the existing one, adding the Node runtime files when they are missing)",
@@ -66492,11 +68701,11 @@ var init_init = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/inspect.ts
-var inspect_exports = /* @__PURE__ */ __exportAll({ command: () => command$38 });
-var command$38;
+var inspect_exports = /* @__PURE__ */ __exportAll({ command: () => command$39 });
+var command$39;
 var init_inspect = __esmMin((() => {
 	init_src();
-	command$38 = {
+	command$39 = {
 		name: "inspect",
 		summary: "show the effective configuration, provenance, recent audit and runtime state of a task (without --task: list tasks)",
 		synopsis: "[--task SLUG]",
@@ -66528,11 +68737,11 @@ var init_inspect = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/configure.ts
-var configure_exports = /* @__PURE__ */ __exportAll({ command: () => command$37 });
-var command$37;
+var configure_exports = /* @__PURE__ */ __exportAll({ command: () => command$38 });
+var command$38;
 var init_configure = __esmMin((() => {
 	init_src();
-	command$37 = {
+	command$38 = {
 		name: "configure",
 		summary: "change the configuration of a task (validated as a whole, written atomically, audited)",
 		synopsis: "--task SLUG [--set KEY=JSON]... [--unset KEY]... [--reason TEXT] [--decision TEXT] [--dry-run]",
@@ -66593,11 +68802,11 @@ var init_configure = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/decide.ts
-var decide_exports = /* @__PURE__ */ __exportAll({ command: () => command$36 });
-var command$36;
+var decide_exports = /* @__PURE__ */ __exportAll({ command: () => command$37 });
+var command$37;
 var init_decide = __esmMin((() => {
 	init_src();
-	command$36 = {
+	command$37 = {
 		name: "decide",
 		summary: "record a decision (and the alternatives rejected) in audit/decisions.md of a task",
 		synopsis: "--task SLUG --title TEXT --decision TEXT [--rejected TEXT]",
@@ -66646,11 +68855,11 @@ var init_decide = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/audit.ts
-var audit_exports = /* @__PURE__ */ __exportAll({ command: () => command$35 });
-var command$35;
+var audit_exports = /* @__PURE__ */ __exportAll({ command: () => command$36 });
+var command$36;
 var init_audit = __esmMin((() => {
 	init_src();
-	command$35 = {
+	command$36 = {
 		name: "audit",
 		summary: "check task workspaces (identity, schema, configuration, audit trail, links, transcript copies); exit 1 on problems",
 		synopsis: "[--task SLUG]",
@@ -66674,8 +68883,8 @@ var init_audit = __esmMin((() => {
 //#endregion
 //#region packages/cli/src/commands/doctor.ts
 var doctor_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$34,
-	makeCommand: () => makeCommand$33,
+	command: () => command$35,
+	makeCommand: () => makeCommand$34,
 	runForApp: () => runForApp
 });
 /**
@@ -66693,7 +68902,7 @@ async function runForApp(ctx, ops, app, only) {
 		absent
 	};
 }
-function makeCommand$33(ops = doctor_exports$1, app = app_exports) {
+function makeCommand$34(ops = doctor_exports$1, app = app_exports) {
 	return {
 		name: "doctor",
 		summary: "check Node, the runtime, the Claude home, the app prerequisites and its workspace; with --task, the workspace, configuration, database and port of a task",
@@ -66724,19 +68933,19 @@ function makeCommand$33(ops = doctor_exports$1, app = app_exports) {
 		}
 	};
 }
-var command$34;
+var command$35;
 var init_doctor = __esmMin((() => {
 	init_src();
-	command$34 = makeCommand$33();
+	command$35 = makeCommand$34();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/check.ts
 var check_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$33,
-	makeCommand: () => makeCommand$32
+	command: () => command$34,
+	makeCommand: () => makeCommand$33
 });
-function makeCommand$32(config = config_exports, doctor = doctor_exports$1, app = app_exports) {
+function makeCommand$33(config = config_exports, doctor = doctor_exports$1, app = app_exports) {
 	return {
 		name: "check",
 		summary: "check what the app needs to run (Node, the runtime, claude, the terminal, the port); with --task, validate the configuration of a task (every file, every regex) and print a one-line summary",
@@ -66766,20 +68975,20 @@ function makeCommand$32(config = config_exports, doctor = doctor_exports$1, app 
 		}
 	};
 }
-var command$33;
+var command$34;
 var init_check = __esmMin((() => {
 	init_src();
 	init_doctor();
-	command$33 = makeCommand$32();
+	command$34 = makeCommand$33();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/version.ts
-var version_exports = /* @__PURE__ */ __exportAll({ command: () => command$32 });
-var command$32;
+var version_exports = /* @__PURE__ */ __exportAll({ command: () => command$33 });
+var command$33;
 var init_version = __esmMin((() => {
 	init_src();
-	command$32 = {
+	command$33 = {
 		name: "version",
 		summary: "print the runtime version, code stamp, Node version and whether the build is current",
 		synopsis: "[--short]",
@@ -66806,12 +69015,12 @@ var init_version = __esmMin((() => {
 
 //#endregion
 //#region packages/cli/src/commands/help.ts
-var help_exports = /* @__PURE__ */ __exportAll({ command: () => command$31 });
-var command$31;
+var help_exports = /* @__PURE__ */ __exportAll({ command: () => command$32 });
+var command$32;
 var init_help = __esmMin((() => {
 	init_src$1();
 	init_text();
-	command$31 = {
+	command$32 = {
 		name: "help",
 		summary: "show the commands, or the options of one command",
 		synopsis: "[command]",
@@ -66844,9 +69053,9 @@ var init_help = __esmMin((() => {
 var start_exports = /* @__PURE__ */ __exportAll({
 	START_OPTIONS: () => START_OPTIONS,
 	START_SYNOPSIS: () => START_SYNOPSIS,
-	command: () => command$30,
+	command: () => command$31,
 	fallbackLoginLine: () => fallbackLoginLine,
-	makeCommand: () => makeCommand$31,
+	makeCommand: () => makeCommand$32,
 	startInputOf: () => startInputOf,
 	userRestartResult: () => userRestartResult,
 	userStartInputOf: () => userStartInputOf,
@@ -66881,7 +69090,8 @@ function userStartInputOf(args) {
 		...timeoutMs === void 0 ? {} : { timeoutMs },
 		open: !args.flag("no-open"),
 		...browser === void 0 ? {} : { browser },
-		...args.flag("print") ? { print: true } : {}
+		...args.flag("print") ? { print: true } : {},
+		...args.flag("allow-elevated") ? { allowElevated: true } : {}
 	};
 }
 /** The line of the fallback when no browser could be opened: the code was never used, so the person may use it. */
@@ -66921,7 +69131,7 @@ function userRestartResult(result, print) {
 		exitCode: result.exitCode
 	};
 }
-function makeCommand$31(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$32(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "start",
 		summary: "start the app in the background and open it in the browser; with --task, start the monitor of a task (or report the one that runs)",
@@ -66940,7 +69150,7 @@ function makeCommand$31(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var LOG_LEVELS, START_OPTIONS, START_SYNOPSIS, command$30;
+var LOG_LEVELS, START_OPTIONS, START_SYNOPSIS, command$31;
 var init_start = __esmMin((() => {
 	init_src();
 	LOG_LEVELS = [
@@ -66997,19 +69207,24 @@ var init_start = __esmMin((() => {
 			type: "boolean",
 			scope: "user",
 			description: "print a login URL (single use, a password) instead of opening a browser"
+		},
+		"allow-elevated": {
+			type: "boolean",
+			scope: "user",
+			description: "start the app even from an Administrator terminal: every terminal session then runs as Administrator"
 		}
 	};
-	START_SYNOPSIS = "[--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--timeout-ms MS]";
-	command$30 = makeCommand$31();
+	START_SYNOPSIS = "[--task SLUG] [--port N] [--log-level LEVEL] [--open | --no-open] [--window | --tab] [--print] [--allow-elevated] [--timeout-ms MS]";
+	command$31 = makeCommand$32();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/stop.ts
 var stop_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$29,
-	makeCommand: () => makeCommand$30
+	command: () => command$30,
+	makeCommand: () => makeCommand$31
 });
-function makeCommand$30(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$31(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "stop",
 		summary: "stop the app (graceful; it refuses while terminals are live unless --force); with --task, stop the monitor of a task",
@@ -67061,17 +69276,17 @@ function makeCommand$30(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var command$29;
+var command$30;
 var init_stop = __esmMin((() => {
 	init_src();
-	command$29 = makeCommand$30();
+	command$30 = makeCommand$31();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/status.ts
 var status_exports$1 = /* @__PURE__ */ __exportAll({
-	command: () => command$28,
-	makeCommand: () => makeCommand$29,
+	command: () => command$29,
+	makeCommand: () => makeCommand$30,
 	uptimeText: () => uptimeText,
 	userStatusLines: () => userStatusLines
 });
@@ -67100,11 +69315,11 @@ function terminalsText(terminals) {
 }
 /**
 * The lines of `status` for the app (06 2.3): the name, the version and the state; then the address, the pid and the uptime, the
-* live terminals, whether the code is outdated, the autostart, the folder and the logs. An app that does not run says why (the hint
-* of the operation) instead of the figures of a process. The hint is printed as the operation worded it: the kernel words the
+* live terminals, whether the code is outdated, the restore list, the autostart, the folder and the logs. An app that does not
+* run says why (the hint of the operation) instead of the figures of a process. The hint is printed as the operation worded it: the kernel words the
 * commands it suggests for the app (`--task user` is dropped, `scope.ts`).
 */
-function userStatusLines(report) {
+function userStatusLines(report, nowMs = Date.now()) {
 	const running = report.running;
 	const version = report.runtime_version === void 0 ? "" : ` ${report.runtime_version}`;
 	const state = running ? "running" : report.probe === "stopped" ? "not running" : `not running (${report.probe})`;
@@ -67118,10 +69333,11 @@ function userStatusLines(report) {
 	if (running) lines.push(field("terminals", terminalsText(report.terminals)));
 	if (running && report.outdated !== void 0) lines.push(field("outdated", report.outdated ? "yes (run `caw restart`)" : "no"));
 	if (!running && report.hint !== void 0) lines.push(field("hint", report.hint));
+	if (report.restore !== null) lines.push(field("restore", restoreStatusText(report.restore, running, nowMs)));
 	lines.push(field("autostart", report.autostart), field("folder", report.home), field("logs", report.logs_dir));
 	return lines;
 }
-function makeCommand$29(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$30(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "status",
 		summary: "show whether the app runs: address, pid, uptime, live terminals, autostart; with --task, the monitor of a task (JSON)",
@@ -67137,7 +69353,7 @@ function makeCommand$29(ops = lifecycle_exports, app = app_exports) {
 				const result = await app.statusUser(ctx.op);
 				return {
 					data: result.report,
-					text: userStatusLines(result.report),
+					text: userStatusLines(result.report, ctx.op.clock.now()),
 					warnings: result.warnings,
 					exitCode: result.exitCode
 				};
@@ -67152,7 +69368,7 @@ function makeCommand$29(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var MINUTE, HOUR, DAY, LABEL_WIDTH$2, command$28;
+var MINUTE, HOUR, DAY, LABEL_WIDTH$2, command$29;
 var init_status$1 = __esmMin((() => {
 	init_src();
 	init_src$1();
@@ -67161,16 +69377,16 @@ var init_status$1 = __esmMin((() => {
 	HOUR = 3600;
 	DAY = 24 * HOUR;
 	LABEL_WIDTH$2 = 12;
-	command$28 = makeCommand$29();
+	command$29 = makeCommand$30();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/restart.ts
 var restart_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$27,
-	makeCommand: () => makeCommand$28
+	command: () => command$28,
+	makeCommand: () => makeCommand$29
 });
-function makeCommand$28(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$29(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "restart",
 		summary: "stop the app and start it again (loads new code; it refuses while terminals are live unless --force); with --task, restart the monitor of a task",
@@ -67195,7 +69411,7 @@ function makeCommand$28(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var RESTART_OPTIONS, command$27;
+var RESTART_OPTIONS, command$28;
 var init_restart = __esmMin((() => {
 	init_src();
 	init_start();
@@ -67207,16 +69423,16 @@ var init_restart = __esmMin((() => {
 			description: "end the live terminal sessions instead of refusing with exit 3"
 		}
 	};
-	command$27 = makeCommand$28();
+	command$28 = makeCommand$29();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/verify.ts
 var verify_exports$1 = /* @__PURE__ */ __exportAll({
-	command: () => command$26,
-	makeCommand: () => makeCommand$27
+	command: () => command$27,
+	makeCommand: () => makeCommand$28
 });
-function makeCommand$27(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$28(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "verify",
 		summary: "check that the running app answers health, instance, sessions and overview with valid bodies; with --task, the monitor of a task",
@@ -67246,23 +69462,23 @@ function makeCommand$27(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var command$26;
+var command$27;
 var init_verify$1 = __esmMin((() => {
 	init_src();
-	command$26 = makeCommand$27();
+	command$27 = makeCommand$28();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/serve.ts
 var serve_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$25,
-	makeCommand: () => makeCommand$26
+	command: () => command$26,
+	makeCommand: () => makeCommand$27
 });
-function makeCommand$26(ops = lifecycle_exports, app = app_exports) {
+function makeCommand$27(ops = lifecycle_exports, app = app_exports) {
 	return {
 		name: "serve",
 		summary: "run the app in the foreground (Ctrl+C stops it gracefully); with --task, run the monitor of a task",
-		synopsis: "[--task SLUG] [--port N] [--log-level LEVEL] [--open] [--state-file FILE]",
+		synopsis: "[--task SLUG] [--port N] [--log-level LEVEL] [--open] [--allow-elevated] [--state-file FILE]",
 		options: SERVE_OPTIONS,
 		defaultScope: "user",
 		interruptible: "command",
@@ -67272,7 +69488,8 @@ function makeCommand$26(ops = lifecycle_exports, app = app_exports) {
 			if (ctx.scope === "user") {
 				const input = {
 					...port === void 0 ? {} : { port },
-					...logLevel === void 0 ? {} : { logLevel }
+					...logLevel === void 0 ? {} : { logLevel },
+					...ctx.args.flag("allow-elevated") ? { allowElevated: true } : {}
 				};
 				const result = await app.serveUser(ctx.op, input);
 				const warnings = stateFile === void 0 ? result.warnings : [...result.warnings, STATE_FILE_IGNORED];
@@ -67300,7 +69517,7 @@ function makeCommand$26(ops = lifecycle_exports, app = app_exports) {
 		}
 	};
 }
-var SERVE_OPTIONS, STATE_FILE_IGNORED, command$25;
+var SERVE_OPTIONS, STATE_FILE_IGNORED, command$26;
 var init_serve = __esmMin((() => {
 	init_src();
 	init_start();
@@ -67324,7 +69541,7 @@ var init_serve = __esmMin((() => {
 		}
 	};
 	STATE_FILE_IGNORED = "--state-file is ignored: the app always uses its own state.json";
-	command$25 = makeCommand$26();
+	command$26 = makeCommand$27();
 }));
 
 //#endregion
@@ -67543,10 +69760,10 @@ var init_shared = __esmMin((() => {
 //#endregion
 //#region packages/cli/src/commands/hooks/install.ts
 var install_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$24,
-	makeCommand: () => makeCommand$25
+	command: () => command$25,
+	makeCommand: () => makeCommand$26
 });
-function makeCommand$25(ops = hooks_exports, consent = realConsentIo) {
+function makeCommand$26(ops = hooks_exports, consent = realConsentIo) {
 	return {
 		name: "hooks install",
 		summary: "install the hook entries into a settings file (dry run unless --yes; asks on a terminal)",
@@ -67581,20 +69798,20 @@ function makeCommand$25(ops = hooks_exports, consent = realConsentIo) {
 		}
 	};
 }
-var command$24;
+var command$25;
 var init_install = __esmMin((() => {
 	init_src();
 	init_shared();
-	command$24 = makeCommand$25();
+	command$25 = makeCommand$26();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/hooks/uninstall.ts
 var uninstall_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$23,
-	makeCommand: () => makeCommand$24
+	command: () => command$24,
+	makeCommand: () => makeCommand$25
 });
-function makeCommand$24(ops = hooks_exports, consent = realConsentIo) {
+function makeCommand$25(ops = hooks_exports, consent = realConsentIo) {
 	return {
 		name: "hooks uninstall",
 		summary: "remove the hook entries from a settings file (dry run unless --yes; asks on a terminal)",
@@ -67623,18 +69840,18 @@ function makeCommand$24(ops = hooks_exports, consent = realConsentIo) {
 		}
 	};
 }
-var command$23;
+var command$24;
 var init_uninstall = __esmMin((() => {
 	init_src();
 	init_shared();
-	command$23 = makeCommand$24();
+	command$24 = makeCommand$25();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/hooks/verify.ts
 var verify_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$22,
-	makeCommand: () => makeCommand$23,
+	command: () => command$23,
+	makeCommand: () => makeCommand$24,
 	verifyLines: () => verifyLines
 });
 /** `[ok] V1: detail`, `[FAIL] V3: detail`, `[skip] V7: detail`. */
@@ -67643,7 +69860,7 @@ function verifyLines(result) {
 		return `[${check.ok === null ? "skip" : check.ok ? "ok" : "FAIL"}] ${check.check}: ${check.detail}`;
 	});
 }
-function makeCommand$23(ops = hooks_exports) {
+function makeCommand$24(ops = hooks_exports) {
 	return {
 		name: "hooks verify",
 		summary: "check the settings file, the paths, the handler version, the route file and a synthetic probe (writes no settings)",
@@ -67663,18 +69880,18 @@ function makeCommand$23(ops = hooks_exports) {
 		}
 	};
 }
-var command$22;
+var command$23;
 var init_verify = __esmMin((() => {
 	init_src();
 	init_shared();
-	command$22 = makeCommand$23();
+	command$23 = makeCommand$24();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/hooks/status.ts
 var status_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$21,
-	makeCommand: () => makeCommand$22,
+	command: () => command$22,
+	makeCommand: () => makeCommand$23,
 	statusLines: () => statusLines
 });
 function iso(ms) {
@@ -67707,7 +69924,7 @@ function statusLines(result) {
 	if (result.installs.length > 0) lines.push("to remove the hooks: mcs hooks uninstall [--scope user | --settings-file FILE] (a dry run; add --yes to apply)");
 	return lines;
 }
-function makeCommand$22(ops = hooks_exports) {
+function makeCommand$23(ops = hooks_exports) {
 	return {
 		name: "hooks status",
 		summary: "show where the hooks are installed, the state of the script copy and the handler log (writes nothing)",
@@ -67727,10 +69944,10 @@ function makeCommand$22(ops = hooks_exports) {
 		}
 	};
 }
-var command$21;
+var command$22;
 var init_status = __esmMin((() => {
 	init_src();
-	command$21 = makeCommand$22();
+	command$22 = makeCommand$23();
 }));
 
 //#endregion
@@ -67738,7 +69955,7 @@ var init_status = __esmMin((() => {
 var toggle_exports = /* @__PURE__ */ __exportAll({
 	disableCommand: () => disableCommand$1,
 	enableCommand: () => enableCommand$1,
-	makeCommand: () => makeCommand$21
+	makeCommand: () => makeCommand$22
 });
 function resultOf$1(result) {
 	const word = result.enabled ? "enabled" : "disabled";
@@ -67748,7 +69965,7 @@ function resultOf$1(result) {
 		warnings: result.running ? [`the monitor of task '${result.task}' is running: restart it (mcs restart --task ${result.task}) so that it keeps this change`] : []
 	};
 }
-function makeCommand$21(enabled, ops = hooks_exports) {
+function makeCommand$22(enabled, ops = hooks_exports) {
 	const verb = enabled ? "enable" : "disable";
 	return {
 		name: `hooks ${verb}`,
@@ -67771,17 +69988,17 @@ function makeCommand$21(enabled, ops = hooks_exports) {
 var enableCommand$1, disableCommand$1;
 var init_toggle = __esmMin((() => {
 	init_src();
-	enableCommand$1 = makeCommand$21(true);
-	disableCommand$1 = makeCommand$21(false);
+	enableCommand$1 = makeCommand$22(true);
+	disableCommand$1 = makeCommand$22(false);
 }));
 
 //#endregion
 //#region packages/cli/src/commands/ingest-replay.ts
 var ingest_replay_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$20,
-	makeCommand: () => makeCommand$20
+	command: () => command$21,
+	makeCommand: () => makeCommand$21
 });
-function makeCommand$20(ops = ingest_exports) {
+function makeCommand$21(ops = ingest_exports) {
 	return {
 		name: "ingest replay",
 		summary: "read the spool segments of a task again (dry run unless --yes; duplicates are ignored by event_uid)",
@@ -67818,10 +70035,10 @@ function makeCommand$20(ops = ingest_exports) {
 		}
 	};
 }
-var command$20;
+var command$21;
 var init_ingest_replay = __esmMin((() => {
 	init_src();
-	command$20 = makeCommand$20();
+	command$21 = makeCommand$21();
 }));
 
 //#endregion
@@ -67829,10 +70046,10 @@ var init_ingest_replay = __esmMin((() => {
 var sessions_list_exports = /* @__PURE__ */ __exportAll({
 	cell: () => cell,
 	clip: () => clip,
-	command: () => command$19,
+	command: () => command$20,
 	compact: () => compact,
 	isoShort: () => isoShort,
-	makeCommand: () => makeCommand$19,
+	makeCommand: () => makeCommand$20,
 	modeNote: () => modeNote,
 	sessionsListLines: () => sessionsListLines,
 	table: () => table,
@@ -67935,7 +70152,7 @@ function sessionsListLines(result) {
 	if (result.items.some((session) => usageNotes(session.usageInclSubagents).length > 0)) lines.push(">= marks token counts that are a lower bound (part of a transcript was not read)");
 	return lines;
 }
-function makeCommand$19(ops = data_exports) {
+function makeCommand$20(ops = data_exports) {
 	return {
 		name: "sessions list",
 		summary: "list the sessions of a task: id, label, state, basis, last activity, tokens and errors",
@@ -67986,20 +70203,20 @@ function makeCommand$19(ops = data_exports) {
 		}
 	};
 }
-var LABEL_WIDTH$1, command$19;
+var LABEL_WIDTH$1, command$20;
 var init_sessions_list = __esmMin((() => {
 	init_src();
 	init_terminal();
 	LABEL_WIDTH$1 = 44;
-	command$19 = makeCommand$19();
+	command$20 = makeCommand$20();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/sessions-show.ts
 var sessions_show_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$18,
+	command: () => command$19,
 	durationText: () => durationText,
-	makeCommand: () => makeCommand$18,
+	makeCommand: () => makeCommand$19,
 	sessionsShowLines: () => sessionsShowLines
 });
 /** `3725000` as `1h 02m 05s`; the largest two units that matter. */
@@ -68106,7 +70323,7 @@ function sessionsShowLines(result) {
 	lines.push(`(${modeNote(result.mode)})`);
 	return lines;
 }
-function makeCommand$18(ops = data_exports) {
+function makeCommand$19(ops = data_exports) {
 	return {
 		name: "sessions show",
 		summary: "show one session: state with basis and evidence, tokens, agents and the newest events",
@@ -68151,20 +70368,20 @@ function makeCommand$18(ops = data_exports) {
 		}
 	};
 }
-var LABEL_WIDTH, TEXT_WIDTH, command$18;
+var LABEL_WIDTH, TEXT_WIDTH, command$19;
 var init_sessions_show = __esmMin((() => {
 	init_src();
 	init_sessions_list();
 	LABEL_WIDTH = 70;
 	TEXT_WIDTH = 300;
-	command$18 = makeCommand$18();
+	command$19 = makeCommand$19();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/usage.ts
 var usage_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$17,
-	makeCommand: () => makeCommand$17,
+	command: () => command$18,
+	makeCommand: () => makeCommand$18,
 	usageDayLines: () => usageDayLines,
 	usageLines: () => usageLines,
 	usageReportLines: () => usageReportLines,
@@ -68339,7 +70556,7 @@ function usageLines(result) {
 	if (result.by === "tool") return usageToolLines(result.tools, result.mode);
 	return usageReportLines(result.by, result.report, result.mode);
 }
-function makeCommand$17(ops = data_exports) {
+function makeCommand$18(ops = data_exports) {
 	return {
 		name: "usage",
 		summary: "token usage of a task by model, session, day or tool (with lower-bound and partial markers)",
@@ -68393,21 +70610,21 @@ function makeCommand$17(ops = data_exports) {
 		}
 	};
 }
-var NAME_WIDTH, command$17;
+var NAME_WIDTH, command$18;
 var init_usage = __esmMin((() => {
 	init_src();
 	init_src$1();
 	init_sessions_list();
 	NAME_WIDTH = 48;
-	command$17 = makeCommand$17();
+	command$18 = makeCommand$18();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/errors.ts
 var errors_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$16,
+	command: () => command$17,
 	errorsLines: () => errorsLines,
-	makeCommand: () => makeCommand$16
+	makeCommand: () => makeCommand$17
 });
 /** One line per error: time, source, code, where, then the message. */
 function errorsLines(result) {
@@ -68422,7 +70639,7 @@ function errorsLines(result) {
 		`${String(result.items.length)} errors, newest first (${modeNote(result.mode)})`
 	];
 }
-function makeCommand$16(ops = data_exports) {
+function makeCommand$17(ops = data_exports) {
 	return {
 		name: "errors",
 		summary: "show the recent errors of a task, newest first (ingestion errors; a running monitor adds its own)",
@@ -68461,20 +70678,20 @@ function makeCommand$16(ops = data_exports) {
 		}
 	};
 }
-var command$16;
+var command$17;
 var init_errors$1 = __esmMin((() => {
 	init_src();
 	init_sessions_list();
-	command$16 = makeCommand$16();
+	command$17 = makeCommand$17();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/backup.ts
 var backup_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$15,
-	makeCommand: () => makeCommand$15
+	command: () => command$16,
+	makeCommand: () => makeCommand$16
 });
-function makeCommand$15(ops = backup_exports$1) {
+function makeCommand$16(ops = backup_exports$1) {
 	return {
 		name: "backup",
 		aliases: ["backup create"],
@@ -68506,19 +70723,19 @@ function makeCommand$15(ops = backup_exports$1) {
 		}
 	};
 }
-var command$15;
+var command$16;
 var init_backup = __esmMin((() => {
 	init_src();
-	command$15 = makeCommand$15();
+	command$16 = makeCommand$16();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/backup-list.ts
 var backup_list_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$14,
-	makeCommand: () => makeCommand$14
+	command: () => command$15,
+	makeCommand: () => makeCommand$15
 });
-function makeCommand$14(ops = backup_exports$1) {
+function makeCommand$15(ops = backup_exports$1) {
 	return {
 		name: "backup list",
 		summary: "list the backups of a task (id, reason, time, versions, size); --verify re-checks every sha256",
@@ -68549,19 +70766,19 @@ function makeCommand$14(ops = backup_exports$1) {
 		}
 	};
 }
-var command$14;
+var command$15;
 var init_backup_list = __esmMin((() => {
 	init_src();
-	command$14 = makeCommand$14();
+	command$15 = makeCommand$15();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/backup-restore.ts
 var backup_restore_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$13,
-	makeCommand: () => makeCommand$13
+	command: () => command$14,
+	makeCommand: () => makeCommand$14
 });
-function makeCommand$13(ops = backup_exports$1) {
+function makeCommand$14(ops = backup_exports$1) {
 	return {
 		name: "backup restore",
 		summary: "restore the database from a backup (dry run unless --yes; the instance must be stopped)",
@@ -68603,19 +70820,19 @@ function makeCommand$13(ops = backup_exports$1) {
 		}
 	};
 }
-var command$13;
+var command$14;
 var init_backup_restore = __esmMin((() => {
 	init_src();
-	command$13 = makeCommand$13();
+	command$14 = makeCommand$14();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/upgrade.ts
 var upgrade_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$12,
-	makeCommand: () => makeCommand$12
+	command: () => command$13,
+	makeCommand: () => makeCommand$13
 });
-function makeCommand$12(ops = instance_upgrade_exports) {
+function makeCommand$13(ops = instance_upgrade_exports) {
 	return {
 		name: "upgrade",
 		summary: "upgrade a task to this runtime: backup, database migrations, instance.json (dry run unless --yes)",
@@ -68656,19 +70873,19 @@ function makeCommand$12(ops = instance_upgrade_exports) {
 		}
 	};
 }
-var command$12;
+var command$13;
 var init_upgrade = __esmMin((() => {
 	init_src();
-	command$12 = makeCommand$12();
+	command$13 = makeCommand$13();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/db-migrate.ts
 var db_migrate_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$11,
-	makeCommand: () => makeCommand$11
+	command: () => command$12,
+	makeCommand: () => makeCommand$12
 });
-function makeCommand$11(ops = instance_upgrade_exports) {
+function makeCommand$12(ops = instance_upgrade_exports) {
 	return {
 		name: "db migrate",
 		summary: "apply the pending database migrations after a backup (dry run unless --yes; the instance must be stopped)",
@@ -68703,19 +70920,19 @@ function makeCommand$11(ops = instance_upgrade_exports) {
 		}
 	};
 }
-var command$11;
+var command$12;
 var init_db_migrate = __esmMin((() => {
 	init_src();
-	command$11 = makeCommand$11();
+	command$12 = makeCommand$12();
 }));
 
 //#endregion
 //#region packages/cli/src/commands/db-rebuild.ts
 var db_rebuild_exports = /* @__PURE__ */ __exportAll({
-	command: () => command$10,
-	makeCommand: () => makeCommand$10
+	command: () => command$11,
+	makeCommand: () => makeCommand$11
 });
-function makeCommand$10(ops = instance_upgrade_exports) {
+function makeCommand$11(ops = instance_upgrade_exports) {
 	return {
 		name: "db rebuild",
 		summary: "move the database aside so that the next start rebuilds it from the sources on disk (needs --yes --confirm)",
@@ -68753,8 +70970,55 @@ function makeCommand$10(ops = instance_upgrade_exports) {
 		}
 	};
 }
-var command$10;
+var command$11;
 var init_db_rebuild = __esmMin((() => {
+	init_src();
+	command$11 = makeCommand$11();
+}));
+
+//#endregion
+//#region packages/cli/src/commands/db-reimport.ts
+var db_reimport_exports = /* @__PURE__ */ __exportAll({
+	command: () => command$10,
+	makeCommand: () => makeCommand$10
+});
+function makeCommand$10(ops = instance_upgrade_exports) {
+	return {
+		name: "db reimport",
+		summary: "read the transcripts again to recover records an earlier version lost (dry run unless --yes; the instance must be stopped)",
+		synopsis: "--task SLUG [--dry-run] [--yes]",
+		options: {
+			task: {
+				type: "string",
+				valueName: "SLUG",
+				required: true,
+				description: "task whose transcripts to read again"
+			},
+			yes: {
+				type: "boolean",
+				description: "back the database up and reset the import cursors"
+			},
+			"dry-run": {
+				type: "boolean",
+				description: "print the plan and change nothing (the default without --yes)"
+			}
+		},
+		async run(ctx) {
+			const result = await ops.reimportDb(ctx.op, {
+				task: ctx.args.string("task") ?? "",
+				yes: ctx.args.flag("yes"),
+				dryRun: ctx.args.flag("dry-run")
+			});
+			return {
+				data: result,
+				text: reimportLines(result),
+				warnings: result.outcome === "dry-run" ? ["dry run; pass --yes to apply"] : []
+			};
+		}
+	};
+}
+var command$10;
+var init_db_reimport = __esmMin((() => {
 	init_src();
 	command$10 = makeCommand$10();
 }));
@@ -91979,6 +94243,10 @@ const REGISTRY = [
 	{
 		names: ["db rebuild"],
 		load: () => Promise.resolve().then(() => (init_db_rebuild(), db_rebuild_exports))
+	},
+	{
+		names: ["db reimport"],
+		load: () => Promise.resolve().then(() => (init_db_reimport(), db_reimport_exports))
 	},
 	{
 		names: ["export"],

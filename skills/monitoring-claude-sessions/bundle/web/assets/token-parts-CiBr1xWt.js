@@ -1,0 +1,1 @@
+function e(e){return e==null?null:{out:e.output,newInput:e.input===null||e.cacheCreation===null?null:e.input+e.cacheCreation,cacheRead:e.cacheRead}}export{e as t};

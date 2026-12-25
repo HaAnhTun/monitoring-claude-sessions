@@ -7164,6 +7164,13 @@ const envKeep = {
 	schema: array(string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).max(32),
 	default: []
 };
+/** What happens to the list of open conversations after a restart (ADR 0113). `auto` is reserved and refused. */
+const TERMINAL_RESTORE_POLICIES = ["ask", "off"];
+const restore = {
+	/** `ask` keeps the list of open conversations and offers it after a restart; `off` records and offers nothing. */
+	schema: _enum(TERMINAL_RESTORE_POLICIES),
+	default: "ask"
+};
 const TerminalSectionKeys = {
 	command,
 	args,
@@ -7179,7 +7186,10 @@ const TerminalSectionKeys = {
 	/** How long to wait for an exit after a kill before the whole process tree is killed. */
 	killTimeoutMs: intKey(500, 3e4, 3e3),
 	/** Use the `conpty.dll` and `OpenConsole.exe` that ship with the terminal package instead of the inbox conhost. */
-	conptyDll: boolKey(false)
+	conptyDll: boolKey(false),
+	restore,
+	/** The pause between two restores of one run, in milliseconds. */
+	restoreSpacingMs: intKey(0, 5e3, 400)
 };
 const TerminalSectionSchema = sectionSchema(TerminalSectionKeys);
 
@@ -7401,6 +7411,8 @@ const R_KEY_CATALOGUE = [
 	entry$1("terminal.startTimeoutMs", TerminalSectionKeys.startTimeoutMs, 2e4, "01", "01 1.6"),
 	entry$1("terminal.killTimeoutMs", TerminalSectionKeys.killTimeoutMs, 5e3, "01", "01 1.6"),
 	entry$1("terminal.conptyDll", TerminalSectionKeys.conptyDll, true, "01", "01 1.6"),
+	entry$1("terminal.restore", TerminalSectionKeys.restore, "off", "01", "01 1.6"),
+	entry$1("terminal.restoreSpacingMs", TerminalSectionKeys.restoreSpacingMs, 100, "01", "01 1.6"),
 	entry$1("app.name", AppSectionKeys.name, "Team Workspace", "01", "01 1.6"),
 	entry$1("app.openAppWindow", AppSectionKeys.openAppWindow, true, "01", "01 1.6"),
 	entry$1("projects.scope", ProjectsSectionKeys.scope, "all", "02", "02 2.1"),
@@ -7731,7 +7743,7 @@ const SPOOL_SEGMENT_RE = /^hooks-(\d{8})T(\d{2})Z\.ndjson$/;
 const SID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const AGENT_RE = /^[0-9A-Za-z_-]{3,64}$/;
 const TOOL_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const RUN_ID_RE = /^wf_[A-Za-z0-9_-]{1,64}$/;
+const RUN_ID_RE$1 = /^wf_[A-Za-z0-9_-]{1,64}$/;
 /** A probe payload has a `session_id` starting with this prefix and Notification type `mcs_probe`. */
 const PROBE_SESSION_PREFIX = "00000000-0000-4000-8000-";
 /**
@@ -8699,7 +8711,7 @@ const SessionIdSchema = string().regex(SID_RE);
 /** `agentId`: `'main'` or the Claude agent id (`'main'` matches the pattern too). Always used with its `sessionId`. */
 const AgentIdSchema = string().regex(AGENT_RE);
 /** `runId` of a workflow run. */
-const RunIdSchema = string().regex(RUN_ID_RE);
+const RunIdSchema = string().regex(RUN_ID_RE$1);
 /** `toolUseId`: the provider's tool-use id. */
 const ToolUseIdSchema = string().regex(TOOL_ID_RE);
 /**
@@ -11292,6 +11304,26 @@ const DbRebuildResultSchema = strictObject({
 	backup: string().nullable(),
 	pruned: array(string())
 });
+/** `mcs db reimport` (CAW-158): the import cursors of the transcript files go back to the start. */
+const DbReimportResultSchema = strictObject({
+	task: string(),
+	/** `nothing`: no tracked file is on disk. `dry-run`: nothing was written. */
+	outcome: _enum([
+		"no-database",
+		"nothing",
+		"dry-run",
+		"reset"
+	]),
+	/** The transcript files that are (or would be) read again, and their size together. */
+	files: number$1().int().min(0),
+	bytes: number$1().int().min(0),
+	/** Tracked files that are not on disk any more: what they held cannot be read again. */
+	missing: number$1().int().min(0),
+	/** `PERSIST_FAILED` records in the database (retention keeps the newest errors only). */
+	lostRecords: number$1().int().min(0),
+	/** The backup made before the cursors were reset (applied runs only). */
+	backup: string().nullable()
+});
 /** `.mcp.json` entry of the read-only MCP server (ADR 0060 point 6): one stdio server started with `node <launcher> mcp ...`. */
 const McpJsonSchema = strictObject({ mcpServers: record$1(string(), strictObject({
 	type: literal("stdio"),
@@ -12373,6 +12405,65 @@ const TerminalSessionsEventSchema = strictObject({
 const TerminalHeartbeatEventSchema = strictObject({ serverTime: IsoTimeSchema });
 
 //#endregion
+//#region packages/shared/src/api/restore.ts
+/** Entries kept at most: the largest `terminal.maxSessions`. */
+const RESTORE_MAX_ENTRIES = 64;
+const RESTORE_ENTRY_ID_RE = /^r_[0-9a-f]{12}$/;
+const RestoreEntryIdSchema = string().regex(RESTORE_ENTRY_ID_RE);
+/** How a run of the app ended: the reasons of the control channel, or `unclean` when nothing recorded an end. */
+const RESTORE_REASONS = [
+	"stop",
+	"restart",
+	"upgrade",
+	"signal",
+	"unclean"
+];
+const RestoreReasonSchema = _enum(RESTORE_REASONS);
+const RESTORE_STATUSES = [
+	"restorable",
+	"checking",
+	"blocked"
+];
+/** `previous`: carried from the last run. `ended`: kept after an abnormal end in this run. */
+const RESTORE_ORIGINS = ["previous", "ended"];
+/** Why an entry cannot be resumed. An entry that a live terminal owns is never listed. */
+const RestoreBlockReasonSchema = ResumeReasonSchema.exclude(["live_in_terminal"]);
+const RestoreLastRunSchema = strictObject({
+	id: string().regex(/^[0-9a-f]{12}$/),
+	endedAt: IsoTimeSchema,
+	reason: RestoreReasonSchema,
+	forced: boolean(),
+	/** Terminals that were open when the run ended. */
+	terminals: CountSchema$1
+});
+const RestorableEntrySchema = strictObject({
+	id: RestoreEntryIdSchema,
+	sessionId: SessionIdSchema,
+	/** The last segment of the path, for display only. */
+	name: string().min(1).max(255),
+	path: FolderPathSchema,
+	folderKey: ProjectIdSchema.nullable(),
+	startedAt: IsoTimeSchema,
+	lastSeenAt: IsoTimeSchema,
+	origin: _enum(RESTORE_ORIGINS),
+	status: _enum(RESTORE_STATUSES),
+	blocked: RestoreBlockReasonSchema.nullable(),
+	forkAllowed: boolean()
+}).refine((entry) => entry.status === "blocked" === (entry.blocked !== null), { error: "blocked names the reason of a blocked entry only" });
+const TerminalRestorableResponseSchema = strictObject({
+	available: boolean(),
+	policy: _enum(TERMINAL_RESTORE_POLICIES),
+	lastRun: RestoreLastRunSchema.nullable(),
+	entries: array(RestorableEntrySchema).max(64),
+	/** The pause between two restores of one run (`terminal.restoreSpacingMs`). */
+	spacingMs: number$1().int().min(0).max(5e3),
+	maxSessions: CountSchema$1,
+	generatedAt: IsoTimeSchema
+});
+const RestoreForgetBodySchema = strictObject({ ids: array(RestoreEntryIdSchema).min(1).max(64) });
+const RestoreForgetResponseSchema = strictObject({ forgotten: CountSchema$1 });
+
+//#endregion
 //#region packages/shared/src/schemas/ingest.ts
 /**
 * Zod schemas of the ingestion boundary (02 4.2): the spool line, the route file, the transcript record shape, the
@@ -12386,6 +12477,7 @@ const uuid = string().regex(UUID_RE$1);
 const timestampMs = number$1().int().nonnegative();
 const count$2 = number$1().int().nonnegative();
 const nullableTimestampMs = timestampMs.nullable();
+const receivedAtMs = timestampMs.max(Date.UTC(9999, 11, 31, 23, 59, 59, 999));
 /** A short enum-like string: at most 64 chars and no control character (02 2.3.2). */
 const nameString = string().max(64).refine((value) => !CONTROL_RE.test(value), { message: "control characters are not allowed" });
 const pathString = string().max(PATH_MAX_CHARS);
@@ -12401,7 +12493,7 @@ const HookEnvelopeV1Schema = strictObject({
 	kind: _enum(["hook", "probe"]),
 	instance_id: uuid,
 	event_uid: uuid,
-	received_at: timestampMs,
+	received_at: receivedAtMs,
 	event: string().min(1).max(64),
 	argv_event: string().max(64),
 	session_id: string().regex(SID_RE).nullable(),
@@ -13361,6 +13453,34 @@ const routes = {
 		contentType: "application/json",
 		access: "session"
 	}),
+	terminalRestorable: defineRoute({
+		id: "terminalRestorable",
+		method: "GET",
+		path: "/api/v3/terminal/restorable",
+		params: null,
+		query: null,
+		body: null,
+		response: TerminalRestorableResponseSchema,
+		successStatus: 200,
+		errors: [],
+		summary: "The conversations that were open in the workspace and can be offered for resume, with why one cannot; empty where nothing is kept.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	terminalRestorableForget: defineRoute({
+		id: "terminalRestorableForget",
+		method: "POST",
+		path: "/api/v3/terminal/restorable/forget",
+		params: null,
+		query: null,
+		body: RestoreForgetBodySchema,
+		response: RestoreForgetResponseSchema,
+		successStatus: 200,
+		errors: ["terminal_unavailable"],
+		summary: "Removes entries from the restore list; an unknown id is not an error and the answer counts what went. No process is touched.",
+		contentType: "application/json",
+		access: "session"
+	}),
 	explainCompletion: defineRoute({
 		id: "explainCompletion",
 		method: "GET",
@@ -13468,7 +13588,7 @@ const MAX_QUEUED = 8;
 /** After `exit`, how long to wait for the pipes to close (a grandchild may keep them open) before settling. */
 const EXIT_GRACE_MS = 300;
 /** `setTimeout` treats a delay above 2^31-1 ms as 1 ms. */
-const MAX_TIMER_MS$4 = 2147483647;
+const MAX_TIMER_MS$5 = 2147483647;
 const ENV_ALLOW_LIST = [
 	"PATH",
 	"SystemRoot",
@@ -13762,7 +13882,7 @@ function runChild(spec, signal) {
 			}
 			timer = setTimeout(() => {
 				stop("TIMEOUT");
-			}, Math.min(spec.timeoutMs, MAX_TIMER_MS$4));
+			}, Math.min(spec.timeoutMs, MAX_TIMER_MS$5));
 			signal?.addEventListener("abort", onAbort, { once: true });
 			if (signal?.aborted === true) onAbort();
 		} catch {
@@ -13840,6 +13960,7 @@ function createResolver(deps) {
 			case "powershell": return systemFile("System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 			case "taskkill": return systemFile("System32", "taskkill.exe");
 			case "icacls": return systemFile("System32", "icacls.exe");
+			case "whoami": return systemFile("System32", "whoami.exe");
 			case "opener": return systemFile("explorer.exe");
 			case "git": {
 				const found = await searchPath("git.exe", exists);
@@ -13867,6 +13988,7 @@ function createResolver(deps) {
 			case "powershell":
 			case "taskkill":
 			case "icacls":
+			case "whoami":
 			case "node": return null;
 		}
 	};
@@ -13893,7 +14015,7 @@ const realResolver = createResolver({
 });
 /**
 * Absolute path of a program, or null. Windows: fixed `%SystemRoot%` paths for `powershell` (Windows PowerShell 5.1, never
-* pwsh 7), `taskkill`, `icacls`, `explorer.exe` as `opener`; `git` and `docker` from `PATH` (`.exe` only, relative entries
+* pwsh 7), `taskkill`, `icacls`, `whoami`, `explorer.exe` as `opener`; `git` and `docker` from `PATH` (`.exe` only, relative entries
 * ignored, the Git shim swapped for `mingw64\bin\git.exe`). POSIX: the first executable on `PATH`; `opener` is
 * `/usr/bin/open` on macOS and `xdg-open` elsewhere. `node` is always `process.execPath`, never a `PATH` lookup.
 */
@@ -18138,8 +18260,15 @@ const AUDIT_ACTIONS = [
 	"hooks-uninstall",
 	"instances-repair",
 	"db-rebuild",
+	"db-reimport",
 	"ingest-replay",
-	"migrate-workspace"
+	"migrate-workspace",
+	"customize.apply",
+	"customize.undo",
+	"customize.switch",
+	"customize.reset",
+	"customize.rollback",
+	"customize.tampered"
 ];
 const KNOWN_ACTIONS = new Set(AUDIT_ACTIONS);
 
@@ -18747,7 +18876,7 @@ const FIRST_CWD_LINES = 61;
 const FIRST_CWD_BYTES = 1048576;
 /** Files of a folder whose first lines name a working directory (legacy `[:3]`). */
 const NEWEST_FILES = 3;
-function isPlain$4(value) {
+function isPlain$5(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /** The `cwd` of the first record with a truthy one within the first 61 lines of a file ('' when there is none). */
@@ -18762,7 +18891,7 @@ async function firstCwd(fs, file) {
 		} catch {
 			continue;
 		}
-		if (isPlain$4(record)) {
+		if (isPlain$5(record)) {
 			const cwd = record["cwd"];
 			if (typeof cwd === "string" && cwd !== "") return cwd;
 		}
@@ -18889,7 +19018,7 @@ async function walkSubagents(fs, dir, rel, sessionId, counters, out) {
 	} catch {
 		return;
 	}
-	const runId = rel.length === 2 && rel[0] === "workflows" && RUN_ID_RE.test(rel[1] ?? "") ? rel[1] ?? null : null;
+	const runId = rel.length === 2 && rel[0] === "workflows" && RUN_ID_RE$1.test(rel[1] ?? "") ? rel[1] ?? null : null;
 	for (const name of names) {
 		if (over(counters)) return;
 		counters.entries += 1;
@@ -18935,7 +19064,7 @@ async function walkWorkflowStatus(fs, dir, sessionId, counters, out) {
 		counters.entries += 1;
 		if (!name.endsWith(".json")) continue;
 		const runId = name.slice(0, -5);
-		if (!RUN_ID_RE.test(runId)) continue;
+		if (!RUN_ID_RE$1.test(runId)) continue;
 		const full = path.join(dir, name);
 		const stat = await fs.lstat(full);
 		if (stat === null) continue;
@@ -19088,7 +19217,7 @@ async function readObject(fs, file, maxBytes) {
 	if (body === null) return null;
 	try {
 		const value = JSON.parse(body);
-		return isPlain$4(value) ? value : null;
+		return isPlain$5(value) ? value : null;
 	} catch {
 		return null;
 	}
@@ -19121,7 +19250,7 @@ async function readWorkflowStatus(file, fs = nodeDiscoveryFs) {
 	if (doc === null) return null;
 	const status = {};
 	const runId = doc["runId"];
-	if (typeof runId === "string" && RUN_ID_RE.test(runId)) status.runId = runId;
+	if (typeof runId === "string" && RUN_ID_RE$1.test(runId)) status.runId = runId;
 	const state = text(doc["status"], 32, false);
 	if (state !== void 0) status.status = state;
 	const name = text(doc["workflowName"], 120, true);
@@ -19274,10 +19403,10 @@ const DetailSchema$1 = record$1(string(), union([
 	boolean(),
 	_null()
 ]));
-const COLUMNS$6 = `id, rule_id AS ruleId, rule_kind AS ruleKind, scope_kind AS scopeKind, scope_key AS scopeKey,
+const COLUMNS$7 = `id, rule_id AS ruleId, rule_kind AS ruleKind, scope_kind AS scopeKind, scope_key AS scopeKey,
   session_id AS sessionId, severity, status, title, detail, first_fired_at AS firstFiredAt, last_fired_at AS lastFiredAt,
   fire_count AS fireCount, resolved_at AS resolvedAt, resolved_reason AS resolvedReason, updated_seq AS updatedSeq`;
-function toRow$5(row) {
+function toRow$6(row) {
 	let detail = {};
 	try {
 		const parsed = DetailSchema$1.safeParse(JSON.parse(row.detail));
@@ -19296,24 +19425,24 @@ var AlertsRepo = class {
 	/** The one open alert of a rule and scope (`ux_alerts_live`). */
 	openFor(ctx, ruleId, scopeKey) {
 		this.db.assertScope(ctx);
-		const row = this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM alerts WHERE rule_id = :ruleId AND scope_key = :scopeKey AND status = 'open'`).get({
+		const row = this.db.driver.prepare(`SELECT ${COLUMNS$7} FROM alerts WHERE rule_id = :ruleId AND scope_key = :scopeKey AND status = 'open'`).get({
 			ruleId,
 			scopeKey
 		});
-		return row === void 0 ? void 0 : toRow$5(row);
+		return row === void 0 ? void 0 : toRow$6(row);
 	}
 	byId(ctx, id) {
 		this.db.assertScope(ctx);
-		const row = this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM alerts WHERE id = :id`).get({ id });
-		return row === void 0 ? void 0 : toRow$5(row);
+		const row = this.db.driver.prepare(`SELECT ${COLUMNS$7} FROM alerts WHERE id = :id`).get({ id });
+		return row === void 0 ? void 0 : toRow$6(row);
 	}
 	/** Newest firing first. */
 	list(ctx, q) {
 		this.db.assertScope(ctx);
-		return (q.status === void 0 ? this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM alerts ORDER BY last_fired_at DESC, id DESC LIMIT :limit`).all({ limit: rowLimit(q.limit) }) : this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM alerts WHERE status = :status ORDER BY last_fired_at DESC, id DESC LIMIT :limit`).all({
+		return (q.status === void 0 ? this.db.driver.prepare(`SELECT ${COLUMNS$7} FROM alerts ORDER BY last_fired_at DESC, id DESC LIMIT :limit`).all({ limit: rowLimit(q.limit) }) : this.db.driver.prepare(`SELECT ${COLUMNS$7} FROM alerts WHERE status = :status ORDER BY last_fired_at DESC, id DESC LIMIT :limit`).all({
 			status: q.status,
 			limit: rowLimit(q.limit)
-		})).map(toRow$5);
+		})).map(toRow$6);
 	}
 	countOpen(ctx) {
 		this.db.assertScope(ctx);
@@ -19659,6 +19788,25 @@ var SessionsRepo = class {
 			created
 		};
 	}
+	/**
+	* Announces a session whose summary changed through another table (`workItemIds`): reserves its `session/upsert` and
+	* stamps `updated_seq`, without which a client drops the frame as not newer. No such session: nothing.
+	*/
+	announce(ctx, tx, id) {
+		this.db.assertScope(ctx);
+		const { driver } = this.db;
+		const uid = driver.prepare("SELECT session_uid AS uid FROM sessions WHERE id = :id").get({ id })?.uid;
+		if (uid === void 0) return;
+		const seq = tx.changes.reserve("session", "upsert", {
+			entityId: id,
+			sessionUid: uid
+		});
+		driver.prepare("UPDATE sessions SET updated_seq = :seq, updated_at = :now WHERE id = :id").run({
+			id,
+			seq,
+			now: tx.now
+		});
+	}
 	idByUid(ctx, sessionUid) {
 		this.db.assertScope(ctx);
 		return this.db.driver.prepare("SELECT id FROM sessions WHERE session_uid = :uid").get({ uid: sessionUid })?.id;
@@ -19776,6 +19924,24 @@ var SessionsRepo = class {
                       ORDER BY f.id LIMIT 1)) AS transcriptPath
              FROM sessions s WHERE s.project_id IS NULL AND s.id > :afterId)
          WHERE transcriptPath IS NOT NULL ORDER BY id LIMIT :limit`).all({
+			afterId,
+			limit: rowLimit(limit)
+		});
+	}
+	/** The next sessions after `afterId`, in row id order, with their stored times. */
+	activityRows(ctx, afterId, limit) {
+		this.db.assertScope(ctx);
+		return this.db.driver.prepare(`SELECT id, session_uid AS sessionUid, started_at AS startedAt, last_activity_at AS lastActivityAt
+           FROM sessions WHERE id > :afterId ORDER BY id LIMIT :limit`).all({
+			afterId,
+			limit: rowLimit(limit)
+		});
+	}
+	/** The next sessions after `afterId`, in row id order, that have no transcript record time. */
+	withoutTranscriptTime(ctx, afterId, limit) {
+		this.db.assertScope(ctx);
+		return this.db.driver.prepare(`SELECT id, session_uid AS sessionUid FROM sessions
+           WHERE id > :afterId AND last_transcript_at IS NULL ORDER BY id LIMIT :limit`).all({
 			afterId,
 			limit: rowLimit(limit)
 		});
@@ -20023,6 +20189,19 @@ function parseStoredIngestHealth(reportJson) {
 	return parsed.success ? parsed.data : null;
 }
 /**
+* The report of a refresh that could not be stored, per database. A full disk or a read-only database refuses the health row
+* too, and the stored one then says what was true before the fault; the health queries answer this one until a write works.
+*/
+const unstored = /* @__PURE__ */ new WeakMap();
+/** `report` is what `db` could not store; `null` after a report was stored. */
+function holdUnstoredHealth(db, report) {
+	if (report === null) unstored.delete(db);
+	else unstored.set(db, report);
+}
+function unstoredHealth(db) {
+	return unstored.get(db) ?? null;
+}
+/**
 * What `GET /health/ingest` answers before the ingest service stored its first report (the first seconds after a start,
 * and a runtime without the service). It says so: status `degraded` with the one reason `NOT_EVALUATED`; every block
 * holds the empty values, which are not findings.
@@ -20105,7 +20284,7 @@ function sum(values) {
 	for (const value of values) total += value;
 	return total;
 }
-function iso$2(ms) {
+function iso$3(ms) {
 	return ms === null ? null : isoMsZ(ms);
 }
 function ingestionStatus(report, o) {
@@ -20176,8 +20355,8 @@ function projectIngestion(report, o) {
 		hooks: {
 			enabled: o.hooksEnabled,
 			installed: hooks.status !== "not_installed",
-			lastReceivedAt: iso$2(hooks.lastEnvelopeAt),
-			lastEventAt: iso$2(report.persisted.lastCommitAt),
+			lastReceivedAt: iso$3(hooks.lastEnvelopeAt),
+			lastEventAt: iso$3(report.persisted.lastCommitAt),
 			spoolPendingBytes: spool.bytesBehind,
 			spoolLagMs: spool.oldestPendingReceivedAt === null ? null : Math.max(0, o.nowMs - spool.oldestPendingReceivedAt),
 			errorsLastHour: hooks.invalid1h + handlerErrorsLastHour,
@@ -20186,8 +20365,8 @@ function projectIngestion(report, o) {
 		transcripts: {
 			dirFound: transcripts.dirFound,
 			filesTracked: transcripts.filesTracked,
-			lastScanAt: iso$2(transcripts.lastScanAt),
-			lastImportedAt: iso$2(transcripts.lastSyncAt),
+			lastScanAt: iso$3(transcripts.lastScanAt),
+			lastImportedAt: iso$3(transcripts.lastSyncAt),
 			importLagMs: transcripts.maxLagMs,
 			pendingBytes: transcripts.bytesBehind + transcripts.backfillRemainingBytes,
 			invalidLines: sum(INVALID_LINE_CODES.map((code) => transcripts.errors[code] ?? 0)),
@@ -20308,7 +20487,7 @@ function toAlertItem(row, sessionUid) {
 		since: isoMsZ(row.firstFiredAt),
 		lastFiredAt: isoMsZ(row.lastFiredAt),
 		fireCount: row.fireCount,
-		resolvedAt: iso$2(row.resolvedAt),
+		resolvedAt: iso$3(row.resolvedAt),
 		resolvedReason: row.resolvedReason,
 		detail: { ...row.detail }
 	};
@@ -20373,7 +20552,7 @@ const AGENT_COLUMNS$1 = `id, session_id AS sessionId, agent_uid AS agentUid, par
   workflow_run_id AS workflowRunId, workflow_phase AS workflowPhase, model, transcript_file_id AS transcriptFileId,
   first_seen_at AS firstSeenAt, started_at AS startedAt, last_activity_at AS lastActivityAt, ended_at AS endedAt, state,
   tool_call_count AS toolCallCount, error_count AS errorCount, updated_seq AS updatedSeq, updated_at AS updatedAt`;
-const UPSERT_SQL$1 = `INSERT INTO agents (session_id, agent_uid, parent_agent_id, kind, depth, agent_type, label, description,
+const UPSERT_SQL$2 = `INSERT INTO agents (session_id, agent_uid, parent_agent_id, kind, depth, agent_type, label, description,
     request_shape, spawn_tool_use_id, workflow_run_id, workflow_phase, model, transcript_file_id, first_seen_at,
     started_at, last_activity_at, updated_seq, updated_at)
   VALUES (:sessionId, :agentUid, :parentAgentId, :kind, :depth, :agentType, :label, :description, :requestShape,
@@ -20433,7 +20612,7 @@ var AgentsRepo = class {
 			sessionId: a.sessionId,
 			agentUid: a.agentUid
 		}) === void 0;
-		const row = this.db.driver.prepare(UPSERT_SQL$1).get({
+		const row = this.db.driver.prepare(UPSERT_SQL$2).get({
 			sessionId: a.sessionId,
 			agentUid: a.agentUid,
 			parentAgentId: a.parentAgentId,
@@ -20812,9 +20991,9 @@ var AttemptsRepo = class {
 //#endregion
 //#region packages/engine/src/db/repos/cost-states.ts
 const ModelUsageSchema = record$1(string(), record$1(string(), number$1()));
-const COLUMNS$5 = `file_id AS fileId, session_id AS sessionId, total_cost_usd AS totalCostUsd,
+const COLUMNS$6 = `file_id AS fileId, session_id AS sessionId, total_cost_usd AS totalCostUsd,
   model_usage_json AS modelUsageJson, byte_offset AS byteOffset, is_trailing AS isTrailing, observed_at AS observedAt`;
-function toRow$4(row) {
+function toRow$5(row) {
 	let modelUsage = {};
 	try {
 		const parsed = ModelUsageSchema.safeParse(JSON.parse(row.modelUsageJson));
@@ -20860,12 +21039,12 @@ var CostStatesRepo = class {
 	}
 	byFile(ctx, fileId) {
 		this.db.assertScope(ctx);
-		const row = this.db.driver.prepare(`SELECT ${COLUMNS$5} FROM cost_states WHERE file_id = :fileId`).get({ fileId });
-		return row === void 0 ? void 0 : toRow$4(row);
+		const row = this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM cost_states WHERE file_id = :fileId`).get({ fileId });
+		return row === void 0 ? void 0 : toRow$5(row);
 	}
 	listBySession(ctx, sessionId) {
 		this.db.assertScope(ctx);
-		return this.db.driver.prepare(`SELECT ${COLUMNS$5} FROM cost_states WHERE session_id = :sessionId ORDER BY file_id`).all({ sessionId }).map(toRow$4);
+		return this.db.driver.prepare(`SELECT ${COLUMNS$6} FROM cost_states WHERE session_id = :sessionId ORDER BY file_id`).all({ sessionId }).map(toRow$5);
 	}
 	/**
 	* The latest trailing cost the provider reported for a session (the value `sessions.reported_cost_usd` mirrors):
@@ -20910,7 +21089,7 @@ var CostStatesRepo = class {
 
 //#endregion
 //#region packages/engine/src/db/repos/tool-calls.ts
-function toRow$3(r) {
+function toRow$4(r) {
 	return {
 		id: r.id,
 		sessionId: r.session_id,
@@ -20950,6 +21129,7 @@ const MERGES = [
 	["ended_at", "coalesce(max(tool_calls.ended_at, excluded.ended_at), tool_calls.ended_at, excluded.ended_at)"],
 	["batch_at", "coalesce(max(tool_calls.batch_at, excluded.batch_at), tool_calls.batch_at, excluded.batch_at)"],
 	["sources", "tool_calls.sources | excluded.sources"],
+	["name", "CASE WHEN tool_calls.name = 'unknown' THEN excluded.name ELSE tool_calls.name END"],
 	["outcome", `CASE WHEN ${rank("excluded.outcome")} > ${rank("tool_calls.outcome")} THEN excluded.outcome ELSE tool_calls.outcome END`],
 	["duration_ms", "coalesce(CASE WHEN excluded.duration_source = 'hook' THEN excluded.duration_ms END, tool_calls.duration_ms, excluded.duration_ms)"],
 	["duration_source", "CASE WHEN excluded.duration_source = 'hook' THEN 'hook' ELSE coalesce(tool_calls.duration_source, excluded.duration_source) END"],
@@ -21054,14 +21234,14 @@ var ToolCallsRepo = class {
 	get(ctx, toolUseId) {
 		this.#db.assertScope(ctx);
 		const row = this.#db.driver.prepare("SELECT * FROM tool_calls WHERE tool_use_id = ?").get([toolUseId]);
-		return row === void 0 ? void 0 : toRow$3(row);
+		return row === void 0 ? void 0 : toRow$4(row);
 	}
 	/** The calls of a session with neither an end nor a batch, oldest first (`idx_tool_calls_open`). */
 	openForSession(ctx, sessionId, limit) {
 		this.#db.assertScope(ctx);
 		if (!(limit > 0)) return [];
 		return this.#db.driver.prepare(`SELECT * FROM tool_calls WHERE session_id = ? AND ended_at IS NULL AND batch_at IS NULL
-           ORDER BY started_at, id LIMIT ?`).all([sessionId, Math.floor(limit)]).map(toRow$3);
+           ORDER BY started_at, id LIMIT ?`).all([sessionId, Math.floor(limit)]).map(toRow$4);
 	}
 	/** Validates the soft references; returns the uid of the session for the change row. */
 	#requireRefs(call) {
@@ -21098,7 +21278,7 @@ const RUN_COLUMNS = `id, session_id AS sessionId, run_uid AS runUid, workflow_na
   launch_tool_use_id AS launchToolUseId, status_file AS statusFile, agent_count AS agentCount,
   started_count AS startedCount, result_count AS resultCount, failed_count AS failedCount, started_at AS startedAt,
   ended_at AS endedAt, duration_ms AS durationMs, state, updated_seq AS updatedSeq, updated_at AS updatedAt`;
-const UPSERT_SQL = `INSERT INTO workflow_runs (session_id, run_uid, workflow_name, launch_tool_use_id, status_file, agent_count,
+const UPSERT_SQL$1 = `INSERT INTO workflow_runs (session_id, run_uid, workflow_name, launch_tool_use_id, status_file, agent_count,
     started_count, result_count, failed_count, started_at, ended_at, duration_ms, updated_seq, updated_at)
   VALUES (:sessionId, :runUid, :workflowName, :launchToolUseId, :statusFile, :agentCount, :startedCount, :resultCount,
     :failedCount, :startedAt, :endedAt, :durationMs, coalesce(:seq, 0), :now)
@@ -21139,7 +21319,7 @@ var WorkflowRunsRepo = class {
 			sessionId: r.sessionId,
 			runUid: r.runUid
 		}) === void 0;
-		const row = this.db.driver.prepare(UPSERT_SQL).get({
+		const row = this.db.driver.prepare(UPSERT_SQL$1).get({
 			sessionId: r.sessionId,
 			runUid: r.runUid,
 			workflowName: r.workflowName ?? null,
@@ -22535,7 +22715,7 @@ const BLOCKING_NOTIFICATION_TYPES = [
 function msOf(seconds) {
 	return seconds * 1e3;
 }
-function maxOf$1(values) {
+function maxOf$2(values) {
 	let best = null;
 	for (const value of values) {
 		if (value === null || value === void 0) continue;
@@ -22559,7 +22739,7 @@ function isReopened(facts, cfg) {
 */
 function isJobSuperseded(facts, cfg) {
 	if (facts.job === null) return false;
-	const newest = maxOf$1([facts.lastActivity?.at, facts.lastHookAt]);
+	const newest = maxOf$2([facts.lastActivity?.at, facts.lastHookAt]);
 	return newest !== null && newest > facts.job.stamp.at + cfg.reopenToleranceMs;
 }
 /** Resolution time of the permission request with this input hash: the facts and the tool rows that ended or were batched. */
@@ -22567,7 +22747,7 @@ function resolvedAt(hash, facts, tools) {
 	let best = (Object.hasOwn(facts.permissions, hash) ? facts.permissions[hash] : void 0)?.resolved?.at ?? null;
 	for (const row of tools) {
 		if (row.inputHash !== hash) continue;
-		best = maxOf$1([
+		best = maxOf$2([
 			best,
 			row.endedAt,
 			row.batchAt
@@ -22575,9 +22755,30 @@ function resolvedAt(hash, facts, tools) {
 	}
 	return best;
 }
+/**
+* The SessionEnd that a `resume` SessionStart followed by more than the tolerance, else null (ADR 0109): a new process
+* holds the session, and nothing that was open in the closed one (turn, dialog, tool, background task, subagent, workflow
+* run) is open in it.
+*/
+function endBeforeResume(facts, cfg) {
+	const resume = facts.starts.resume;
+	if (facts.end === null || resume === void 0) return null;
+	return resume.at > facts.end.stamp.at + cfg.reopenToleranceMs ? facts.end.stamp : null;
+}
+/**
+* Whether the registry shows that the permission dialog asked for at `askedAt` was answered (ADR 0109): the latest
+* observation says `busy` for a live process and is later than the request by more than one poll. Never for `waiting` or
+* `idle`. The observation is not required to be `registryLive`: an unchanged status is announced only once a minute, and
+* a wait that came back in between would alert again and again.
+*/
+function answeredPerRegistry(askedAt, facts, cfg) {
+	const seen = facts.registry;
+	if (seen === null || !seen.value.pidAlive || seen.value.status !== "busy") return false;
+	return seen.stamp.at > askedAt + cfg.registryPollMs;
+}
 function sessionSignals(facts, rows, now, cfg) {
 	const tol = cfg.crossSourceToleranceMs;
-	const lastEvidence = maxOf$1([
+	const lastEvidence = maxOf$2([
 		facts.lastHookAt,
 		facts.lastActivity?.at,
 		facts.transcriptMtime,
@@ -22585,10 +22786,10 @@ function sessionSignals(facts, rows, now, cfg) {
 		...rows.workflows.map((run) => run.lastAgentActivity)
 	]);
 	const quiet = lastEvidence === null ? Number.POSITIVE_INFINITY : Math.max(0, now - lastEvidence);
-	const hookTurnAt = maxOf$1([facts.lastPromptHook?.at, facts.lastTurnEndHook?.stamp.at]);
-	const txTurnAt = maxOf$1([facts.lastPromptTx?.at, facts.lastTurnEndTx?.stamp.at]);
+	const hookTurnAt = maxOf$2([facts.lastPromptHook?.at, facts.lastTurnEndHook?.stamp.at]);
+	const txTurnAt = maxOf$2([facts.lastPromptTx?.at, facts.lastTurnEndTx?.stamp.at]);
 	const hookPath = facts.lastPromptHook !== null && hookTurnAt !== null && (txTurnAt === null || hookTurnAt >= txTurnAt - tol);
-	const prompt = hookPath ? facts.lastPromptHook : facts.lastPromptTx;
+	const latestPrompt = hookPath ? facts.lastPromptHook : facts.lastPromptTx;
 	const endRegister = hookPath ? facts.lastTurnEndHook : facts.lastTurnEndTx;
 	const endBoundary = endRegister === null ? null : {
 		stamp: endRegister.stamp,
@@ -22602,6 +22803,9 @@ function sessionSignals(facts, rows, now, cfg) {
 	};
 	let turnEnd = endBoundary;
 	if (interrupt !== null && (endBoundary === null || compareStamp(interrupt.stamp, endBoundary.stamp) > 0)) turnEnd = interrupt;
+	const closed = endBeforeResume(facts, cfg);
+	const ofClosedProcess = (stamp) => closed !== null && compareStamp(stamp, closed) <= 0;
+	const prompt = latestPrompt !== null && ofClosedProcess(latestPrompt) ? null : latestPrompt;
 	const inTurn = prompt !== null && (turnEnd === null || compareStamp(prompt, turnEnd.stamp) > 0);
 	const mainTools = rows.tools.filter((row) => row.agentId === null);
 	const openTools = inTurn ? mainTools.filter((row) => row.endedAt === null && row.batchAt === null && row.startedAt !== null && row.startedAt >= prompt.at - tol).sort(byStartThenId) : [];
@@ -22611,6 +22815,7 @@ function sessionSignals(facts, rows, now, cfg) {
 		if (requested === null || requested.at < prompt.at - tol) continue;
 		const resolved = resolvedAt(hash, facts, rows.tools);
 		if (resolved !== null && resolved >= requested.at) continue;
+		if (answeredPerRegistry(requested.at, facts, cfg)) continue;
 		if (openPermission === null || compareStamp(requested, openPermission.requested) > 0) openPermission = { requested };
 	}
 	let blockingNotification = null;
@@ -22618,18 +22823,22 @@ function sessionSignals(facts, rows, now, cfg) {
 		const stamp = Object.hasOwn(facts.notifications, type) ? facts.notifications[type] : void 0;
 		if (stamp === void 0) continue;
 		if (facts.lastActivity !== null && compareStamp(stamp, facts.lastActivity) <= 0) continue;
+		if (ofClosedProcess(stamp)) continue;
+		if (type === "permission_prompt" && answeredPerRegistry(stamp.at, facts, cfg)) continue;
 		if (blockingNotification === null || compareStamp(stamp, blockingNotification.stamp) > 0) blockingNotification = {
 			type,
 			stamp
 		};
 	}
 	const registryLive = facts.registry !== null && facts.registry.value.pidAlive && now - facts.registry.stamp.at <= 2 * cfg.registryPollMs;
-	const activeAgents = rows.agents.filter((agent) => ACTIVE_CHILD_STATES.has(agent.state));
-	const activeRuns = rows.workflows.filter((run) => run.state === "running");
+	const sinceClose = (...times) => closed === null || (maxOf$2(times) ?? 0) > closed.at + cfg.reopenToleranceMs;
+	const activeAgents = rows.agents.filter((agent) => ACTIVE_CHILD_STATES.has(agent.state) && sinceClose(agent.lastActivityAt, agent.fileMtime));
+	const activeRuns = rows.workflows.filter((run) => run.state === "running" && sinceClose(run.lastAgentActivity, run.launchedAt));
 	let pendingAtEnd = 0;
 	for (const register of [facts.lastTurnEndHook, facts.lastTurnEndTx]) {
 		if (register === null) continue;
 		if (prompt !== null && compareStamp(register.stamp, prompt) < 0) continue;
+		if (ofClosedProcess(register.stamp)) continue;
 		const info = register.value;
 		pendingAtEnd = Math.max(pendingAtEnd, info.backgroundTasks ?? 0, (info.pendingBackgroundAgents ?? 0) + (info.pendingWorkflows ?? 0));
 	}
@@ -22653,19 +22862,19 @@ function sessionSignals(facts, rows, now, cfg) {
 		pendingAtEnd,
 		unrecoveredApiError: facts.lastApiError !== null && (facts.lastAssistantOk === null || compareStamp(facts.lastApiError, facts.lastAssistantOk) > 0),
 		reopened,
-		ended: facts.end !== null && !reopened,
+		ended: facts.end !== null && !reopened && closed === null,
 		jobSuperseded: isJobSuperseded(facts, cfg),
 		costStateTrailing: rows.costStateTrailing === true
 	};
 }
 function agentSignals(facts, rows, now, cfg) {
-	const episodeEnd = maxOf$1([
+	const episodeEnd = maxOf$2([
 		facts.stopped?.at,
 		facts.final?.at,
 		facts.notification?.stamp.at
 	]);
 	const reopened = facts.started !== null && episodeEnd !== null && facts.started.at > episodeEnd + cfg.crossSourceToleranceMs;
-	const lastEvidence = maxOf$1([
+	const lastEvidence = maxOf$2([
 		facts.lastActivity?.at,
 		facts.fileMtime,
 		facts.started?.at,
@@ -22681,16 +22890,16 @@ function agentSignals(facts, rows, now, cfg) {
 		openEpisode: facts.started !== null && (episodeEnd === null || reopened),
 		lastEvidence,
 		quiet: lastEvidence === null ? Number.POSITIVE_INFINITY : Math.max(0, now - lastEvidence),
-		recentActivity: maxOf$1([facts.lastActivity?.at, facts.fileMtime]),
+		recentActivity: maxOf$2([facts.lastActivity?.at, facts.fileMtime]),
 		openTools
 	};
 }
 function workflowSignals(facts, rows, now) {
-	const lastAgentActivity = maxOf$1([facts.lastAgentActivity, ...rows.agents.flatMap((agent) => [agent.lastActivityAt, agent.fileMtime])]);
+	const lastAgentActivity = maxOf$2([facts.lastAgentActivity, ...rows.agents.flatMap((agent) => [agent.lastActivityAt, agent.fileMtime])]);
 	return {
 		now,
 		agentBusy: rows.agents.some((agent) => agent.state === "working" || agent.state === "waiting_tool"),
-		lastEvidence: maxOf$1([facts.launched?.at, lastAgentActivity]),
+		lastEvidence: maxOf$2([facts.launched?.at, lastAgentActivity]),
 		lastAgentActivity
 	};
 }
@@ -23393,6 +23602,7 @@ function deriveModel(model, now, cfg, inputs = {}) {
 				state: view.state,
 				basis: view.basis,
 				lastAgentActivity: facts.lastAgentActivity,
+				launchedAt: facts.launched?.at ?? null,
 				nextCheckAt: view.nextCheckAt
 			});
 		}
@@ -23439,7 +23649,7 @@ const OTHER_TIME_FIELDS = ["updatedAt", "createdAt"];
 /** ISO-8601 date and time with an explicit zone (`Z` or an offset); a zone-less text would be read as local time. */
 const ISO_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 /** A time field as epoch milliseconds: ISO-8601 text or a positive finite number; anything else is null. */
-function timeOf$1(value) {
+function timeOf$2(value) {
 	if (typeof value === "number") return Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
 	if (typeof value !== "string" || value.length > 40 || !ISO_TIME_RE.test(value)) return null;
 	const ms = Date.parse(value);
@@ -23453,10 +23663,10 @@ function timeOf$1(value) {
 function jobEventTime(file, state, nowMs, mtimeMs) {
 	const fields = JOB_TERMINAL_STATES.has(state) ? TERMINAL_TIME_FIELDS : OTHER_TIME_FIELDS;
 	for (const field of fields) {
-		const at = Object.hasOwn(file, field) ? timeOf$1(file[field]) : null;
+		const at = Object.hasOwn(file, field) ? timeOf$2(file[field]) : null;
 		if (at !== null) return Math.min(at, nowMs);
 	}
-	const mtime = timeOf$1(mtimeMs);
+	const mtime = timeOf$2(mtimeMs);
 	return mtime === null ? null : Math.min(mtime, nowMs);
 }
 function createJobsReader(options) {
@@ -23721,6 +23931,11 @@ function createRegistryReader(options) {
 }
 
 //#endregion
+//#region packages/engine/src/hooks/installer/handler-log.ts
+/** A later `at` (after the end of year 9999) cannot be written as a date by the readers: its line is no line of the handler. */
+const HANDLER_LOG_MAX_AT = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+
+//#endregion
 //#region packages/engine/src/ingest/spool/segments.ts
 const HOUR_MS$8 = 36e5;
 /** True for `hooks-<YYYYMMDD>T<HH>Z.ndjson` with a real calendar day and an hour from 00 to 23. */
@@ -23936,6 +24151,8 @@ const FAILING_HANDLER_CODES = /* @__PURE__ */ new Set([
 	"SPOOL_FULL",
 	"SPOOL_WRITE_FAILED"
 ]);
+/** The handler log codes that report something done on purpose: they are not errors of the handler (ADR 0109). */
+const EXPECTED_HANDLER_CODES = /* @__PURE__ */ new Set(["FOREIGN_CALLER"]);
 /** The errors of `persisted.lastError` that mean the database cannot take writes at all (02 8.2 rule 4). */
 const DB_ERROR_CODES = /* @__PURE__ */ new Set([
 	"db_full",
@@ -24127,13 +24344,14 @@ function computeIngestHealth(f, t, since = /* @__PURE__ */ new Map()) {
 	};
 }
 const HandlerLogLineSchema = looseObject({
-	at: number$1().int().nonnegative(),
+	at: number$1().int().nonnegative().max(HANDLER_LOG_MAX_AT),
 	code: string().min(1).max(64),
 	instanceId: string().nullable()
 });
 /**
 * The failures of the hook handler in the last hour, from the tail of `hook-handler.jsonl`: the lines of this instance and the
-* lines without an instance (the handler could not know it). A line that is damaged, cut by the tail or of another shape is skipped.
+* lines without an instance (the handler could not know it). A line that is damaged, cut by the tail or of another shape is skipped,
+* and so is a line of `EXPECTED_HANDLER_CODES`.
 */
 function parseHandlerLog(text, instanceId, now) {
 	const byCode = /* @__PURE__ */ new Map();
@@ -24148,6 +24366,7 @@ function parseHandlerLog(text, instanceId, now) {
 		const parsed = HandlerLogLineSchema.safeParse(value);
 		if (!parsed.success) continue;
 		const entry = parsed.data;
+		if (EXPECTED_HANDLER_CODES.has(entry.code)) continue;
 		if (entry.instanceId !== null && entry.instanceId !== instanceId) continue;
 		if (now - entry.at > HOUR_MS$7) continue;
 		const known = byCode.get(entry.code);
@@ -24287,7 +24506,6 @@ function createIngestHealthEvaluator(ctx, sources, alertTarget = ctx) {
 	let backlogSince = null;
 	let report = null;
 	let hourly = null;
-	let handlerLog = null;
 	let running = null;
 	const resolve = () => typeof sources === "function" ? sources() : sources;
 	/** A failed query reads as 0 for the rules and is counted in failed, so that the report says so (INGEST_HEALTH_PARTIAL). */
@@ -24340,14 +24558,9 @@ function createIngestHealthEvaluator(ctx, sources, alertTarget = ctx) {
 		};
 		return value;
 	}
+	/** Read at every refresh: a tail of 64 KiB is cheap, and a broken hook spool has to show within 10 s (04 11.4). */
 	async function handlerFacts(now) {
-		if (handlerLog !== null && now >= handlerLog.at && now - handlerLog.at < SLOW_QUERY_CACHE_MS) return handlerLog.value;
-		const value = parseHandlerLog(await readTail(path.join(ctx.mcsHome, "logs", "hook-handler.jsonl"), HANDLER_LOG_TAIL_BYTES), ctx.instanceId, now);
-		handlerLog = {
-			at: now,
-			value
-		};
-		return value;
+		return parseHandlerLog(await readTail(path.join(ctx.mcsHome, "logs", "hook-handler.jsonl"), HANDLER_LOG_TAIL_BYTES), ctx.instanceId, now);
 	}
 	async function newestSpoolMtime(dir) {
 		try {
@@ -24464,7 +24677,9 @@ function createIngestHealthEvaluator(ctx, sources, alertTarget = ctx) {
 				});
 				if (changed) createChangeSink(tx).record("ingest_health", INSTANCE_KEY, "update");
 			});
+			holdUnstoredHealth(db, null);
 		} catch (error) {
+			holdUnstoredHealth(db, next);
 			ctx.logger.warn("ingest_health_write_failed", { code: error instanceof Error ? error.name : "unknown" });
 		}
 	}
@@ -24704,7 +24919,7 @@ var ChangesRepo = class {
 
 //#endregion
 //#region packages/engine/src/db/repos/ingest-errors.ts
-const COLUMNS$4 = `id, at, source, code, file_id AS fileId, segment, byte_offset AS byteOffset, session_uid AS sessionUid, detail`;
+const COLUMNS$5 = `id, at, source, code, file_id AS fileId, segment, byte_offset AS byteOffset, session_uid AS sessionUid, detail`;
 /** Column caps of 03 3.5, in code points (SQLite `length()` counts characters). */
 const DETAIL_CAP = 200;
 const SEGMENT_CAP = 128;
@@ -24731,7 +24946,7 @@ var IngestErrorsRepo = class {
 	/** Newest first; `beforeId` continues after the last id of the previous page (keyset, `idx_ingest_errors_at`). */
 	recent(ctx, limit, beforeId) {
 		this.db.assertScope(ctx);
-		return this.db.driver.prepare(`SELECT ${COLUMNS$4} FROM ingest_errors
+		return this.db.driver.prepare(`SELECT ${COLUMNS$5} FROM ingest_errors
          WHERE (:beforeId IS NULL OR id < :beforeId) ORDER BY id DESC LIMIT :limit`).all({
 			beforeId,
 			limit: rowLimit(limit)
@@ -24774,8 +24989,8 @@ const DetailSchema = record$1(string(), union([
 	boolean(),
 	_null()
 ]));
-const COLUMNS$3 = "id, session_id AS sessionId, scope_key AS scopeKey, kind, at, detail";
-function toRow$2(row) {
+const COLUMNS$4 = "id, session_id AS sessionId, scope_key AS scopeKey, kind, at, detail";
+function toRow$3(row) {
 	let detail = {};
 	try {
 		const parsed = DetailSchema.safeParse(JSON.parse(row.detail));
@@ -24853,19 +25068,19 @@ var ReconciliationsRepo = class {
 	/** Newest first (`idx_reconciliations_session`). */
 	listBySession(ctx, sessionId, limit) {
 		this.db.assertScope(ctx);
-		return this.db.driver.prepare(`SELECT ${COLUMNS$3} FROM reconciliations WHERE session_id = :sessionId ORDER BY at DESC, id DESC LIMIT :limit`).all({
+		return this.db.driver.prepare(`SELECT ${COLUMNS$4} FROM reconciliations WHERE session_id = :sessionId ORDER BY at DESC, id DESC LIMIT :limit`).all({
 			sessionId,
 			limit: rowLimit(limit)
-		}).map(toRow$2);
+		}).map(toRow$3);
 	}
 	/** Records of one kind strictly newer than `at`, newest first (`idx_reconciliations_kind_at`). */
 	newerThan(ctx, kind, at, limit) {
 		this.db.assertScope(ctx);
-		return this.db.driver.prepare(`SELECT ${COLUMNS$3} FROM reconciliations WHERE kind = :kind AND at > :at ORDER BY at DESC, id DESC LIMIT :limit`).all({
+		return this.db.driver.prepare(`SELECT ${COLUMNS$4} FROM reconciliations WHERE kind = :kind AND at > :at ORDER BY at DESC, id DESC LIMIT :limit`).all({
 			kind,
 			at,
 			limit: rowLimit(limit)
-		}).map(toRow$2);
+		}).map(toRow$3);
 	}
 	/** Automatic retention (03 3.8): at most `limit` instance level rows older than the cutoff. Returns the count. */
 	deleteInstanceLevelBefore(ctx, _tx, cutoffAt, limit) {
@@ -25475,7 +25690,7 @@ const CANDIDATE_FILES = `SELECT cf.id FROM transcript_files cf WHERE cf.session_
 //#endregion
 //#region packages/engine/src/maintenance/schedule.ts
 /** What a log line or the error ring may say about a failure: its code or its name, never its message (a path may be in it). */
-function failureCode$1(error) {
+function failureCode$2(error) {
 	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
 	return error instanceof Error ? error.name : "unknown";
 }
@@ -25489,7 +25704,7 @@ const WAL_LARGE_BYTES = 67108864;
 const OPTIMIZE_MS = 216e5;
 const RETENTION_FIRST_MS = 6e4;
 const RETENTION_MS = 216e5;
-const MAX_TIMER_MS$3 = 2 ** 31 - 1;
+const MAX_TIMER_MS$4 = 2 ** 31 - 1;
 const activityFlushes = /* @__PURE__ */ new WeakMap();
 /**
 * The ingest writer binds the function that announces the activity-only updates it held back (03 3.6); the one-second job
@@ -25618,26 +25833,26 @@ function createDbSchedulerWith(ctx, seams) {
 				source: "maintenance",
 				code: "SCHEDULE_JOB_FAILED",
 				where: `schedule.${job.name}`,
-				message: `the job ${job.name} failed (${failureCode$1(error)})`
+				message: `the job ${job.name} failed (${failureCode$2(error)})`
 			});
 		}
 	}
-	/** Runs the jobs that are due, one after the other; a call while a pass runs returns that pass. */
+	/** One look at the clock: the jobs that are due, one after the other. With none due it ends without an await. */
+	async function pass() {
+		for (const job of jobs) {
+			if (!armed) return;
+			const now = clock.now();
+			if ((dueAt.get(job.name) ?? Number.POSITIVE_INFINITY) > now) continue;
+			dueAt.set(job.name, now + job.intervalMs);
+			await runOne(job, false);
+		}
+	}
+	/** A call while a pass runs returns that pass. */
 	function runDue() {
 		if (running !== null) return running;
-		const current = (async () => {
-			try {
-				for (const job of jobs) {
-					if (!armed) return;
-					const now = clock.now();
-					if ((dueAt.get(job.name) ?? Number.POSITIVE_INFINITY) > now) continue;
-					dueAt.set(job.name, now + job.intervalMs);
-					await runOne(job, false);
-				}
-			} finally {
-				running = null;
-			}
-		})();
+		const current = pass().finally(() => {
+			running = null;
+		});
 		running = current;
 		return current;
 	}
@@ -25648,7 +25863,7 @@ function createDbSchedulerWith(ctx, seams) {
 			runDue().then(() => {
 				if (armed) arm(pollMs);
 			});
-		}, Math.min(delayMs, MAX_TIMER_MS$3));
+		}, Math.min(delayMs, MAX_TIMER_MS$4));
 		timer.unref();
 	}
 	return {
@@ -25684,7 +25899,7 @@ function createDbScheduler(ctx) {
 
 //#endregion
 //#region packages/engine/src/db/repos/projects.ts
-const COLUMNS$2 = `id, project_key AS projectKey, dir_name AS dirName, root_path AS rootPath, first_seen_at AS firstSeenAt,
+const COLUMNS$3 = `id, project_key AS projectKey, dir_name AS dirName, root_path AS rootPath, first_seen_at AS firstSeenAt,
   last_activity_at AS lastActivityAt`;
 var ProjectsRepo = class {
 	db;
@@ -25710,12 +25925,12 @@ var ProjectsRepo = class {
 	}
 	byKey(ctx, projectKey) {
 		this.db.assertScope(ctx);
-		return this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM projects WHERE project_key = :projectKey`).get({ projectKey });
+		return this.db.driver.prepare(`SELECT ${COLUMNS$3} FROM projects WHERE project_key = :projectKey`).get({ projectKey });
 	}
 	/** Most recently active first. */
 	list(ctx) {
 		this.db.assertScope(ctx);
-		return this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM projects ORDER BY last_activity_at DESC, id DESC`).all();
+		return this.db.driver.prepare(`SELECT ${COLUMNS$3} FROM projects ORDER BY last_activity_at DESC, id DESC`).all();
 	}
 };
 
@@ -25822,6 +26037,395 @@ async function backfillProjects(db, scope, options = {}) {
 }
 
 //#endregion
+//#region packages/engine/src/db/repos/events.ts
+const INSERT$1 = `INSERT INTO events (session_id, agent_id, kind, entry_kind, severity, sources, ts, ts_rank, ts_tie, ts_source,
+    received_at, event_uid, natural_key, record_uuid, hook_event, content_hash, spool_segment, spool_offset, flags, prompt_id,
+    tool_use_id, tool_name, message_id, file_id, byte_offset, byte_length, line_no, record_type, subtype, text_len, summary,
+    detail, change_seq)
+  VALUES (:sessionId, :agentId, :kind, :entryKind, :severity, :sources, :ts, :tsRank, :tsTie, :tsSource, :receivedAt,
+    :eventUid, :naturalKey, :recordUuid, :hookEvent, :contentHash, :spoolSegment, :spoolOffset, :flags, :promptId,
+    :toolUseId, :toolName, :messageId, :fileId, :byteOffset, :byteLength, :lineNo, :recordType, :subtype, :textLen,
+    :summary, :detail, 0)
+  ON CONFLICT(event_uid) WHERE event_uid IS NOT NULL DO NOTHING
+  ON CONFLICT(record_uuid) WHERE record_uuid IS NOT NULL DO NOTHING
+  ON CONFLICT(natural_key) WHERE natural_key IS NOT NULL DO UPDATE SET
+    sources     = events.sources | excluded.sources,
+    kind        = CASE WHEN excluded.kind = 'tool.failure' THEN 'tool.failure' ELSE events.kind END,
+    severity    = max(events.severity, excluded.severity),
+    event_uid   = coalesce(events.event_uid, excluded.event_uid),
+    record_uuid = coalesce(events.record_uuid, excluded.record_uuid),
+    hook_event  = coalesce(events.hook_event, excluded.hook_event),
+    entry_kind  = coalesce(events.entry_kind, excluded.entry_kind),
+    file_id     = coalesce(events.file_id, excluded.file_id),
+    byte_offset = coalesce(events.byte_offset, excluded.byte_offset),
+    byte_length = coalesce(events.byte_length, excluded.byte_length),
+    summary     = coalesce(events.summary, excluded.summary),
+    ts          = CASE WHEN events.ts_source = 'record' THEN events.ts
+                       WHEN excluded.ts_source = 'record' THEN excluded.ts
+                       ELSE min(events.ts, excluded.ts) END,
+    ts_source   = CASE WHEN excluded.ts_source = 'record' THEN 'record' ELSE events.ts_source END
+  RETURNING id, change_seq`;
+function notFound$1(what) {
+	return new DbError("db_constraint", `the ${what} does not exist`, { constraint: "foreignkey" });
+}
+var EventsRepo = class {
+	#db;
+	constructor(db) {
+		this.#db = db;
+	}
+	/**
+	* Inserts the event, merges it into the row of its natural key, or recognises it as already stored. A new row is announced
+	* as `event/append` (one change per transaction and session, listing the ids); a duplicate and a merge write no change row.
+	* A session, agent or transcript file that does not exist is a `db_constraint` error.
+	*/
+	insert(ctx, tx, row) {
+		this.#db.assertScope(ctx);
+		const driver = this.#db.driver;
+		const session = driver.prepare("SELECT id FROM sessions WHERE session_uid = ?").get([row.sessionUid]);
+		if (session === void 0) throw notFound$1("session");
+		let agentId = null;
+		if (row.agentUid !== null) {
+			const agent = driver.prepare("SELECT id FROM agents WHERE session_id = ? AND agent_uid = ?").get([session.id, row.agentUid]);
+			if (agent === void 0) throw notFound$1("agent");
+			agentId = agent.id;
+		}
+		if (row.fileId !== null && driver.prepare("SELECT 1 FROM transcript_files WHERE id = ?").get([row.fileId]) === void 0) throw notFound$1("transcript file");
+		const written = driver.prepare(INSERT$1).get({
+			sessionId: session.id,
+			agentId,
+			kind: row.kind,
+			entryKind: row.entryKind,
+			severity: row.severity,
+			sources: row.sources,
+			ts: row.stamp.at,
+			tsRank: row.stamp.rank,
+			tsTie: row.stamp.tie,
+			tsSource: row.tsSource,
+			receivedAt: row.receivedAt,
+			eventUid: row.eventUid,
+			naturalKey: row.naturalKey,
+			recordUuid: row.recordUuid,
+			hookEvent: row.hookEvent,
+			contentHash: row.contentHash,
+			spoolSegment: row.spoolSegment,
+			spoolOffset: row.spoolOffset,
+			flags: JSON.stringify(row.flags),
+			promptId: row.promptId,
+			toolUseId: row.toolUseId,
+			toolName: row.toolName,
+			messageId: row.messageId,
+			fileId: row.fileId,
+			byteOffset: row.byteOffset,
+			byteLength: row.byteLength,
+			lineNo: row.lineNo,
+			recordType: row.recordType,
+			subtype: row.subtype,
+			textLen: row.textLen,
+			summary: row.summary,
+			detail: row.detail === null ? null : JSON.stringify(row.detail)
+		});
+		if (written === void 0) return {
+			outcome: "duplicate",
+			occurrence: this.#recordOccurrence(row)
+		};
+		if (written.change_seq !== 0) return {
+			outcome: "merged",
+			id: written.id
+		};
+		const seq = tx.changes.reserve("event", "append", {
+			entityId: session.id,
+			sessionUid: row.sessionUid
+		});
+		tx.changes.noteId(seq, written.id);
+		driver.prepare("UPDATE events SET change_seq = ? WHERE id = ?").run([seq, written.id]);
+		return {
+			outcome: "inserted",
+			id: written.id,
+			seq
+		};
+	}
+	/** D-2 (02 4.4): the row of a natural key, if any. */
+	findByNaturalKey(ctx, naturalKey) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare("SELECT id, sources FROM events WHERE natural_key = ?").get([naturalKey]) ?? null;
+	}
+	/** D-3 (02 4.4): a hook row of the same session, event and content hash received within the window (`idx_events_content`). */
+	findByContent(ctx, query) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare(`SELECT id, sources FROM events
+             WHERE session_id = (SELECT id FROM sessions WHERE session_uid = :sessionUid)
+               AND hook_event = :hookEvent AND content_hash = :contentHash
+               AND received_at BETWEEN :from AND :to
+             ORDER BY received_at LIMIT 1`).get({
+			sessionUid: query.sessionUid,
+			hookEvent: query.hookEvent,
+			contentHash: query.contentHash,
+			from: query.receivedAt - query.windowMs,
+			to: query.receivedAt + query.windowMs
+		}) ?? null;
+	}
+	/**
+	* The time of the newest record or hook event stored for the session, of any of its agents; `null` when it has none
+	* (`idx_events_session_ts`). A note of the monitor (`sources` 4 alone) is not activity of the session and is skipped.
+	*/
+	newestActivityAt(ctx, sessionId) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare("SELECT ts FROM events WHERE session_id = ? AND (sources & 3) != 0 ORDER BY ts DESC, id DESC LIMIT 1").get([sessionId])?.ts ?? null;
+	}
+	/**
+	* The time of the newest transcript record stored for the session, of any of its agents; `null` when it has none
+	* (`idx_events_session_ts`). A row that a hook delivered too carries the record time.
+	*/
+	newestTranscriptAt(ctx, sessionId) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare("SELECT ts FROM events WHERE session_id = ? AND (sources & 2) != 0 ORDER BY ts DESC, id DESC LIMIT 1").get([sessionId])?.ts ?? null;
+	}
+	/**
+	* The times of the oldest and of the newest record or hook event stored for every agent of the session (`idx_events_session_ts`;
+	* `agentId` null for rows that name no agent). Notes of the monitor are skipped. It reads every event of the session once.
+	*/
+	activitySpans(ctx, sessionId) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare(`SELECT agent_id AS agentId, min(ts) AS oldest, max(ts) AS newest FROM events
+          WHERE session_id = ? AND (sources & 3) != 0 GROUP BY agent_id`).all([sessionId]);
+	}
+	/** Identity reset of a file (02 5.3): deletes the rows that only the transcript knew about, and returns how many. */
+	deleteTranscriptOnly(ctx, _tx, fileId) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare("DELETE FROM events WHERE file_id = ? AND sources = 2").run([fileId]).changes;
+	}
+	/**
+	* Identity reset of a file (02 5.3): a row that also came from a hook keeps its hook part; the transcript reference and
+	* the transcript source bit go, so that the re-read merges again through the natural key. Returns how many rows.
+	*/
+	detachTranscript(ctx, _tx, fileId) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare(`UPDATE events SET sources = sources & ~2, record_uuid = NULL, file_id = NULL, byte_offset = NULL,
+             byte_length = NULL, line_no = NULL
+           WHERE file_id = ? AND sources & 1 = 1 AND (event_uid IS NOT NULL OR natural_key IS NOT NULL)`).run([fileId]).changes;
+	}
+	/** Identity reset of a file (02 5.3): the second and later occurrences of records that this file held. */
+	deleteOccurrences(ctx, _tx, fileId) {
+		this.#db.assertScope(ctx);
+		return this.#db.driver.prepare("DELETE FROM entry_occurrences WHERE file_id = ?").run([fileId]).changes;
+	}
+	/**
+	* A record whose `record_uuid` exists: when the stored row is at another place (another file, or another offset) this
+	* is a resume copy, and its place is recorded. The same place read again is no occurrence.
+	*/
+	#recordOccurrence(row) {
+		if (row.recordUuid === null || row.fileId === null || row.byteOffset === null) return false;
+		const driver = this.#db.driver;
+		const stored = driver.prepare("SELECT file_id, byte_offset FROM events WHERE record_uuid = ?").get([row.recordUuid]);
+		if (stored === void 0 || stored.file_id === row.fileId && stored.byte_offset === row.byteOffset) return false;
+		driver.prepare("INSERT OR IGNORE INTO entry_occurrences (file_id, byte_offset, record_uuid) VALUES (?, ?, ?)").run([
+			row.fileId,
+			row.byteOffset,
+			row.recordUuid
+		]);
+		return true;
+	}
+};
+
+//#endregion
+//#region packages/engine/src/ingest/activity-times.ts
+/** `span` widened to hold `at`. */
+function widenSpan(span, at) {
+	if (span === void 0) return {
+		oldest: at,
+		newest: at
+	};
+	return {
+		oldest: Math.min(span.oldest, at),
+		newest: Math.max(span.newest, at)
+	};
+}
+/**
+* What the records and hooks of a non-main agent say about its times: its stored or just-read events and the stamps of its own
+* facts. The link and the notification of the parent are records of the parent and are left out. `undefined` when there is
+* nothing.
+*/
+function agentEvidence(facts, events) {
+	let span = events;
+	for (const stamp of [
+		facts.started,
+		facts.stopped,
+		facts.final,
+		facts.lastActivity,
+		facts.lastTurnEnd?.stamp,
+		facts.lastPrompt,
+		facts.lastApiError,
+		facts.lastAssistantOk
+	]) if (stamp !== null && stamp !== void 0) span = widenSpan(span, stamp.at);
+	return span;
+}
+/**
+* The times a non-main agent row should hold. The start only moves earlier, except that the stand-in of the creation (the
+* start equals `first_seen_at`, the clock of the ingest) gives way to any evidence. The last activity is the newest evidence
+* and never below the start; without evidence the row keeps what it has.
+*/
+function agentTimes(facts, events, stored) {
+	const evidence = agentEvidence(facts, events);
+	let startedAt = stored.startedAt;
+	if (evidence !== void 0) startedAt = stored.startedAt === stored.firstSeenAt ? evidence.oldest : Math.min(stored.startedAt, evidence.oldest);
+	return {
+		startedAt,
+		lastActivityAt: Math.max(startedAt, evidence?.newest ?? stored.lastActivityAt),
+		endedAt: facts.stopped === null ? stored.endedAt : Math.max(startedAt, facts.stopped.at)
+	};
+}
+/**
+* `sessions.last_activity_at` (CAW-147, UI review R-36): the newest of the activity of the main agent, the hook events of the
+* session, the activity of every agent of the session (a subagent or a workflow agent that still writes after the last record
+* of its parent) and the newest record or hook event stored for the session (a record that closes a turn is no activity fact,
+* but a timeline that shows it after the "last activity" contradicts itself). So no stored record or hook event of a session is
+* later than its last activity, in whatever order its files arrive. It never falls below the start of the session.
+*/
+function sessionLastActivity(input) {
+	let newest = Number.NEGATIVE_INFINITY;
+	const note = (at) => {
+		if (at !== null && at !== void 0 && at > newest) newest = at;
+	};
+	note(input.session.lastActivity?.at);
+	note(input.session.lastHookAt);
+	note(input.newestEventAt);
+	for (const agent of input.agents) note(agent.lastActivity?.at);
+	return Math.max(input.startedAt, Number.isFinite(newest) ? newest : input.stored);
+}
+
+//#endregion
+//#region packages/engine/src/ingest/activity-repair.ts
+/** The `meta` key that says the pass is done; the value is the number of the rule it applied. */
+const ACTIVITY_REPAIR_KEY = "activity_times_repaired";
+const RULE = "1";
+/** The `meta` key that says the transcript record times of an older database are filled (CAW-175). */
+const TRANSCRIPT_TIME_BACKFILL_KEY = "last_transcript_times_backfilled";
+/** Sessions per transaction: each one reads its events, so the batch is smaller than that of the project backfill. */
+const REPAIR_BATCH = 100;
+/**
+* Runs a pass that is not recorded yet: a batch of sessions per transaction, the record written with the last batch. The loop
+* yields to the event loop between transactions.
+*/
+async function runSessionPass(db, scope, batchSize, pass) {
+	if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new RangeError("the repair batch is a positive whole number of sessions");
+	const meta = new MetaRepo(db);
+	if (meta.get(scope, pass.key) === pass.rule) return;
+	let afterId = 0;
+	for (;;) {
+		if (withWriteTx(db, scope, (tx) => {
+			const batch = pass.rows(afterId, batchSize);
+			const sink = createChangeSink(tx);
+			for (const row of batch) {
+				pass.repair(tx, sink, row);
+				afterId = row.id;
+			}
+			if (batch.length < batchSize) meta.set(scope, tx, pass.key, pass.rule);
+			return batch.length;
+		}) < batchSize) return;
+		await setImmediate$1();
+	}
+}
+/** The stored facts; a damaged or empty column counts as no facts, as for the writer. */
+function factsOf(json, parse) {
+	try {
+		return json === void 0 ? null : parse(JSON.parse(json));
+	} catch {
+		return null;
+	}
+}
+/** Repairs the rows of one database. Safe to call at every start. */
+async function repairActivityTimes(db, scope, options = {}) {
+	const sessions = new SessionsRepo(db);
+	const agents = new AgentsRepo(db);
+	const events = new EventsRepo(db);
+	/** Puts one session and its agents right; answers how many rows of each changed. */
+	function repair(tx, sink, row) {
+		const spans = /* @__PURE__ */ new Map();
+		let newestEventAt = null;
+		for (const { agentId, oldest, newest } of events.activitySpans(scope, row.id)) {
+			spans.set(agentId, {
+				oldest,
+				newest
+			});
+			newestEventAt = Math.max(newestEventAt ?? newest, newest);
+		}
+		let changed = 0;
+		const update = (id, patch) => {
+			agents.update(scope, tx, id, patch, sink.record("agent", `${String(id)}:${row.sessionUid}`, "update"));
+			changed += 1;
+		};
+		const facts = [];
+		const rows = agents.listBySession(scope, row.id);
+		for (const agent of rows) {
+			if (agent.kind === "main") continue;
+			const own = factsOf(agents.readView(scope, agent.id)?.factsJson, parseAgentFacts) ?? emptyAgentFacts();
+			facts.push(own);
+			const wanted = agentTimes(own, spans.get(agent.id), agent);
+			if (wanted.startedAt !== agent.startedAt || wanted.lastActivityAt !== agent.lastActivityAt || wanted.endedAt !== agent.endedAt) update(agent.id, wanted);
+		}
+		const lastActivityAt = sessionLastActivity({
+			session: factsOf(sessions.readView(scope, row.id)?.factsJson, parseSessionFacts) ?? emptySessionFacts(),
+			agents: facts,
+			newestEventAt,
+			startedAt: row.startedAt,
+			stored: row.lastActivityAt
+		});
+		const main = rows.find((agent) => agent.kind === "main");
+		if (main !== void 0 && main.lastActivityAt !== lastActivityAt) update(main.id, { lastActivityAt });
+		if (lastActivityAt === row.lastActivityAt) return {
+			session: 0,
+			agents: changed
+		};
+		const seq = sink.record("session", `${String(row.id)}:${row.sessionUid}`, "update");
+		sessions.update(scope, tx, row.id, { lastActivityAt }, seq);
+		return {
+			session: 1,
+			agents: changed
+		};
+	}
+	const total = {
+		scanned: 0,
+		sessions: 0,
+		agents: 0
+	};
+	await runSessionPass(db, scope, options.batchSize ?? 100, {
+		key: ACTIVITY_REPAIR_KEY,
+		rule: RULE,
+		rows: (afterId, limit) => sessions.activityRows(scope, afterId, limit),
+		repair: (tx, sink, row) => {
+			const done = repair(tx, sink, row);
+			total.scanned += 1;
+			total.sessions += done.session;
+			total.agents += done.agents;
+		}
+	});
+	return total;
+}
+/** Fills the missing transcript record times of one database from its events. Safe to call at every start. */
+async function backfillLastTranscriptTimes(db, scope, options = {}) {
+	const sessions = new SessionsRepo(db);
+	const events = new EventsRepo(db);
+	const total = {
+		scanned: 0,
+		sessions: 0
+	};
+	await runSessionPass(db, scope, options.batchSize ?? 100, {
+		key: TRANSCRIPT_TIME_BACKFILL_KEY,
+		rule: "1",
+		rows: (afterId, limit) => sessions.withoutTranscriptTime(scope, afterId, limit),
+		repair: (tx, sink, row) => {
+			total.scanned += 1;
+			const lastTranscriptAt = events.newestTranscriptAt(scope, row.id);
+			if (lastTranscriptAt === null) return;
+			const seq = sink.record("session", `${String(row.id)}:${row.sessionUid}`, "update");
+			sessions.update(scope, tx, row.id, { lastTranscriptAt }, seq);
+			total.sessions += 1;
+		}
+	});
+	return total;
+}
+
+//#endregion
 //#region packages/engine/src/ingest/errors.ts
 const INGEST_ERROR_CODES = [
 	"SPOOL_LINE_INVALID_JSON",
@@ -25922,10 +26526,10 @@ async function writeRouteFile(instance, state, options = {}) {
 
 //#endregion
 //#region packages/engine/src/db/repos/spool-cursors.ts
-const COLUMNS$1 = `segment, offset_bytes AS offsetBytes, size_seen AS sizeSeen, ino, head_hash AS headHash, lines,
+const COLUMNS$2 = `segment, offset_bytes AS offsetBytes, size_seen AS sizeSeen, ino, head_hash AS headHash, lines,
   partial_bytes AS partialBytes, sealed, errors, oldest_received_at AS oldestReceivedAt,
   newest_received_at AS newestReceivedAt, first_seen_at AS firstSeenAt, drained_at AS drainedAt, updated_at AS updatedAt`;
-function toRow$1(row) {
+function toRow$2(row) {
 	return {
 		...row,
 		sealed: row.sealed === 1
@@ -25966,18 +26570,18 @@ var SpoolCursorsRepo = class {
 	}
 	get(ctx, segment) {
 		this.db.assertScope(ctx);
-		const row = this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM spool_cursors WHERE segment = :segment`).get({ segment });
-		return row === void 0 ? void 0 : toRow$1(row);
+		const row = this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM spool_cursors WHERE segment = :segment`).get({ segment });
+		return row === void 0 ? void 0 : toRow$2(row);
 	}
 	/** Every cursor, by segment name (the names sort by hour). */
 	list(ctx) {
 		this.db.assertScope(ctx);
-		return this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM spool_cursors ORDER BY segment`).all().map(toRow$1);
+		return this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM spool_cursors ORDER BY segment`).all().map(toRow$2);
 	}
 	/** The segments a server start must drain (02 2.7: every segment whose cursor is not sealed). */
 	listUnsealed(ctx) {
 		this.db.assertScope(ctx);
-		return this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM spool_cursors WHERE sealed = 0 ORDER BY segment`).all().map(toRow$1);
+		return this.db.driver.prepare(`SELECT ${COLUMNS$2} FROM spool_cursors WHERE sealed = 0 ORDER BY segment`).all().map(toRow$2);
 	}
 	/**
 	* Replay (02 2.7): `offset_bytes = 0, partial_bytes = 0, sealed = 0, lines = 0` for each segment; a segment without a
@@ -26288,6 +26892,7 @@ async function readLines(path, from, to, deadline, opts) {
 	const lines = [];
 	const sliceBytes = opts.sliceBytes ?? Number.POSITIVE_INFINITY;
 	const timeUp = () => performance.now() >= deadline || splitter.lineStart - from >= sliceBytes;
+	const wholeChunks = opts.wholeChunks ?? false;
 	let pos = from;
 	let stopped = false;
 	if (from < to) {
@@ -26300,6 +26905,7 @@ async function readLines(path, from, to, deadline, opts) {
 				if (bytesRead === 0) break;
 				stopped = splitter.push(buffer.subarray(0, bytesRead), pos, timeUp, lines);
 				pos += bytesRead;
+				stopped ||= wholeChunks && pos < to && pos - from >= sliceBytes && splitter.lineStart > from;
 				if (stopped) break;
 			}
 		} finally {
@@ -26448,182 +27054,8 @@ var JsonlTailer = class {
 };
 
 //#endregion
-//#region packages/engine/src/db/repos/events.ts
-const INSERT$1 = `INSERT INTO events (session_id, agent_id, kind, entry_kind, severity, sources, ts, ts_rank, ts_tie, ts_source,
-    received_at, event_uid, natural_key, record_uuid, hook_event, content_hash, spool_segment, spool_offset, flags, prompt_id,
-    tool_use_id, tool_name, message_id, file_id, byte_offset, byte_length, line_no, record_type, subtype, text_len, summary,
-    detail, change_seq)
-  VALUES (:sessionId, :agentId, :kind, :entryKind, :severity, :sources, :ts, :tsRank, :tsTie, :tsSource, :receivedAt,
-    :eventUid, :naturalKey, :recordUuid, :hookEvent, :contentHash, :spoolSegment, :spoolOffset, :flags, :promptId,
-    :toolUseId, :toolName, :messageId, :fileId, :byteOffset, :byteLength, :lineNo, :recordType, :subtype, :textLen,
-    :summary, :detail, 0)
-  ON CONFLICT(event_uid) WHERE event_uid IS NOT NULL DO NOTHING
-  ON CONFLICT(record_uuid) WHERE record_uuid IS NOT NULL DO NOTHING
-  ON CONFLICT(natural_key) WHERE natural_key IS NOT NULL DO UPDATE SET
-    sources     = events.sources | excluded.sources,
-    kind        = CASE WHEN excluded.kind = 'tool.failure' THEN 'tool.failure' ELSE events.kind END,
-    severity    = max(events.severity, excluded.severity),
-    event_uid   = coalesce(events.event_uid, excluded.event_uid),
-    record_uuid = coalesce(events.record_uuid, excluded.record_uuid),
-    hook_event  = coalesce(events.hook_event, excluded.hook_event),
-    entry_kind  = coalesce(events.entry_kind, excluded.entry_kind),
-    file_id     = coalesce(events.file_id, excluded.file_id),
-    byte_offset = coalesce(events.byte_offset, excluded.byte_offset),
-    byte_length = coalesce(events.byte_length, excluded.byte_length),
-    summary     = coalesce(events.summary, excluded.summary),
-    ts          = CASE WHEN events.ts_source = 'record' THEN events.ts
-                       WHEN excluded.ts_source = 'record' THEN excluded.ts
-                       ELSE min(events.ts, excluded.ts) END,
-    ts_source   = CASE WHEN excluded.ts_source = 'record' THEN 'record' ELSE events.ts_source END
-  RETURNING id, change_seq`;
-function notFound$1(what) {
-	return new DbError("db_constraint", `the ${what} does not exist`, { constraint: "foreignkey" });
-}
-var EventsRepo = class {
-	#db;
-	constructor(db) {
-		this.#db = db;
-	}
-	/**
-	* Inserts the event, merges it into the row of its natural key, or recognises it as already stored. A new row is announced
-	* as `event/append` (one change per transaction and session, listing the ids); a duplicate and a merge write no change row.
-	* A session, agent or transcript file that does not exist is a `db_constraint` error.
-	*/
-	insert(ctx, tx, row) {
-		this.#db.assertScope(ctx);
-		const driver = this.#db.driver;
-		const session = driver.prepare("SELECT id FROM sessions WHERE session_uid = ?").get([row.sessionUid]);
-		if (session === void 0) throw notFound$1("session");
-		let agentId = null;
-		if (row.agentUid !== null) {
-			const agent = driver.prepare("SELECT id FROM agents WHERE session_id = ? AND agent_uid = ?").get([session.id, row.agentUid]);
-			if (agent === void 0) throw notFound$1("agent");
-			agentId = agent.id;
-		}
-		if (row.fileId !== null && driver.prepare("SELECT 1 FROM transcript_files WHERE id = ?").get([row.fileId]) === void 0) throw notFound$1("transcript file");
-		const written = driver.prepare(INSERT$1).get({
-			sessionId: session.id,
-			agentId,
-			kind: row.kind,
-			entryKind: row.entryKind,
-			severity: row.severity,
-			sources: row.sources,
-			ts: row.stamp.at,
-			tsRank: row.stamp.rank,
-			tsTie: row.stamp.tie,
-			tsSource: row.tsSource,
-			receivedAt: row.receivedAt,
-			eventUid: row.eventUid,
-			naturalKey: row.naturalKey,
-			recordUuid: row.recordUuid,
-			hookEvent: row.hookEvent,
-			contentHash: row.contentHash,
-			spoolSegment: row.spoolSegment,
-			spoolOffset: row.spoolOffset,
-			flags: JSON.stringify(row.flags),
-			promptId: row.promptId,
-			toolUseId: row.toolUseId,
-			toolName: row.toolName,
-			messageId: row.messageId,
-			fileId: row.fileId,
-			byteOffset: row.byteOffset,
-			byteLength: row.byteLength,
-			lineNo: row.lineNo,
-			recordType: row.recordType,
-			subtype: row.subtype,
-			textLen: row.textLen,
-			summary: row.summary,
-			detail: row.detail === null ? null : JSON.stringify(row.detail)
-		});
-		if (written === void 0) return {
-			outcome: "duplicate",
-			occurrence: this.#recordOccurrence(row)
-		};
-		if (written.change_seq !== 0) return {
-			outcome: "merged",
-			id: written.id
-		};
-		const seq = tx.changes.reserve("event", "append", {
-			entityId: session.id,
-			sessionUid: row.sessionUid
-		});
-		tx.changes.noteId(seq, written.id);
-		driver.prepare("UPDATE events SET change_seq = ? WHERE id = ?").run([seq, written.id]);
-		return {
-			outcome: "inserted",
-			id: written.id,
-			seq
-		};
-	}
-	/** D-2 (02 4.4): the row of a natural key, if any. */
-	findByNaturalKey(ctx, naturalKey) {
-		this.#db.assertScope(ctx);
-		return this.#db.driver.prepare("SELECT id, sources FROM events WHERE natural_key = ?").get([naturalKey]) ?? null;
-	}
-	/** D-3 (02 4.4): a hook row of the same session, event and content hash received within the window (`idx_events_content`). */
-	findByContent(ctx, query) {
-		this.#db.assertScope(ctx);
-		return this.#db.driver.prepare(`SELECT id, sources FROM events
-             WHERE session_id = (SELECT id FROM sessions WHERE session_uid = :sessionUid)
-               AND hook_event = :hookEvent AND content_hash = :contentHash
-               AND received_at BETWEEN :from AND :to
-             ORDER BY received_at LIMIT 1`).get({
-			sessionUid: query.sessionUid,
-			hookEvent: query.hookEvent,
-			contentHash: query.contentHash,
-			from: query.receivedAt - query.windowMs,
-			to: query.receivedAt + query.windowMs
-		}) ?? null;
-	}
-	/**
-	* The time of the newest record or hook event stored for the session, of any of its agents; `null` when it has none
-	* (`idx_events_session_ts`). A note of the monitor (`sources` 4 alone) is not activity of the session and is skipped.
-	*/
-	newestActivityAt(ctx, sessionId) {
-		this.#db.assertScope(ctx);
-		return this.#db.driver.prepare("SELECT ts FROM events WHERE session_id = ? AND (sources & 3) != 0 ORDER BY ts DESC, id DESC LIMIT 1").get([sessionId])?.ts ?? null;
-	}
-	/** Identity reset of a file (02 5.3): deletes the rows that only the transcript knew about, and returns how many. */
-	deleteTranscriptOnly(ctx, _tx, fileId) {
-		this.#db.assertScope(ctx);
-		return this.#db.driver.prepare("DELETE FROM events WHERE file_id = ? AND sources = 2").run([fileId]).changes;
-	}
-	/**
-	* Identity reset of a file (02 5.3): a row that also came from a hook keeps its hook part; the transcript reference and
-	* the transcript source bit go, so that the re-read merges again through the natural key. Returns how many rows.
-	*/
-	detachTranscript(ctx, _tx, fileId) {
-		this.#db.assertScope(ctx);
-		return this.#db.driver.prepare(`UPDATE events SET sources = sources & ~2, record_uuid = NULL, file_id = NULL, byte_offset = NULL,
-             byte_length = NULL, line_no = NULL
-           WHERE file_id = ? AND sources & 1 = 1 AND (event_uid IS NOT NULL OR natural_key IS NOT NULL)`).run([fileId]).changes;
-	}
-	/** Identity reset of a file (02 5.3): the second and later occurrences of records that this file held. */
-	deleteOccurrences(ctx, _tx, fileId) {
-		this.#db.assertScope(ctx);
-		return this.#db.driver.prepare("DELETE FROM entry_occurrences WHERE file_id = ?").run([fileId]).changes;
-	}
-	/**
-	* A record whose `record_uuid` exists: when the stored row is at another place (another file, or another offset) this
-	* is a resume copy, and its place is recorded. The same place read again is no occurrence.
-	*/
-	#recordOccurrence(row) {
-		if (row.recordUuid === null || row.fileId === null || row.byteOffset === null) return false;
-		const driver = this.#db.driver;
-		const stored = driver.prepare("SELECT file_id, byte_offset FROM events WHERE record_uuid = ?").get([row.recordUuid]);
-		if (stored === void 0 || stored.file_id === row.fileId && stored.byte_offset === row.byteOffset) return false;
-		driver.prepare("INSERT OR IGNORE INTO entry_occurrences (file_id, byte_offset, record_uuid) VALUES (?, ?, ?)").run([
-			row.fileId,
-			row.byteOffset,
-			row.recordUuid
-		]);
-		return true;
-	}
-};
-
-//#endregion
 //#region packages/engine/src/db/repos/transcript-files.ts
-function toRow(r) {
+function toRow$1(r) {
 	return {
 		id: r.id,
 		path: r.path,
@@ -26725,14 +27157,17 @@ const COUNTERS = [
 	["unknownTypes", "unknown_types"],
 	["readErrors", "read_errors"]
 ];
-const RESET_IDENTITY = `UPDATE transcript_files SET
-    ino = :ino, head_len = :headLen, head_hash = :headHash,
-    head_end = 0, backfill_offset = 0, tail_start = 0, tail_offset = 0, partial_bytes = 0, line_count = 0,
+const FROM_THE_START = `head_end = 0, backfill_offset = 0, tail_start = 0, tail_offset = 0, partial_bytes = 0, line_count = 0,
     usage_state = 'partial', classified_lines = 0, label_cache = NULL, first_ts_in_order = NULL, max_ts_string = NULL,
     last_stop_legacy = NULL, behind_since = NULL,
     invalid_json = 0, not_object = 0, shape_invalid = 0, oversized = 0, utf8_invalid = 0, bom_stripped = 0, crlf_lines = 0,
-    unknown_types = 0, identity_resets = identity_resets + 1, updated_at = :now
+    unknown_types = 0`;
+const RESET_IDENTITY = `UPDATE transcript_files SET
+    ino = :ino, head_len = :headLen, head_hash = :headHash, ${FROM_THE_START},
+    identity_resets = identity_resets + 1, updated_at = :now
   WHERE id = :id`;
+const RESTART_IMPORT = `UPDATE transcript_files SET ${FROM_THE_START}, state = 'active', updated_at = :now
+  WHERE id = :id AND state <> 'retired'`;
 function notFound(what) {
 	return new DbError("db_constraint", `the ${what} does not exist`, { constraint: "foreignkey" });
 }
@@ -26789,23 +27224,23 @@ var TranscriptFilesRepo = class {
 	get(ctx, id) {
 		this.#db.assertScope(ctx);
 		const row = this.#db.driver.prepare(`${SELECT} WHERE id = ?`).get([id]);
-		return row === void 0 ? void 0 : toRow(row);
+		return row === void 0 ? void 0 : toRow$1(row);
 	}
 	findByPathKey(ctx, pathKey) {
 		this.#db.assertScope(ctx);
 		const row = this.#db.driver.prepare(`${SELECT} WHERE path_key = ?`).get([pathKey]);
-		return row === void 0 ? void 0 : toRow(row);
+		return row === void 0 ? void 0 : toRow$1(row);
 	}
 	/** Every file of a session (its main file, subagent and workflow files) in id order. */
 	listForSession(ctx, sessionUid) {
 		this.#db.assertScope(ctx);
-		return this.#db.driver.prepare(`${SELECT} WHERE session_uid = ? ORDER BY id`).all([sessionUid]).map(toRow);
+		return this.#db.driver.prepare(`${SELECT} WHERE session_uid = ? ORDER BY id`).all([sessionUid]).map(toRow$1);
 	}
 	/** The files in any of `states`, in id order, at most `limit`. */
 	listByStates(ctx, states, limit) {
 		this.#db.assertScope(ctx);
 		if (states.length === 0 || !(limit > 0)) return [];
-		return this.#db.driver.prepare(`${SELECT} WHERE state IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT ?`).all([JSON.stringify(states), Math.floor(limit)]).map(toRow);
+		return this.#db.driver.prepare(`${SELECT} WHERE state IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT ?`).all([JSON.stringify(states), Math.floor(limit)]).map(toRow$1);
 	}
 	/**
 	* Writes the fields that are present in `update` (counters are added to the stored ones) and stamps `updated_at`. When
@@ -26870,6 +27305,18 @@ var TranscriptFilesRepo = class {
 		});
 		if (changes === 0) throw notFound("transcript file");
 	}
+	/**
+	* Puts the import cursors and the content counters of a file back to the start, so that the importer reads it again from
+	* its first line, and makes it `active`. Its rows stay: the read recognises what is stored. A retired file is refused.
+	*/
+	restartImport(ctx, tx, id) {
+		this.#db.assertScope(ctx);
+		const { changes } = this.#db.driver.prepare(RESTART_IMPORT).run({
+			id,
+			now: tx.now
+		});
+		if (changes === 0) throw notFound("transcript file");
+	}
 	setState(ctx, tx, id, state) {
 		this.#db.assertScope(ctx);
 		const { changes } = this.#db.driver.prepare("UPDATE transcript_files SET state = ?, updated_at = ? WHERE id = ?").run([
@@ -26903,16 +27350,16 @@ var TranscriptFilesRepo = class {
 
 //#endregion
 //#region packages/engine/src/db/repos/turns.ts
-const NEWER = `(excluded.ended_at IS NOT NULL AND (turns.ended_at IS NULL OR
+const NEWER$1 = `(excluded.ended_at IS NOT NULL AND (turns.ended_at IS NULL OR
   (excluded.ended_at, excluded.end_rank, excluded.end_tie) > (turns.ended_at, turns.end_rank, turns.end_tie)))`;
 const UPSERT$1 = `INSERT INTO turns (session_id, agent_id, prompt_id, started_at, ended_at, end_kind, end_rank, end_tie, origin, tool_count)
 VALUES (:sessionId, :agentId, :promptId, :startedAt, :endedAt, :endKind, :endRank, :endTie, :origin, :toolCount)
 ON CONFLICT(session_id, prompt_id) DO UPDATE SET
   started_at = coalesce(min(turns.started_at, excluded.started_at), turns.started_at, excluded.started_at),
-  end_kind = CASE WHEN ${NEWER} THEN excluded.end_kind ELSE turns.end_kind END,
-  end_rank = CASE WHEN ${NEWER} THEN excluded.end_rank ELSE turns.end_rank END,
-  end_tie = CASE WHEN ${NEWER} THEN excluded.end_tie ELSE turns.end_tie END,
-  ended_at = CASE WHEN ${NEWER} THEN excluded.ended_at ELSE turns.ended_at END,
+  end_kind = CASE WHEN ${NEWER$1} THEN excluded.end_kind ELSE turns.end_kind END,
+  end_rank = CASE WHEN ${NEWER$1} THEN excluded.end_rank ELSE turns.end_rank END,
+  end_tie = CASE WHEN ${NEWER$1} THEN excluded.end_tie ELSE turns.end_tie END,
+  ended_at = CASE WHEN ${NEWER$1} THEN excluded.ended_at ELSE turns.ended_at END,
   origin = coalesce(turns.origin, excluded.origin),
   tool_count = max(turns.tool_count, excluded.tool_count)`;
 function toTurn(row) {
@@ -27401,7 +27848,7 @@ function eventsOf(env, sid, stamp) {
 				stamp
 			});
 			const runId = str$1(data, "run_id");
-			if (toolUseId !== null && str$1(data, "tool_name") === "Workflow" && runId !== void 0 && RUN_ID_RE.test(runId)) {
+			if (toolUseId !== null && str$1(data, "tool_name") === "Workflow" && runId !== void 0 && RUN_ID_RE$1.test(runId)) {
 				const name = strMax(data, "workflow_name", TITLE_MAX_CP$1);
 				out.push({
 					k: "workflow.launch",
@@ -27725,7 +28172,7 @@ function storedView(view) {
 		nextCheckAt: view.nextCheckAt
 	};
 }
-function maxOf(...values) {
+function maxOf$1(...values) {
 	let best = Number.NEGATIVE_INFINITY;
 	for (const value of values) if (value !== null && value !== void 0 && value > best) best = value;
 	return best;
@@ -27772,6 +28219,7 @@ function changedSessionPatch(row, wanted) {
 	if (wanted.startedAt !== void 0 && wanted.startedAt !== row.startedAt) patch.startedAt = wanted.startedAt;
 	if (wanted.lastActivityAt !== void 0 && wanted.lastActivityAt !== row.lastActivityAt) patch.lastActivityAt = wanted.lastActivityAt;
 	if (wanted.lastHookAt !== void 0 && wanted.lastHookAt !== row.lastHookAt) patch.lastHookAt = wanted.lastHookAt;
+	if (wanted.lastTranscriptAt !== void 0 && wanted.lastTranscriptAt !== row.lastTranscriptAt) patch.lastTranscriptAt = wanted.lastTranscriptAt;
 	if (wanted.endedAt !== void 0 && wanted.endedAt !== row.endedAt) patch.endedAt = wanted.endedAt;
 	if (wanted.eventCount !== void 0 && wanted.eventCount !== row.eventCount) patch.eventCount = wanted.eventCount;
 	if (wanted.errorCount !== void 0 && wanted.errorCount !== row.errorCount) patch.errorCount = wanted.errorCount;
@@ -27795,6 +28243,20 @@ function referenceOf(item, origin) {
 		...origin?.kind === "spool" ? { segment: origin.segment } : {},
 		...typeof sessionUid === "string" && sessionUid.length === 36 ? { sessionUid } : {}
 	};
+}
+/** The codes of a database that cannot take a write now, whatever is in it. */
+const STORAGE_FAULTS = /* @__PURE__ */ new Set([
+	"db_busy",
+	"db_locked",
+	"db_full",
+	"db_io",
+	"db_readonly",
+	"db_cantopen",
+	"db_corrupt"
+]);
+function isStorageFault(error) {
+	if (isDbError(error)) return STORAGE_FAULTS.has(error.code);
+	return error instanceof Error && error.message.includes("ENOSPC");
 }
 function createIngestWriter(options) {
 	const { db, scope } = options;
@@ -27977,6 +28439,7 @@ function createIngestWriter(options) {
 			agentIds: /* @__PURE__ */ new Map([["main", ensured.agentId]]),
 			agentUids: /* @__PURE__ */ new Map([[ensured.agentId, "main"]]),
 			runIds: /* @__PURE__ */ new Map(),
+			agentSpans: /* @__PURE__ */ new Map(),
 			touchedAgents: /* @__PURE__ */ new Set(),
 			touchedRuns: /* @__PURE__ */ new Set(),
 			turnPrompts: /* @__PURE__ */ new Set(),
@@ -28007,13 +28470,15 @@ function createIngestWriter(options) {
 		};
 	}
 	function upsertAgent(c, w, a) {
+		const before = agents.byUid(scope, w.rowId, a.agentUid);
+		const startedAt = before === void 0 ? a.startedAt : Math.min(before.startedAt, a.startedAt);
 		const spec = {
 			...a,
+			startedAt,
 			sessionId: w.rowId,
 			parentAgentId: w.mainAgentId,
 			depth: 1
 		};
-		const before = agents.byUid(scope, w.rowId, a.agentUid);
 		const first = agents.upsert(scope, c.tx, spec, null);
 		if (before === void 0 || rowKey(before) !== rowKey(agents.byUid(scope, w.rowId, a.agentUid))) {
 			const seq = c.sink.record("agent", `${String(first.id)}:${w.uid}`, first.created ? "insert" : "update");
@@ -28163,6 +28628,9 @@ function createIngestWriter(options) {
 		end_turn: "end_turn",
 		turn_duration: "turn_duration"
 	};
+	function noteTranscriptRecord(w, at) {
+		w.transcriptAt = maxOf$1(w.transcriptAt, at);
+	}
 	/** Applies one logical event to the entity rows (sessions, agents, runs, turns, tool calls) and to the working facts. */
 	function applyEventToEntities(c, event, origin, nameRow) {
 		const w = openWorking(c, event.sessionId, atOf(event, c.tx.now));
@@ -28293,6 +28761,7 @@ function createIngestWriter(options) {
 				w.copiedFrom = event.source;
 				break;
 			case "activity":
+				if (origin === "transcript") noteTranscriptRecord(w, event.stamp.at);
 				if (event.agentId !== null) agentRowOf(c, w, event.agentId, event.stamp.at);
 				break;
 			case "interrupt":
@@ -28324,6 +28793,8 @@ function createIngestWriter(options) {
 				const r = row.row;
 				const w = openWorking(c, r.sessionUid, r.stamp.at);
 				if (r.agentUid !== null) agentRowOf(c, w, r.agentUid, r.stamp.at);
+				if (r.agentUid !== null && r.agentUid !== "main" && (r.sources & 3) !== 0) w.agentSpans.set(r.agentUid, widenSpan(w.agentSpans.get(r.agentUid), r.stamp.at));
+				if ((r.sources & 2) !== 0) noteTranscriptRecord(w, r.stamp.at);
 				if (r.eventUid !== null) {
 					c.envelopes += 1;
 					c.lastEnvelopeAt = Math.max(c.lastEnvelopeAt ?? 0, r.receivedAt);
@@ -28390,8 +28861,9 @@ function createIngestWriter(options) {
 		if (!c.linkedFiles.has(row.fileId)) {
 			const file = transcriptFiles.get(scope, row.fileId);
 			if (file === void 0) throw new RangeError("usage of a transcript file that has no row");
-			const w = openWorking(c, file.sessionUid, c.tx.now);
-			if (file.agentUid !== null) agentRowOf(c, w, file.agentUid, c.tx.now);
+			const at = row.values.ts ?? c.tx.now;
+			const w = openWorking(c, file.sessionUid, at);
+			if (file.agentUid !== null) agentRowOf(c, w, file.agentUid, at);
 			if (linkTranscriptFile(scope, c.tx, linkRepos, file) === null) throw new RangeError("usage of a transcript file without a session");
 			c.linkedFiles.add(row.fileId);
 		}
@@ -28500,29 +28972,25 @@ function createIngestWriter(options) {
 			since: first
 		};
 	}
-	/**
-	* `sessions.last_activity_at` (02 7.3; CAW-147, UI review R-36): the newest of the activity of the main agent, the hook
-	* events of the session, the activity of every agent of the session (a subagent or a workflow agent that still writes
-	* after the last record of its parent) and the newest record or hook event stored for the session (a record that closes
-	* a turn is no activity fact, but a timeline that shows it after the "last activity" contradicts itself). So no stored
-	* record or hook event of a session is later than its last activity, in whatever order its files arrive.
-	*
-	* The value is derived from this evidence every time and not accumulated: the time a row was created with is only a
-	* stand-in while nothing is known (the first thing seen of a session may carry no time of its own, as the meta file of a
-	* subagent, and then that time is the clock of the ingest), and a row that an earlier version stored too early or too
-	* late is put right the next time its session is derived. A note of the monitor, the mtime of a file and the time of a
-	* poll or of the ingest are bookkeeping and never count.
-	*/
+	/** `sessions.last_activity_at` from the facts of the working copy and the stored events (`activity-times.ts`). */
 	function lastActivityOf(w, startedAt, stored) {
-		const facts = w.model.session;
-		let newest = maxOf(facts.lastActivity?.at, facts.lastHookAt, events.newestActivityAt(scope, w.rowId));
-		for (const agent of Object.values(w.model.agents)) newest = maxOf(newest, agent.lastActivity?.at);
-		return Math.max(startedAt, Number.isFinite(newest) ? newest : stored);
+		return sessionLastActivity({
+			session: w.model.session,
+			agents: Object.values(w.model.agents),
+			newestEventAt: events.newestActivityAt(scope, w.rowId),
+			startedAt,
+			stored
+		});
 	}
 	function finalizeSession(c, w) {
 		const now = c.tx.now;
 		const views = deriveModel(w.model, now, cfg, { costStateTrailing: costStates.sessionTrailing(scope, w.rowId) });
 		const facts = w.model.session;
+		let storedSpans;
+		const storedSpanOf = (agentId) => {
+			storedSpans ??= new Map(events.activitySpans(scope, w.rowId).map((span) => [span.agentId, span]));
+			return storedSpans.get(agentId);
+		};
 		for (const agentUid of w.touchedAgents) {
 			const id = w.agentIds.get(agentUid);
 			if (id === void 0) continue;
@@ -28536,11 +29004,14 @@ function createIngestWriter(options) {
 				at: now
 			});
 			if (row === void 0) continue;
-			const wanted = {
-				lastActivityAt: Math.max(row.startedAt, maxOf(row.lastActivityAt, facts_.lastActivity?.at)),
-				endedAt: facts_.stopped === null ? row.endedAt : Math.max(row.startedAt, facts_.stopped.at)
-			};
-			if (wanted.lastActivityAt !== row.lastActivityAt || wanted.endedAt !== row.endedAt) {
+			let span = w.agentSpans.get(agentUid);
+			const newest = agentEvidence(facts_, span)?.newest ?? Number.NEGATIVE_INFINITY;
+			if (row.lastActivityAt !== row.firstSeenAt && row.lastActivityAt > newest) {
+				const stored = storedSpanOf(id);
+				if (stored !== void 0) span = widenSpan(widenSpan(span, stored.oldest), stored.newest);
+			}
+			const wanted = agentTimes(facts_, span, row);
+			if (wanted.startedAt !== row.startedAt || wanted.lastActivityAt !== row.lastActivityAt || wanted.endedAt !== row.endedAt) {
 				const seq = result?.seq ?? c.sink.record("agent", `${String(id)}:${w.uid}`, "update");
 				agents.update(scope, c.tx, id, wanted, seq);
 			}
@@ -28578,6 +29049,7 @@ function createIngestWriter(options) {
 				startedAt,
 				lastActivityAt,
 				lastHookAt: facts.lastHookAt ?? row.lastHookAt,
+				...w.transcriptAt === void 0 ? {} : { lastTranscriptAt: maxOf$1(row.lastTranscriptAt, w.transcriptAt) },
 				endedAt: facts.end === null ? row.endedAt : Math.max(startedAt, facts.end.stamp.at),
 				eventCount: row.eventCount + w.eventsInserted,
 				errorCount: row.errorCount + w.errorEvents,
@@ -28776,11 +29248,13 @@ function createIngestWriter(options) {
 	/**
 	* The one item that cannot be stored: recorded by reference, its cursor advances, the pipeline goes on (02 4.6 step 7). The
 	* record names what failed (the constraint and the table SQLite named, the kind of the item) and where the item was read
-	* (`origin` is the cursor of the batch it was split from), never a value of the item.
+	* (`origin` is the cursor of the batch it was split from), never a value of the item. `true` only when the record is
+	* committed: an item without a record is never dropped, or a later batch would move the cursor past its lines. The cursor
+	* itself may be what fails, so a refused record is written once more without it. `false` = keep the batch and try again.
 	*/
 	function dropPoison(batch, error, origin) {
 		const [item] = batch.items;
-		try {
+		const record = (cursor) => {
 			withWriteTx(db, scope, (tx) => {
 				const c = {
 					tx,
@@ -28806,15 +29280,29 @@ function createIngestWriter(options) {
 					...referenceOf(item, batch.cursor ?? origin),
 					detail: persistFailedDetail(describeFailure(error), batch.source, item)
 				});
-				if (batch.cursor !== void 0) applyCursor(c, batch.cursor);
+				if (cursor !== void 0) applyCursor(c, cursor);
 				finalizeHealth(c, [batch.source]);
 			});
+		};
+		for (const cursor of batch.cursor === void 0 ? [void 0] : [batch.cursor, void 0]) try {
+			record(cursor);
+			return true;
 		} catch (second) {
 			options.logger?.error("ingest_drop_failed", commitFailureLogFields(describeFailure(second), {
 				source: batch.source,
 				items: batch.items
 			}));
+			if (isStorageFault(second)) return false;
 		}
+		return false;
+	}
+	/**
+	* Waits before a batch that the database could not take is tried again. The turn of the event loop is given up in any
+	* case, so that a delay that ends at once never starves the timers and the I/O of the process.
+	*/
+	async function backOff() {
+		await Promise.race([sleep(retryMaxMs), closing]);
+		await new Promise((resolve) => setImmediate(resolve));
 	}
 	/**
 	* Counts the failure and logs what failed in names only (`commitFailureLogFields`): the error, the constraint and the table
@@ -28885,13 +29373,22 @@ function createIngestWriter(options) {
 							...from
 						}], 1);
 					}
-					dropPoison(batch, error, origin);
-					return true;
+					if (dropPoison(batch, error, origin)) return true;
+					stats.paused = false;
+					return false;
 				}
 				for (const part of group) if (!await process([part], 1)) return false;
 				return true;
 			}
 		}
+	}
+	/** True from the moment a batch is put back until a commit works again. */
+	let stalled = false;
+	const stallWaiters = /* @__PURE__ */ new Set();
+	function noteStall() {
+		stalled = true;
+		for (const wake of stallWaiters) wake();
+		stallWaiters.clear();
 	}
 	function room() {
 		return queuedItems === 0 || queuedItems < queueMaxItems && queuedBytes < queueMaxBytes;
@@ -28955,9 +29452,11 @@ function createIngestWriter(options) {
 					}
 					stats.queued = queuedItems;
 					stats.queuedBytes = queuedBytes;
-					if (!stats.paused) break;
+					noteStall();
+					if (!stats.paused) await backOff();
 					continue;
 				}
+				stalled = false;
 				notifyDrain();
 			}
 		} finally {
@@ -28991,7 +29490,21 @@ function createIngestWriter(options) {
 			kick();
 		});
 	}
-	return {
+	const writer = {
+		async flushUnlessRefused(work = Promise.resolve()) {
+			let wake = () => void 0;
+			const refusal = new Promise((resolve) => {
+				wake = resolve;
+			});
+			if (stalled) wake();
+			else stallWaiters.add(wake);
+			try {
+				await Promise.race([work.then(() => writer.flushNow()), refusal]);
+			} finally {
+				stallWaiters.delete(wake);
+			}
+			return !stalled;
+		},
 		submit(batch) {
 			if (closed) throw new IngestWriterClosedError();
 			const n = itemCount(batch);
@@ -29052,6 +29565,7 @@ function createIngestWriter(options) {
 			stats.queuedBytes = 0;
 		}
 	};
+	return writer;
 }
 /**
 * The item of one validated envelope: its logical events and its `events` row, or the probe record of a probe (a probe never
@@ -29373,10 +29887,16 @@ function createSpoolDrainer(options) {
 			if (poll.eof) return;
 		}
 	}
+	/**
+	* Deletes a segment past its retention, only once the database holds its sealed cursor. That row is committed with, or
+	* after, the rows of the segment's last line: until then the file is the only durable copy of its envelopes (a full disk, a
+	* stop with batches queued). `state.sealed` alone says only that the lines were read. Not committed yet: a later pass tries.
+	*/
 	async function retire(state) {
+		if (cursors.get(scope, state.name)?.sealed !== true) return;
 		await unlinkWithRetry(`${spoolDir}/${state.name}`);
 		states.delete(state.name);
-		if (state.persisted) await give({
+		await give({
 			source: "spool",
 			items: [],
 			bytes: 0,
@@ -29483,8 +30003,7 @@ function createSpoolDrainer(options) {
 			stopped = false;
 			startedAt = clock.now();
 			firstPass = true;
-			await run();
-			await writer.flushNow();
+			await writer.flushUnlessRefused(run());
 			schedule();
 		},
 		async stop() {
@@ -29501,8 +30020,7 @@ function createSpoolDrainer(options) {
 			run();
 		},
 		async drainNow() {
-			await run();
-			await writer.flushNow();
+			await writer.flushUnlessRefused(run());
 		},
 		async replay(fromSegment) {
 			return serial(async () => {
@@ -29726,12 +30244,12 @@ function messageKeyOf(record, site) {
 	if (uuid !== void 0) return `uuid:${uuid}`;
 	return `line:${String(site.fileId)}:${String(site.byteOffset)}`;
 }
-const ABSENT = {
+const ABSENT$1 = {
 	value: null,
 	invalid: 0
 };
 function read(from, key) {
-	if (from === void 0 || !Object.hasOwn(from, key)) return ABSENT;
+	if (from === void 0 || !Object.hasOwn(from, key)) return ABSENT$1;
 	const value = from[key];
 	return isValid(value) ? {
 		value,
@@ -29856,18 +30374,18 @@ function compileSessionRules(rules) {
 		};
 	});
 }
-function isPlain$3(value) {
+function isPlain$4(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /** The text blocks of a user record (legacy `_blocks`): the string content, or the `text` of every `type: 'text'` block. */
 function blocksOf$1(record) {
 	const message = record["message"];
-	const content = isPlain$3(message) ? message["content"] : void 0;
+	const content = isPlain$4(message) ? message["content"] : void 0;
 	if (typeof content === "string") return [content];
 	if (!Array.isArray(content)) return [];
 	const blocks = content;
 	const texts = [];
-	for (const block of blocks) if (isPlain$3(block) && block["type"] === "text") texts.push(block["text"] ?? "");
+	for (const block of blocks) if (isPlain$4(block) && block["type"] === "text") texts.push(block["text"] ?? "");
 	return texts;
 }
 function nonEmpty(value) {
@@ -29897,7 +30415,7 @@ function userTexts(head, limit = USER_TEXT_LIMIT) {
 	const out = [];
 	for (const { lineNo, record } of head) {
 		if (lineNo > 401 || out.length >= limit) break;
-		if (!isPlain$3(record) || record["type"] !== "user") continue;
+		if (!isPlain$4(record) || record["type"] !== "user") continue;
 		for (const text of blocksOf$1(record)) if (nonEmpty(text) && !BOILER.test(text)) out.push(text);
 	}
 	return out;
@@ -29906,7 +30424,7 @@ function userTexts(head, limit = USER_TEXT_LIMIT) {
 function firstUserText(head) {
 	for (const { lineNo, record } of head) {
 		if (lineNo > FIRST_TEXT_LINE_LIMIT) break;
-		if (!isPlain$3(record) || record["type"] !== "user") continue;
+		if (!isPlain$4(record) || record["type"] !== "user") continue;
 		for (const text of blocksOf$1(record)) if (nonEmpty(text)) return text;
 	}
 	return "";
@@ -30393,7 +30911,7 @@ function toolResults(c, blocks) {
 			stamp
 		});
 		const runId = sOf(result["runId"]);
-		if (runId !== void 0 && RUN_ID_RE.test(runId)) {
+		if (runId !== void 0 && RUN_ID_RE$1.test(runId)) {
 			const name = sOf(result["workflowName"]);
 			c.events.push({
 				k: "workflow.launch",
@@ -31104,6 +31622,7 @@ function createTranscriptImporter(options) {
 			const res = await readLines(file.path, pos, size, performance$1.now() + settings.sliceMs, {
 				chunkBytes,
 				sliceBytes: chunkBytes,
+				wholeChunks: true,
 				acceptValidUnterminatedTail: true,
 				firstLineNo: lineNo,
 				resumeSkip: skipping,
@@ -31288,6 +31807,7 @@ function createTranscriptImporter(options) {
 		const res = await readLines(file.path, from, to, deadline, {
 			chunkBytes,
 			sliceBytes: chunkBytes,
+			wholeChunks: true,
 			acceptValidUnterminatedTail: acceptTail,
 			firstLineNo,
 			resumeSkip,
@@ -31906,11 +32426,20 @@ function createTranscriptImporter(options) {
 		for (const session of found) await refreshSmallFiles(session, session.files);
 		return fresh.length;
 	}
+	/**
+	* The file has bytes that were never read: the head, the tail or the history behind the tail. Such a file is not untracked,
+	* or a file whose cursors were reset (CAW-158) would be dropped before it is read.
+	*/
+	function hasUnread(file) {
+		if (!headDone(file)) return file.observedSize > file.headPos + file.headPartial;
+		if (file.usageState === "partial" && file.backfillOffset < file.tailStart) return true;
+		return file.observedSize > file.tailOffset + file.partialBytes;
+	}
 	function untrackIdle(now) {
 		for (const file of states.values()) {
 			if (file.busy || !active(file) || file.kind === "workflow_status") continue;
 			if (now - (file.lastGrowthAt ?? file.mtimeSeen ?? file.discoveredAt) <= settings.untrackAfterHours * HOUR_MS$5) continue;
-			if (headDone(file) && file.observedSize > file.tailOffset + file.partialBytes) continue;
+			if (hasUnread(file)) continue;
 			const view = sessions.byUid(scope, file.sessionUid)?.state;
 			if (view === "completed" || view === "failed" || view === "stale") markState(file, "untracked");
 		}
@@ -32171,6 +32700,546 @@ function createTranscriptImporter(options) {
 }
 
 //#endregion
+//#region packages/engine/src/db/repos/work-items.ts
+const EvidenceSchema = array(object({
+	sessionId: string(),
+	state: string(),
+	ruleId: string()
+}));
+const COLUMNS$1 = `id, item_key AS itemKey, kind, title, state, rule, board_reason AS boardReason, evidence,
+  state_since AS stateSince, session_count AS sessionCount, last_activity_at AS lastActivityAt, created_at AS createdAt,
+  updated_seq AS updatedSeq, updated_at AS updatedAt`;
+function toRow(row) {
+	let evidence = [];
+	try {
+		const parsed = EvidenceSchema.safeParse(JSON.parse(row.evidence));
+		if (parsed.success) evidence = parsed.data;
+	} catch {}
+	return {
+		...row,
+		evidence
+	};
+}
+const UPSERT_SQL = `INSERT INTO work_items (item_key, kind, title, state, rule, board_reason, evidence, state_since,
+    last_activity_at, created_at, updated_seq, updated_at)
+  VALUES (:itemKey, :kind, :title, :state, :rule, :boardReason, :evidence, :stateSince, :lastActivityAt, :now,
+    coalesce(:seq, 0), :now)
+  ON CONFLICT(item_key) DO UPDATE SET
+    kind = excluded.kind, title = excluded.title, state = excluded.state, rule = excluded.rule,
+    board_reason = excluded.board_reason, evidence = excluded.evidence, state_since = excluded.state_since,
+    last_activity_at = excluded.last_activity_at, updated_seq = coalesce(:seq, work_items.updated_seq),
+    updated_at = excluded.updated_at
+  RETURNING id`;
+const RECOUNT_SQL = `UPDATE work_items SET session_count = (SELECT count(*) FROM work_item_sessions WHERE work_item_id = :id)
+  WHERE id = :id`;
+var WorkItemsRepo = class {
+	db;
+	constructor(db) {
+		this.db = db;
+	}
+	/**
+	* Inserts the item or replaces its derived columns (`item_key` is the identity; `created_at` stays). `seq` stamps
+	* `updated_seq` when the caller reserved a `work_item/upsert` for a real change; `session_count` is kept by
+	* `setSessions`.
+	*/
+	upsert(ctx, tx, item, seq) {
+		this.db.assertScope(ctx);
+		const created = this.db.driver.prepare("SELECT 1 FROM work_items WHERE item_key = :itemKey").get({ itemKey: item.itemKey }) === void 0;
+		const row = this.db.driver.prepare(UPSERT_SQL).get({
+			itemKey: item.itemKey,
+			kind: item.kind,
+			title: item.title,
+			state: item.state,
+			rule: item.rule,
+			boardReason: item.boardReason,
+			evidence: JSON.stringify(item.evidence),
+			stateSince: item.stateSince,
+			lastActivityAt: item.lastActivityAt,
+			now: tx.now,
+			seq
+		});
+		if (row === void 0) throw new Error("INSERT ... RETURNING answered no row");
+		return {
+			id: row.id,
+			created
+		};
+	}
+	byKey(ctx, itemKey) {
+		this.db.assertScope(ctx);
+		const row = this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM work_items WHERE item_key = :itemKey`).get({ itemKey });
+		return row === void 0 ? void 0 : toRow(row);
+	}
+	byId(ctx, id) {
+		this.db.assertScope(ctx);
+		const row = this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM work_items WHERE id = :id`).get({ id });
+		return row === void 0 ? void 0 : toRow(row);
+	}
+	/** Most recently active first (`idx_work_items_state` order is applied by the query layer for filtered lists). */
+	list(ctx) {
+		this.db.assertScope(ctx);
+		return this.db.driver.prepare(`SELECT ${COLUMNS$1} FROM work_items ORDER BY last_activity_at DESC, id DESC`).all().map(toRow);
+	}
+	/**
+	* Makes `sessionIds` the sessions of the item. A session belongs to at most one item, so a session that is linked to
+	* another item moves; `session_count` of every touched item is recomputed.
+	*/
+	setSessions(ctx, _tx, itemId, sessionIds, linkedAt) {
+		this.db.assertScope(ctx);
+		const { driver } = this.db;
+		const wanted = [...new Set(sessionIds)];
+		const wantedJson = JSON.stringify(wanted);
+		const current = new Set(driver.prepare("SELECT session_id AS sessionId FROM work_item_sessions WHERE work_item_id = :itemId").all({ itemId }).map((row) => row.sessionId));
+		const removed = driver.prepare(`DELETE FROM work_item_sessions WHERE work_item_id = :itemId
+           AND session_id NOT IN (SELECT value FROM json_each(:wantedJson))`).run({
+			itemId,
+			wantedJson
+		}).changes;
+		const touchedItems = /* @__PURE__ */ new Set([itemId]);
+		let added = 0;
+		for (const sessionId of wanted) {
+			if (current.has(sessionId)) continue;
+			const previous = driver.prepare("SELECT work_item_id AS itemId FROM work_item_sessions WHERE session_id = :sessionId").get({ sessionId });
+			if (previous !== void 0) {
+				touchedItems.add(previous.itemId);
+				driver.prepare("DELETE FROM work_item_sessions WHERE session_id = :sessionId").run({ sessionId });
+			}
+			driver.prepare("INSERT INTO work_item_sessions (work_item_id, session_id, linked_at) VALUES (:itemId, :sessionId, :linkedAt)").run({
+				itemId,
+				sessionId,
+				linkedAt
+			});
+			added += 1;
+		}
+		for (const id of touchedItems) driver.prepare(RECOUNT_SQL).run({ id });
+		return {
+			added,
+			removed
+		};
+	}
+	/** Session row ids of an item, ascending. */
+	sessionsOf(ctx, itemId) {
+		this.db.assertScope(ctx);
+		return this.db.driver.prepare("SELECT session_id AS sessionId FROM work_item_sessions WHERE work_item_id = :itemId ORDER BY session_id").all({ itemId }).map((row) => row.sessionId);
+	}
+	itemOfSession(ctx, sessionId) {
+		this.db.assertScope(ctx);
+		return this.db.driver.prepare("SELECT work_item_id AS itemId FROM work_item_sessions WHERE session_id = :sessionId").get({ sessionId })?.itemId;
+	}
+	/** The linked session row ids of every item that has one (one statement for the whole board). */
+	links(ctx) {
+		this.db.assertScope(ctx);
+		const links = /* @__PURE__ */ new Map();
+		for (const row of this.db.driver.prepare("SELECT work_item_id AS itemId, session_id AS sessionId FROM work_item_sessions").all()) {
+			const members = links.get(row.itemId);
+			if (members === void 0) links.set(row.itemId, /* @__PURE__ */ new Set([row.sessionId]));
+			else members.add(row.sessionId);
+		}
+		return links;
+	}
+	/** The sessions the board is derived from: the matched and pinned ones and those named in `sessionUids`. */
+	boardSessions(ctx, sessionUids) {
+		this.db.assertScope(ctx);
+		return this.db.driver.prepare(`SELECT id AS rowId, session_uid AS sessionId, label, (matched = 1 OR pinned = 1) AS matched,
+                rule_index AS ruleIndex, state, state_rule AS ruleId, started_at AS startedAt,
+                last_activity_at AS lastActivityAt
+           FROM sessions
+          WHERE matched = 1 OR pinned = 1 OR session_uid IN (SELECT value FROM json_each(:uidsJson))`).all({ uidsJson: JSON.stringify(sessionUids) }).map((row) => ({
+			...row,
+			matched: row.matched === 1
+		}));
+	}
+	/** Every attempt of the chain log, in start order. */
+	boardAttempts(ctx) {
+		this.db.assertScope(ctx);
+		return this.db.driver.prepare(`SELECT r.part AS part, r.started_at AS startedAt, r.end_reason AS endReason, r.state AS state,
+                s.session_uid AS sessionId
+           FROM attempt_runs r LEFT JOIN sessions s ON s.id = r.session_id
+          ORDER BY r.started_at, r.id`).all();
+	}
+	/** Deletes the item; its links go with it (cascade). True when it existed. */
+	delete(ctx, _tx, id) {
+		this.db.assertScope(ctx);
+		return this.db.driver.prepare("DELETE FROM work_items WHERE id = :id").run({ id }).changes > 0;
+	}
+};
+
+//#endregion
+//#region packages/engine/src/lifecycle/work-items.ts
+const WORKING_STATES = /* @__PURE__ */ new Set([
+	"working",
+	"running",
+	"waiting_tool",
+	"waiting_agent"
+]);
+function compareText$1(a, b) {
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+function minOf(values) {
+	let best = null;
+	for (const value of values) if (value !== null && (best === null || value < best)) best = value;
+	return best;
+}
+function maxOf(values) {
+	let best = null;
+	for (const value of values) if (value !== null && (best === null || value > best)) best = value;
+	return best;
+}
+/** The latest row by start; ties break on the other columns so the choice never depends on the input order. */
+function latestRow(rows) {
+	let best = null;
+	for (const row of rows) {
+		if (best === null) {
+			best = row;
+			continue;
+		}
+		if ((row.startedAt - best.startedAt || compareText$1(row.endReason, best.endReason) || compareText$1(row.state, best.state) || compareText$1(row.sessionId ?? "", best.sessionId ?? "")) > 0) best = row;
+	}
+	return best;
+}
+function boardStateOf(members, rows) {
+	const latest = latestRow(rows);
+	if (latest !== null && latest.endReason === "ended") return {
+		state: latest.state === "COMPLETED" ? "completed" : latest.state === "FAILED" ? "failed" : "unknown",
+		rule: 1,
+		reason: `latest attempt of ${latest.part === "" ? "(no part)" : latest.part} ended: ${latest.state}`
+	};
+	const ordered = [...members].sort((a, b) => compareText$1(a.sessionId, b.sessionId));
+	const working = ordered.find((member) => WORKING_STATES.has(member.state));
+	if (working !== void 0) return {
+		state: "working",
+		rule: 2,
+		reason: `member session ${working.sessionId} is ${working.state}`
+	};
+	const waiting = ordered.find((member) => member.state === "waiting_input");
+	if (waiting !== void 0) return {
+		state: "waiting",
+		rule: 3,
+		reason: `member session ${waiting.sessionId} waits for input`
+	};
+	const newest = [...ordered].sort((a, b) => (b.startedAt ?? -Infinity) - (a.startedAt ?? -Infinity) || compareText$1(a.sessionId, b.sessionId))[0];
+	if (newest !== void 0 && (newest.state === "completed" || newest.state === "failed")) return {
+		state: newest.state,
+		rule: 4,
+		reason: `the latest session ${newest.sessionId} is ${newest.state}`
+	};
+	const stale = ordered.find((member) => member.state === "stale");
+	if (stale !== void 0) return {
+		state: "stale",
+		rule: 5,
+		reason: `member session ${stale.sessionId} is stale and needs investigation`
+	};
+	const open = ordered.filter((member) => member.state !== "completed" && member.state !== "failed");
+	if (open.length > 0 && open.every((member) => member.state === "turn_ended")) return {
+		state: "waiting",
+		rule: 6,
+		reason: "all open member sessions ended their turn: finished or waiting cannot be told"
+	};
+	return {
+		state: "unknown",
+		rule: 7,
+		reason: members.length === 0 ? "no member session" : "the member sessions give no clear state"
+	};
+}
+function build(key, title, rule, source, members, rows) {
+	const decision = boardStateOf(members, rows);
+	const ordered = [...members].sort((a, b) => compareText$1(a.sessionId, b.sessionId));
+	return {
+		key,
+		title,
+		rule,
+		source,
+		state: decision.state,
+		boardRule: decision.rule,
+		boardReason: decision.reason,
+		evidence: ordered.map((member) => ({
+			sessionId: member.sessionId,
+			state: member.state,
+			ruleId: member.ruleId
+		})),
+		sessionIds: ordered.map((member) => member.sessionId),
+		since: minOf([...members.map((member) => member.startedAt), ...rows.map((row) => row.startedAt)]),
+		lastActivityAt: maxOf(members.map((member) => member.lastActivityAt))
+	};
+}
+/**
+* The work items of the board: declared items first (W-DECL), then one item per attempt part (W-ATT), then one per label
+* (W-LBL). A session is a member of at most one item, the first that claims it; unmatched sessions without an explicit
+* declaration belong to none.
+*/
+function deriveWorkItems(input) {
+	const sessions = [...input.sessions].sort((a, b) => compareText$1(a.sessionId, b.sessionId));
+	const claimed = /* @__PURE__ */ new Set();
+	const items = [];
+	const declaredParts = new Set(input.declared.flatMap((item) => item.match.attemptParts ?? []));
+	for (const declaration of input.declared) {
+		const match = declaration.match;
+		const rows = input.attempts.filter((row) => match.attemptParts?.includes(row.part) === true);
+		const rowSessions = new Set(rows.flatMap((row) => row.sessionId === null ? [] : [row.sessionId]));
+		const members = sessions.filter((candidate) => {
+			if (claimed.has(candidate.sessionId)) return false;
+			if (match.sessionIds?.includes(candidate.sessionId) === true) return true;
+			if (rowSessions.has(candidate.sessionId)) return true;
+			if (!candidate.matched || candidate.label === null) return false;
+			if (match.labels?.includes(candidate.label) === true) return true;
+			return match.labelPrefix !== void 0 && candidate.label.startsWith(match.labelPrefix);
+		});
+		for (const member of members) claimed.add(member.sessionId);
+		items.push(build(declaration.key, declaration.title, "W-DECL", "declared", members, rows));
+	}
+	const parts = /* @__PURE__ */ new Map();
+	for (const row of input.attempts) {
+		if (declaredParts.has(row.part)) continue;
+		const group = parts.get(row.part);
+		if (group === void 0) parts.set(row.part, [row]);
+		else group.push(row);
+	}
+	const partOrder = [...parts.entries()].map(([part, rows]) => ({
+		part,
+		rows,
+		first: minOf(rows.map((row) => row.startedAt)) ?? 0
+	})).sort((a, b) => a.first - b.first || compareText$1(a.part, b.part));
+	for (const { part, rows } of partOrder) {
+		const rowSessions = new Set(rows.flatMap((row) => row.sessionId === null ? [] : [row.sessionId]));
+		const members = sessions.filter((candidate) => !claimed.has(candidate.sessionId) && rowSessions.has(candidate.sessionId));
+		for (const member of members) claimed.add(member.sessionId);
+		items.push(build(`attempt:${part}`, `${input.labelPrefix}${part}`, "W-ATT", "attempts", members, rows));
+	}
+	const labels = /* @__PURE__ */ new Map();
+	for (const candidate of sessions) {
+		if (claimed.has(candidate.sessionId) || !candidate.matched || candidate.label === null) continue;
+		const group = labels.get(candidate.label);
+		if (group === void 0) labels.set(candidate.label, [candidate]);
+		else group.push(candidate);
+	}
+	for (const [label, members] of [...labels.entries()].sort(([a], [b]) => compareText$1(a, b))) items.push(build(`label:${label}`, label, "W-LBL", "label", members, []));
+	return items;
+}
+
+//#endregion
+//#region packages/engine/src/ingest/work-item-board.ts
+const BOARD_REFRESH_INTERVAL_MS = 1e3;
+/** The bounds of the `work_items` columns (migration 0001). */
+const MAX_KEY_CP = 200;
+const MIN_KEY_CP = 3;
+const MAX_TITLE_CP = 200;
+const MAX_EVIDENCE_CHARS = 8192;
+const KEY_HASH_CHARS = 16;
+const MAX_TIMER_MS$3 = 2 ** 31 - 1;
+/** A key that fits the column and stays different for different inputs; a short declared key gets a prefix. */
+function storedKey(key) {
+	const length = Array.from(key).length;
+	if (length < MIN_KEY_CP) return `declared:${key}`;
+	if (length <= MAX_KEY_CP) return key;
+	const hash = createHash("sha256").update(key).digest("hex").slice(0, KEY_HASH_CHARS);
+	return `${clipCodePoints$1(key, 183)}~${hash}`;
+}
+/** Two items of one run never share a key (a declared key may spell a generated one): the later one is numbered. */
+function uniqueKey(key, used) {
+	let candidate = storedKey(key);
+	for (let n = 2; used.has(candidate); n += 1) candidate = storedKey(`${key}#${String(n)}`);
+	used.add(candidate);
+	return candidate;
+}
+/**
+* The evidence that fits the column: all of it, else that of the members that were active last. The board state itself is
+* decided over every member, and `session_count` says how many there are.
+*/
+function storedEvidence$1(evidence, activity) {
+	if (JSON.stringify(evidence).length <= MAX_EVIDENCE_CHARS) return [...evidence];
+	const newestFirst = [...evidence].sort((a, b) => (activity.get(b.sessionId) ?? 0) - (activity.get(a.sessionId) ?? 0));
+	const kept = /* @__PURE__ */ new Set();
+	let size = 1;
+	for (const entry of newestFirst) {
+		size += JSON.stringify(entry).length + 1;
+		if (size > MAX_EVIDENCE_CHARS) break;
+		kept.add(entry.sessionId);
+	}
+	return evidence.filter((entry) => kept.has(entry.sessionId));
+}
+function sameMembers(stored, wanted) {
+	return (stored?.size ?? 0) === wanted.length && wanted.every((id) => stored?.has(id) === true);
+}
+function sameItem(stored, wanted) {
+	return stored.kind === wanted.kind && stored.title === wanted.title && stored.state === wanted.state && stored.rule === wanted.rule && stored.boardReason === wanted.boardReason && stored.stateSince === wanted.stateSince && stored.lastActivityAt === wanted.lastActivityAt && JSON.stringify(stored.evidence) === JSON.stringify(wanted.evidence);
+}
+/** The item of every linked session (a session has at most one). */
+function itemBySession(links) {
+	const items = /* @__PURE__ */ new Map();
+	for (const [itemId, members] of links) for (const sessionId of members) items.set(sessionId, itemId);
+	return items;
+}
+/**
+* Derives the board from the database and writes what differs. Nothing is written (and no transaction is opened) when the
+* stored board is already right.
+*/
+function refreshWorkItemBoard(db, scope, settings) {
+	const repo = new WorkItemsRepo(db);
+	const attempts = repo.boardAttempts(scope);
+	const named = new Set(settings.declared.flatMap((item) => item.match.sessionIds ?? []));
+	for (const attempt of attempts) if (attempt.sessionId !== null) named.add(attempt.sessionId);
+	const rowIds = /* @__PURE__ */ new Map();
+	const activity = /* @__PURE__ */ new Map();
+	const sessions = repo.boardSessions(scope, [...named]).map((row) => {
+		rowIds.set(row.sessionId, row.rowId);
+		activity.set(row.sessionId, row.lastActivityAt);
+		return {
+			sessionId: row.sessionId,
+			label: row.label === "" ? null : row.label,
+			matched: row.matched,
+			ruleIndex: row.ruleIndex,
+			state: row.state,
+			ruleId: row.ruleId,
+			startedAt: row.startedAt,
+			lastActivityAt: row.lastActivityAt
+		};
+	});
+	const derived = deriveWorkItems({
+		sessions,
+		attempts,
+		declared: settings.declared,
+		labelPrefix: settings.labelPrefix
+	});
+	const stored = new Map(repo.list(scope).map((row) => [row.itemKey, row]));
+	const links = repo.links(scope);
+	const used = /* @__PURE__ */ new Set();
+	const now = db.clock.now();
+	const changed = [];
+	for (const item of derived) {
+		const key = uniqueKey(item.key, used);
+		const known = stored.get(key);
+		const members = item.sessionIds.flatMap((uid) => rowIds.get(uid) ?? []);
+		const wanted = {
+			itemKey: key,
+			kind: item.source === "attempts" ? "attempt" : item.source,
+			title: clipCodePoints$1(item.title, MAX_TITLE_CP) || "(no part)",
+			state: item.state,
+			rule: item.rule,
+			boardReason: String(item.boardRule),
+			evidence: storedEvidence$1(item.evidence, activity),
+			stateSince: item.since ?? known?.stateSince ?? now,
+			lastActivityAt: item.lastActivityAt
+		};
+		if (known === void 0 || !sameItem(known, wanted) || known.sessionCount !== members.length || !sameMembers(links.get(known.id), members)) changed.push({
+			item: wanted,
+			members,
+			stored: known
+		});
+	}
+	const obsolete = [...stored.values()].filter((row) => !used.has(row.itemKey));
+	if (changed.length === 0 && obsolete.length === 0) return {
+		written: 0,
+		removed: 0
+	};
+	withWriteTx(db, scope, (tx) => {
+		for (const row of obsolete) {
+			repo.delete(scope, tx, row.id);
+			tx.changes.reserve("work_item", "upsert", {
+				entityId: row.id,
+				sessionUid: null
+			});
+		}
+		for (const { item, members, stored: known } of changed) {
+			const id = known?.id ?? repo.upsert(scope, tx, item, null).id;
+			const seq = tx.changes.reserve("work_item", "upsert", {
+				entityId: id,
+				sessionUid: null
+			});
+			repo.upsert(scope, tx, item, seq);
+			repo.setSessions(scope, tx, id, members, tx.now);
+		}
+		const before = itemBySession(links);
+		const after = itemBySession(repo.links(scope));
+		const sessionRows = new SessionsRepo(db);
+		for (const sessionId of /* @__PURE__ */ new Set([...before.keys(), ...after.keys()])) if (before.get(sessionId) !== after.get(sessionId)) sessionRows.announce(scope, tx, sessionId);
+	});
+	return {
+		written: changed.length,
+		removed: obsolete.length
+	};
+}
+/** What a log line or the error ring may say about a failure: its code or its name, never its message. */
+function failureCode$1(error) {
+	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
+	return error instanceof Error ? error.name : "unknown";
+}
+function createWorkItemBoardRefresher(deps) {
+	const { db, scope, clock, writer, settings, logger, errors } = deps;
+	const intervalMs = Math.min(deps.intervalMs ?? 1e3, MAX_TIMER_MS$3);
+	let unsubscribe = null;
+	let timer = null;
+	let running = null;
+	let stale = false;
+	let deriving = false;
+	let seenSeq = 0;
+	let lastRunAt = Number.NEGATIVE_INFINITY;
+	function clearTimer() {
+		if (timer !== null) clearTimeout(timer);
+		timer = null;
+	}
+	function arm() {
+		if (timer !== null || unsubscribe === null) return;
+		const wait = Math.min(Math.max(0, lastRunAt + intervalMs - clock.now()), intervalMs);
+		timer = setTimeout(() => {
+			timer = null;
+			flush();
+		}, wait);
+		timer.unref();
+	}
+	/** A listener of `onCommitted`: it only looks and arms the timer, the derivation writes and must not run inside it. */
+	function noteCommit(headSeq) {
+		if (!stale && !deriving) stale = db.driver.prepare("SELECT 1 FROM changes WHERE seq > :since AND kind IN ('session', 'attempt') LIMIT 1").get({ since: seenSeq }) !== void 0;
+		seenSeq = headSeq;
+		if (stale) arm();
+	}
+	function derive() {
+		stale = false;
+		lastRunAt = clock.now();
+		deriving = true;
+		try {
+			refreshWorkItemBoard(db, scope, settings);
+		} finally {
+			deriving = false;
+		}
+	}
+	function flush() {
+		if (running !== null) return running.then(flush);
+		if (!stale || unsubscribe === null) return Promise.resolve();
+		clearTimer();
+		running = writer.runExclusive(derive).catch((error) => {
+			stale = false;
+			if (error instanceof IngestWriterClosedError) return;
+			const code = failureCode$1(error);
+			logger.warn("work_items_refresh_failed", { code });
+			errors.push({
+				source: "ingest",
+				code: "WORK_ITEMS_REFRESH_FAILED",
+				where: "ingest.work-items",
+				message: `the task board could not be derived (${code})`
+			});
+		}).finally(() => {
+			running = null;
+		});
+		return running;
+	}
+	return {
+		start() {
+			if (unsubscribe !== null) return;
+			seenSeq = db.headSeq();
+			unsubscribe = onCommitted(db, noteCommit);
+			stale = true;
+			arm();
+		},
+		flush,
+		stop() {
+			unsubscribe?.();
+			unsubscribe = null;
+			clearTimer();
+			stale = false;
+		}
+	};
+}
+
+//#endregion
 //#region packages/engine/src/ingest/service.ts
 /** `untilIdle` ran out of time: `pending` is what was still left (02 4.10, registry C06). */
 var IngestIdleTimeoutError = class extends Error {
@@ -32352,6 +33421,18 @@ function createIngestService(ctx, options = {}) {
 		pinned: ctx.config.monitor.session_ids,
 		logger
 	});
+	const board = createWorkItemBoardRefresher({
+		db,
+		scope,
+		clock,
+		writer,
+		settings: {
+			declared: ctx.config.runtime.board.items,
+			labelPrefix: ctx.config.monitor.attempts?.label_prefix ?? ""
+		},
+		logger,
+		errors: ctx.errors
+	});
 	let transcriptsDir = null;
 	async function writeRoute(state) {
 		if (allProjects) return;
@@ -32532,6 +33613,30 @@ function createIngestService(ctx, options = {}) {
 		};
 	}
 	/**
+	* Rows an earlier version stored with a wrong last activity are put right, once per database (CAW-152). Like the project
+	* backfill it runs before the producers start, and a failure is logged as a code and never stops ingestion.
+	*/
+	async function repairStoredActivityTimes() {
+		try {
+			const result = await (options.repairActivityTimes ?? repairActivityTimes)(db, scope);
+			if (result.sessions > 0 || result.agents > 0) logger.info("activity_times_repair", { ...result });
+		} catch (error) {
+			logger.warn("activity_times_repair_failed", { code: failureCode(error) });
+		}
+	}
+	/**
+	* Sessions imported before the writer kept the time of their last transcript record get it from their stored events, once
+	* per database (CAW-175). The same rules as for the repair above: before the producers, a failure never stops ingestion.
+	*/
+	async function backfillStoredTranscriptTimes() {
+		try {
+			const result = await (options.backfillLastTranscriptTimes ?? backfillLastTranscriptTimes)(db, scope);
+			if (result.sessions > 0) logger.info("transcript_time_backfill", { ...result });
+		} catch (error) {
+			logger.warn("transcript_time_backfill_failed", { code: failureCode(error) });
+		}
+	}
+	/**
 	* Sessions written before the project dimension was filled get their project now, once per start (CAW design 03 2.5). It runs
 	* before the producers start, so it never competes with the writer; a failure is logged as a code and never stops ingestion.
 	*/
@@ -32551,12 +33656,16 @@ function createIngestService(ctx, options = {}) {
 			unsubscribeCommits = onCommitted(db, noteCommit);
 			accepting = true;
 			bindActivityFlush(ctx, () => writer.flushActivity());
+			await repairStoredActivityTimes();
+			await backfillStoredTranscriptTimes();
 			await backfillProjectDimension();
 			transcriptsDir = await resolveTranscriptsDir(ctx);
 			importer.setTranscriptsDir(transcriptsDir);
 			await writeRoute({ stoppedAt: null });
 			routeWritten = true;
 			await drainer.start();
+			board.start();
+			if (await writer.flushUnlessRefused()) await board.flush();
 			scheduler.start();
 			registryPoller.start();
 			jobsPoller.start();
@@ -32592,6 +33701,7 @@ function createIngestService(ctx, options = {}) {
 			jobsPoller.stop(deadlineMs)
 		]));
 		importer.close();
+		board.stop();
 		await within(deadlineMs, writer.flushNow());
 		await within(deadlineMs + WRITER_CLOSE_GRACE_MS, writer.close());
 		unsubscribeCommits?.();
@@ -32620,15 +33730,18 @@ function createIngestService(ctx, options = {}) {
 		if (!Number.isFinite(o.timeoutMs) || o.timeoutMs < 0) throw new RangeError(`untilIdle: timeoutMs must be a finite number of at least 0, got ${String(o.timeoutMs)}`);
 		if (isStopped()) throw new IngestWriterClosedError();
 		const deadline = clock.now() + o.timeoutMs;
-		await importerPort.discover();
+		const discovery = importerPort.discover();
+		await writer.flushUnlessRefused(discovery);
 		for (;;) {
 			if (isStopped()) throw new IngestWriterClosedError();
 			options.onIdlePoll?.();
 			await drainer.drainNow();
 			await importer.statTick();
 			if (idleNow()) {
-				await writer.flushNow();
-				if (idleNow()) return;
+				if (await writer.flushUnlessRefused(discovery) && idleNow()) {
+					await board.flush();
+					if (idleNow()) return;
+				}
 			}
 			const remaining = deadline - clock.now();
 			if (remaining <= 0) throw new IngestIdleTimeoutError(stats());
@@ -32909,7 +34022,7 @@ function agentRowId(db, sessionRowIdValue, agentUid) {
 		uid: agentUid
 	})?.id;
 }
-function iso$1(ms) {
+function iso$2(ms) {
 	return isoMsZ(ms);
 }
 function isoOrNull(ms) {
@@ -33171,7 +34284,7 @@ function idsParam(ids) {
 function toTransitionItem(row, nowMs) {
 	return {
 		id: row.id,
-		at: iso$1(row.at),
+		at: iso$2(row.at),
 		agentId: row.agentUid,
 		from: row.fromState,
 		to: row.toState,
@@ -33412,8 +34525,8 @@ function agentNodes(db, deps, rows) {
 			},
 			requestShape: row.requestShape,
 			model: row.model,
-			startedAt: iso$1(row.startedAt),
-			lastActivityAt: iso$1(row.lastActivityAt),
+			startedAt: iso$2(row.startedAt),
+			lastActivityAt: iso$2(row.lastActivityAt),
 			endedAt: isoOrNull(row.endedAt),
 			state: assessmentOf(row, nowMs),
 			usage: tokenUsageOf({
@@ -33638,9 +34751,9 @@ function eventItems(db, rows) {
 			sessionLabel: row.sessionLabel,
 			agentId: row.agentUid,
 			agentLabel: agentLabelOf(row),
-			at: iso$1(row.ts),
+			at: iso$2(row.ts),
 			atSource: row.tsSource,
-			receivedAt: iso$1(row.receivedAt),
+			receivedAt: iso$2(row.receivedAt),
 			sources,
 			source: sources[0] ?? "monitor",
 			type: kind,
@@ -34024,7 +35137,7 @@ function summaryOf$1(row, side, nowMs) {
 	}, files);
 	const reported = row.reportedCostUsd === null || row.reportedCostAt === null ? null : {
 		amountUsd: row.reportedCostUsd,
-		at: iso$1(row.reportedCostAt),
+		at: iso$2(row.reportedCostAt),
 		trailing: side.trailing.get(row.id) ?? false,
 		label: "Reported by Claude Code (cumulative, not a bill)"
 	};
@@ -34044,8 +35157,8 @@ function summaryOf$1(row, side, nowMs) {
 		ccVersion: row.ccVersion,
 		models: stringList(row.models),
 		lastModel: row.lastModel,
-		startedAt: iso$1(row.startedAt),
-		lastActivityAt: iso$1(row.lastActivityAt),
+		startedAt: iso$2(row.startedAt),
+		lastActivityAt: iso$2(row.lastActivityAt),
 		endedAt: isoOrNull(row.endedAt),
 		durationMs: Math.max(0, (row.endedAt ?? row.lastActivityAt) - row.startedAt),
 		state: assessmentOf(row, nowMs),
@@ -34111,7 +35224,7 @@ function detailOf(db, deps, row) {
 	const external = driver.prepare(`SELECT source, observed_at AS observedAt, value_json AS value FROM external_observations
         WHERE session_id = :sid ORDER BY source`).all({ sid: row.id }).map((item) => ({
 		source: item.source,
-		observedAt: iso$1(item.observedAt),
+		observedAt: iso$2(item.observedAt),
 		value: flatRecord(item.value)
 	}));
 	const workItems = driver.prepare(`SELECT w.id AS id, w.title AS title, w.state AS state FROM work_item_sessions ws
@@ -34130,7 +35243,7 @@ function detailOf(db, deps, row) {
 		limit: MAX_RECONCILIATIONS
 	}).map((item) => ({
 		kind: item.kind,
-		at: iso$1(item.at),
+		at: iso$2(item.at),
 		detail: flatRecord(item.detail)
 	}));
 	return {
@@ -34459,7 +35572,7 @@ function createAlertQueries(db, deps) {
 /** A stored row as the API item: the detail is the message (the code when there is none), the segment is the place. */
 function itemOf(row) {
 	return {
-		at: iso$1(row.at),
+		at: iso$2(row.at),
 		source: row.source,
 		code: row.code,
 		where: row.segment,
@@ -35663,7 +36776,7 @@ function itemsOf(db, rows) {
 			state: row.state,
 			boardReason: row.boardReason,
 			evidence: lines,
-			since: iso$1(row.stateSince),
+			since: iso$2(row.stateSince),
 			sessionIds: sessionIds.get(row.id) ?? [],
 			sessionCount: row.sessionCount,
 			lastActivityAt: isoOrNull(row.lastActivityAt),
@@ -35821,7 +36934,7 @@ const SUMMARY_KEYS = [
 	"prompt",
 	"script"
 ];
-function isPlain$2(value) {
+function isPlain$3(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function listOf(value) {
@@ -35872,7 +36985,7 @@ function toJsonDoc(value, depth) {
 		k: "arr",
 		v: items.map((item) => toJsonDoc(item, depth + 1))
 	};
-	if (isPlain$2(value)) {
+	if (isPlain$3(value)) {
 		const fields = [];
 		for (const [key, item] of Object.entries(value)) if (item !== void 0) fields.push([key, toJsonDoc(item, depth + 1)]);
 		return {
@@ -35898,7 +37011,7 @@ function reprOf(value) {
 	if (typeof value === "number") return Number.isInteger(value) ? String(value) : formatFloat(value);
 	const items = listOf(value);
 	if (items !== void 0) return `[${items.map(reprOf).join(", ")}]`;
-	if (isPlain$2(value)) return `{${Object.entries(value).map(([key, item]) => `${quoteText(key)}: ${reprOf(item)}`).join(", ")}}`;
+	if (isPlain$3(value)) return `{${Object.entries(value).map(([key, item]) => `${quoteText(key)}: ${reprOf(item)}`).join(", ")}}`;
 	return "";
 }
 /** Python `str()` of a JSON value, for the summary key of a tool input. */
@@ -35945,20 +37058,20 @@ function hasContent(text) {
 }
 /** The record time as the legacy code reads it: `timestamp` when it is a text, else the empty text. */
 function recordTimestamp(record) {
-	if (!isPlain$2(record)) return "";
+	if (!isPlain$3(record)) return "";
 	const stamp = record["timestamp"];
 	return typeof stamp === "string" ? stamp : "";
 }
 /** The `message.content` of a record: undefined unless `message` is an object. */
 function contentOf(record) {
 	const message = record["message"];
-	return isPlain$2(message) ? message["content"] : void 0;
+	return isPlain$3(message) ? message["content"] : void 0;
 }
 /** The text of a `tool_result` block: a list of text parts is joined with LF (legacy), a falsy value is the empty text. */
 function resultText(content) {
 	let value = content;
 	const parts = listOf(value);
-	if (parts !== void 0) value = parts.filter(isPlain$2).map((part) => typeof part["text"] === "string" ? part["text"] : "").join(LF$1);
+	if (parts !== void 0) value = parts.filter(isPlain$3).map((part) => typeof part["text"] === "string" ? part["text"] : "").join(LF$1);
 	return truthy(value) ? value : "";
 }
 /** The first line of the first truthy of `command`, `file_path`, `pattern`, `description`, `prompt`, `script` (legacy `key`). */
@@ -35978,7 +37091,7 @@ function summaryOf(input) {
 * `assistant` records produce entries; anything else, and any block of an unexpected shape, produces none.
 */
 function displayEntries(record, opts) {
-	if (!isPlain$2(record)) return [];
+	if (!isPlain$3(record)) return [];
 	const type = record["type"];
 	const content = contentOf(record);
 	const blocks = listOf(content);
@@ -35991,7 +37104,7 @@ function displayEntries(record, opts) {
 			text: clipText(content, opts.textChars)
 		});
 		else if (blocks !== void 0) for (const block of blocks) {
-			if (!isPlain$2(block)) continue;
+			if (!isPlain$3(block)) continue;
 			if (block["type"] === "text") out.push({
 				t,
 				k: "prompt",
@@ -36009,7 +37122,7 @@ function displayEntries(record, opts) {
 			}
 		}
 	} else if (type === "assistant" && blocks !== void 0) for (const block of blocks) {
-		if (!isPlain$2(block)) continue;
+		if (!isPlain$3(block)) continue;
 		const blockType = block["type"];
 		if (blockType === "text") {
 			const text = block["text"];
@@ -36020,7 +37133,7 @@ function displayEntries(record, opts) {
 			});
 		} else if (blockType === "tool_use") {
 			const rawInput = block["input"];
-			const input = isPlain$2(rawInput) ? rawInput : {};
+			const input = isPlain$3(rawInput) ? rawInput : {};
 			const id = block["id"];
 			const name = block["name"];
 			out.push({
@@ -36041,16 +37154,16 @@ function displayEntries(record, opts) {
 }
 /** `displayEntries(record, ...).length` without building any text (the entry index counts with this, 7.2). */
 function countEntries(record) {
-	if (!isPlain$2(record)) return 0;
+	if (!isPlain$3(record)) return 0;
 	const type = record["type"];
 	const content = contentOf(record);
 	const blocks = listOf(content);
 	let count = 0;
 	if (type === "user") {
 		if (typeof content === "string") return 1;
-		for (const block of blocks ?? []) if (isPlain$2(block) && (block["type"] === "text" || block["type"] === "tool_result")) count += 1;
+		for (const block of blocks ?? []) if (isPlain$3(block) && (block["type"] === "text" || block["type"] === "tool_result")) count += 1;
 	} else if (type === "assistant") for (const block of blocks ?? []) {
-		if (!isPlain$2(block)) continue;
+		if (!isPlain$3(block)) continue;
 		const blockType = block["type"];
 		if (blockType === "text") {
 			const text = block["text"];
@@ -37815,10 +38928,13 @@ function metaQueries(db, deps) {
 	const startedAtMs = () => proc?.startedAtMs ?? createdAtMs;
 	const version = proc?.runtimeVersion ?? "4.0.0";
 	const codeStamp = proc?.bootCodeStamp ?? UNKNOWN_STAMP;
-	/** The stored ingestion report of this instance, or `null` when there is none or it is damaged. */
+	/**
+	* The newest ingestion report of this instance: the one the database refused to store, else the stored one; `null` when
+	* there is none or it is damaged.
+	*/
 	function storedReport(ctx) {
 		const row = ingestRepo.get(ctx);
-		return row === void 0 ? null : parseStoredIngestHealth(row.reportJson);
+		return unstoredHealth(db) ?? (row === void 0 ? null : parseStoredIngestHealth(row.reportJson));
 	}
 	function openAlerts(ctx) {
 		const rows = alertRepo.list(ctx, {
@@ -38268,7 +39384,7 @@ contextFactories.createQueries = createQueries;
 //#region packages/engine/src/runtime/state-watchdog.ts
 /** A state file larger than this is not a state file (the real one is under 1 KiB). */
 const STATE_FILE_MAX_BYTES$1 = 65536;
-function parseState$2(bytes) {
+function parseState$3(bytes) {
 	try {
 		const parsed = StateFileSchema.safeParse(JSON.parse(Buffer.from(bytes).toString("utf8")));
 		return parsed.success ? parsed.data : null;
@@ -38314,7 +39430,7 @@ function createStateWatchdog(ctx, deps) {
 			conflict = false;
 			return;
 		}
-		const state = parseState$2(current);
+		const state = parseState$3(current);
 		if (state === null) {
 			await restore(ours, "unparsable");
 			return;
@@ -38420,7 +39536,10 @@ function decideShutdown(i) {
 		};
 	}
 	try {
-		i.census.beginDrain();
+		i.census.beginDrain({
+			reason: i.reason,
+			force: i.force
+		});
 	} catch {
 		return {
 			allow: true,
@@ -40410,7 +41529,7 @@ function clipLine(line) {
 	return clipCodePoints$1(window, MAX_MATCH_CODE_POINTS);
 }
 /** Epoch ms of a `time` group, or `null` when it is absent, does not follow the format, or has no ISO year-four-digit instant. */
-function timeOf(text, format) {
+function timeOf$1(text, format) {
 	if (text === null || text === void 0) return null;
 	const fields = parseTimeWithFormat(text, format);
 	if (fields === null) return null;
@@ -40426,7 +41545,7 @@ function parseChainLine(line, patterns, labelPrefix) {
 	const start = patterns.start.exec(text);
 	if (start !== null) {
 		const groups = start.groupdict();
-		const startedAt = timeOf(groups["time"], patterns.timeFormat);
+		const startedAt = timeOf$1(groups["time"], patterns.timeFormat);
 		if (startedAt === null) return null;
 		const part = groups["part"] ?? "";
 		const model = groups["model"];
@@ -40449,7 +41568,7 @@ function parseChainLine(line, patterns, labelPrefix) {
 		kind: "end",
 		part,
 		label: part === null ? null : labelPrefix + part,
-		endedAt: timeOf(groups["time"], patterns.timeFormat),
+		endedAt: timeOf$1(groups["time"], patterns.timeFormat),
 		exitRaw: groups["exit"] ?? null,
 		statusRaw: groups["status"] ?? null
 	};
@@ -42127,7 +43246,7 @@ const nodeDaFs = {
 function defaultDaMemoryDir() {
 	return path.join(os.homedir(), ".claude", "memory");
 }
-function isPlain$1(value) {
+function isPlain$2(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function parseJson$1(text) {
@@ -42155,10 +43274,10 @@ function cleanSummary(value) {
 }
 /** The fields of one folder from a `meta.json` object or an `index.json` entry; null without a non-empty string `path`. */
 function rawFolderOf(slug, value) {
-	if (!isPlain$1(value)) return null;
+	if (!isPlain$2(value)) return null;
 	const rawPath = value["path"];
 	if (typeof rawPath !== "string" || rawPath.trim() === "") return null;
-	const counts = isPlain$1(value["counts"]) ? value["counts"] : {};
+	const counts = isPlain$2(value["counts"]) ? value["counts"] : {};
 	return {
 		slug,
 		rawPath,
@@ -42242,12 +43361,12 @@ async function readIndex(dir, fs) {
 	const text = await fs.readText(path.join(dir, "index.json"), DA_INDEX_MAX_BYTES);
 	if (text === null) return [];
 	const parsed = parseJson$1(text);
-	const folders = isPlain$1(parsed) ? parsed["folders"] : void 0;
+	const folders = isPlain$2(parsed) ? parsed["folders"] : void 0;
 	if (!Array.isArray(folders)) return [];
 	const out = [];
 	const entries = folders.slice(0, MAX_INDEX_ENTRIES);
 	for (const entry of entries) {
-		const folder = rawFolderOf(isPlain$1(entry) && typeof entry["slug"] === "string" ? entry["slug"] : "", entry);
+		const folder = rawFolderOf(isPlain$2(entry) && typeof entry["slug"] === "string" ? entry["slug"] : "", entry);
 		if (folder !== null) out.push(folder);
 	}
 	return out;
@@ -42292,9 +43411,9 @@ function createDaMemoryReader(options) {
 /** Rows of a list at most (the wire schema says the same). */
 const FOLDER_LIST_MAX = 500;
 /** The widest path and name the wire row holds. */
-const PATH_MAX = 1024;
+const PATH_MAX$1 = 1024;
 const NAME_MAX = 255;
-const iso = (ms) => new Date(ms).toISOString();
+const iso$1 = (ms) => new Date(ms).toISOString();
 function clip(text, max) {
 	return text.length <= max ? text : Array.from(text).slice(0, max).join("").slice(0, max);
 }
@@ -42323,7 +43442,7 @@ function compareText(a, b) {
 function shown$1(raw, win32) {
 	if (raw === null || raw === void 0 || raw === "") return null;
 	const normalized = windowsFolderPath(raw, win32);
-	return normalized === null || normalized.length > PATH_MAX ? null : normalized;
+	return normalized === null || normalized.length > PATH_MAX$1 ? null : normalized;
 }
 function mergeFolders(input) {
 	const win32 = input.win32 ?? hostPlatform === "win32";
@@ -42432,9 +43551,9 @@ function rowOf(bucket, nowMs, win32, existence) {
 			origins,
 			group: da === void 0 ? "outside-da" : "da",
 			activity: activityMarkOf(lastActivityMs, nowMs),
-			lastActivityAt: lastActivityMs === null ? null : iso(lastActivityMs),
+			lastActivityAt: lastActivityMs === null ? null : iso$1(lastActivityMs),
 			da: da === void 0 ? null : {
-				lastUpdatedAt: da.folder.lastUpdatedMs === null ? null : iso(da.folder.lastUpdatedMs),
+				lastUpdatedAt: da.folder.lastUpdatedMs === null ? null : iso$1(da.folder.lastUpdatedMs),
 				activity: activityMarkOf(da.folder.lastUpdatedMs, nowMs),
 				summary: da.folder.summary,
 				brain: da.brain,
@@ -42445,7 +43564,7 @@ function rowOf(bucket, nowMs, win32, existence) {
 				sessionsInWindow: stat?.sessionsInWindow ?? 0,
 				activeSessions: stat?.activeSessions ?? 0,
 				totalSessions: stat?.totalSessions ?? 0,
-				lastSessionAt: stat === void 0 || stat.totalSessions === 0 || stat.lastActivityAt <= 0 ? null : iso(stat.lastActivityAt)
+				lastSessionAt: stat === void 0 || stat.totalSessions === 0 || stat.lastActivityAt <= 0 ? null : iso$1(stat.lastActivityAt)
 			},
 			canStart: path !== null && exists !== false,
 			userAdded: user !== void 0
@@ -42644,7 +43763,7 @@ const nodeUserFoldersFs = {
 		}
 	}
 };
-function isPlain(value) {
+function isPlain$1(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /** The identity of a stored folder: its key, and the whole path too when the key is only the cut prefix of a long name. */
@@ -42668,7 +43787,7 @@ function toFolder(rawPath, addedAt, win32) {
 		addedAtMs
 	};
 }
-function parseState$1(text, max, win32) {
+function parseState$2(text, max, win32) {
 	let parsed;
 	try {
 		parsed = JSON.parse(text);
@@ -42680,7 +43799,7 @@ function parseState$1(text, max, win32) {
 			unreadable: false
 		};
 	}
-	if (!isPlain(parsed)) return {
+	if (!isPlain$1(parsed)) return {
 		state: "corrupt",
 		folders: [],
 		keepBad: true,
@@ -42705,7 +43824,7 @@ function parseState$1(text, max, win32) {
 	const candidates = entries;
 	for (const entry of candidates) {
 		if (folders.length >= max) break;
-		if (!isPlain(entry) || typeof entry["path"] !== "string") continue;
+		if (!isPlain$1(entry) || typeof entry["path"] !== "string") continue;
 		const folder = toFolder(entry["path"], entry["addedAt"], win32);
 		if (folder === null) continue;
 		const id = identityOf(folder.path, folderKeyOfPath(folder.path));
@@ -42753,7 +43872,7 @@ function createUserFolders(options) {
 				keepBad: false,
 				unreadable: true
 			};
-			case "text": return parseState$1(read.text, max, win32);
+			case "text": return parseState$2(read.text, max, win32);
 		}
 	}
 	async function reload() {
@@ -43645,8 +44764,28 @@ const STRIPPED_NAMES = /* @__PURE__ */ new Set([
 	"CLAUDE_SESSION_ID",
 	"MCS_HOOK_DISABLE"
 ]);
-/** Removed from the in-app terminal only (MTOP: it is xterm.js, colour must be on whatever the parent set). A native window keeps them. */
-const TERMINAL_ONLY_STRIPPED = /* @__PURE__ */ new Set(["NO_COLOR", "FORCE_COLOR"]);
+/**
+* Removed from the in-app terminal only; a native window keeps them. The colour switches (MTOP: it is xterm.js, colour must be on
+* whatever the parent set), and what the terminal that started the server says about itself: a session is not inside it.
+*/
+const TERMINAL_ONLY_STRIPPED = /* @__PURE__ */ new Set([
+	"NO_COLOR",
+	"FORCE_COLOR",
+	"WT_SESSION",
+	"WT_PROFILE_ID",
+	"ITERM_SESSION_ID",
+	"TERM_SESSION_ID",
+	"KITTY_WINDOW_ID",
+	"WEZTERM_PANE",
+	"TMUX",
+	"TMUX_PANE",
+	"TERM_PROGRAM_VERSION"
+]);
+/**
+* The session marker: `CAW_ENV=1` and `CAW_TERMINAL=<session name>`. An inherited one is always removed, whatever
+* `terminal.envKeep` says, so it never names another terminal. It is a hint for scripts and never an authorization signal.
+*/
+const MARKERS = ["CAW_ENV", "CAW_TERMINAL"];
 /** Set last, replacing a value of the same name (any case on win32). */
 const NO_DEFAULT_CWD = ["NoDefaultCurrentDirectoryInExePath", "1"];
 const FIXED = [
@@ -43664,13 +44803,14 @@ function envValue(env, name, platform) {
 }
 /**
 * The one loop of both builders. Removed, unless named in `keep`: the `CLAUDE_CODE_*` family, `STRIPPED_NAMES` and `extraStripped`
-* (case-insensitive on win32). Dropped because no child can receive them: an undefined value, a NUL, a name that is empty or holds
-* `=`. On win32 the first spelling of two keys that differ only in case wins. `fixed` is set last over any value of the same name.
+* (case-insensitive on win32). The `MARKERS` are removed always. Dropped because no child can receive them: an undefined value,
+* a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins. `fixed` is set
+* last over any value of the same name.
 */
 function buildEnv(source, o) {
 	const fold = foldsCase(o.platform) ? (name) => name.toUpperCase() : (name) => name;
 	const keep = new Set(o.keep.map(fold));
-	const fixed = new Set(o.fixed.map(([name]) => fold(name)));
+	const replaced = new Set([...MARKERS, ...o.fixed.map(([name]) => name)].map(fold));
 	const seen = /* @__PURE__ */ new Set();
 	const entries = /* @__PURE__ */ new Map();
 	for (const name of Object.keys(source)) {
@@ -43681,7 +44821,7 @@ function buildEnv(source, o) {
 		if (seen.has(key)) continue;
 		seen.add(key);
 		if ((key.startsWith(STRIPPED_PREFIX) || STRIPPED_NAMES.has(key) || o.extraStripped.has(key)) && !keep.has(key)) continue;
-		if (fixed.has(key)) continue;
+		if (replaced.has(key)) continue;
 		entries.set(name, value);
 	}
 	for (const [name, value] of o.fixed) entries.set(name, value);
@@ -43689,23 +44829,28 @@ function buildEnv(source, o) {
 }
 /**
 * The environment for a new `claude` session in the in-app terminal. Removed, unless named in `keep`: `CLAUDE_CODE_*`, `CLAUDECODE`,
-* `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR` and `MCS_HOOK_DISABLE` (case-insensitive on win32, exact elsewhere). Dropped
-* because no child can receive them: an undefined value, a NUL, a name that is empty or holds `=`. On win32 the first spelling
-* of two keys that differ only in case wins, because node-pty builds the environment block from the keys and would pass both.
-* Everything else passes through. The input is not changed.
+* `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `MCS_HOOK_DISABLE` and the identity of the parent terminal (`WT_SESSION`, `TMUX`
+* and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere. Set: the terminal variables,
+* `CAW_ENV=1`, and `CAW_TERMINAL` when `terminalName` is a session name. Dropped because no child can receive them: an undefined
+* value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins, because
+* node-pty builds the environment block from the keys and would pass both. Everything else passes through. The input is not
+* changed.
 */
 function buildTerminalEnv(source, o) {
+	const marker = [["CAW_ENV", "1"]];
+	if (o.terminalName !== void 0 && TERMINAL_NAME_RE.test(o.terminalName)) marker.push(["CAW_TERMINAL", o.terminalName]);
 	return buildEnv(source, {
 		...o,
 		extraStripped: TERMINAL_ONLY_STRIPPED,
-		fixed: FIXED
+		fixed: [...FIXED, ...marker]
 	});
 }
 /**
 * The environment of a window of the person's own terminal (CAW-145, ADR 0136): the same strip of the Claude markers as the
 * terminal (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, `MCS_HOOK_DISABLE`, unless named in `keep`), but the colour
 * variables stay as the person set them and `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set (the terminal of the person sets
-* its own). Everything else, `PATH` first, passes through. `NoDefaultCurrentDirectoryInExePath` is set like in the terminal.
+* its own). Everything else, `PATH` first, passes through. `NoDefaultCurrentDirectoryInExePath` is set like in the terminal. An
+* inherited session marker is removed: the window is not a terminal of the app.
 */
 function buildNativeEnv(source, o) {
 	return buildEnv(source, {
@@ -43999,6 +45144,268 @@ var NameAllocator = class {
 		}
 	}
 };
+
+//#endregion
+//#region packages/engine/src/terminal/registry.ts
+/** The folder below the instance home that holds the files. */
+const REGISTRY_DIR = "terminals";
+/** A file larger than this is damaged or foreign: it is deleted unread. */
+const REGISTRY_FILE_MAX_BYTES = 65536;
+/** Children one owner may list; the service allows at most 64 sessions. */
+const REGISTRY_MAX_CHILDREN = 64;
+/** A child is the recorded one when its creation time is in [spawned - 10 s, spawned + 2 s]: it is created before `started`. */
+const SPAWN_WINDOW_BEFORE_MS = 1e4;
+const SPAWN_WINDOW_AFTER_MS = 2e3;
+/** An owner is the recorded one when its creation time is within 5 s of the recorded start. */
+const OWNER_START_TOLERANCE_MS = 5e3;
+const PidSchema = number$1().int().refine(isValidPid);
+const TimeSchema = number$1().int().min(0).max(Number.MAX_SAFE_INTEGER);
+/** The content of a registry file. Strict: a key that is not listed makes the whole file invalid. */
+const RegistryFileSchema = strictObject({
+	schemaVersion: literal(1),
+	owner: strictObject({
+		pid: PidSchema,
+		startedAtMs: TimeSchema
+	}),
+	children: array(strictObject({
+		pid: PidSchema,
+		spawnedAtMs: TimeSchema
+	})).max(64)
+});
+/** `<ownerPid>-<ownerStartedAtMs>.json`. */
+const FILE_NAME_RE = /^([1-9][0-9]{0,9})-([0-9]{1,16})\.json$/;
+function registryFileName(owner) {
+	return `${String(owner.pid)}-${String(owner.startedAtMs)}.json`;
+}
+function errnoCode(error) {
+	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
+}
+/** The record of a file whose name and content agree, or null. */
+function parseRecord(bytes, match) {
+	let json;
+	try {
+		json = JSON.parse(bytes.toString("utf8"));
+	} catch {
+		return null;
+	}
+	const parsed = RegistryFileSchema.safeParse(json);
+	if (!parsed.success) return null;
+	const { owner } = parsed.data;
+	if (String(owner.pid) !== match[1] || String(owner.startedAtMs) !== match[2]) return null;
+	return parsed.data;
+}
+/**
+* Builds the registry of one owner process. `add` and `remove` are synchronous and cheap: the file is rewritten by one writer
+* at a time, changes made meanwhile are coalesced, and a failed write is logged by its code and retried at the next change.
+* The file exists only while there is a child, so it outlives `close()` when one was never removed. `sweep()` never throws.
+*/
+function createChildRegistry(options) {
+	const deps = {
+		pidAlive,
+		processStartTimes,
+		killTree: forceKillTree,
+		writeFile: (file, text) => atomicWriteFile(file, text, { mode: 384 }),
+		...options.deps
+	};
+	const dir = path.join(options.mcsHome, REGISTRY_DIR);
+	const ownName = registryFileName(options.owner);
+	const ownFile = path.join(dir, ownName);
+	const children = /* @__PURE__ */ new Map();
+	let closed = false;
+	let dirty = false;
+	let running = null;
+	function warn(error) {
+		try {
+			const code = errnoCode(error);
+			options.logger?.warn("terminal.registry", {
+				phase: "write_failed",
+				...code === void 0 ? {} : { code }
+			});
+		} catch {}
+	}
+	async function persist() {
+		if (children.size === 0) {
+			await unlinkWithRetry(ownFile);
+			return;
+		}
+		const file = {
+			schemaVersion: 1,
+			owner: {
+				pid: options.owner.pid,
+				startedAtMs: options.owner.startedAtMs
+			},
+			children: [...children].map(([pid, spawnedAtMs]) => ({
+				pid,
+				spawnedAtMs
+			}))
+		};
+		await mkdir(dir, { recursive: true });
+		await deps.writeFile(ownFile, `${JSON.stringify(file, null, 2)}\n`);
+	}
+	async function drain() {
+		try {
+			while (dirty) {
+				dirty = false;
+				try {
+					await persist();
+				} catch (error) {
+					warn(error);
+				}
+			}
+		} finally {
+			running = null;
+		}
+	}
+	function schedule() {
+		if (closed) return;
+		dirty = true;
+		running ??= drain();
+	}
+	async function flush() {
+		while (running !== null) await running;
+	}
+	function add(pid, spawnedAtMs) {
+		if (closed || !isValidPid(pid) || !Number.isSafeInteger(spawnedAtMs) || spawnedAtMs < 0) return;
+		if (!children.has(pid) && children.size >= 64) return;
+		children.set(pid, spawnedAtMs);
+		schedule();
+	}
+	function remove(pid) {
+		if (closed || !children.delete(pid)) return;
+		schedule();
+	}
+	async function close() {
+		closed = true;
+		dirty = false;
+		await flush();
+		try {
+			await persist();
+		} catch (error) {
+			warn(error);
+		}
+	}
+	async function removeFile(file, killed) {
+		try {
+			await unlinkWithRetry(file);
+			return {
+				kind: "removed",
+				killed
+			};
+		} catch {
+			return {
+				kind: "kept",
+				killed
+			};
+		}
+	}
+	async function startTimesOf(pids) {
+		try {
+			return await deps.processStartTimes(pids);
+		} catch {
+			return null;
+		}
+	}
+	async function sweepFile(file, match) {
+		let bytes;
+		try {
+			bytes = await readSmallFile(file, REGISTRY_FILE_MAX_BYTES);
+		} catch (error) {
+			if (errnoCode(error) === "ENOENT") return {
+				kind: "vanished",
+				killed: 0
+			};
+			if (error instanceof SmallFileError && error.code === "E_FILE_TOO_LARGE") return removeFile(file, 0);
+			return {
+				kind: "kept",
+				killed: 0
+			};
+		}
+		const record = parseRecord(bytes, match);
+		if (record === null) return removeFile(file, 0);
+		if (deps.pidAlive(record.owner.pid)) {
+			const times = await startTimesOf([record.owner.pid]);
+			if (times === null) return {
+				kind: "kept",
+				killed: 0
+			};
+			const start = times.get(record.owner.pid);
+			if (start !== void 0 && Math.abs(start - record.owner.startedAtMs) <= 5e3) return {
+				kind: "kept",
+				killed: 0
+			};
+		}
+		const living = record.children.filter((child) => deps.pidAlive(child.pid));
+		if (living.length === 0) return removeFile(file, 0);
+		const times = await startTimesOf(living.map((child) => child.pid));
+		if (times === null) return {
+			kind: "kept",
+			killed: 0
+		};
+		let killed = 0;
+		let failed = false;
+		for (const child of living) {
+			const created = times.get(child.pid);
+			if (created === void 0) continue;
+			if (created < child.spawnedAtMs - 1e4 || created > child.spawnedAtMs + 2e3) continue;
+			try {
+				await deps.killTree(child.pid);
+				killed += 1;
+			} catch {
+				failed = true;
+			}
+		}
+		return failed ? {
+			kind: "kept",
+			killed
+		} : removeFile(file, killed);
+	}
+	async function sweep() {
+		let files = 0;
+		let killed = 0;
+		let skipped = 0;
+		try {
+			let names;
+			try {
+				names = await readdir(dir);
+			} catch {
+				return {
+					files,
+					killed,
+					skipped
+				};
+			}
+			for (const name of names.sort()) {
+				const match = FILE_NAME_RE.exec(name);
+				if (match === null || name === ownName) continue;
+				let outcome;
+				try {
+					outcome = await sweepFile(path.join(dir, name), match);
+				} catch {
+					outcome = {
+						kind: "kept",
+						killed: 0
+					};
+				}
+				if (outcome.kind === "vanished") continue;
+				files += 1;
+				killed += outcome.killed;
+				if (outcome.kind === "kept") skipped += 1;
+			}
+		} catch {}
+		return {
+			files,
+			killed,
+			skipped
+		};
+	}
+	return {
+		add,
+		remove,
+		close,
+		sweep,
+		flush
+	};
+}
 
 //#endregion
 //#region packages/engine/src/terminal/replay.ts
@@ -44677,6 +46084,30 @@ function compareSessions(a, b) {
 	if (a.name === b.name) return 0;
 	return a.name < b.name ? -1 : 1;
 }
+/**
+* The spawn time written to the child registry. The sweep takes a child that was created up to `SPAWN_WINDOW_BEFORE_MS` before
+* that time, and the first output or the failure of a start may come later than that after the spawn.
+*/
+function recordedSpawnTime(spawnedAtMs, now) {
+	return Math.min(now, spawnedAtMs + SPAWN_WINDOW_BEFORE_MS);
+}
+/** Listens for the exit from the spawn on: a failed start must know whether its child has already ended. */
+function watchChild(pty, spawnedAtMs) {
+	let exited = false;
+	let resolve = () => void 0;
+	return {
+		pty,
+		spawnedAtMs,
+		exited: () => exited,
+		exit: new Promise((done) => {
+			resolve = done;
+		}),
+		unwatch: pty.onExit(() => {
+			exited = true;
+			resolve();
+		})
+	};
+}
 /** Resolves when `work` settles or after `ms`, whichever comes first; the timer never outlives the call. */
 function settleWithin(work, ms) {
 	return new Promise((resolve) => {
@@ -44698,7 +46129,9 @@ function createTerminalService(deps) {
 	const names = new NameAllocator();
 	const live = /* @__PURE__ */ new Map();
 	const starting = /* @__PURE__ */ new Map();
-	/** Sessions that ended as `lost` while their process was still alive: they stay counted until it is gone. */
+	/** The children of failed starts that are not known to be gone, each with the work that ends it. */
+	const abandoned = /* @__PURE__ */ new Map();
+	/** Processes that could not be ended (of a session that ended as `lost`, or of a failed start): counted until they are gone. */
 	const lost = /* @__PURE__ */ new Map();
 	/** Consecutive failed probes per live session. */
 	const misses = /* @__PURE__ */ new Map();
@@ -44787,7 +46220,7 @@ function createTerminalService(deps) {
 		emitEnded(info, exit);
 		stopWatchdogWhenIdle();
 	}
-	function register(name, cwd, pty, size) {
+	function register(name, cwd, pty, size, spawnedAtMs) {
 		const startedAt = clock.now();
 		const session = new Session({
 			name,
@@ -44811,7 +46244,7 @@ function createTerminalService(deps) {
 		});
 		live.set(name, session);
 		starting.delete(name);
-		deps.registry?.add(pty.pid, startedAt);
+		deps.registry?.add(pty.pid, recordedSpawnTime(spawnedAtMs, startedAt));
 		ensureWatchdog();
 		const info = session.info();
 		emitSession("created", info);
@@ -44843,6 +46276,52 @@ function createTerminalService(deps) {
 			entry.abort = null;
 		}
 	}
+	/**
+	* Ends the child of a failed start and records it while it may run. `pty.kill()` alone is not enough: on Windows node-pty
+	* holds it back until the child has printed something. So a child that reports no exit within `killTimeoutMs` gets the tree
+	* kill, and one that survives that as well is counted and recorded like a lost session.
+	*/
+	async function reap(name, child) {
+		let recorded = 0;
+		const record = () => {
+			const pid = child.pty.spawnedPid;
+			if (recorded !== 0 || pid <= 0) return;
+			recorded = pid;
+			deps.registry?.add(pid, recordedSpawnTime(child.spawnedAtMs, clock.now()));
+		};
+		record();
+		await settleWithin(child.exit, config.killTimeoutMs);
+		if (!child.exited()) {
+			record();
+			if (recorded !== 0 && deps.pidAlive(recorded)) {
+				logger.warn("terminal.kill", {
+					pid: recorded,
+					phase: "escalate"
+				});
+				try {
+					deps.killTree(recorded).catch(() => void 0);
+				} catch {}
+				await settleWithin(child.exit, KILL_TREE_WAIT_MS);
+			}
+		}
+		if (recorded === 0) return;
+		if (!child.exited() && deps.pidAlive(recorded)) {
+			lost.set(name, recorded);
+			logger.error("terminal.kill", {
+				pid: recorded,
+				phase: "lost"
+			});
+			if (shutdownPromise === null) ensureWatchdog();
+		} else deps.registry?.remove(recorded);
+	}
+	function abandon(name, child) {
+		killQuietly(child.pty);
+		if (child.exited()) return;
+		const done = () => {
+			abandoned.delete(child);
+		};
+		abandoned.set(child, reap(name, child).then(done, done));
+	}
 	function logSpawnFailure(error) {
 		if (error.code !== "SHUTTING_DOWN") logger.warn("terminal.spawn_failed", { code: error.code });
 	}
@@ -44869,20 +46348,22 @@ function createTerminalService(deps) {
 			...req.resume === void 0 ? {} : { resume: req.resume },
 			...req.fork === void 0 ? {} : { fork: req.fork }
 		});
-		const childEnv = buildTerminalEnv(env, {
-			keep: config.envKeep,
-			platform
-		});
 		const size = clampSessionSize(req.cols !== void 0 && Number.isFinite(req.cols) ? req.cols : 120, req.rows !== void 0 && Number.isFinite(req.rows) ? req.rows : 30) ?? {
 			cols: 120,
 			rows: 30
 		};
 		const name = names.next(sessionBase(folder));
+		const childEnv = buildTerminalEnv(env, {
+			keep: config.envKeep,
+			platform,
+			terminalName: name
+		});
 		const entry = {
-			pty: null,
+			child: null,
 			abort: null
 		};
 		starting.set(name, entry);
+		const spawnedAtMs = clock.now();
 		let pty;
 		try {
 			pty = deps.backend.spawn(launch.file, launch.args, folder, size.cols, size.rows, childEnv);
@@ -44892,18 +46373,20 @@ function createTerminalService(deps) {
 			logSpawnFailure(failure);
 			throw failure;
 		}
-		entry.pty = pty;
+		const child = watchChild(pty, spawnedAtMs);
+		entry.child = child;
 		try {
 			await awaitStart(entry, pty);
 			if (isDraining()) throw new TerminalError("SHUTTING_DOWN");
 		} catch (error) {
-			killQuietly(pty);
 			starting.delete(name);
+			abandon(name, child);
 			const failure = startFailure(error);
 			logSpawnFailure(failure);
 			throw failure;
 		}
-		return register(name, folder, pty, size);
+		child.unwatch();
+		return register(name, folder, pty, size, spawnedAtMs);
 	}
 	function create(req) {
 		const attempt = start(req);
@@ -45005,7 +46488,8 @@ function createTerminalService(deps) {
 		stopWatchdog();
 		for (const entry of starting.values()) entry.abort?.();
 		await settleWithin(Promise.allSettled([...inflight]), config.startTimeoutMs);
-		await settleWithin(killEverything("shutdown"), config.killTimeoutMs + SHUTDOWN_GRACE_MS);
+		await settleWithin(Promise.all([killEverything("shutdown"), ...abandoned.values()]), config.killTimeoutMs + SHUTDOWN_GRACE_MS);
+		pruneLost();
 		try {
 			await deps.registry?.close();
 		} catch {}
@@ -45020,7 +46504,9 @@ function createTerminalService(deps) {
 		const roots = [];
 		for (const [name, session] of live) if (!deadByWatchdog.has(name)) roots.push(session.info().pid);
 		for (const pid of lost.values()) if (deps.pidAlive(pid)) roots.push(pid);
-		for (const entry of starting.values()) if (entry.pty !== null) roots.push(entry.pty.pid);
+		const children = [...abandoned.keys()];
+		for (const entry of starting.values()) if (entry.child !== null) children.push(entry.child);
+		for (const child of children) if (!child.exited()) roots.push(child.pty.spawnedPid);
 		for (const pid of roots) {
 			if (pid <= 0) continue;
 			try {
@@ -45256,6 +46742,11 @@ var NodePtyProcess = class {
 	get pid() {
 		return this.#pid;
 	}
+	/** node-pty knows the pid once the console is connected, which is before the first output (and may be without one). */
+	get spawnedPid() {
+		const pid = this.#term.pid;
+		return Number.isInteger(pid) && pid > 0 ? pid : this.#pid;
+	}
 	onData(listener) {
 		this.#dataListeners.add(listener);
 		if (this.#held.length > 0) {
@@ -45437,268 +46928,6 @@ function createNodePtyBackend(options) {
 }
 
 //#endregion
-//#region packages/engine/src/terminal/registry.ts
-/** The folder below the instance home that holds the files. */
-const REGISTRY_DIR = "terminals";
-/** A file larger than this is damaged or foreign: it is deleted unread. */
-const REGISTRY_FILE_MAX_BYTES = 65536;
-/** Children one owner may list; the service allows at most 64 sessions. */
-const REGISTRY_MAX_CHILDREN = 64;
-/** A child is the recorded one when its creation time is in [spawned - 10 s, spawned + 2 s]: it is created before `started`. */
-const SPAWN_WINDOW_BEFORE_MS = 1e4;
-const SPAWN_WINDOW_AFTER_MS = 2e3;
-/** An owner is the recorded one when its creation time is within 5 s of the recorded start. */
-const OWNER_START_TOLERANCE_MS = 5e3;
-const PidSchema = number$1().int().refine(isValidPid);
-const TimeSchema = number$1().int().min(0).max(Number.MAX_SAFE_INTEGER);
-/** The content of a registry file. Strict: a key that is not listed makes the whole file invalid. */
-const RegistryFileSchema = strictObject({
-	schemaVersion: literal(1),
-	owner: strictObject({
-		pid: PidSchema,
-		startedAtMs: TimeSchema
-	}),
-	children: array(strictObject({
-		pid: PidSchema,
-		spawnedAtMs: TimeSchema
-	})).max(64)
-});
-/** `<ownerPid>-<ownerStartedAtMs>.json`. */
-const FILE_NAME_RE = /^([1-9][0-9]{0,9})-([0-9]{1,16})\.json$/;
-function registryFileName(owner) {
-	return `${String(owner.pid)}-${String(owner.startedAtMs)}.json`;
-}
-function errnoCode(error) {
-	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
-}
-/** The record of a file whose name and content agree, or null. */
-function parseRecord(bytes, match) {
-	let json;
-	try {
-		json = JSON.parse(bytes.toString("utf8"));
-	} catch {
-		return null;
-	}
-	const parsed = RegistryFileSchema.safeParse(json);
-	if (!parsed.success) return null;
-	const { owner } = parsed.data;
-	if (String(owner.pid) !== match[1] || String(owner.startedAtMs) !== match[2]) return null;
-	return parsed.data;
-}
-/**
-* Builds the registry of one owner process. `add` and `remove` are synchronous and cheap: the file is rewritten by one writer
-* at a time, changes made meanwhile are coalesced, and a failed write is logged by its code and retried at the next change.
-* The file exists only while there is a child. `sweep()` never throws.
-*/
-function createChildRegistry(options) {
-	const deps = {
-		pidAlive,
-		processStartTimes,
-		killTree: forceKillTree,
-		writeFile: (file, text) => atomicWriteFile(file, text, { mode: 384 }),
-		...options.deps
-	};
-	const dir = path.join(options.mcsHome, REGISTRY_DIR);
-	const ownName = registryFileName(options.owner);
-	const ownFile = path.join(dir, ownName);
-	const children = /* @__PURE__ */ new Map();
-	let closed = false;
-	let dirty = false;
-	let running = null;
-	function warn(error) {
-		try {
-			const code = errnoCode(error);
-			options.logger?.warn("terminal.registry", {
-				phase: "write_failed",
-				...code === void 0 ? {} : { code }
-			});
-		} catch {}
-	}
-	async function persist() {
-		if (children.size === 0) {
-			await unlinkWithRetry(ownFile);
-			return;
-		}
-		const file = {
-			schemaVersion: 1,
-			owner: {
-				pid: options.owner.pid,
-				startedAtMs: options.owner.startedAtMs
-			},
-			children: [...children].map(([pid, spawnedAtMs]) => ({
-				pid,
-				spawnedAtMs
-			}))
-		};
-		await mkdir(dir, { recursive: true });
-		await deps.writeFile(ownFile, `${JSON.stringify(file, null, 2)}\n`);
-	}
-	async function drain() {
-		try {
-			while (dirty) {
-				dirty = false;
-				try {
-					await persist();
-				} catch (error) {
-					warn(error);
-				}
-			}
-		} finally {
-			running = null;
-		}
-	}
-	function schedule() {
-		if (closed) return;
-		dirty = true;
-		running ??= drain();
-	}
-	async function flush() {
-		while (running !== null) await running;
-	}
-	function add(pid, spawnedAtMs) {
-		if (closed || !isValidPid(pid) || !Number.isSafeInteger(spawnedAtMs) || spawnedAtMs < 0) return;
-		if (!children.has(pid) && children.size >= 64) return;
-		children.set(pid, spawnedAtMs);
-		schedule();
-	}
-	function remove(pid) {
-		if (closed || !children.delete(pid)) return;
-		schedule();
-	}
-	async function close() {
-		closed = true;
-		dirty = false;
-		await flush();
-		try {
-			await unlinkWithRetry(ownFile);
-		} catch (error) {
-			warn(error);
-		}
-	}
-	async function removeFile(file, killed) {
-		try {
-			await unlinkWithRetry(file);
-			return {
-				kind: "removed",
-				killed
-			};
-		} catch {
-			return {
-				kind: "kept",
-				killed
-			};
-		}
-	}
-	async function startTimesOf(pids) {
-		try {
-			return await deps.processStartTimes(pids);
-		} catch {
-			return null;
-		}
-	}
-	async function sweepFile(file, match) {
-		let bytes;
-		try {
-			bytes = await readSmallFile(file, REGISTRY_FILE_MAX_BYTES);
-		} catch (error) {
-			if (errnoCode(error) === "ENOENT") return {
-				kind: "vanished",
-				killed: 0
-			};
-			if (error instanceof SmallFileError && error.code === "E_FILE_TOO_LARGE") return removeFile(file, 0);
-			return {
-				kind: "kept",
-				killed: 0
-			};
-		}
-		const record = parseRecord(bytes, match);
-		if (record === null) return removeFile(file, 0);
-		if (deps.pidAlive(record.owner.pid)) {
-			const times = await startTimesOf([record.owner.pid]);
-			if (times === null) return {
-				kind: "kept",
-				killed: 0
-			};
-			const start = times.get(record.owner.pid);
-			if (start !== void 0 && Math.abs(start - record.owner.startedAtMs) <= 5e3) return {
-				kind: "kept",
-				killed: 0
-			};
-		}
-		const living = record.children.filter((child) => deps.pidAlive(child.pid));
-		if (living.length === 0) return removeFile(file, 0);
-		const times = await startTimesOf(living.map((child) => child.pid));
-		if (times === null) return {
-			kind: "kept",
-			killed: 0
-		};
-		let killed = 0;
-		let failed = false;
-		for (const child of living) {
-			const created = times.get(child.pid);
-			if (created === void 0) continue;
-			if (created < child.spawnedAtMs - 1e4 || created > child.spawnedAtMs + 2e3) continue;
-			try {
-				await deps.killTree(child.pid);
-				killed += 1;
-			} catch {
-				failed = true;
-			}
-		}
-		return failed ? {
-			kind: "kept",
-			killed
-		} : removeFile(file, killed);
-	}
-	async function sweep() {
-		let files = 0;
-		let killed = 0;
-		let skipped = 0;
-		try {
-			let names;
-			try {
-				names = await readdir(dir);
-			} catch {
-				return {
-					files,
-					killed,
-					skipped
-				};
-			}
-			for (const name of names.sort()) {
-				const match = FILE_NAME_RE.exec(name);
-				if (match === null || name === ownName) continue;
-				let outcome;
-				try {
-					outcome = await sweepFile(path.join(dir, name), match);
-				} catch {
-					outcome = {
-						kind: "kept",
-						killed: 0
-					};
-				}
-				if (outcome.kind === "vanished") continue;
-				files += 1;
-				killed += outcome.killed;
-				if (outcome.kind === "kept") skipped += 1;
-			}
-		} catch {}
-		return {
-			files,
-			killed,
-			skipped
-		};
-	}
-	return {
-		add,
-		remove,
-		close,
-		sweep,
-		flush
-	};
-}
-
-//#endregion
 //#region packages/engine/src/terminal/default.ts
 function statOf(target) {
 	try {
@@ -45849,8 +47078,8 @@ function withFakeTerminals(census, env = process.env) {
 	return {
 		count: () => census.count() + n,
 		sessions: (limit) => [...fakes, ...census.sessions(limit)].slice(0, Math.max(0, limit)),
-		beginDrain: () => {
-			census.beginDrain();
+		beginDrain: (info) => {
+			census.beginDrain(info);
 		}
 	};
 }
@@ -45959,9 +47188,12 @@ function isoOf(ms) {
 function createTerminalHost(deps) {
 	const { service, linker, picker, clock } = deps;
 	const native = deps.native ?? null;
+	const restore = deps.restore ?? null;
 	/** The viewers of each live session, for the size changes. */
 	const attached = /* @__PURE__ */ new Map();
 	const listeners = /* @__PURE__ */ new Set();
+	/** The resumes (not the copies) under way, by session id: the reason another call for that session is refused for. */
+	const underWay = /* @__PURE__ */ new Map();
 	let closed = false;
 	function notify() {
 		for (const listener of [...listeners]) try {
@@ -46098,6 +47330,25 @@ function createTerminalHost(deps) {
 			}], { cause: error });
 		}
 	}
+	/**
+	* Runs a resume or a copy unless a resume of the same session is under way: that one is not in the linker or the registry yet, so
+	* the plan would allow a second writer on one transcript. As in the plan, a copy is refused beside a terminal of this app and
+	* allowed beside another program. The check and the entry come before the first await, so that of two calls one passes.
+	*/
+	async function oneResumeAtATime(sessionId, fork, holder, run) {
+		const held = underWay.get(sessionId);
+		if (held !== void 0 && !(fork && held === "live_elsewhere")) throw new TerminalApiError("resume_unavailable", [{
+			path: "sessionId",
+			issue: held
+		}]);
+		if (fork) return run();
+		underWay.set(sessionId, holder);
+		try {
+			return await run();
+		} finally {
+			underWay.delete(sessionId);
+		}
+	}
 	return {
 		capabilities: () => {
 			const status = service.status();
@@ -46109,25 +47360,29 @@ function createTerminalHost(deps) {
 		},
 		sessions,
 		picker,
-		resume: async ({ sessionId, fork }) => {
+		resume: ({ sessionId, fork }) => oneResumeAtATime(sessionId, fork, "live_in_terminal", async () => {
 			const plan = await planOf(sessionId, fork);
-			return createTracked({
+			const row = await createTracked({
 				folder: plan.folderPath,
 				resume: plan.sessionId,
 				...fork ? { fork: true } : {}
 			});
-		},
+			if (!fork) restore?.adopt(row.name, plan.sessionId);
+			return row;
+		}),
 		openNative: async ({ sessionId, fork }) => {
 			if (native?.capabilities().available !== true) throw new TerminalApiError("terminal_unavailable");
-			const plan = await planOf(sessionId, fork);
-			return {
-				via: await native.open({
-					folder: plan.folderPath,
-					sessionId: plan.sessionId,
+			return oneResumeAtATime(sessionId, fork, "live_elsewhere", async () => {
+				const plan = await planOf(sessionId, fork);
+				return {
+					via: await native.open({
+						folder: plan.folderPath,
+						sessionId: plan.sessionId,
+						fork
+					}),
 					fork
-				}),
-				fork
-			};
+				};
+			});
 		},
 		census: {
 			count: () => service.liveCount(),
@@ -46135,10 +47390,12 @@ function createTerminalHost(deps) {
 				name: info.name,
 				startedAt: isoOf(info.startedAt)
 			})),
-			beginDrain: () => {
+			beginDrain: (info) => {
+				restore?.freeze(info);
 				service.beginDrain();
 			}
 		},
+		restore,
 		close: () => {
 			if (closed) return;
 			closed = true;
@@ -46315,6 +47572,8 @@ function realNativeSpawner(launch = spawnDetachedVisible) {
 		});
 	});
 }
+/** The characters of a shim path that separate words for cmd.exe when nothing quotes the path. */
+const CMD_DELIMITER = /[=,]/u;
 /** A drive-absolute directory: a relative PATH entry would mean the folder of the server. */
 const DRIVE_ABSOLUTE = /^[A-Za-z]:[\\/]/u;
 function stripQuotes(text) {
@@ -46384,10 +47643,12 @@ function createNativeTerminal(deps) {
 			programArgs = launch.args;
 		} else {
 			if (!isCmdSafeArg(resolved.path)) throw new TerminalError("ARGS_UNSAFE");
+			if (CMD_DELIMITER.test(resolved.path) && !resolved.path.includes(" ")) throw new TerminalError("ARGS_UNSAFE");
 			program = launch.file;
 			programArgs = [
 				"/d",
 				"/k",
+				"call",
 				resolved.path,
 				...allArgs
 			];
@@ -46453,6 +47714,680 @@ function createRealNativeTerminal(o) {
 		clock: o.clock,
 		logger: o.logger
 	});
+}
+
+//#endregion
+//#region packages/engine/src/terminal/restore-store.ts
+const RESTORE_SCHEMA_VERSION = 1;
+/** The file is read up to this size; a larger file is corrupt. */
+const RESTORE_READ_MAX_BYTES = 131072;
+/** A stored path has at most this many characters. */
+const PATH_MAX = 1024;
+const TTL_MS = 14 * 24 * 60 * 60 * 1e3;
+/** The last instant whose ISO form has a four digit year: a time beyond it cannot travel on the wire. */
+const TIME_MAX_MS = Date.UTC(9999, 11, 31);
+const RUN_ID_RE = /^[0-9a-f]{12}$/;
+/** The restore file of an instance folder. */
+function restoreFileOf(instanceDir) {
+	return path.join(instanceDir, "data", "terminal-restore.json");
+}
+/** Twelve lower case hex characters: a run id, and the tail of an entry id. */
+function newRestoreId() {
+	return randomBytes(6).toString("hex");
+}
+/** A write that did not happen. The message names the code only: a path never enters an error message. */
+var RestoreStoreError = class extends Error {
+	code = "state_unwritable";
+	constructor(cause) {
+		super("restore store: state_unwritable", cause === void 0 ? void 0 : { cause });
+		this.name = "RestoreStoreError";
+	}
+};
+function emptySnapshot(state) {
+	return {
+		state,
+		running: false,
+		runId: null,
+		lastRun: null,
+		entries: [],
+		updatedAtMs: null,
+		dropped: 0
+	};
+}
+const ABSENT = {
+	snapshot: emptySnapshot("absent"),
+	keepBad: false,
+	unreadable: false
+};
+const DAMAGED = {
+	snapshot: emptySnapshot("corrupt"),
+	keepBad: true,
+	unreadable: false
+};
+const UNREADABLE = {
+	snapshot: emptySnapshot("corrupt"),
+	keepBad: false,
+	unreadable: true
+};
+const NEWER = {
+	snapshot: emptySnapshot("newer_version"),
+	keepBad: false,
+	unreadable: false
+};
+function isPlain(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function timeOf(value) {
+	if (typeof value !== "string") return null;
+	const parsed = Date.parse(value);
+	return Number.isFinite(parsed) && parsed >= 0 && parsed <= TIME_MAX_MS ? parsed : null;
+}
+function entryOf(value, win32) {
+	if (!isPlain(value)) return null;
+	const { id, sessionId, path: folder } = value;
+	if (typeof id !== "string" || !RESTORE_ENTRY_ID_RE.test(id)) return null;
+	if (typeof sessionId !== "string" || !SID_RE.test(sessionId)) return null;
+	if (typeof folder !== "string" || folder.length > PATH_MAX) return null;
+	const normalized = windowsFolderPath(folder, win32);
+	const startedAtMs = timeOf(value["startedAt"]);
+	const lastSeenAtMs = timeOf(value["lastSeenAt"]);
+	if (normalized === null || startedAtMs === null || lastSeenAtMs === null) return null;
+	return {
+		id,
+		sessionId,
+		path: normalized,
+		startedAtMs,
+		lastSeenAtMs
+	};
+}
+function lastRunOf(value) {
+	const parsed = RestoreLastRunSchema.safeParse(value);
+	if (!parsed.success) return null;
+	const { id, endedAt, reason, forced, terminals } = parsed.data;
+	const endedAtMs = timeOf(endedAt);
+	return endedAtMs === null ? null : {
+		id,
+		endedAtMs,
+		reason,
+		forced,
+		terminals
+	};
+}
+/** At most 64 entries, the oldest last-seen dropped first; the order of the list is kept. */
+function capped(entries) {
+	const over = entries.length - 64;
+	if (over <= 0) return entries;
+	const oldest = new Set([...entries].sort((a, b) => a.lastSeenAtMs - b.lastSeenAtMs).slice(0, over));
+	return entries.filter((entry) => !oldest.has(entry));
+}
+function parseState$1(text, now, win32) {
+	let parsed;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		return DAMAGED;
+	}
+	if (!isPlain(parsed)) return DAMAGED;
+	const version = parsed["schema_version"];
+	if (typeof version === "number" && Number.isInteger(version) && version > 1) return NEWER;
+	const list = parsed["entries"];
+	const running = parsed["running"];
+	if (version !== 1 || !Array.isArray(list) || typeof running !== "boolean") return DAMAGED;
+	const candidates = list;
+	const entries = [];
+	const ids = /* @__PURE__ */ new Set();
+	const sessions = /* @__PURE__ */ new Set();
+	let dropped = 0;
+	for (const candidate of candidates) {
+		const entry = entryOf(candidate, win32);
+		if (entry === null || ids.has(entry.id) || sessions.has(entry.sessionId)) {
+			dropped += 1;
+			continue;
+		}
+		ids.add(entry.id);
+		sessions.add(entry.sessionId);
+		if (now - entry.lastSeenAtMs <= TTL_MS) entries.push(entry);
+	}
+	const runId = parsed["runId"];
+	return {
+		snapshot: {
+			state: "ok",
+			running,
+			runId: typeof runId === "string" && RUN_ID_RE.test(runId) ? runId : null,
+			lastRun: lastRunOf(parsed["lastRun"]),
+			entries: capped(entries),
+			updatedAtMs: timeOf(parsed["updatedAt"]),
+			dropped
+		},
+		keepBad: false,
+		unreadable: false
+	};
+}
+async function readState(fs, file, now, win32) {
+	try {
+		const read = await fs.readText(file, RESTORE_READ_MAX_BYTES);
+		switch (read.kind) {
+			case "absent": return ABSENT;
+			case "too_large": return DAMAGED;
+			case "unreadable": return UNREADABLE;
+			case "text": return parseState$1(read.text, now, win32);
+		}
+	} catch {
+		return UNREADABLE;
+	}
+}
+const iso = (ms) => new Date(ms).toISOString();
+function bodyOf$1(snapshot, now) {
+	const { running, runId, lastRun, entries } = snapshot;
+	const body = {
+		schema_version: 1,
+		updatedAt: iso(now),
+		running,
+		runId,
+		lastRun: lastRun === null ? null : {
+			id: lastRun.id,
+			endedAt: iso(lastRun.endedAtMs),
+			reason: lastRun.reason,
+			forced: lastRun.forced,
+			terminals: lastRun.terminals
+		},
+		entries: entries.map((entry) => ({
+			id: entry.id,
+			sessionId: entry.sessionId,
+			path: entry.path,
+			startedAt: iso(entry.startedAtMs),
+			lastSeenAt: iso(entry.lastSeenAtMs)
+		}))
+	};
+	return `${JSON.stringify(body, null, 2)}\n`;
+}
+function createRestoreStore(options) {
+	const fs = options.fs ?? nodeUserFoldersFs;
+	const win32 = options.win32 ?? hostPlatform === "win32";
+	const newId = options.newId ?? newRestoreId;
+	const badFile = `${options.file}.bad`;
+	let current = ABSENT.snapshot;
+	let chain = Promise.resolve();
+	/** Between `begin()` and `finish()` the memory is the truth: a later write recreates a file that was lost. */
+	let open = false;
+	/** One change at a time, in call order; a failed change does not stop the next one. */
+	function serialized(job) {
+		const run = chain.then(job, job);
+		chain = run.catch(() => void 0);
+		return run;
+	}
+	/** The file as it is now; refuses to go on when a write would destroy a newer or an unreadable one. */
+	async function writableState() {
+		const loaded = await readState(fs, options.file, options.now(), win32);
+		if (loaded.unreadable || loaded.snapshot.state === "newer_version") throw new RestoreStoreError();
+		return loaded;
+	}
+	async function write(next, keepBad) {
+		const now = options.now();
+		const snapshot = {
+			state: "ok",
+			running: next.running,
+			runId: next.runId,
+			lastRun: next.lastRun,
+			entries: capped(next.entries),
+			updatedAtMs: now,
+			dropped: 0
+		};
+		try {
+			if (keepBad) await fs.keepCopy(options.file, badFile);
+			await fs.writeAtomic(options.file, bodyOf$1(snapshot, now));
+		} catch (error) {
+			throw new RestoreStoreError(error);
+		}
+		current = snapshot;
+	}
+	return {
+		load: () => serialized(async () => {
+			const { snapshot } = await readState(fs, options.file, options.now(), win32);
+			if (!open) current = snapshot;
+			return snapshot;
+		}),
+		snapshot: () => current,
+		begin: () => serialized(async () => {
+			const loaded = await writableState();
+			const { snapshot } = loaded;
+			const previous = snapshot.running ? {
+				id: snapshot.runId ?? newId(),
+				endedAtMs: snapshot.updatedAtMs ?? options.now(),
+				reason: "unclean",
+				forced: false,
+				terminals: snapshot.entries.length
+			} : snapshot.lastRun;
+			await write({
+				running: true,
+				runId: newId(),
+				lastRun: previous,
+				entries: snapshot.entries
+			}, loaded.keepBad);
+			open = true;
+			return {
+				previous,
+				entries: current.entries
+			};
+		}),
+		replace: (entries) => serialized(async () => {
+			const { keepBad } = await writableState();
+			await write({
+				running: current.running,
+				runId: current.runId,
+				lastRun: current.lastRun,
+				entries
+			}, keepBad);
+		}),
+		finish: (lastRun, entries) => serialized(async () => {
+			const { keepBad } = await writableState();
+			await write({
+				running: false,
+				runId: current.runId,
+				lastRun,
+				entries: entries ?? current.entries
+			}, keepBad);
+			open = false;
+		})
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal/restore-recorder.ts
+const RESTORE_EXIT_GRACE_MS = 5e3;
+const RESTORE_WRITE_DEBOUNCE_MS = 500;
+const RESTORE_TOUCH_MS = 6e4;
+/** A write that keeps failing is logged at most this often. */
+const WARN_EVERY_MS = 6e4;
+function createRestoreRecorder(deps) {
+	const { store, clock, logger } = deps;
+	const newId = deps.newId ?? newRestoreId;
+	const list = /* @__PURE__ */ new Map();
+	const terminals = /* @__PURE__ */ new Map();
+	/** The pending removals of RR6, by entry id. */
+	const graces = /* @__PURE__ */ new Map();
+	const ended = /* @__PURE__ */ new Set();
+	let writeTimer = null;
+	let warnedAt = null;
+	let freezing = null;
+	let disposed = false;
+	const closed = () => freezing !== null || disposed;
+	function warn() {
+		const now = clock.now();
+		if (warnedAt !== null && now - warnedAt < WARN_EVERY_MS) return;
+		warnedAt = now;
+		logger.warn("terminal.restore_write_failed", { code: "state_unwritable" });
+	}
+	/** RR4: the first change of a burst sets the timer; what follows is in the same write. */
+	function changed() {
+		if (writeTimer !== null) return;
+		writeTimer = setTimeout(() => {
+			writeTimer = null;
+			store.replace([...list.values()]).catch(warn);
+		}, 500);
+		writeTimer.unref();
+	}
+	function owned(entryId, except) {
+		for (const terminal of terminals.values()) if (terminal !== except && terminal.entryId === entryId) return true;
+		return false;
+	}
+	function entryOfSession(sessionId) {
+		for (const entry of list.values()) if (entry.sessionId === sessionId) return entry;
+	}
+	/** The entry is in use again, or gone: no grace runs and it is not an ended one. */
+	function release(entryId) {
+		clearTimeout(graces.get(entryId));
+		graces.delete(entryId);
+		ended.delete(entryId);
+	}
+	function remove(entryId) {
+		release(entryId);
+		list.delete(entryId);
+		for (const terminal of terminals.values()) if (terminal.entryId === entryId) terminal.entryId = null;
+		changed();
+	}
+	function put(entry) {
+		list.set(entry.id, entry);
+		changed();
+	}
+	/** RR10. */
+	function cap() {
+		while (list.size > 64) {
+			let oldest;
+			for (const entry of list.values()) if (!owned(entry.id) && (oldest === void 0 || entry.lastSeenAtMs < oldest.lastSeenAtMs)) oldest = entry;
+			const gone = oldest ?? list.values().next().value;
+			if (gone === void 0) return;
+			remove(gone.id);
+		}
+	}
+	/** RR3. */
+	function touch(terminal) {
+		const entry = terminal.entryId === null ? void 0 : list.get(terminal.entryId);
+		const now = clock.now();
+		if (entry !== void 0 && now - entry.lastSeenAtMs >= 6e4) put({
+			...entry,
+			lastSeenAtMs: now
+		});
+	}
+	/** RR1 and RR2. */
+	function record(terminal, sessionId) {
+		const own = terminal.entryId === null ? void 0 : list.get(terminal.entryId);
+		if (own?.sessionId === sessionId) {
+			touch(terminal);
+			return;
+		}
+		const now = clock.now();
+		const other = entryOfSession(sessionId);
+		if (own !== void 0 && !owned(own.id, terminal)) {
+			if (other !== void 0 && owned(other.id)) {
+				remove(own.id);
+				terminal.entryId = other.id;
+				return;
+			}
+			if (other !== void 0) remove(other.id);
+			put({
+				...own,
+				sessionId,
+				lastSeenAtMs: now
+			});
+			return;
+		}
+		if (other !== void 0) {
+			terminal.entryId = other.id;
+			release(other.id);
+			put({
+				...other,
+				path: terminal.cwd,
+				lastSeenAtMs: now
+			});
+			return;
+		}
+		const id = `r_${newId()}`;
+		terminal.entryId = id;
+		put({
+			id,
+			sessionId,
+			path: terminal.cwd,
+			startedAtMs: terminal.startedAtMs,
+			lastSeenAtMs: now
+		});
+		cap();
+	}
+	/** RR5 to RR8, once the terminal is no longer a live one. */
+	function onEnded(entry, exit) {
+		const { id } = entry;
+		switch (exit.reason) {
+			case "shutdown": return;
+			case "killed":
+				remove(id);
+				return;
+			case "exited":
+			case "lost": {
+				put({
+					...entry,
+					lastSeenAtMs: clock.now()
+				});
+				if (exit.reason !== "exited" || exit.code !== 0) {
+					ended.add(id);
+					return;
+				}
+				release(id);
+				const grace = setTimeout(() => {
+					graces.delete(id);
+					if (!owned(id)) remove(id);
+				}, RESTORE_EXIT_GRACE_MS);
+				grace.unref();
+				graces.set(id, grace);
+			}
+		}
+	}
+	function clearTimers() {
+		if (writeTimer !== null) clearTimeout(writeTimer);
+		writeTimer = null;
+		for (const grace of graces.values()) clearTimeout(grace);
+		graces.clear();
+	}
+	return {
+		seed(entries) {
+			for (const entry of entries) if (!list.has(entry.id) && entryOfSession(entry.sessionId) === void 0) list.set(entry.id, entry);
+		},
+		entries: () => [...list.values()],
+		onTerminalChange(change) {
+			if (closed()) return;
+			const { name, cwd, startedAt } = change.session;
+			if (change.type !== "ended") {
+				if (!terminals.has(name)) terminals.set(name, {
+					cwd,
+					startedAtMs: startedAt,
+					entryId: null
+				});
+				return;
+			}
+			const entryId = terminals.get(name)?.entryId ?? null;
+			terminals.delete(name);
+			const entry = entryId === null ? void 0 : list.get(entryId);
+			if (entry !== void 0 && !owned(entry.id)) onEnded(entry, change.exit);
+		},
+		onLinkChange(name, link) {
+			const terminal = terminals.get(name);
+			if (closed() || terminal === void 0) return;
+			const { status, sessionId, transcript } = link;
+			if (status === "linked" && transcript === "tracked" && sessionId !== null && SID_RE.test(sessionId)) record(terminal, sessionId);
+			else touch(terminal);
+		},
+		adopt(terminalName, sessionId) {
+			const terminal = terminals.get(terminalName);
+			const entry = entryOfSession(sessionId);
+			if (closed() || terminal === void 0 || entry === void 0 || terminal.entryId === entry.id) return;
+			if (terminal.entryId !== null) {
+				if (!owned(entry.id)) remove(entry.id);
+				return;
+			}
+			terminal.entryId = entry.id;
+			release(entry.id);
+			put({
+				...entry,
+				path: terminal.cwd,
+				lastSeenAtMs: clock.now()
+			});
+		},
+		forget(ids) {
+			if (closed()) return 0;
+			let count = 0;
+			for (const id of ids) {
+				if (!list.has(id) || owned(id)) continue;
+				remove(id);
+				count += 1;
+			}
+			return count;
+		},
+		endedThisRun: () => new Set(ended),
+		freeze(info, liveTerminals) {
+			if (freezing !== null) return freezing;
+			clearTimers();
+			const now = clock.now();
+			for (const entry of list.values()) if (owned(entry.id)) list.set(entry.id, {
+				...entry,
+				lastSeenAtMs: now
+			});
+			const lastRun = {
+				id: store.snapshot().runId ?? newId(),
+				endedAtMs: now,
+				reason: info.reason,
+				forced: info.force,
+				terminals: liveTerminals
+			};
+			freezing = store.finish(lastRun, [...list.values()]).catch(warn);
+			return freezing;
+		},
+		frozen: () => freezing !== null,
+		dispose() {
+			disposed = true;
+			clearTimers();
+		}
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal/restore-service.ts
+/** How long after the boot a session that the database does not know is still being looked for. */
+const RESTORE_CHECKING_MS = 3e4;
+/** Eligibility questions under way at once. */
+const RESTORE_CHECK_PARALLEL = 8;
+/** Runs at most `max` of the jobs at once, the others wait in call order. */
+function limiter(max) {
+	let active = 0;
+	const waiting = [];
+	return async (job) => {
+		if (active < max) active += 1;
+		else await new Promise((resolve) => {
+			waiting.push(resolve);
+		});
+		try {
+			return await job();
+		} finally {
+			const next = waiting.shift();
+			if (next === void 0) active -= 1;
+			else next();
+		}
+	};
+}
+/** The last folder of a path, for display. */
+function nameOf(folder) {
+	return (folder.split(/[\\/]/).findLast((part) => part !== "") ?? folder).slice(0, 255);
+}
+function createRestoreService(deps) {
+	const { store, recorder, clock, logger, policy, folders, linker } = deps;
+	const limited = limiter(8);
+	let starting = null;
+	/** True while `start` has not answered yet. */
+	let opening = false;
+	/** True once a run is open: only then does anything read the list or change the file. */
+	let active = false;
+	let lastRun = null;
+	async function open() {
+		try {
+			const found = await store.load();
+			if (found.dropped > 0) logger.warn("terminal.restore_dropped", { count: found.dropped });
+			const { previous, entries } = await store.begin();
+			lastRun = previous;
+			recorder.seed(entries);
+			active = true;
+			logger.info("terminal.restore_loaded", { count: entries.length });
+			if (found.running) logger.info("terminal.restore_unclean", { count: previous?.terminals ?? 0 });
+			for (const entry of entries) deps.hintSession(entry.sessionId);
+		} catch {
+			logger.warn("terminal.restore_unavailable", { code: "state_unwritable" });
+		} finally {
+			opening = false;
+		}
+	}
+	/** Null for an entry that a terminal turned out to own. */
+	async function statusOf(sessionId) {
+		let decision;
+		try {
+			decision = await folders.resumeEligibility(sessionId);
+		} catch (error) {
+			if (!(error instanceof ResumeRefusal) || error.code !== "session_not_found") throw error;
+			return clock.now() - deps.bootedAtMs < 3e4 ? {
+				status: "checking",
+				blocked: null,
+				forkAllowed: false
+			} : {
+				status: "blocked",
+				blocked: "transcript_gone",
+				forkAllowed: false
+			};
+		}
+		const { allowed, reason, forkAllowed } = decision;
+		if (reason === "live_in_terminal") return null;
+		if (allowed) return {
+			status: "restorable",
+			blocked: null,
+			forkAllowed
+		};
+		return {
+			status: "blocked",
+			blocked: reason ?? "folder_unknown",
+			forkAllowed
+		};
+	}
+	async function rowOf(entry, ended) {
+		const status = await limited(() => statusOf(entry.sessionId));
+		if (status === null) return null;
+		const key = folderKeyOfPath(entry.path);
+		return {
+			id: entry.id,
+			sessionId: entry.sessionId,
+			name: nameOf(entry.path),
+			path: entry.path,
+			folderKey: key.prefix || key.key === "" ? null : key.key,
+			startedAt: isoMsZ(entry.startedAtMs),
+			lastSeenAt: isoMsZ(entry.lastSeenAtMs),
+			origin: ended.has(entry.id) ? "ended" : "previous",
+			...status
+		};
+	}
+	function freeze(info = {
+		reason: "signal",
+		force: false
+	}) {
+		if (active) return recorder.freeze(info, deps.liveCount());
+		if (opening && starting !== null) return starting.then(() => freeze(info));
+		return Promise.resolve();
+	}
+	return {
+		start() {
+			if (policy === "off") return Promise.resolve();
+			if (starting === null) {
+				opening = true;
+				starting = open();
+			}
+			return starting;
+		},
+		async list() {
+			const answer = {
+				policy,
+				spacingMs: deps.spacingMs,
+				maxSessions: deps.maxSessions
+			};
+			if (!active) return {
+				...answer,
+				available: false,
+				lastRun: null,
+				entries: []
+			};
+			const ended = recorder.endedThisRun();
+			const rows = await Promise.all(recorder.entries().filter((entry) => linker.sessionOwner(entry.sessionId) === null).map((entry) => rowOf(entry, ended)));
+			return {
+				...answer,
+				available: true,
+				lastRun: lastRun === null ? null : {
+					id: lastRun.id,
+					endedAt: isoMsZ(lastRun.endedAtMs),
+					reason: lastRun.reason,
+					forced: lastRun.forced,
+					terminals: lastRun.terminals
+				},
+				entries: rows.filter((row) => row !== null)
+			};
+		},
+		forget: (ids) => Promise.resolve(active ? recorder.forget(ids) : 0),
+		adopt(terminalName, sessionId) {
+			if (active) recorder.adopt(terminalName, sessionId);
+		},
+		onTerminalChange(change) {
+			if (active) recorder.onTerminalChange(change);
+		},
+		onLinkChange(name, link) {
+			if (active) recorder.onLinkChange(name, link);
+		},
+		freeze,
+		async stop() {
+			await freeze();
+			recorder.dispose();
+		}
+	};
 }
 
 //#endregion
@@ -46722,13 +48657,46 @@ function createUserServices(ctx, services, options = {}) {
 		platform: options.terminal?.platform ?? hostPlatform,
 		...options.terminal?.env === void 0 ? {} : { env: options.terminal.env }
 	});
+	/** The restore list, or none: with the policy `off` or without a backend its file is left as it is. */
+	function restoreList() {
+		const { restore: policy, restoreSpacingMs, maxSessions } = ctx.config.runtime.terminal;
+		if (policy === "off" || !terminal.status().supported) return null;
+		const store = createRestoreStore({
+			file: restoreFileOf(ctx.instanceDir),
+			now: () => ctx.clock.now()
+		});
+		return createRestoreService({
+			store,
+			recorder: createRestoreRecorder({
+				store,
+				clock: ctx.clock,
+				logger: ctx.logger
+			}),
+			clock: ctx.clock,
+			logger: ctx.logger,
+			policy,
+			spacingMs: restoreSpacingMs,
+			maxSessions,
+			folders,
+			linker,
+			hintSession: (sessionUid) => {
+				services.ingest.hintSession(sessionUid);
+			},
+			liveCount: () => terminal.liveCount(),
+			bootedAtMs: ctx.clock.now()
+		});
+	}
+	const restore = restoreList();
+	/** The ways out of the listeners of the restore list. */
+	const unheard = [];
 	const host = createTerminalHost({
 		service: terminal,
 		folders,
 		linker,
 		picker,
 		native,
-		clock: ctx.clock
+		clock: ctx.clock,
+		restore
 	});
 	const access = createAccessService({
 		clock: ctx.clock,
@@ -46779,12 +48747,22 @@ function createUserServices(ctx, services, options = {}) {
 				start: async () => {
 					exitHook.on("exit", onExit);
 					await sweepWithinBudget();
+					if (restore === null) return;
+					await restore.start();
+					unheard.push(terminal.onChange((change) => {
+						restore.onTerminalChange(change);
+					}), linker.onChange((name, link) => {
+						restore.onLinkChange(name, link);
+					}));
 				},
 				stop: async () => {
-					exitHook.off("exit", onExit);
 					try {
+						await restore?.freeze();
 						await terminal.shutdown();
 					} finally {
+						await restore?.stop();
+						for (const off of unheard.splice(0)) off();
+						if (terminal.liveCount() === 0) exitHook.off("exit", onExit);
 						host.close();
 					}
 				}
@@ -79805,6 +81783,35 @@ function createFolderRoutes(options) {
 }
 
 //#endregion
+//#region packages/server/src/routes/terminal-restore.ts
+/** What the read says where nothing is kept. */
+const NOTHING_KEPT = {
+	available: false,
+	policy: "off",
+	lastRun: null,
+	entries: [],
+	spacingMs: 0,
+	maxSessions: 0
+};
+/** The module that mounts `terminalRestorable` and `terminalRestorableForget`. */
+function createTerminalRestoreRoutes(options) {
+	const { ports, now } = options;
+	return (app) => {
+		registerRoute(app, routes.terminalRestorable, async () => {
+			return {
+				...await ports?.restore?.list() ?? NOTHING_KEPT,
+				generatedAt: isoMsZ(now())
+			};
+		});
+		registerRoute(app, routes.terminalRestorableForget, async ({ body }) => {
+			const restore = ports?.restore;
+			if (!restore) throw new ApiError("terminal_unavailable");
+			return { forgotten: await restore.forget(body.ids) };
+		});
+	};
+}
+
+//#endregion
 //#region packages/server/src/routes/terminal.ts
 /** What the state says when there is no host at all. */
 const NO_HOST = {
@@ -80030,7 +82037,7 @@ function createTerminalEvents(options) {
 		release();
 		return true;
 	}
-	/** Removes the client and destroys its sink (a stall, a failed write, a revocation, shutdown). */
+	/** Removes the client and destroys its sink (a stall, a failed write). */
 	function evict(client, reason) {
 		if (!remove(client)) return;
 		logger.warn("terminal_events_client_evicted", { reason });
@@ -80090,11 +82097,19 @@ function createTerminalEvents(options) {
 			for (const client of [...clients]) deliver(client, frame);
 		}, limits.coalesceMs);
 	}
+	/** Removes the client of a revoked credential and finishes its answer; one that has not drained is cut. */
+	function signOut(client) {
+		if (!remove(client)) return;
+		try {
+			if (client.waiting) client.sink.destroy();
+			else client.sink.end();
+		} catch {}
+	}
 	function revoked(credentialId) {
 		let closed = 0;
 		for (const client of [...clients]) {
 			if (client.credentialId !== credentialId) continue;
-			evict(client, "revoked");
+			signOut(client);
 			closed += 1;
 		}
 		if (closed > 0) logger.info("terminal_events_revoked", { count: closed });
@@ -80144,6 +82159,9 @@ function sinkOf(res) {
 		write: (chunk) => res.write(chunk),
 		onceDrain: (callback) => {
 			res.once("drain", callback);
+		},
+		end: () => {
+			res.end();
 		},
 		destroy: () => {
 			res.destroy();
@@ -84261,14 +86279,14 @@ function createUpgradeRegistry() {
 				}
 				heads.set(req, head);
 				socket.on("error", ignoreSocketError);
-				req.push(null);
-				const res = new ServerResponse(req);
-				res.shouldKeepAlive = false;
-				res.assignSocket(socket);
-				res.once("finish", () => {
-					socket.destroySoon();
-				});
 				try {
+					req.push(null);
+					const res = new ServerResponse(req);
+					res.shouldKeepAlive = false;
+					res.assignSocket(socket);
+					res.once("finish", () => {
+						socket.destroySoon();
+					});
 					app(req, res);
 				} catch {
 					socket.destroy();
@@ -84297,6 +86315,10 @@ function createTerminalServer(options) {
 		createTerminalRoutes({
 			ports,
 			epoch: ctx.db.epoch,
+			now: () => ctx.clock.now()
+		}),
+		createTerminalRestoreRoutes({
+			ports,
 			now: () => ctx.clock.now()
 		}),
 		createTerminalEventsRoutes({

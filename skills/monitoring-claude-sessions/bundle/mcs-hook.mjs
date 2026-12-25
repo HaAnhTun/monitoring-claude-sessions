@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync, renameSync, statSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { request } from "node:http";
@@ -1021,6 +1021,25 @@ function logHandler(mcsHome, entry, now = Date.now(), pid = process.pid) {
 		appendFileSync(file, handlerLogLine(entry, now, pid));
 	} catch {}
 }
+/**
+* `logHandler`, at most one line per code in `windowMs`: for a line that would repeat with every event and push the real
+* errors out of the part of the log that is read. The time of the last one is kept in `hook-handler.<CODE>.stamp`;
+* concurrent handlers may both write their line.
+*/
+function logHandlerOnce(mcsHome, entry, windowMs, now = Date.now(), pid = process.pid) {
+	if (mcsHome === null) return;
+	const dir = `${mcsHome}/logs`;
+	const stamp = `${dir}/hook-handler.${entry.code}.stamp`;
+	try {
+		const last = Number(readFileSync(stamp, "utf8"));
+		if (now >= last && now - last < windowMs) return;
+	} catch {}
+	try {
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(stamp, String(now));
+	} catch {}
+	logHandler(mcsHome, entry, now, pid);
+}
 
 //#endregion
 //#region packages/cli/src/hook/routes-reader.ts
@@ -1296,6 +1315,13 @@ const MAX_TOOL_INPUT_KEYS = 16;
 const PREVIEW_SOURCE_MAX_UNITS = 8192;
 const EXIT_CODE_RE = /^Exit code ([0-9]{1,5})$/;
 const CLAUDE_PID_RE = /^[0-9]{1,10}$/;
+/**
+* Payload keys that only another agent tool sends when it runs the hooks of Claude Code (ADR 0109). Its sessions never get
+* the events that would end them here.
+*/
+const FOREIGN_CALLER_MARKERS = ["cursor_version"];
+/** A tool that is dropped fires with every one of its events: one log line in this time says enough. */
+const FOREIGN_CALLER_LOG_WINDOW_MS = 36e5;
 function isRecord(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -1590,6 +1616,15 @@ function sanitizeEventData(event, payload) {
 		flags: [...flags]
 	};
 }
+/**
+* The marker of a payload to drop, else null. Both signs are needed, a marker and an event name that Claude Code does not
+* send, so that a doubt keeps the event (fail open).
+*/
+function foreignCallerMarker(payload) {
+	const named = payload["hook_event_name"];
+	if (typeof named !== "string" || isInstalledHookEvent(named)) return null;
+	return FOREIGN_CALLER_MARKERS.find((key) => payload[key] !== void 0) ?? null;
+}
 const VIA_FLAG = {
 	session_pin: "routed_by_session_pin",
 	cwd: "routed_by_cwd"
@@ -1675,6 +1710,16 @@ async function handleHook(argv, deps) {
 	if (matched.length === 0) return;
 	const named = payload["hook_event_name"];
 	const event = typeof named === "string" && EVENT_NAME_RE.test(named) ? named : args.event !== "" ? args.event : "Unknown";
+	const marker = foreignCallerMarker(payload);
+	if (marker !== null) {
+		logHandlerOnce(mcsHome, {
+			code: "FOREIGN_CALLER",
+			event,
+			instanceId: null,
+			detail: marker
+		}, FOREIGN_CALLER_LOG_WINDOW_MS, deps.now(), deps.pid);
+		return;
+	}
 	const flags = [...stdin.total > 8388608 ? ["stdin_truncated"] : [], ...idFlags];
 	if (args.event !== "" && event !== args.event) flags.push("event_mismatch");
 	let sanitized;
