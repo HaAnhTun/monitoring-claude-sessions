@@ -63,6 +63,7 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
    | All JS (without the GPU chunk) | 441.3 kB | 446 kB     | none (ADR 0107) |
    | Terminal chunk                 | 94.9 kB  | 105 kB     | none (ADR 0135) |
    | Terminal GPU chunk             | 30.6 kB  | 34 kB      | none (ADR 0135) |
+   | Layout chunk                   | 17.5 kB  | 20 kB      | new (ADR 0125)  |
    | CSS total                      | 19.7 kB  | 30 kB      | none (ADR 0097) |
    - **Initial JS.** The rule: keep 200 kB only while the measured value is at most 170 kB; otherwise the limit is the measured value plus
      30 kB, never above 230 kB. The attention center (ADR 0107: its host, stores and strip load with the shell) is part of the initial set,

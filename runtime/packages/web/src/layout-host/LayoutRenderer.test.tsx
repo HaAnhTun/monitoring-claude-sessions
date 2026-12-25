@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 
 import { DEFAULT_LAYOUT, type LayoutDocument, type LayoutNode } from '@mcs/shared/layout';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,8 +21,12 @@ import { LayoutRenderer } from './LayoutRenderer.tsx';
 const LENGTH = 1000;
 const SEPARATOR = 4;
 
+/** While set, nothing has a box, as in a subtree that is not shown. */
+let hidden = false;
+
 /** The size of a child of a group: its panels share the length equally. */
 function sizeOf(element: Element): number {
+  if (hidden) return 0;
   if (element.hasAttribute('data-group')) return LENGTH;
   if (element.hasAttribute('data-separator')) return SEPARATOR;
   if (!element.hasAttribute('data-panel')) return 0;
@@ -38,7 +42,44 @@ function startOf(element: Element): number {
   return start;
 }
 
+/** A `ResizeObserver` that reports when the test says so. */
+function stubObservers(): { report: () => void } {
+  const observers = new Map<ResizeObserver, { callback: ResizeObserverCallback; targets: Set<Element> }>();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class implements ResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        observers.set(this, { callback, targets: new Set() });
+      }
+      observe(target: Element): void {
+        observers.get(this)?.targets.add(target);
+      }
+      unobserve(target: Element): void {
+        observers.get(this)?.targets.delete(target);
+      }
+      disconnect(): void {
+        observers.delete(this);
+      }
+    },
+  );
+  return {
+    report() {
+      for (const [observer, { callback, targets }] of [...observers]) {
+        const entries = [...targets].map((target) => ({
+          target,
+          borderBoxSize: [{ inlineSize: sizeOf(target), blockSize: sizeOf(target) }],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: [],
+          contentRect: new DOMRect(0, 0, sizeOf(target), sizeOf(target)),
+        }));
+        callback(entries, observer);
+      }
+    },
+  };
+}
+
 beforeEach(() => {
+  hidden = false;
   const boxes = { offsetWidth: sizeOf, offsetHeight: sizeOf, offsetLeft: startOf, offsetTop: startOf };
   for (const [name, read] of Object.entries(boxes) as [keyof typeof boxes, (element: Element) => number][]) {
     vi.spyOn(HTMLElement.prototype, name, 'get').mockImplementation(function (this: HTMLElement) {
@@ -148,6 +189,19 @@ describe('LH-14 LayoutRenderer', () => {
       </StrictMode>,
     );
     expect(grows('lhost.root.agent-a')).toBeCloseTo(42.5, 1);
+  });
+
+  it('shares by the weights when the group gets its size after it mounted', () => {
+    const observers = stubObservers();
+    hidden = true;
+    draw(MIXED);
+    hidden = false;
+    act(() => {
+      observers.report();
+    });
+    expect(grows('lhost.root.projects')).toBeCloseTo(32, 1);
+    expect(grows('lhost.root.agent-a')).toBeCloseTo(42.5, 1);
+    expect(grows('lhost.root.s.monitor')).toBeCloseTo(25.5, 1);
   });
 
   it('keeps the size the person gave a separator when the page renders again', () => {
