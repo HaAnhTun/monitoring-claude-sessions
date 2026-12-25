@@ -661,8 +661,10 @@ export async function signIn(page: Page, loginUrl: string, locale: Locale = 'en'
   await openLoginLink(page, loginUrl);
   const ui = workspace(page, locale);
   await expect(ui.sidebar, 'the project column of a signed-in browser').toBeVisible();
-  // the column also shows while the session is still unknown: the pane says loading or locked until the sign-in is read
-  await expect(ui.pane, 'the pane of a signed-in browser').toHaveAttribute('data-pane', /^(?!loading$|locked$)/);
+  // the column also shows while the session is still unknown: the pane says loading or locked until the sign-in is read.
+  // A layout can hold more than one terminal; a pane that waits for the session of a slot says nothing about the sign-in.
+  const pane = page.locator('.workspace-pane:not([data-pane="unbound"])').first();
+  await expect(pane, 'the pane of a signed-in browser').toHaveAttribute('data-pane', /^(?!loading$|locked$)/);
 }
 
 /** Loads a login link. A failure never repeats the link: it carries the access code. */

@@ -74,6 +74,7 @@ test('LH-19 the first load draws the default layout under the page policy, one c
   await expect(page.locator('#project-list')).toBeVisible();
   expect(panelChunks()).toEqual([
     'activity',
+    'data',
     'errors',
     'health',
     'monitor',
