@@ -2,7 +2,8 @@
 // what the proposer assumed, with Preview, Apply and Reject. Only the person applies, and what is applied is the candidate that
 // was shown (its hash). The request, the assumptions and the permissions are text of another program: drawn as text only.
 // Apply is also the consent to what a new or changed data panel reads (ADR 0131), so the bar says it for each of them. Those
-// lines come from the detail of the proposal, so Apply waits until the detail of this candidate has loaded.
+// lines come from the detail of the proposal, so Apply waits until the detail of this candidate has loaded. The preview banner
+// offers the same Apply, with the same lines and the same wait.
 import {
   PENDING_CHANGES_MAX,
   describeDataPanel,
@@ -56,22 +57,37 @@ function describes(proposal: Proposal, pending: PendingSummary): boolean {
   );
 }
 
+/** Why Apply waits for the detail of a proposal. */
+export type DetailWait = 'loading' | 'notLoaded';
+
 /**
- * The detail of the waiting proposal, which holds the lines a person reads before Apply. `proposal` is undefined while there is
- * none that may be read out, and `wait` says why; an outdated one is read again.
+ * The detail of a proposal, which holds the lines a person reads before Apply. `pending` is the summary that waits, `null` when
+ * the proposal is not that one: there is nothing to compare its detail with then. `proposal` is undefined while there is none
+ * that may be read out, and `wait` says why; an outdated one is read again.
  */
-function useProposalDetail(pending: PendingSummary) {
-  const { data, isError, isFetching, refetch } = usePreviewProposal(pending.id);
+export function useProposalDetail(pid: string, pending: PendingSummary | null) {
+  const { data, isError, isFetching, refetch } = usePreviewProposal(pid);
   // one that is no longer pending blocks Apply by its status, whatever it lists
-  const outdated = data?.status === 'pending' && !describes(data, pending);
-  const { candidateHash, changes } = pending;
+  const outdated = pending !== null && data?.status === 'pending' && !describes(data, pending);
+  const candidateHash = pending?.candidateHash;
+  const changes = pending?.changes;
   useEffect(() => {
     if (outdated) void refetch();
   }, [outdated, candidateHash, changes, refetch]);
   const proposal = outdated ? undefined : data;
-  let wait: 'loading' | 'notLoaded' | null = null;
+  let wait: DetailWait | null = null;
   if (proposal === undefined) wait = isFetching || (data === undefined && !isError) ? 'loading' : 'notLoaded';
-  return { proposal, status: data?.status, wait, retry: () => void refetch() };
+  return { proposal, status: data?.status, wait, isError, isFetching, refetch };
+}
+
+/** Says why Apply waits; `id` is the description of the Apply button. */
+export function DetailWaitLine({ id, wait }: { id: string; wait: DetailWait }) {
+  const t = useScopedT(messages);
+  return (
+    <p id={id} className={wait === 'loading' ? 'muted' : 'lhost-proposal__warning'}>
+      {t(`proposal.${wait}`)}
+    </p>
+  );
 }
 
 function Problem({ finding }: { finding: Finding }) {
@@ -147,43 +163,14 @@ function DataReadings({ readings }: { readings: readonly DataReading[] }) {
   );
 }
 
-export interface ProposalBarProps {
-  readonly pending: PendingSummary;
-  /** The write of this proposal that is in flight. */
-  readonly busy: 'apply' | 'reject' | null;
-  /** Answers true once, when the focus has to come back to Preview. */
-  readonly claimFocus: () => boolean;
-  readonly onPreview: () => void;
-  readonly onApply: (candidateHash: string) => void;
-  readonly onReject: () => void;
-}
-
-export function ProposalBar({ pending, busy, claimFocus, onPreview, onApply, onReject }: ProposalBarProps) {
+/** What Apply consents to beside the changes: what the proposer assumed, the permissions that are added and what is read. */
+export function ConsentLines({ proposal }: { proposal: Proposal | undefined }) {
   const t = useScopedT(messages);
-  const { proposal, status, wait, retry } = useProposalDetail(pending);
-  const waitId = useId();
-  const previewButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (claimFocus()) previewButton.current?.focus();
-  }, [claimFocus]);
-
-  const { candidateHash, request, source } = pending;
-  const blocked = blockedOf({ errors: pending.findings.errors, candidateHash }, status);
   const assumptions = proposal?.assumptions ?? [];
   const permissions = proposal?.permissions ?? [];
   const readings = dataReadings(proposal);
   return (
-    <section className="lhost-proposal" aria-label={t('proposal.region')} aria-busy={busy !== null}>
-      <p className="lhost-proposal__from">{t(`proposal.from.${source}`)}</p>
-      {request === '' ? null : (
-        <ClampedText
-          id="lhost-request"
-          text={request}
-          clampChars={REQUEST_CLAMP_CHARS}
-          render={(text) => <p className="lhost-proposal__text">{text}</p>}
-        />
-      )}
-      <p className="muted">{changeWords(pending.changes, t)}</p>
+    <>
       {assumptions.length === 0 ? null : (
         <Disclosure id="lhost-assumptions" label={t('proposal.assumptions', { count: assumptions.length })}>
           <ul>
@@ -208,16 +195,51 @@ export function ProposalBar({ pending, busy, claimFocus, onPreview, onApply, onR
         </>
       )}
       {readings.length === 0 ? null : <DataReadings readings={readings} />}
+    </>
+  );
+}
+
+export interface ProposalBarProps {
+  readonly pending: PendingSummary;
+  /** The write of this proposal that is in flight. */
+  readonly busy: 'apply' | 'reject' | null;
+  /** Answers true once, when the focus has to come back to Preview. */
+  readonly claimFocus: () => boolean;
+  readonly onPreview: () => void;
+  readonly onApply: (candidateHash: string) => void;
+  readonly onReject: () => void;
+}
+
+export function ProposalBar({ pending, busy, claimFocus, onPreview, onApply, onReject }: ProposalBarProps) {
+  const t = useScopedT(messages);
+  const { proposal, status, wait, refetch } = useProposalDetail(pending.id, pending);
+  const waitId = useId();
+  const previewButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (claimFocus()) previewButton.current?.focus();
+  }, [claimFocus]);
+
+  const { candidateHash, request, source } = pending;
+  const blocked = blockedOf({ errors: pending.findings.errors, candidateHash }, status);
+  return (
+    <section className="lhost-proposal" aria-label={t('proposal.region')} aria-busy={busy !== null}>
+      <p className="lhost-proposal__from">{t(`proposal.from.${source}`)}</p>
+      {request === '' ? null : (
+        <ClampedText
+          id="lhost-request"
+          text={request}
+          clampChars={REQUEST_CLAMP_CHARS}
+          render={(text) => <p className="lhost-proposal__text">{text}</p>}
+        />
+      )}
+      <p className="muted">{changeWords(pending.changes, t)}</p>
+      <ConsentLines proposal={proposal} />
       {blocked === 'stale' ? <p className="lhost-proposal__warning">{t('proposal.stale')}</p> : null}
       {blocked === 'invalid' ? <Problems count={pending.findings.errors} findings={proposal?.findings ?? []} /> : null}
-      {wait === null ? null : (
-        <p id={waitId} className={wait === 'loading' ? 'muted' : 'lhost-proposal__warning'}>
-          {t(`proposal.${wait}`)}
-        </p>
-      )}
+      {wait === null ? null : <DetailWaitLine id={waitId} wait={wait} />}
       <div className="lhost-actions">
         {wait === 'notLoaded' ? (
-          <Button icon="refresh" onClick={retry}>
+          <Button icon="refresh" onClick={() => void refetch()}>
             {t('proposal.retry')}
           </Button>
         ) : null}

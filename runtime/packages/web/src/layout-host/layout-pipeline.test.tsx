@@ -3,8 +3,11 @@
 import {
   applyOps,
   BOOTSTRAP_PANEL_FACTS,
+  BUILTIN_PANELS,
+  catalogueFromDefinitions,
   createStaticCatalogue,
   DEFAULT_LAYOUT,
+  EXAMPLE_DATA_PANELS,
   type LayoutDocument,
   type LayoutGetResponse,
   type Proposal,
@@ -509,6 +512,54 @@ describe('LH-23 the preview', () => {
     expect(previewPidOf('a'.repeat(5))).toBeNull();
     expect(previewPidOf('a'.repeat(65))).toBeNull();
     expect(previewPidOf('p-0000000a')).toBe('p-0000000a');
+  });
+});
+
+describe('CAW-222 the preview banner says what Apply consents to', () => {
+  function withDataPanel(): LayoutDocument {
+    const config = EXAMPLE_DATA_PANELS.find((one) => one.id === 'agents-table')?.config;
+    const result = applyOps(
+      DEFAULT_LAYOUT,
+      [{ op: 'add', use: 'caw.data', id: 'agents', side: 'bottom', config: config as never }],
+      catalogueFromDefinitions(BUILTIN_PANELS),
+    );
+    if (!result.ok) throw new Error(`the test ops were refused: ${JSON.stringify(result)}`);
+    return result.doc;
+  }
+
+  const changes: Proposal['changes'] = [{ kind: 'added', panel: 'agents' }];
+
+  /** The lines a person reads before Apply: what is assumed, permitted and read. */
+  async function consentOf(region: HTMLElement): Promise<string[]> {
+    await userEvent.click(
+      await within(region).findByRole('button', { name: say('proposal.assumptions', { count: 1 }) }),
+    );
+    expect(within(region).getByText(say('proposal.permissions'))).toBeVisible();
+    expect(within(region).getByRole('list', { name: say('proposal.data.list') })).toBeVisible();
+    return within(region)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+  }
+
+  it('shows the same lines as the proposal bar, and Apply sends the candidate they describe', async () => {
+    const { rig } = renderPipeline({
+      snapshot: waiting({ changes }),
+      proposal: proposalOf({ doc: withDataPanel(), changes, permissions: ['FIXTURE a permission'] }),
+    });
+    const region = await bar();
+    const listed = await consentOf(region);
+    expect(listed).toHaveLength(3);
+    await userEvent.click(button(region, 'proposal.preview'));
+    const preview = await banner();
+    await waitFor(() => {
+      expect(button(preview, 'proposal.apply')).toBeEnabled();
+    });
+    expect(await consentOf(preview)).toEqual(listed);
+    await userEvent.click(button(preview, 'proposal.apply'));
+    expect(await screen.findByText(say('undo.applied'))).toBeInTheDocument();
+    expect(posts(rig).map((call) => [call.id, call.body])).toEqual([
+      ['layoutProposalApply', { candidateHash: layoutHash(2) }],
+    ]);
   });
 });
 

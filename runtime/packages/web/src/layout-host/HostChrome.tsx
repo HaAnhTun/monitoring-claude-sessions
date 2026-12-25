@@ -135,6 +135,7 @@ export function LayoutBar({ snapshot, preview, onPreview, onExitPreview, onAppli
       {preview !== null ? (
         <PreviewBanner
           preview={preview}
+          snapshot={snapshot}
           busy={busyOf(preview.pid)}
           claimFocus={claimPreviewFocus}
           onApply={applyProposal}
