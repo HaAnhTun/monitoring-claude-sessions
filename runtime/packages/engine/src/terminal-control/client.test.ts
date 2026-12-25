@@ -272,7 +272,7 @@ describe('TC-CTL-94 a transport that fails', () => {
 });
 
 describe('TC-CTL-93 a refused launch says what to change', () => {
-  const MESSAGE = 'New sessions would start without permission prompts.';
+  const MESSAGE = 'New sessions would start without permission prompts, or with hooks off.';
   const refused = async (details: unknown): Promise<McsError> => {
     const { client } = scripted(refusal(409, 'spawn_launch_unsafe', MESSAGE, details));
     return rejected(client.startSession({}));
@@ -285,6 +285,9 @@ describe('TC-CTL-93 a refused launch says what to change', () => {
     ['settings.local', 'invalid', 'repairs'],
     ['terminal.args', 'permissive_flag', 'terminal.args'],
     ['settings', 'no_mode', 'user settings'],
+    ['settings.project', 'hooks_disabled', 'removes disableAllHooks from the named settings file'],
+    ['terminal.args', 'bare_flag', 'takes --bare and --safe-mode out of terminal.args'],
+    ['terminal.args', 'safe_mode_flag', 'takes --bare and --safe-mode out of terminal.args'],
   ])('names %s (%s) and hints at what a person does', async (path, issue, hinted) => {
     const error = await refused([{ path, issue }]);
     expect(error.message).toBe(`${MESSAGE} (${path}: ${issue})`);

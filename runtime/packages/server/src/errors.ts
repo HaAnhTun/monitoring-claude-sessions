@@ -80,7 +80,7 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   human_active: 'A person is typing in this session.',
   session_replaced: 'The session in this terminal was replaced.',
   taken_over: 'A person took over this session.',
-  spawn_launch_unsafe: 'New sessions would start without permission prompts.',
+  spawn_launch_unsafe: 'New sessions would start without permission prompts, or with hooks off.',
   control_budget: 'A limit of the grant was reached.',
   prompt_unverified: 'Typed prompts are not enabled in this build.',
   prompt_stalled:

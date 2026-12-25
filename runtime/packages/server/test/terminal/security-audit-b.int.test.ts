@@ -148,7 +148,7 @@ describe('TC-AUDSEC-44 AUDSEC-F13: a child that could not be held is not started
     const reply = await s.agent(await s.grant(), 'controlSpawn');
     expect(errorOf(reply)).toMatchObject({
       code: 'spawn_launch_unsafe',
-      details: [{ path: 'settings', issue: 'hooks_disabled' }],
+      details: [{ path: 'settings.project', issue: 'hooks_disabled' }],
     });
     expect(s.terminals.created).toEqual([]);
   });

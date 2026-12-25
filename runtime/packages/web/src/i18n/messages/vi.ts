@@ -1512,7 +1512,7 @@ export const viMessages: Record<MessageKey, string> = {
   'control.error.interrupt_stalled': 'Không thấy dấu hiệu lệnh ngắt có tác dụng.',
   'control.error.session_replaced': 'Phiên trong terminal này đã được thay bằng phiên khác.',
   'control.error.taken_over': 'Một người đã tiếp quản phiên này.',
-  'control.error.spawn_launch_unsafe': 'Phiên mới sẽ khởi động mà không hỏi xin quyền.',
+  'control.error.spawn_launch_unsafe': 'Phiên mới sẽ khởi động mà không hỏi xin quyền, hoặc bị tắt hook.',
   'control.error.grant_not_found': 'Không có quyền đó.',
   'control.create': 'Tạo quyền cho tập lệnh',
   'control.create.confirm': 'Tạo',

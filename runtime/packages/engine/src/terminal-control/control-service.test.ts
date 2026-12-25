@@ -332,32 +332,59 @@ describe('TC-AUDSEC-43 a child is held to the settings it started with (AUDSEC-F
 
 describe('TC-AUDSEC-44 a child that cannot be held is not started (AUDSEC-F13)', () => {
   const OFF = '{"permissions":{"defaultMode":"manual"},"disableAllHooks":true}';
-  const hooksDisabled = refusal('spawn_launch_unsafe', 'hooks_disabled');
+  const hooksDisabled = (...causes: readonly (readonly [path: string, issue: string])[]): unknown =>
+    expect.objectContaining({
+      code: 'spawn_launch_unsafe',
+      details: causes.map(([at, issue]) => ({ path: at, issue })),
+    });
 
   // The third column: whether the dialog offers the tick. It judges the flags and the user file, not the files of a folder.
-  it.each<[string, (claudeHome: string) => string, boolean]>([
-    ['the user file', (claudeHome) => path.join(claudeHome, 'settings.json'), true],
-    ['the project file', () => path.join(FOLDER, '.claude', 'settings.json'), false],
-    ['the local file', () => path.join(FOLDER, '.claude', 'settings.local.json'), false],
-  ])('refuses the spawn when %s turns hooks off, and the tick takes it', async (_what, fileOf, offered) => {
-    const r = rig();
-    r.settings.set(fileOf(r.claudeHome), OFF);
-    const { agent } = await r.granted();
-    expect(r.plane.view().launchUnprompted).toBe(offered);
-    await expect(r.run(agent.spawn({}))).rejects.toEqual(hooksDisabled);
-    expect(r.terminals.created).toEqual([]);
-    expect(r.plane.view().grants[0]?.used).toMatchObject({ children: 0, live: 0 });
+  it.each<[string, string, (claudeHome: string) => string, boolean]>([
+    ['the user file', 'settings.user', (claudeHome) => path.join(claudeHome, 'settings.json'), true],
+    ['the project file', 'settings.project', () => path.join(FOLDER, '.claude', 'settings.json'), false],
+    ['the local file', 'settings.local', () => path.join(FOLDER, '.claude', 'settings.local.json'), false],
+  ])(
+    'refuses the spawn when %s turns hooks off, names it, and the tick takes it',
+    async (_what, scope, fileOf, offered) => {
+      const r = rig();
+      r.settings.set(fileOf(r.claudeHome), OFF);
+      const { agent } = await r.granted();
+      expect(r.plane.view().launchUnprompted).toBe(offered);
+      await expect(r.run(agent.spawn({}))).rejects.toEqual(hooksDisabled([scope, 'hooks_disabled']));
+      expect(r.terminals.created).toEqual([]);
+      expect(r.plane.view().grants[0]?.used).toMatchObject({ children: 0, live: 0 });
 
-    const ticked = await r.granted({ allowUnpromptedChildren: true });
-    await expect(r.run(ticked.agent.spawn({}))).resolves.toMatchObject({ startedReady: true });
-  });
+      const ticked = await r.granted({ allowUnpromptedChildren: true });
+      await expect(r.run(ticked.agent.spawn({}))).resolves.toMatchObject({ startedReady: true });
+    },
+  );
 
-  it.each(['--safe-mode', '--bare'])('refuses the spawn under the launch flag %s', async (flag) => {
+  it.each([
+    ['--safe-mode', 'safe_mode_flag'],
+    ['--bare', 'bare_flag'],
+    ['--bare=true', 'bare_flag'],
+  ])('refuses the spawn under the launch flag %s and names it (%s)', async (flag, issue) => {
     const r = rig({ args: [flag] });
     const { agent } = await r.granted();
     expect(r.plane.view().launchUnprompted).toBe(true);
     await expect(r.run(agent.whoami())).resolves.toMatchObject({ launchUnprompted: true });
-    await expect(r.run(agent.spawn({}))).rejects.toEqual(hooksDisabled);
+    await expect(r.run(agent.spawn({}))).rejects.toEqual(hooksDisabled(['terminal.args', issue]));
+    expect(r.terminals.created).toEqual([]);
+  });
+
+  it('names every cause of hooks off at once: each flag once, and each file', async () => {
+    const r = rig({ args: ['--bare', '--safe-mode', '--bare'] });
+    r.settings.set(path.join(r.claudeHome, 'settings.json'), OFF);
+    r.settings.set(path.join(FOLDER, '.claude', 'settings.local.json'), OFF);
+    const { agent } = await r.granted();
+    await expect(r.run(agent.spawn({}))).rejects.toEqual(
+      hooksDisabled(
+        ['terminal.args', 'bare_flag'],
+        ['terminal.args', 'safe_mode_flag'],
+        ['settings.user', 'hooks_disabled'],
+        ['settings.local', 'hooks_disabled'],
+      ),
+    );
     expect(r.terminals.created).toEqual([]);
   });
 

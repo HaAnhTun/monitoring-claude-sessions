@@ -131,28 +131,40 @@ export async function readLaunchSettings(request: LaunchSettingsRequest): Promis
   return { bypassLike: findings.length > 0, modeSet, findings };
 }
 
+export interface HooksOffFinding {
+  readonly scope: SettingsScope;
+  readonly issue: 'hooks_disabled' | 'unreadable' | 'invalid';
+}
+
 /**
- * Whether a settings file of a folder turns hooks off: the hook that holds a session to its settings would not run there (ADR
+ * The settings files of a folder that turn hooks off: the hook that holds a session to its settings would not run there (ADR
  * 0137, spike B). Any file that says so counts, no precedence is guessed; a file that cannot be read or understood counts too.
+ * Empty when hooks stay on. Each finding is two fixed words: no path, no value of a file.
  */
-export async function readHooksOff(request: LaunchSettingsRequest): Promise<boolean> {
+export async function readHooksOff(request: LaunchSettingsRequest): Promise<readonly HooksOffFinding[]> {
   const readText = request.readText ?? readSmallFile;
   const answers = await Promise.all(
-    settingsFiles(request).map(async ([, file]) => {
+    settingsFiles(request).map(async ([scope, file]): Promise<HooksOffFinding | null> => {
+      let text: string | null;
       try {
-        const text = await readText(file);
-        const body = text?.replace(/^\ufeff/u, '').trim() ?? '';
-        if (body === '') return false;
-        const settings: unknown = JSON.parse(body);
-        if (!isObject(settings)) return true;
-        const off = own(settings, 'disableAllHooks');
-        return off !== undefined && off !== false;
+        text = await readText(file);
       } catch {
-        return true;
+        return { scope, issue: 'unreadable' };
       }
+      const body = text?.replace(/^\ufeff/u, '').trim() ?? '';
+      if (body === '') return null;
+      let settings: unknown;
+      try {
+        settings = JSON.parse(body);
+      } catch {
+        return { scope, issue: 'invalid' };
+      }
+      if (!isObject(settings)) return { scope, issue: 'invalid' };
+      const off = own(settings, 'disableAllHooks');
+      return off === undefined || off === false ? null : { scope, issue: 'hooks_disabled' };
     }),
   );
-  return answers.includes(true);
+  return answers.filter((finding) => finding !== null);
 }
 
 /** `mcp` is the server list of the folder (`.mcp.json`): an approved server starts with the session. */

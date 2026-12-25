@@ -162,26 +162,53 @@ describe('TC-CTL-18 readLaunchSettings', () => {
 });
 
 describe('TC-AUDSEC-44 readHooksOff', () => {
-  const off = (files: Readonly<Record<string, string>>): Promise<boolean> =>
+  const off = (files: Readonly<Record<string, string>>) =>
     readHooksOff({
       claudeHome: 'D:\\home\\.claude',
       folder: 'D:\\work\\proj',
-      readText: (file) => Promise.resolve(files[path.basename(file)] ?? null),
+      readText: (file) => {
+        const user = file.startsWith('D:\\home') && path.basename(file) === 'settings.json';
+        return Promise.resolve(files[user ? 'user' : path.basename(file)] ?? null);
+      },
     });
 
-  it('says no for absent files and for settings that leave hooks on', async () => {
-    await expect(off({})).resolves.toBe(false);
-    await expect(off({ 'settings.json': '{"disableAllHooks":false}', 'settings.local.json': '' })).resolves.toBe(false);
-    await expect(off({ 'settings.json': '{"hooks":{}}' })).resolves.toBe(false);
+  it('finds nothing for absent files and for settings that leave hooks on', async () => {
+    await expect(off({})).resolves.toEqual([]);
+    await expect(off({ user: '{"disableAllHooks":false}', 'settings.local.json': '' })).resolves.toEqual([]);
+    await expect(off({ 'settings.json': '{"hooks":{}}' })).resolves.toEqual([]);
   });
 
-  it('says yes when any file turns them off, also with a value it does not know, or cannot be understood', async () => {
-    await expect(off({ 'settings.local.json': '\uFEFF{"disableAllHooks":true}' })).resolves.toBe(true);
-    await expect(off({ 'settings.json': '{"disableAllHooks":"yes"}' })).resolves.toBe(true);
-    await expect(off({ 'settings.json': 'not json' })).resolves.toBe(true);
-    await expect(
-      readHooksOff({ claudeHome: 'a', folder: 'b', readText: () => Promise.reject(new Error('EACCES')) }),
-    ).resolves.toBe(true);
+  it.each([
+    ['user', 'user'],
+    ['settings.json', 'project'],
+    ['settings.local.json', 'local'],
+  ])('names the scope of the file %s that turns them off (%s)', async (file, scope) => {
+    await expect(off({ [file]: '\uFEFF{"disableAllHooks":true}' })).resolves.toEqual([
+      { scope, issue: 'hooks_disabled' },
+    ]);
+  });
+
+  it('counts a value it does not know, and a file it cannot understand', async () => {
+    await expect(off({ user: '{"disableAllHooks":"yes"}' })).resolves.toEqual([
+      { scope: 'user', issue: 'hooks_disabled' },
+    ]);
+    await expect(off({ 'settings.json': 'not json', 'settings.local.json': '[]' })).resolves.toEqual([
+      { scope: 'project', issue: 'invalid' },
+      { scope: 'local', issue: 'invalid' },
+    ]);
+  });
+
+  it('counts a file whose read fails, and holds no path', async () => {
+    const found = await readHooksOff({
+      claudeHome: 'D:\\home\\.claude',
+      folder: 'D:\\work\\proj',
+      readText: () => Promise.reject(Object.assign(new Error('EACCES: D:\\home'), { code: 'EACCES' })),
+    });
+    expect(found).toEqual([
+      { scope: 'user', issue: 'unreadable' },
+      { scope: 'project', issue: 'unreadable' },
+      { scope: 'local', issue: 'unreadable' },
+    ]);
   });
 });
 

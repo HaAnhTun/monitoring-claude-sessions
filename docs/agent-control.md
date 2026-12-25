@@ -108,7 +108,9 @@ has no fingerprint of its own, so any settings file there counts as new.
 - A grant with the tick "sessions that skip permission prompts" is not checked.
 - **A session that a grant starts** without the tick is also held to the settings it starts with: a `ConfigChange` hook makes `claude` refuse a settings file that
   changes while it runs. Where hooks are off (`disableAllHooks` in a user, project or local file, or `--bare` or `--safe-mode` in `terminal.args`) the hold would not
-  work, so such a start is refused with `spawn_launch_unsafe` and the detail `settings: hooks_disabled` (exit 28).
+  work, so such a start is refused with `spawn_launch_unsafe` (exit 28). The details name every cause: `settings.user`, `settings.project` or `settings.local` with
+  `hooks_disabled` (`unreadable` or `invalid` for a file that cannot be checked), and `terminal.args` with `bare_flag` or `safe_mode_flag`. For example
+  `(settings.project: hooks_disabled)`. Hooks turned off in a file of one project do not bring up the tick.
 - **Not covered:** a file written while a turn runs in a session that a person started (`claude` reads its settings again), what stood there before the grant, managed settings, settings of parent
   folders, and the commands, skills and agents below `.claude`.
 

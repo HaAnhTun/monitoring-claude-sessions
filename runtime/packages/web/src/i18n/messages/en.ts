@@ -1496,7 +1496,7 @@ export const enMessages = {
   'control.error.interrupt_stalled': 'No sign that the interrupt took effect.',
   'control.error.session_replaced': 'The session in this terminal was replaced.',
   'control.error.taken_over': 'A person took over this session.',
-  'control.error.spawn_launch_unsafe': 'New sessions would start without permission prompts.',
+  'control.error.spawn_launch_unsafe': 'New sessions would start without permission prompts, or with hooks off.',
   'control.error.grant_not_found': 'There is no such grant.',
   'control.create': 'Create script grant',
   'control.create.confirm': 'Create',

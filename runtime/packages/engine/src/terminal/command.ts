@@ -193,11 +193,17 @@ export interface LaunchSafety {
 }
 
 /** Flags that start `claude` with its hooks off, the hook of `HELD_SETTINGS` too (`--safe-mode` measured, `--bare` by its help). */
-const HOOKS_OFF_FLAGS: ReadonlySet<string> = new Set(['--bare', '--safe-mode']);
+const HOOKS_OFF_FLAGS = ['--bare', '--safe-mode'] as const;
 
-/** Whether a session started with these arguments runs the hook that holds it to its settings. */
-export function launchKeepsHooks(args: readonly string[]): boolean {
-  return !args.some((arg) => HOOKS_OFF_FLAGS.has(arg.split('=', 1)[0] ?? ''));
+export type HooksOffFlag = (typeof HOOKS_OFF_FLAGS)[number];
+
+/**
+ * The flags among these arguments with which a session does not run the hook that holds it to its settings, each once. Empty
+ * when none of them does.
+ */
+export function launchHooksOffFlags(args: readonly string[]): readonly HooksOffFlag[] {
+  const names = new Set(args.map((arg) => arg.split('=', 1)[0]));
+  return HOOKS_OFF_FLAGS.filter((flag) => names.has(flag));
 }
 
 /**

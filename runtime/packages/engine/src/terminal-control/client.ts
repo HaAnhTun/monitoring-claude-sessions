@@ -154,6 +154,8 @@ const ISSUE_HINTS: Readonly<Partial<Record<string, string>>> = {
 const SETTINGS_PLACES =
   'settings.user is your own settings file; settings.project and settings.local are the shared and the local settings file in .claude of the folder of the session';
 const REPAIR_HINT = `a person repairs the named settings file and creates a new grant (${SETTINGS_PLACES})`;
+const HOOKS_FLAG_HINT =
+  'a person takes --bare and --safe-mode out of terminal.args, restarts the app and creates a new grant';
 
 /** What a person changes after `spawn_launch_unsafe`, by cause. The words are read for that code only. */
 const LAUNCH_HINTS: Readonly<Partial<Record<string, string>>> = {
@@ -162,6 +164,9 @@ const LAUNCH_HINTS: Readonly<Partial<Record<string, string>>> = {
   invalid: REPAIR_HINT,
   permissive_flag: 'a person takes the permissive flag out of terminal.args, restarts the app and creates a new grant',
   no_mode: 'a person names `manual` or `plan` as permissions.defaultMode in the user settings and creates a new grant',
+  hooks_disabled: `a person removes disableAllHooks from the named settings file and creates a new grant (${SETTINGS_PLACES})`,
+  bare_flag: HOOKS_FLAG_HINT,
+  safe_mode_flag: HOOKS_FLAG_HINT,
 };
 
 function refusalOf(envelope: ErrorEnvelope, status: number): McsError {

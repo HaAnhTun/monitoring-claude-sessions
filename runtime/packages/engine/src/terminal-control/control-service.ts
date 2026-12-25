@@ -36,7 +36,7 @@ import type { z } from 'zod';
 
 import type { Logger } from '../log/logger.ts';
 import { hostPlatform, type HostPlatform } from '../platform/host.ts';
-import { launchKeepsHooks, launchSafety } from '../terminal/command.ts';
+import { launchHooksOffFlags, launchSafety, type HooksOffFlag } from '../terminal/command.ts';
 import { TerminalError } from '../terminal/errors.ts';
 import { folderKey } from '../terminal/folder.ts';
 import type { TerminalService } from '../terminal/manager.ts';
@@ -61,6 +61,11 @@ import { STALL_POLL_MS, STALL_TIMEOUT_MS, humanIsActive } from './timing.ts';
 import { createTurnWatcher, type SubmittedTurn } from './turn-watcher.ts';
 import { buildControlView } from './view.ts';
 
+/** The word of each flag of `terminal.args` that turns hooks off, in the details of a refusal. */
+const HOOKS_OFF_ISSUES: Readonly<Record<HooksOffFlag, string>> = {
+  '--bare': 'bare_flag',
+  '--safe-mode': 'safe_mode_flag',
+};
 /** How long `spawn` waits for the new session to be ready for its prompt. */
 export const SPAWN_READY_MS = 60_000;
 /** At most one ESC per session in this time: two at an idle prompt may open a menu. */
@@ -347,14 +352,23 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
     return marks.map(([file, mark]) => [file === 'user' ? file : `${key}\n${file}`, mark] as const);
   }
 
-  /** Whether the hook that holds a child to its settings would not run in `folder` (ADR 0137). */
-  async function hooksOffIn(folder: string): Promise<boolean> {
-    return !launchKeepsHooks(config.args) || (await readHooksOff(settingsOf(folder)));
+  /**
+   * Why the hook that holds a child to its settings would not run in `folder` (ADR 0137): a flag of `terminal.args` or a
+   * settings file. Empty when it runs. Fixed words only, as for `unpromptedCauses`.
+   */
+  async function hooksOffCauses(folder: string): Promise<ControlErrorDetail[]> {
+    const flags = launchHooksOffFlags(config.args).map((flag) => ({
+      path: 'terminal.args',
+      issue: HOOKS_OFF_ISSUES[flag],
+    }));
+    const findings = await readHooksOff(settingsOf(folder));
+    return [...flags, ...findings.map(({ scope, issue }) => ({ path: `settings.${scope}`, issue }))];
   }
 
   async function refreshLaunch(): Promise<void> {
     // The Claude home stands for a folder with no project settings of its own.
-    launchUnprompted = (await unpromptedCauses(deps.claudeHome)).length > 0 || (await hooksOffIn(deps.claudeHome));
+    launchUnprompted =
+      (await unpromptedCauses(deps.claudeHome)).length > 0 || (await hooksOffCauses(deps.claudeHome)).length > 0;
   }
 
   async function assertLaunch(grantId: string, folder: string): Promise<void> {
@@ -374,9 +388,8 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
    * file written while a turn runs would be read: such a child needs the tick of the person.
    */
   async function assertHoldable(folder: string): Promise<void> {
-    if (await hooksOffIn(folder)) {
-      throw new ControlError('spawn_launch_unsafe', [{ path: 'settings', issue: 'hooks_disabled' }]);
-    }
+    const causes = await hooksOffCauses(folder);
+    if (causes.length > 0) throw new ControlError('spawn_launch_unsafe', causes);
   }
 
   // ---- the questions of every operation -----------------------------------------------------------------------------------

@@ -25,9 +25,10 @@ person works in have some.
 5. A session that `spawn` starts is **held** to the settings it starts with, unless the grant has the tick. `claude` reads its settings files again while a turn runs
    (measured: a rule written during a turn let the command of that turn run). The held session is started with `--settings` and one inline `ConfigChange` hook that
    exits 2, so `claude` refuses to apply a file that changed (`HELD_SETTINGS`, `terminal/command.ts`). The value is inline because a file could be rewritten.
-6. Where hooks are off the hold would not work, so such a spawn is refused with `settings: hooks_disabled` unless the person ticked the grant: `disableAllHooks` in the
-   user, project or local file of the folder, or `--bare` or `--safe-mode` in `terminal.args`. The grant dialog offers the tick for this too, judged from the launch
-   flags and the user file only.
+6. Where hooks are off the hold would not work, so such a spawn is refused unless the person ticked the grant: `disableAllHooks` in the user, project or local file
+   of the folder (or such a file that cannot be checked), or `--bare` or `--safe-mode` in `terminal.args`. The refusal names every cause in fixed words
+   (`settings.user`, `settings.project` or `settings.local` with `hooks_disabled`, `unreadable` or `invalid`; `terminal.args` with `bare_flag` or `safe_mode_flag`),
+   never a path or a value of a file. The grant dialog offers the tick for this too, judged from the launch flags and the user file only.
 
 ## What this does not cover
 
