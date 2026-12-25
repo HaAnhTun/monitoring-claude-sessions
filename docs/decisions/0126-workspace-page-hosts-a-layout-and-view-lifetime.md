@@ -26,7 +26,8 @@ process, so the pool buys only scrollback at the price of a second lifetime for 
    the other panels are one tab group in document order (ADR 0125), so the default page stays one pane.
 5. **What no layout can take away.** The "Needs you" strip and a way to start a session: the project list has both; while no list can be used, the host draws the strip and a
    "New session" button above the layout. A list in an inactive tab, one that the crash breaker switched off, a preview frame and a drawer without a button to open it do not
-   count.
+   count. A terminal whose crash card is showing has no header, so a drawer beside it has no button: it stays a drawer (a column or
+   a tab would mount the terminal anew) and the host draws both, and a folded column is shown until the header is back.
 6. **One `h1`.** The first shown terminal of the selection owns it (and the id `terminal` of the skip link). While it is not there yet (its chunk loads), and in a layout without
    such a terminal, the host draws a hidden heading; the focus a navigation gave it moves to the heading that replaces it.
 7. **A size floor** stays with the terminal panel (ADR 0124): a box under 160 by 64 px mounts no view, so no sliver resizes a process.

@@ -16,12 +16,14 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AttentionItem } from '../lib/attention-rows.ts';
 import { useWorkspaceSessionContext } from '../pages/workspace/WorkspaceSessionContext.tsx';
 import { createPrefs } from '../lib/prefs.ts';
+import { AttentionContext, EMPTY_ATTENTION } from '../state/attention-context.ts';
 import { createPrefsStore } from '../state/prefs-store.ts';
 import { MQ_LIST_OVERLAY, MQ_SHEET } from '../state/use-media-query.ts';
 import { handshake, stubTerminalGates } from '../test/fake-terminal.ts';
-import { makeInstance, makeUnavailableTerminalState } from '../test/fixtures/index.ts';
+import { iso, makeInstance, makeUnavailableTerminalState, sessionId } from '../test/fixtures/index.ts';
 import { makeLayoutSnapshot } from '../test/fixtures/layout.ts';
 import { msg } from '../test/msg.ts';
 import { renderWithIntl } from '../test/render.tsx';
@@ -34,9 +36,10 @@ import { candidateOf, EMBEDDED_LAYOUT, type LayoutCandidate } from './layout-sou
 import { LayoutHost } from './LayoutHost.tsx';
 import { createPanelStateStore } from './panel-state.ts';
 import type * as ProjectsPanelModule from '../panels-registry/projects/Panel.tsx';
+import type * as TerminalPanelModule from '../panels-registry/terminal/Panel.tsx';
 
 /** What the mocked renderer throws for: a test sets it. */
-const crash = vi.hoisted(() => ({ when: (tree: unknown): boolean => tree === null, list: false }));
+const crash = vi.hoisted(() => ({ when: (tree: unknown): boolean => tree === null, list: false, terminal: false }));
 
 vi.mock('./LayoutRenderer.tsx', async (original) => {
   const real = await original<typeof LayoutRendererModule>();
@@ -54,6 +57,16 @@ vi.mock('../panels-registry/projects/Panel.tsx', async (original) => {
     default: () => {
       if (crash.list) throw new Error('FIXTURE project list failure');
       return <real.default />;
+    },
+  };
+});
+
+vi.mock('../panels-registry/terminal/Panel.tsx', async (original) => {
+  const real = await original<typeof TerminalPanelModule>();
+  return {
+    default: (props: Parameters<typeof real.default>[0]) => {
+      if (crash.terminal) throw new Error('FIXTURE terminal failure');
+      return <real.default {...props} />;
     },
   };
 });
@@ -102,6 +115,7 @@ interface Options {
   preview?: boolean;
   ledger?: CrashLedger;
   strict?: boolean;
+  attention?: readonly AttentionItem[];
 }
 
 function renderHost(options: Options = {}, rig: WorkspaceRig = workspaceRig()): Rendered {
@@ -124,10 +138,13 @@ function renderHost(options: Options = {}, rig: WorkspaceRig = workspaceRig()): 
       />
     );
   }
+  const attention = { ...EMPTY_ATTENTION, items: options.attention ?? EMPTY_ATTENTION.items };
   const tree = (
-    <rig.Session>
-      <Host />
-    </rig.Session>
+    <AttentionContext value={attention}>
+      <rig.Session>
+        <Host />
+      </rig.Session>
+    </AttentionContext>
   );
   const view = renderWithIntl(options.strict === true ? <StrictMode>{tree}</StrictMode> : tree, {
     api: rig.api,
@@ -186,6 +203,7 @@ function media(matching: readonly string[]): void {
 beforeEach(() => {
   crash.when = () => false;
   crash.list = false;
+  crash.terminal = false;
   stubTerminalGates();
 });
 
@@ -598,5 +616,79 @@ describe('LH-18 a project list that cannot be used', () => {
       expect(newSession()).not.toBeNull();
     });
     expect(openSockets(rig)).toHaveLength(1);
+  });
+});
+
+/** One session that waits for a permission: what makes the strip draw. */
+const WAITING: AttentionItem = {
+  key: `s:${sessionId(2)}`,
+  sessionId: sessionId(2),
+  terminal: 'fixture-term-2',
+  folderKey: 'fixture-app-1',
+  cls: { posture: 'needs_you', reason: 'permission', family: 'S-6' },
+  since: iso(-60),
+  label: 'fixture-term-2',
+  labelSource: 'custom_title',
+  level: 'needs_you',
+  unseen: true,
+};
+
+describe('LH-18 a terminal whose crash card stands where its header was', () => {
+  const retry = () => screen.getByRole('button', { name: scopedMsg(messages, 'crash.retry') });
+  const crashed = () => screen.findByText(scopedMsg(messages, 'crash.title'));
+  const strip = () => {
+    const frame = chrome();
+    const name = msg('workspace.attention.heading', { count: 1 });
+    return frame === null ? null : within(frame).queryByRole('region', { name });
+  };
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    crash.terminal = true;
+  });
+
+  it.each([
+    ['900 to 1023 px', [MQ_LIST_OVERLAY]],
+    ['below 900 px', [MQ_LIST_OVERLAY, MQ_SHEET]],
+  ] as const)('draws the strip and the New session control, and keeps the drawer: %s', async (_name, queries) => {
+    const rig = workspaceRig();
+    media(queries);
+    const ledger = createCrashLedger();
+    const user = userEvent.setup();
+    const { view } = renderHost({ ledger, attention: [WAITING] }, rig);
+    expect(await crashed()).toBeInTheDocument();
+    await waitFor(() => {
+      expect(newSession()).not.toBeNull();
+    });
+    expect(strip()).not.toBeNull();
+    // a drawer turned into a column or a tab would mount the terminal anew, which would crash again
+    const sidebar = view.container.querySelector('.workspace-sidebar');
+    expect(sidebar).toHaveAttribute('data-overlay', 'true');
+    expect(sidebar).toHaveAttribute('hidden');
+    expect(ledger.count('terminal')).toBe(1);
+    crash.terminal = false;
+    await user.click(retry());
+    expect(await screen.findByRole('button', { name: msg('workspace.pane.toggleList') })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(newSession()).toBeNull();
+    });
+    expect(strip()).toBeNull();
+  });
+
+  it('brings the folded column back while the header that unfolds it is gone', async () => {
+    const user = userEvent.setup();
+    const { view } = renderHost({}, foldedRig());
+    expect(await crashed()).toBeInTheDocument();
+    await drawnList();
+    await waitFor(() => {
+      expect(foldedList(view)).toBeNull();
+    });
+    // the column has its own strip and New session
+    expect(newSession()).toBeNull();
+    crash.terminal = false;
+    await user.click(retry());
+    await waitFor(() => {
+      expect(foldedList(view)).not.toBeNull();
+    });
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
   });
 });

@@ -350,8 +350,13 @@ export function LayoutHost({
   const visible = [...shownPanels(tree, picks), ...(beside === undefined ? [] : [beside])];
   const verdicts = visibilityOf(visible, factsOf, ledger.isOff);
   const owner = visible.find((id) => verdicts.get(id) === 'mounted' && followsSelection(id));
+  const [facts] = useState(createRenderFacts);
+  useSyncExternalStore(facts.subscribe, facts.version);
+  // A crash card stands in place of the whole panel, the header and its list button included. The drawer stays a drawer:
+  // made a column or a tab it would mount the terminal anew.
+  const header = owner !== undefined && facts.get(owner)?.crashed !== true;
   // the list can be used while it is mounted; the drawer only while there is a terminal header to open it
-  const listShown = listId !== undefined && verdicts.get(listId) === 'mounted' && (!drawer || owner !== undefined);
+  const listShown = listId !== undefined && verdicts.get(listId) === 'mounted' && (!drawer || header);
 
   // ---- the session, as this layout can use it ------------------------------------------------------------------------------
   const columnPresent = session.pane.list !== null;
@@ -359,7 +364,7 @@ export function LayoutHost({
   const noColumn = session.pane.state.kind === 'locked' || session.pane.state.kind === 'unavailable';
   // The button to open or fold the list stands in the header of the terminal that owns the page. A list that is neither a
   // drawer nor a column beside that terminal has no such button, so it is never folded away.
-  const column = !overlay && owner !== undefined && !plain && listId !== undefined && hasSlot(tree, listId);
+  const column = !overlay && header && !plain && listId !== undefined && hasSlot(tree, listId);
   const hasList = listShown && (drawer || column);
   const { attached, headingRef, placeholderRef } = useHeadingHandover(session.pane.headingRef);
   const provided = {
@@ -399,8 +404,6 @@ export function LayoutHost({
     if (split !== undefined && own !== undefined) ops.resize(split, own, meta);
   };
 
-  const [facts] = useState(createRenderFacts);
-  useSyncExternalStore(facts.subscribe, facts.version);
   const renderOf = (id: string): InstanceRender | undefined => {
     // behind a tab
     if (!visible.includes(id)) return undefined;
