@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { PanelCatalogue } from './catalogue.ts';
 import { FINDING_CODE_NAMES } from './findings.ts';
 import { ClientIdSchema, LayoutHashSchema, PanelInstanceIdSchema, PanelTypeIdSchema, matchHash } from './ids.ts';
-import { MAX_PANELS, REPORT_MAX_CLIENTS, REPORT_TTL_MS } from './limits.ts';
+import { MAX_PANELS, NARROW_MAX_WIDTH_PX, REPORT_MAX_CLIENTS, REPORT_TTL_MS } from './limits.ts';
 
 export const PANEL_REPORT_STATUSES = ['loading', 'mounted', 'error', 'unavailable', 'suspended', 'inert'] as const;
 export type PanelReportStatus = (typeof PANEL_REPORT_STATUSES)[number];
@@ -61,10 +61,11 @@ export type ReportVerdict = 'ok' | 'degraded' | 'mismatch' | 'no_client';
 
 /**
  * The panels of one report that are behind a tab, so not mounted by design (ADR 0125): suspended without an error, in a tab
- * group of which the page drew another panel. Which tab that is, is the person's choice and not the document's.
+ * group of which the page drew another panel. Which tab that is, is the person's choice and not the document's. A narrow
+ * window shows the whole layout as one tab group, whatever the groups of the document say.
  */
 export function behindTab(
-  panels: readonly PanelReport[],
+  { panels, viewport }: Pick<RenderReport, 'panels' | 'viewport'>,
   tabGroups: readonly (readonly string[])[],
 ): ReadonlySet<string> {
   const waiting = new Set<string>();
@@ -73,7 +74,8 @@ export function behindTab(
     if (status !== 'suspended') drawn.add(id);
     else if (error === undefined) waiting.add(id);
   }
-  const groups = tabGroups.filter((group) => group.some((id) => drawn.has(id)));
+  const shown = viewport[0] <= NARROW_MAX_WIDTH_PX ? [panels.map((panel) => panel.id)] : tabGroups;
+  const groups = shown.filter((group) => group.some((id) => drawn.has(id)));
   return new Set(groups.flatMap((group) => group.filter((id) => waiting.has(id))));
 }
 
@@ -107,7 +109,7 @@ export function evaluateReport(summary: ReportSummary, options: EvaluateReportOp
   );
   if (unattached) return 'mismatch';
   const whole = counted.every((client) => {
-    const behind = behindTab(client.panels, options.tabGroups ?? []);
+    const behind = behindTab(client, options.tabGroups ?? []);
     return client.ok && client.panels.every((panel) => panel.status === 'mounted' || behind.has(panel.id));
   });
   return whole ? 'ok' : 'degraded';

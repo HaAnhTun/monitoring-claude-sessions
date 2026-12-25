@@ -73,7 +73,7 @@ One fix round was used, of at most three.
 
 | Id | Friction | What was done |
 |---|---|---|
-| F1 | `layout verify` counted a panel behind a tab as not mounted. The host mounts only the active item of a tab group, so every layout with a tab group, the shipped `four-agents` included, ended `degraded` with exit 1, and the guide says never to say "done" without `ok`. | Fixed: a panel that is suspended without an error, in a tab group of which the page drew another panel, is expected (ADR 0122). A group with nothing drawn, a crashed panel and `inert` still count. |
+| F1 | `layout verify` counted a panel behind a tab as not mounted. The host mounts only the active item of a tab group, so every layout with a tab group, the shipped `four-agents` included, ended `degraded` with exit 1, and the guide says never to say "done" without `ok`. | Fixed: a panel that is suspended without an error, in a tab group of which the page drew another panel, is expected (ADR 0122); below 900 px all panels of the page are one group. A group with nothing drawn, a crashed panel and `inert` still count. |
 | F2 | The guide listed `add id? beside? side? into?` and did not say that `add` and `move` need a place. | Fixed: the guide says so. |
 | F3 | `min_width_overflow` was not in the finding table of the guide, and its action named only a tab group. | Fixed: the guide prints it, with `side` `top` or `bottom` and `into`. |
 | F4 | `config_invalid` for a number out of range did not give the bound. | Fixed: the hint carries `limit`, as the data panels already do. |

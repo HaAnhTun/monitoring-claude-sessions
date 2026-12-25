@@ -1,11 +1,16 @@
 // LH-13: the one narrow rule. Below 900 px the whole layout is one tab group in document order; above it nothing changes.
-import { DEFAULT_LAYOUT, type LayoutNode } from '@mcs/shared/layout';
+import { DEFAULT_LAYOUT, NARROW_MAX_WIDTH_PX, type LayoutNode } from '@mcs/shared/layout';
 import { describe, expect, it } from 'vitest';
 
 import { MIXED, NESTED } from './__fixtures__/layouts.ts';
+import { NARROW_QUERY } from './constants.ts';
 import { flattenForNarrow } from './flatten.ts';
 
 describe('flattenForNarrow', () => {
+  it('starts at the width at which the verdict of verify takes the one group', () => {
+    expect(NARROW_QUERY).toBe(`(max-width: ${String(NARROW_MAX_WIDTH_PX)}px)`);
+  });
+
   it('changes nothing in a wide window', () => {
     for (const doc of [DEFAULT_LAYOUT, MIXED, NESTED]) expect(flattenForNarrow(doc.root, false)).toBe(doc.root);
   });

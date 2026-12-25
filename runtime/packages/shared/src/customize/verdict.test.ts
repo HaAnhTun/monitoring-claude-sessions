@@ -109,6 +109,16 @@ describe('verdictOf', () => {
     expect(verdictOf(input)).toMatchObject({ verdict: 'degraded', problems: [{ code: 'panel_not_mounted' }] });
   });
 
+  it('AUD-26 names no problem for the panels a narrow window does not draw', () => {
+    const panels = [terminal({ status: 'suspended', attached: 0 }), tokens()];
+    expect(judge([client(), client({ clientId: 'c-9999ffff', viewport: [800, 600], panels })])).toMatchObject({
+      verdict: 'ok',
+      problems: [],
+      settled: true,
+    });
+    expect(codes([client({ panels })])).toEqual([['panel_not_mounted', 'terminal']]);
+  });
+
   it('judges against an expected hash or a prefix of it', () => {
     expect(judge([client({ layoutHash: OTHER })], OTHER.slice(0, 19)).verdict).toBe('ok');
     expect(judge([client()], OTHER).verdict).toBe('mismatch');

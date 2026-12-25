@@ -19,7 +19,8 @@ so neither belongs in a file. A layout that no browser can render must not stay 
 4. **Verdict** (`evaluateReport`): only visible clients with a fresh report count, and none gives `no_client`. `mismatch`: one shows another layout, or a mounted session-class panel
    has not exactly one socket. `degraded`: a page fell back, or a panel is not mounted. A panel behind a tab is not mounted by design
    (0125) and does not count (CAW-134): `suspended` without an error, in a tab group of the judged layout of which that client drew another
-   panel. Which tab the person looks at is not in the document, so any item of the group may be the drawn one. Else `ok`.
+   panel. Which tab the person looks at is not in the document, so any item of the group may be the drawn one. A client whose viewport is narrower than 900 px shows the whole layout
+   as one tab group (0125), so for that client all its reported panels are one group. Else `ok`.
 5. **Guarded rollback** (invariant I8). A report with `ok: false` for the applied hash rolls the layout back only when the same client id sent, within the last 2 minutes, a report
    with `ok: true` for that hash from a visible tab. At most one rollback per 60 seconds. The store commits the newest earlier revision that did not fail and is still valid, else
    the built-in, as a revision of kind `rollback` by `system`, with `rollbackOf`, and audits it.

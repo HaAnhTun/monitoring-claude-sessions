@@ -90,7 +90,7 @@ function problemsOf(
   const root: VerifyProblem[] = client.ok
     ? []
     : [{ code: 'root_failed', panel: null, message: `client ${client.clientId} could not render the layout` }];
-  const behind = behindTab(client.panels, tabGroups);
+  const behind = behindTab(client, tabGroups);
   const drawn = client.panels.filter((panel) => !behind.has(panel.id));
   return [...root, ...drawn.flatMap((panel) => panelProblem(panel, client.clientId, catalogue) ?? [])];
 }
