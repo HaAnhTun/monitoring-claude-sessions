@@ -55,7 +55,8 @@ function textOf(data: LayoutStatusData): string[] {
     `layout ${active.id}${active.builtin ? ' (built-in)' : ''}  ${shortHash(active.hash)}  applied by ${active.by}${active.appliedAt === null ? '' : ` at ${active.appliedAt}`}`,
     `customization: ${data.enabled ? 'on' : 'off (the person turns it on in the app)'}`,
     `last load: ${lastLoad.ok ? 'ok' : `degraded (${lastLoad.code ?? 'unknown'})`}${data.fallback ? '; an earlier layout is served' : ''}`,
-    `edited on disk: ${data.driftOnDisk ? 'yes, waiting to be applied' : 'no'}`,
+    // the file differs, which says nothing about a proposal: only the next line speaks of those
+    `edited on disk: ${data.driftOnDisk ? `yes, differs from what is applied (see layout validate ${active.id})` : 'no'}`,
     `waiting for the person: ${data.pending.length === 0 ? 'nothing' : data.pending.join(', ')}`,
     `slots: ${slots === '' ? 'none' : slots}`,
     `app: ${instance.running ? `running at ${instance.url ?? ''}, ${viewers}` : 'not running'}`,

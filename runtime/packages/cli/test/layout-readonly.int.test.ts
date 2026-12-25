@@ -135,6 +135,9 @@ describe('the reading verbs with the app stopped', () => {
       driftOnDisk: true,
       pending: [],
     });
+    const said = await caw(sb, ['layout', 'status']);
+    expect(said.stdout).toContain('differs from what is applied (see layout validate default)');
+    expect(said.stdout).toContain('waiting for the person: nothing');
 
     expect(readFileSync(join(sb.customize, 'active.json')).equals(active)).toBe(true);
     expect(snapshotTree(sb.root)).toBe(before);

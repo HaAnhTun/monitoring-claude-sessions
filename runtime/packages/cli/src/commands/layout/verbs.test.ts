@@ -286,6 +286,16 @@ describe('layout status', () => {
     expect(textOf(result)).toContain('2 viewing');
   });
 
+  it('says that the file differs, and promises no Apply, when nothing waits', async () => {
+    // drift with no proposal: a file that cannot be parsed, or an edit the person rejected and did not restore
+    const fresh = freshState();
+    const state = freshState({ applied: { ...fresh.applied, id: 'work' }, driftOnDisk: true, pending: [] });
+    const command = makeStatusCommand(fakeLayoutOps({ state }));
+    const result = await command.run(contextOf());
+    expect(result.text).toContain('edited on disk: yes, differs from what is applied (see layout validate work)');
+    expect(result.text).toContain('waiting for the person: nothing');
+  });
+
   it('has no viewer and no bound slot while the app is stopped, and says a degraded load', async () => {
     const command = makeStatusCommand(fakeLayoutOps({ state: freshState({ load: { ok: false, code: 'tampered' } }) }));
     const result = await command.run(contextOf());
