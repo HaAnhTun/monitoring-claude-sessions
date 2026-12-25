@@ -594,6 +594,8 @@ describe('LAY-L2e the customization store in the user services', () => {
   }
 
   it('knows every panel type of the generated catalogue, and no other', async () => {
+    // a data panel has no default config (ADR 0131): its config is its whole spec
+    const data = { source: 'agents', view: { kind: 'list', primary: { field: 'label', render: 'text' } } };
     const env = await makeEnv();
     const services = build(env);
     await startAll(services);
@@ -603,7 +605,15 @@ describe('LAY-L2e the customization store in the user services', () => {
     for (const [index, use] of others.entries()) {
       await store.applyOps({
         baseHash: store.snapshot().hash,
-        ops: [{ op: 'add', use, id: `panel-${String(index)}`, into: 'terminal' }],
+        ops: [
+          {
+            op: 'add',
+            use,
+            id: `panel-${String(index)}`,
+            into: 'terminal',
+            ...(use === 'caw.data' ? { config: data } : {}),
+          },
+        ],
       });
     }
     const panels = Object.values(store.response().body.document.panels).map((panel) => panel.use);

@@ -17,6 +17,7 @@ import {
   LIFECYCLE_STATES,
   PANEL_CATEGORIES,
   localize,
+  sampleDataConfig,
   type PanelDefinition,
   type PanelField,
   type RegistryPanel,
@@ -118,7 +119,8 @@ function slotConfig(definition: PanelDefinition, slot: string): Record<string, J
 }
 
 function addOp(panel: RegistryPanel): Record<string, JsonValue> {
-  const config = slotConfig(panel.definition, 'a');
+  // the config of a data panel is its whole spec, so an add without one is refused
+  const config = panel.definition.configKind === 'data' ? sampleDataConfig() : slotConfig(panel.definition, 'a');
   return {
     op: 'add',
     use: panel.type,
@@ -129,7 +131,11 @@ function addOp(panel: RegistryPanel): Record<string, JsonValue> {
   };
 }
 
+/** A key of a data panel that every config takes. */
+const DATA_SET_CONFIG = { refreshSeconds: 30 };
+
 function setOp(panel: RegistryPanel): Record<string, JsonValue> {
+  if (panel.definition.configKind === 'data') return { op: 'set', panel: '<instance id>', config: DATA_SET_CONFIG };
   const field = panel.definition.fields.find((candidate) => candidate.showWhen === undefined);
   // a session panel moves from one slot to another, so the op changes the one that `add` made
   const config =

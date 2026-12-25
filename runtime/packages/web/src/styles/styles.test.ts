@@ -41,6 +41,7 @@ const EXPECTED_LAYER: Record<string, (typeof LAYERS)[number]> = {
   'workspace.css': 'pages',
   'control.css': 'pages',
   'layout-host.css': 'pages',
+  'data-views.css': 'pages',
 };
 
 /** Marked blocks that index.css keeps for the work packages that add a page stylesheet. */
@@ -222,6 +223,7 @@ const OWNERS: [RegExp, string][] = [
   [/^\.workspace(?![a-z0-9])(?!-panels)/, 'workspace.css'],
   // `lhost`, not `lh`: `--lh-*` already names the line heights
   [/^\.lhost(?![a-z0-9])/, 'layout-host.css'],
+  [/^\.dp(?![a-z0-9])/, 'data-views.css'],
 ];
 
 /**

@@ -48,6 +48,7 @@ describe('the panel list', () => {
       'caw.tokens.usage',
       'caw.tasks',
       'caw.health',
+      'caw.data',
     ]);
     const text = renderPanelList(entries);
     expect(utf8ByteLength(text)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.panelList);

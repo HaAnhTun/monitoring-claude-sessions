@@ -1,7 +1,11 @@
 // The one place where the customization code reads the panel registry (ADR 0124, 0128): the generated `BUILTIN_PANELS` and
 // the functions over a definition.
+import { z } from 'zod';
+
 import { BUILTIN_PANELS } from '../layout/builtin-panels.generated.ts';
 import type { PanelUnavailableReason } from '../layout/catalogue.ts';
+import { EXAMPLE_DATA_PANELS } from '../layout/data/examples.ts';
+import { JsonValueSchema, type JsonValue } from '../layout/json.ts';
 import {
   catalogueFromDefinitions,
   panelTypeId,
@@ -16,6 +20,12 @@ export type { PanelUnavailableReason } from '../layout/catalogue.ts';
 export { LIFECYCLE_STATES } from '../api/entities.ts';
 export { ProjectIdSchema } from '../api/ids.ts';
 export { localize, type LocalText } from '../layout/local-text.ts';
+
+/** A config of a data panel that works as it is (ADR 0131): the type has no default one. */
+export function sampleDataConfig(): Record<string, JsonValue> {
+  const config: unknown = EXAMPLE_DATA_PANELS[0]?.config;
+  return z.record(z.string(), JsonValueSchema).parse(config);
+}
 
 export interface RegistryPanel {
   /** The type id, such as `caw.tokens.usage`. */

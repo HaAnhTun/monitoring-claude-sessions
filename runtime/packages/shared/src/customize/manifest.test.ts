@@ -35,7 +35,7 @@ describe('the manifest', () => {
     expect(manifest).toMatchObject({
       contract: { customize: 1, layout: 'caw.layout/1', runtime: '4.0.0' },
       health: 'ok',
-      counts: { panels: { available: 8, unavailable: 0 }, sources: 0 },
+      counts: { panels: { available: 9, unavailable: 0 }, sources: 0 },
       limits: { panels: 24, depth: 6, visibleTerminals: 2, layoutBytes: 262_144 },
     });
     expect(manifest.notAvailable.map((entry) => entry.id)).toEqual(['panel.git', 'mods.code', 'theme']);
@@ -48,7 +48,7 @@ describe('the manifest', () => {
     const rows = manifest.notAvailable.filter((entry) => entry.id.startsWith('caw.'));
     expect(rows.map((entry) => entry.id)).toEqual(['caw.projects', 'caw.terminal']);
     expect(rows.map((entry) => entry.why)).toEqual(Array(2).fill('not available in a task monitor'));
-    expect(manifest.counts.panels).toEqual({ available: 6, unavailable: 2 });
+    expect(manifest.counts.panels).toEqual({ available: 7, unavailable: 2 });
   });
 
   it.each([

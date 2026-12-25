@@ -2,7 +2,7 @@
 CAW customization guide
 
 WHAT YOU CAN DO (nothing needs a restart)
- Arrange the panels of a layout, change a panel's settings, make a new layout from the 8 panel types of the
+ Arrange the panels of a layout, change a panel's settings, make a new layout from the 9 panel types of the
  catalogue. The header, the sidebar and the settings of the app are fixed.
 WHAT YOU CANNOT DO
  Apply, undo, reset or switch a layout: only the person does that, in the browser. Start, stop or type into a

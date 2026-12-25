@@ -1,0 +1,93 @@
+/* The views of a data panel (ADR 0131): what the table, the list and the figures add to the design system. Tokens only. The
+   table is `.data-table` of lists.css and a state is the badge of the system, so forced colours need no rule here. */
+
+.dp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.dp-note,
+.dp-empty {
+  margin: 0;
+}
+.dp-note {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+}
+.dp bdi {
+  overflow-wrap: anywhere;
+}
+.dp-scroll {
+  max-width: 100%;
+  overflow: auto;
+}
+.dp-scroll:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.dp-link {
+  min-height: var(--ctl-h-inline);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.dp-list,
+.dp-cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dp-list__row,
+.dp-card {
+  padding: var(--sp-2) 0;
+  border-bottom: var(--border-w) solid var(--border);
+}
+.dp-list__line,
+.dp-card__field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.dp-card__fields {
+  margin: 0;
+}
+.dp-card__field dt {
+  color: var(--text-muted);
+}
+.dp-card__field dd {
+  min-width: 0;
+  margin: 0;
+}
+.dp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+}
+.dp-stat {
+  min-width: 0;
+  padding: var(--sp-3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius);
+}
+.dp-stat dt {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+}
+.dp-stat dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-xl);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lh-xl);
+}
