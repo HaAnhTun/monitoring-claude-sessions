@@ -4,10 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A local monitor of Claude Code sessions with a terminal for them (the Claude Agent Workspace program, CAW; ADR 0079). The monitoring part is read-only: it reads transcripts in
-place, keeps a small metadata database per task and serves a loopback dashboard (`127.0.0.1`). The terminal part is active: it starts, writes to and kills the `claude`
-processes the application itself started, behind an access code. It ships as a Claude Code skill (`skills/monitoring-claude-sessions/`) and a plain CLI (`mcs`). Node only,
-Node >= 22.22, no Python, no C#, no native addon except the terminal one (`@lydell/node-pty`, ADR 0080). Read `README.md` for the feature list and `docs/architecture.md` for the model.
+Claude Agent Workspace (CAW) is a local web app for Claude Code (ADR 0079): real `claude` terminals in the browser and a monitor of every session. The monitoring part is
+read-only: it reads transcripts in place, keeps a small metadata database per workspace and serves a loopback dashboard (`127.0.0.1`). The terminal part is active: it starts,
+writes to and kills the `claude` processes the application itself started, behind an access code; the terminals are Windows only. The command is `caw` (`mcs`, its old name,
+stays an alias through 5.x). The Claude Code skill (`skills/claude-agent-workspace/`) is an optional integration. Node only, Node >= 22.22, no Python, no C#, and one native
+addon, the terminal one (`@lydell/node-pty`, ADR 0080): its files ship inside the bundle and the module stays external to it. Read `README.md` for the feature list and
+`docs/architecture.md` for the model.
 
 ## Commands
 
@@ -19,14 +21,15 @@ npm run build                 # tsc -b, the Vite web build, the build stamp (nee
 npm run lint                  # eslint, --max-warnings 0
 npm run typecheck
 npm run format:check          # prettier; `npm run format` writes
-npm test                      # unit + web + integration + isolation + resilience
+npm test                      # unit + web + integration + isolation + resilience + security
 npm run test:unit             # unit + web only, from the TypeScript sources, no build needed
-npm run test:tooling          # repository rules: plugin layout, launcher, install script, bundle, local CI, env vars
+npm run test:tooling          # repository rules: plugin layout, launcher, install script, bundle, env vars; NOT part of `npm run ci`
+npm run test:pty              # real terminals (Windows only; part of `npm run ci`)
 npm run ci                    # every gate in a fixed order with a result table (--bundle, --full add more)
 npm run docker:posix          # the gates in Linux containers (needs Docker)
 ```
 
-Single test (Vitest projects are `unit`, `web`, `integration`, `isolation`, `resilience`, `slow`, `tooling`):
+Single test (Vitest projects are `unit`, `web`, `integration`, `isolation`, `resilience`, `security`, `pty`, `slow`, `tooling`):
 
 ```bash
 npx vitest run --project unit packages/engine/src/lifecycle/some.test.ts
@@ -34,25 +37,30 @@ npx vitest run --project integration packages/server/test/some.int.test.ts   # r
 npx vitest run --project tooling tests/tooling/bundle.test.ts -t "bundles no native addon outside the pinned terminal files"
 ```
 
-- Run the monitor from a checkout: `node skills/monitoring-claude-sessions/scripts/mcs.mjs <command> --repo <dir>` runs the committed bundle; `MCS_LAUNCHER_MODE=dev` runs the checkout build (`runtime/packages/cli/dist/main.js`). `npm run dev` runs the server and the Vite dev server.
+- Run from a checkout: `node skills/claude-agent-workspace/scripts/caw.mjs <command>` runs the committed bundle (`scripts/mcs.mjs` is an alias of it); `CAW_LAUNCHER_MODE=dev` runs the checkout build (`runtime/packages/cli/dist/main.js`). `start.bat` and `stop.bat` at the root run `start` and `stop`. `npm run dev` runs the server and the Vite dev server.
 - On a busy machine the default of about 11 forked Vitest workers makes the process-spawning tests time out. Set `VITEST_MAX_WORKERS=3` when running `npm run ci` or the integration/isolation projects.
 - Tests use temp folders and synthetic Claude homes from `packages/testkit`, never the real `~/.claude`. Test ports stay in 18000-18999. No `sleep` in tests (a lint rule).
 
 ## Things that must change together
 
-- **The committed bundle.** Users run `skills/monitoring-claude-sessions/bundle/`, not the sources. A change to runtime code ships a rebuilt bundle in the same commit (`npm run bundle`; `npm run bundle:check` fails when it differs from a fresh build). Never edit the bundle by hand. The bundle also carries the files of the terminal addon in `native/<target>/` (ADR 0082): `npm run bundle` stages them against `runtime/scripts/native-pins.json` and needs the network or `MCS_NATIVE_TARBALLS` (a folder of `npm pack` tarballs); builds that must not touch the network pass `--no-native` or `--native-targets <host>`.
+- **The committed bundle.** Users run `skills/claude-agent-workspace/bundle/`, not the sources. A change to runtime code ships a rebuilt bundle in the same commit (`npm run bundle`; `npm run bundle:check` fails when it differs from a fresh build). Never edit the bundle by hand. The bundle also carries the files of the terminal addon in `native/<target>/` (ADR 0082): `npm run bundle` stages them against `runtime/scripts/native-pins.json` and needs the network or `MCS_NATIVE_TARBALLS` (a folder of `npm pack` tarballs); builds that must not touch the network pass `--no-native` or `--native-targets <host>`.
 - **Generated contracts.** `schemas/**` and `docs/api/reference.md` come from the zod contracts in `packages/shared`: run `npm run schemas` after a contract change (`schemas:check` verifies).
 - **A new dependency needs an ADR** (`docs/decisions/0041`): exact pins, one shared version, and every import declared in the importing package (`npm run check:deps`). The terminal added `@lydell/node-pty` (engine, the one native addon, ADR 0080) and `ws` (server, terminal code only, ADR 0081).
 - **Config keys, API routes, commands, state rules:** the "Where to change what" table in `docs/architecture.md` lists the files; a command taught by `SKILL.md` also goes into `CLI_COMMANDS` of `tests/tooling/plugin-layout.test.ts`.
 - **Lifecycle rules and the attention table:** every `ruleId` of `engine/src/lifecycle/derive-session.ts` has a row in
   `ATTENTION_RULES` of `shared/src/attention.ts`; `engine/src/lifecycle/attention-rules.test.ts` fails when the two differ
   (ADR 0107). The web UI and the CLI read that one table.
+- **Environment variables:** a runtime variable is named `CAW_<NAME>` and registered in `DOCUMENTED_ENV_VARS` of `shared/src/env.ts`; a renamed one keeps its `MCS_*` name as a fallback (read through `shared/src/protocol/env-names.ts`), and whoever builds a child environment sets both (`setEnvBoth`). Then `npm run docs:gen` (`docs:check` verifies).
+- **The name of the command:** a hint, fix line or usage text spells it through `CLI_NAME` of `@mcs/shared`, never as a literal; the product name is `PRODUCT_NAME`.
+- **Frozen identifiers (ADR 0105): never renamed by a sweep.** Old and new versions exchange them or they sit in a user's file: `--mcs-hook`, `--mcs-instance=`, the control address and mutex names `mcs-…`, the headers `x-mcs-instance`, `X-MCS-Request` and `X-MCS-Runtime`, `mcs.cli/1` and the other format ids, the schema `$id` host, `mcs.ui.v3`, the bundle file names, the per-user folder `mcs`, `.mcs-installed.json` and the `@mcs/*` package scope.
 - Decisions are recorded as ADRs in `docs/decisions/`; design notes are in `docs/design/` (partly historical).
 
 ## Architecture (the parts that need several files to see)
 
 - **Package layering is enforced by ESLint** (`runtime/eslint.config.js`): `shared` is isomorphic (zod only, no Node built-ins); `engine` is the Node domain (no HTTP, UI or CLI); `server` sits on `engine` + `shared` and never touches the SQLite driver or child processes; `cli` writes output only through `io/terminal.ts`; `web` is browser-only, talks to the server over HTTP and imports only `shared`. Boundary rules of the terminal (ADR 0082): only `import type` of `@lydell/node-pty` (the engine loads it by path); `ws` only in `server/src/terminal/**`; the `WebSocket` global only in `web/src/terminal/ws-client.ts`, `EventSource` only in `stream/stream-client.ts` and `terminal/events-client.ts`, `@xterm/*` only in `terminal/xterm-loader.ts`. Change the rule and `docs/design/05-tooling-testing-security.md` together.
-- **One process per task** (a task workspace is `<monitored repo>/.claude/monitor/tasks/<slug>/`, not in this repo). The launcher imports `bundle/mcs-cli.mjs`; `start` spawns a detached `mcs-server.mjs` with its own SQLite file (`data/monitor.db`, built-in `node:sqlite` behind the single seam `engine/src/db/driver.ts`), a control channel (named pipe or Unix socket) and a `state.json`. `stop` verifies the process identity before killing; `status` compares the code stamp with the files on disk (`outdated`, fixed by `restart`).
+- **One process per workspace.** A task workspace is `<monitored repo>/.claude/monitor/tasks/<slug>/` (not in this repo). The app is one more workspace per user, of kind `user`, in `<CAW_HOME>/instances/user/` (first port 7690, ADR 0091); it reads every project folder and is the only one that can start terminals. The launcher imports `bundle/mcs-cli.mjs`; `start` spawns a detached `mcs-server.mjs` with its own SQLite file (`data/monitor.db`, built-in `node:sqlite` behind the single seam `engine/src/db/driver.ts`), a control channel (named pipe or Unix socket) and a `state.json`. `stop` verifies the process identity before killing and, for the app, refuses while terminals are live unless `--force`; `status` compares the code stamp with the files on disk (`outdated`, fixed by `restart`).
+- **Terminal subsystem** (user instance, Windows): `web/src/terminal` (xterm.js) talks over the WebSocket `caw.terminal.v1` to `server/src/terminal` (gateway, output batching), which drives `engine/src/terminal` (manager, session, the `PtyBackend` seam, the in-memory replay buffer, the child environment, the orphan registry `<CAW_HOME>/terminals/`; ADR 0083). The server never spawns a process itself. Every route declares who may call it (`open`, `reader`, `ticket`, `session` in `shared/src/api/routes.ts`); the access code is minted over the control channel and exchanged for a cookie (ADR 0084, 0085, 0094). Real-terminal tests are `npm run test:pty`; other tests use the fake backend.
+- **The app of the person at this machine may be running.** Tests and agents never stop, restart or signal it and never use port 7690: they set a temp `CAW_HOME` and use ports 18000-18999.
 - **Data flow:** transcripts (`<claude home>/projects/**.jsonl`, subagents, workflows, plus job and registry files) are tailed incrementally into one ingest writer transaction (events, tool calls, token usage deduplicated by `message.id`, file links, cursor) → lifecycle facts → one query layer → HTTP `/api/v3/*` plus an SSE stream → the React UI. Hooks are an opt-in second source.
 - **The database holds metadata only.** Transcript text is read from the file on request and never copied into the database.
 - **State model:** execution state (running, working, waiting_*, turn_ended, completed, failed, stale, unknown) is derived from facts with evidence, basis and confidence; a transcript alone never proves completion (`turn_ended`). Execution state, monitor health and data freshness are three separate things.

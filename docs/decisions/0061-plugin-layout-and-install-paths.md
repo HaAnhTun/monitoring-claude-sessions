@@ -1,6 +1,6 @@
 # 0061 Plugin and marketplace layout, self-contained skill folder, and the two install paths
 
-Status: Accepted (V4, 2026-10-18). Owner: platform area (A). Amends 0049 (only the place of `SKILL.md`: it moves from the
+Status: Accepted (V4, 2026-10-18); amended by 0105 and 0106 (CAW). Owner: platform area (A). Amends 0049 (only the place of `SKILL.md`: it moves from the
 repository root into the skill folder). Supersedes the "repo-root `SKILL.md`" placement of `docs/design/01-instances-config-ops.md`
 Appendix A. Related: 0062 (what the skill folder contains), 0063 (the bundle).
 

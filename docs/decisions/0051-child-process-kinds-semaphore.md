@@ -1,6 +1,6 @@
 # ADR 0051: Child processes: one helper with kinds, executable resolution, a 2-slot semaphore and spawn statistics
 
-Status: Proposed (Phase 1, 2026-10-11; amended after the critic review, issue I-06, and revision 3: registry C11-C13). Design reference:
+Status: Proposed (Phase 1, 2026-10-11; amended after the critic review, issue I-06, and revision 3: registry C11-C13); amended by 0083 (CAW). Design reference:
 `docs/design/06-panels-parity-platform.md` sections 3.6 and 4.2. Builds on design 05 S-PROC, which stays the owner of the security
 rules. The `ChildSpec`/`ChildResult` signature below is the only `execFileText`; design 01 4.2 imports it.
 

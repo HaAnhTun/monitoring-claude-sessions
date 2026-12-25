@@ -1,6 +1,6 @@
 # 0064 `node:sqlite` replaces better-sqlite3 behind the single driver seam
 
-Status: Accepted (V4, 2026-10-18). Owner: platform area (A). Amends 0041 ("native code is limited to better-sqlite3 prebuilds" becomes "no
+Status: Accepted (V4, 2026-10-18); amended by 0080 and 0082 (CAW). Owner: platform area (A). Amends 0041 ("native code is limited to better-sqlite3 prebuilds" becomes "no
 native production dependency"), 0020 and 0021 (the evidence lines name better-sqlite3 13.0.3; the schema rules are unchanged), 0007 (E11, the
 locked addon, no longer applies). Related: 0062, 0063.
 

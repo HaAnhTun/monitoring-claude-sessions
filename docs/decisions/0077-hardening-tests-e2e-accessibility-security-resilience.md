@@ -1,6 +1,6 @@
 # 0077 Hardening tests for 4.0: cross-stack and end-to-end suites, accessibility with axe-core, security, privacy and resilience suites
 
-Status: Proposed (V4, milestone M7, 2026-10-18). Owner: release area (F). Amends 0043 (Vitest projects: a `security` project is added, the `parity` project is gone, see 0066), 0039 (the pinned `axe-core` dev dependency it announced gets its version and licence note) and 0041 (new dev dependency: exact pin, reason and evidence recorded here). Relates to 0045 (local request security), 0046 (terminal-safe output), 0060 (MCP), 0072 and 0073 (language and information architecture), 0076 (release gates).
+Status: Proposed (V4, milestone M7, 2026-10-18); amended by 0103 (CAW). Owner: release area (F). Amends 0043 (Vitest projects: a `security` project is added, the `parity` project is gone, see 0066), 0039 (the pinned `axe-core` dev dependency it announced gets its version and licence note) and 0041 (new dev dependency: exact pin, reason and evidence recorded here). Relates to 0045 (local request security), 0046 (terminal-safe output), 0060 (MCP), 0072 and 0073 (language and information architecture), 0076 (release gates).
 Planned for a later 4.x release.
 
 ## Context

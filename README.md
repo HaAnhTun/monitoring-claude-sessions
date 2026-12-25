@@ -1,51 +1,27 @@
-# Session monitor for Claude Code
+# Claude Agent Workspace
 
 [Tiếng Việt](README.vi.md)
 
-A local, read-only monitor of Claude Code sessions with a web page. Claude Code writes every session (interactive sessions,
-`claude -p` runs, subagents, workflows) to a transcript file while it runs. The monitor reads those files in place, keeps a small
-metadata database per task and serves a dashboard on `127.0.0.1`: which sessions run, what they are doing, token use, and which
-have finished when external evidence (a finished daemon job, or the attempts table of a chain log) says so. The monitoring
-never starts, stops or changes a session; only the terminals of the Workspace (below) act, and only on their own sessions.
+Claude Agent Workspace (CAW) is a local web app for Claude Code on one person's machine: a real `claude` terminal for every
+session you start in it, and a read-only monitor of every Claude Code session on the machine, on a page served from
+`127.0.0.1`. The terminals are Windows only; the monitor also runs on Linux and macOS. It is the successor of the Session
+monitor ([upgrading](#upgrading-from-session-monitor)).
 
-It ships as a Claude Code skill (`monitoring-claude-sessions`), so an agent can set it up for you, and as a plain command line.
+The monitor reads the transcript files that Claude Code writes while it runs and keeps a small metadata database. It never
+starts, stops or changes a session; only the terminals act, and only on the sessions the app started itself. A Claude Code
+skill, a plugin, an MCP server and hooks are optional integrations: the app needs none of them.
 
 ## What it does
 
-- **Sessions.** Reads transcripts in place (interactive sessions, `claude -p`, subagents, workflows), groups them into sessions,
-  labels them with `session_rules` and shows the state of each one with its evidence (observed or inferred, and how sure). A quiet
-  session is never reported as finished: only external evidence completes a session.
-- **Tokens.** Deduplicated by message id, cache reads shown separately, with lower-bound and partial markers; by session, model, day
-  and tool, with a cost estimate.
-- **Web UI** (loopback, light and dark, English and Vietnamese): Overview (needs attention, running now, token figures and the
-  Git, machine and ingestion panels), Sessions (quick filters, search, sorting, columns), Session detail (transcript, errors, agents,
-  tokens and events tabs), Activity, Tasks (work item board), Analytics, Search over all transcripts, and Settings with health.
-  It follows live through a server-sent event stream and shows when its data is stale.
-- **Panels and completion evidence.** Git, machine (per OS), Docker, logs, ledger and chain log sources, and the attempts table of
-  a chain log (`chain_log` and `attempts` in the configuration) as external evidence that a run really finished.
-- **Search, analytics, alerts, export.** Transcript search, usage series, alert rules and their evaluation, and `export` to an
-  `.ndjson` file (metadata only unless asked), with retention through `cleanup`.
-- **Hooks (opt-in).** An installer for the Claude Code hook entries, per-task routing, a spool and `ingest replay`. Nothing is
-  installed unless you run `hooks install --yes`.
-- **MCP server (opt-in).** `mcs mcp` offers the same read-only data to Claude Code over stdio.
-- **Command line.** Setup and operation (`init`, `configure`, `start`, `stop`, `restart`, `status`, `verify`, `doctor`,
-  `instances`), data (`sessions list/show`, `usage`, `errors`, `events`, `wait`, `export`, `verify-completion`) and
-  maintenance (`backup`,
-  `upgrade`, `db migrate`, `db rebuild`, `db reimport`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Run `$MCS help`.
-- **Isolation.** One process, one database and one identity per task; tasks never read or write each other's data.
+### Workspace: sessions in the browser
 
-## Workspace: sessions in the browser
+There is one app per user. It lists your projects and their sessions with their state and starts `claude` in a folder you
+choose ("New session", or "Other folder..." for one that is not listed). This is the only part that acts, and it writes to
+and ends only the processes it started itself. The terminals work on Windows (x64; arm64 is built but untested).
 
-Besides the task monitors there is one app per user, the Claude Agent Workspace, with real terminals in the page: it starts
-`claude` in a folder you choose. This is the only part that acts, and it writes to and ends only the processes it started
-itself. The terminals work on Windows (x64; arm64 is built but untested).
-
-```bash
-$MCS start            # starts the app and opens the browser with a one-time access code
-$MCS open             # opens it again
-$MCS stop             # refuses while sessions are live; --force ends them
-```
-
+- **Terminals.** Closing the browser tab leaves a session running; opening the app again replays the end of its output (1 MiB
+  by default). "Stop session" asks before it ends one. A monitored session can be resumed in a terminal of the app, or opened
+  in Windows Terminal.
 - **Attention.** A "Needs you" strip, a count in the tab title, a dot on the tab icon and, if you turn it on, a system
   notification with a fixed text tell you which session is blocked, failed or done ([docs/attention.md](docs/attention.md)).
 - **Scripts.** `events` prints the changes of the sessions and `wait` blocks until one needs you, ends its turn or is proven
@@ -62,108 +38,258 @@ $MCS stop             # refuses while sessions are live; --force ends them
   wait for other sessions with `term`, inside budgets and with an audit. It does not protect a session from a
   prompt-injected agent that runs inside a terminal of the app ([docs/agent-control.md](docs/agent-control.md)).
 
+### Monitor
+
+- **Sessions.** Interactive sessions, `claude -p` runs, subagents and workflows, labelled by `session_rules`, each with its
+  state and the evidence for it (observed or inferred, and how sure). A quiet session is never reported as finished: only
+  external evidence (a finished daemon job, or a finished attempt of a chain log) completes a session.
+- **Tokens.** Deduplicated by message id, cache reads shown separately, with lower-bound and partial markers; by session,
+  model, day and tool, with a cost estimate.
+- **Pages.** Overview, Sessions, Session detail, Activity, Tasks, Analytics, Search over all transcripts and Settings with
+  health. They follow live through server-sent events and show when their data is stale.
+- **Panels, alerts and export.** Git, machine, Docker, log, ledger and chain log panels, alert rules, `export` to an
+  `.ndjson` file (metadata only unless asked) and retention through `cleanup`.
+- **Monitor tasks.** Besides the app, a repository can have its own monitor: one process, one database and one identity per
+  task, read-only, without any terminal.
+
+### Themes and languages
+
+A dark theme and a warm light theme (or the one of the system), and the page in English or Vietnamese.
+
+### Command line `caw`
+
+The command is `caw`; `mcs`, its old name, still works through every 5.x release. `caw help` lists the commands
+([below](#commands)) and `caw help <command>` their options.
+
+### Optional integrations
+
+- **Claude Code skill and plugin.** Lets an agent start, check and monitor the app and its tasks for you
+  ([SKILL.md](skills/claude-agent-workspace/SKILL.md)). The skill never creates, types into or ends a terminal session, except through `term` under a grant you created.
+- **MCP server.** `caw mcp --task <slug>` offers the data of a task to Claude Code over stdio, read-only. The tools that read
+  transcript text are off unless you pass `--include-text`, because transcript text is untrusted data.
+  `caw mcp --task <slug> --print-config` prints the registration command and changes nothing.
+- **Hooks.** Live events without waiting for the next transcript read. They change a Claude Code settings file, which affects
+  every session that uses it, so nothing installs them by default:
+
+```bash
+caw hooks install                 # dry run: shows the settings file and the entries
+caw hooks install --yes           # writes them (asks first on a terminal)
+caw hooks enable --task <slug>    # routes events to one task (never writes a settings file)
+caw hooks verify --task <slug>    # settings file, paths, handler version, route file and a synthetic probe
+caw hooks uninstall --yes
+```
+
 ## Requirements
 
 - Node.js 22.22 or newer (tested on 22, 24 and 26). Nothing else: no compiler, no Python, no `npm install`, no build.
 - Windows, macOS or Linux (glibc), x64 or arm64. Alpine (musl) is best effort. Verified results per platform:
   [docs/platform-support.md](docs/platform-support.md). There is no hosted CI: Linux is tested locally in Docker, Windows by
   hand, and macOS is not verified automatically.
+- The terminals need Windows 10 1809 or newer, and `claude` on the `PATH`. They are verified on x64; the arm64 files ship but
+  have not run on ARM64 hardware. On other systems the monitor works and the page says that the terminal is not supported on
+  this OS.
 
 ## Install
 
-### A. Claude Code plugin (recommended)
-
-In Claude Code:
-
-```text
-/plugin marketplace add <repo-url>
-/plugin install session-monitor@session-monitor
-```
-
-The plugin contains the skill only. It installs no hooks and registers no MCP server; both are opt-in (see below).
-
-### B. Clone and run the install script
+### A. From a checkout
 
 ```bash
-git clone <repo-url> session-monitor
-cd session-monitor
-node install.mjs                  # into <CLAUDE_CONFIG_DIR or ~/.claude>/skills/monitoring-claude-sessions
-node install.mjs --project <dir>  # or into <dir>/.claude/skills/monitoring-claude-sessions
+git clone <repo-url> claude-agent-workspace
+```
+
+There is no build step: the built program is committed. On Windows, run `start.bat` in the checkout. Elsewhere run
+`node skills/claude-agent-workspace/scripts/caw.mjs start`.
+
+To also install the skill into your Claude Code skills folder, run `install-skill.bat` (Windows; a plain run can also write
+`caw.cmd`, so that `caw` works in any terminal) or the installer:
+
+```bash
+cd claude-agent-workspace
+node install.mjs                  # into <CLAUDE_CONFIG_DIR or ~/.claude>/skills/claude-agent-workspace
+node install.mjs --project <dir>  # or into <dir>/.claude/skills/claude-agent-workspace
 ```
 
 `--dry-run` prints what it would do, `--force` replaces an install made by the script, `--uninstall` removes it,
 `--dest <dir>` picks another skills folder. `node install.mjs --help` lists the options.
 
+### B. Claude Code plugin
+
+In Claude Code:
+
+```text
+/plugin marketplace add <repo-url>
+/plugin install agent-workspace@agent-workspace
+```
+
+The plugin contains the skill and the program it runs. It installs no hooks and registers no MCP server.
+
 ## Quick start
 
-Ask Claude Code to "monitor my running sessions", or use the launcher yourself. With install path B the launcher is
-`~/.claude/skills/monitoring-claude-sessions/scripts/mcs.mjs` (a plugin install keeps the skill in Claude Code's plugin
-cache; there the agent runs the launcher for you). Run the commands from the repository whose sessions you want to watch, or
-pass `--repo PATH`.
+In the commands below `caw` stands for `node skills/claude-agent-workspace/scripts/caw.mjs`, run from a checkout. If
+`install-skill.bat` wrote `caw.cmd` for you, type it as it is. You can also ask Claude Code to "start the Claude Agent
+Workspace" or to "monitor my running sessions".
 
 ```bash
-MCS="node $HOME/.claude/skills/monitoring-claude-sessions/scripts/mcs.mjs"
-$MCS init --name "Nightly build"                 # creates .claude/monitor/tasks/nightly-build/ (or reuses it)
-$MCS configure --task nightly-build --reason "only the build sessions" \
+caw start            # starts the app in the background and opens the browser with a one-time access code
+caw status           # address, pid, live terminals, autostart
+caw open             # opens the page again with a new code, starting the app when needed
+caw stop             # refuses while terminals are live; --force ends them
+```
+
+`start.bat` and `stop.bat` do the same as `caw start` and `caw stop`. In the page, choose a folder and "New session".
+
+The app does not come back by itself after a restart of the machine or a new logon: run `start.bat` or `caw open`. To start
+it at every sign-in instead (Windows, off by default):
+
+```bash
+caw autostart enable
+caw autostart status
+caw autostart disable
+```
+
+A monitor task watches one repository. Run these commands from that repository, or pass `--repo PATH`:
+
+```bash
+caw init --name "Nightly build"                 # creates .claude/monitor/tasks/nightly-build/ (or reuses it)
+caw configure --task nightly-build --reason "only the build sessions" \
   --set 'session_rules=[{"match":"STEP=([A-Z0-9]+)","label":"build step {1}"}]'
-$MCS start --task nightly-build                  # prints the URL, for example http://127.0.0.1:8765
-$MCS verify --task nightly-build                 # the running monitor answers with valid data
-$MCS status --task nightly-build                 # URL, pid, uptime, sessions by state
-$MCS stop --task nightly-build
+caw start --task nightly-build                  # prints the URL, for example http://127.0.0.1:8765
+caw verify --task nightly-build                 # the running monitor answers with valid data
+caw status --task nightly-build                 # URL, pid, uptime, sessions by state
+caw stop --task nightly-build
 ```
 
-`$MCS help` lists every command and `$MCS help <command>` its options. Other useful commands: `discover` (transcripts folder and
-recent sessions), `inspect` (effective configuration), `check` (validate the configuration), `restart`, `instances list`, `sessions list`, `usage`.
-Configuration keys and the regular expression syntax: [docs/configuration.md](docs/configuration.md).
+When something is wrong, `caw doctor` (the app) or `caw doctor --task <slug>` checks it and prints a `fix:` line for each
+problem. See [docs/troubleshooting.md](docs/troubleshooting.md).
 
-## Upgrading from a workspace made before 4.0
+## Commands
 
-Version 4.0 reads JavaScript regular expressions only. A task workspace created by an older version (Python regex syntax such as
-`(?P<name>...)`, no `instance.json`) is converted once:
+Without `--task`, `--repo` or `--root`, the commands `start`, `stop`, `restart`, `status`, `serve`, `verify`, `doctor`,
+`check`, `events` and `wait` act on the app. `open`, `autostart`, `config get` and `config set` belong to the app. Every
+other command acts on a task, or on the app with `--user`. Every command takes `--json` for one machine-readable document.
+
+| Command                 | What it does                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `caw start`             | start the app (or a task monitor) in the background                             |
+| `caw stop`              | stop it; the app refuses while terminals are live unless `--force`              |
+| `caw restart`           | stop and start again, which loads new code                                      |
+| `caw status`            | address, pid, uptime; for the app also live terminals and autostart             |
+| `caw open`              | open the app in the browser; `--print` gives a login link instead               |
+| `caw serve`             | run in the foreground                                                           |
+| `caw verify`            | check that the running server answers with valid data                           |
+| `caw doctor`            | check Node, the runtime, the Claude home, the workspace and the port            |
+| `caw check`             | check what the app needs, or validate the configuration of a task               |
+| `caw autostart enable`  | start the app at sign-in (Windows only)                                         |
+| `caw autostart disable` | remove that                                                                     |
+| `caw autostart status`  | show whether the app starts at sign-in                                          |
+| `caw config get`        | show the value and the source of a setting of the app                           |
+| `caw config set`        | change a setting of the app                                                     |
+| `caw events`            | print the changes of the sessions as lines                                      |
+| `caw wait`              | wait until a session reaches a condition                                        |
+| `caw term`              | agent control: start, prompt, wait for and read sessions under a grant          |
+| `caw discover`          | show the transcripts, recent sessions, log candidates and tasks of a repository |
+| `caw init`              | create a task workspace, or reuse the existing one                              |
+| `caw inspect`           | show the effective configuration and the runtime state of a task                |
+| `caw configure`         | change the configuration of a task (validated and audited)                      |
+| `caw decide`            | record a decision of a task                                                     |
+| `caw audit`             | check task workspaces                                                           |
+| `caw instances list`    | list the tasks of a repository with state and version                           |
+| `caw instances repair`  | give a copied or renamed workspace a new identity                               |
+| `caw sessions list`     | list the sessions of a task                                                     |
+| `caw sessions show`     | show one session with its evidence, tokens and agents                           |
+| `caw usage`             | token usage by model, session, day or tool                                      |
+| `caw errors`            | recent errors of a task                                                         |
+| `caw export`            | write the data of a task to an `.ndjson` file                                   |
+| `caw verify-completion` | check from observed evidence whether a run finished                             |
+| `caw diagnostics`       | write a redacted report that is safe to share                                   |
+| `caw hooks install`     | install the hook entries (dry run unless `--yes`)                               |
+| `caw hooks uninstall`   | remove them (dry run unless `--yes`)                                            |
+| `caw hooks status`      | show where hooks are installed                                                  |
+| `caw hooks verify`      | check the hook installation                                                     |
+| `caw hooks enable`      | route hook events to a task                                                     |
+| `caw hooks disable`     | stop routing them                                                               |
+| `caw ingest replay`     | read the hook spool of a task again                                             |
+| `caw mcp`               | run the read-only MCP server of a task, or print how to register it             |
+| `caw backup`            | back up the database and the reference files of a task                          |
+| `caw backup list`       | list the backups                                                                |
+| `caw backup restore`    | restore the database from a backup                                              |
+| `caw upgrade`           | upgrade a task to this runtime, with a backup first                             |
+| `caw migrate-workspace` | convert task workspaces from before 4.0                                         |
+| `caw config migrate`    | migrate the configuration files to the newest schema                            |
+| `caw db migrate`        | apply pending database migrations                                               |
+| `caw db rebuild`        | rebuild the database from the sources on disk                                   |
+| `caw db reimport`       | read the transcripts again to recover records                                   |
+| `caw cleanup`           | delete stale state, old logs, backups or data                                   |
+| `caw version`           | print the version, code stamp and Node version                                  |
+| `caw help`              | show the commands, or the options of one                                        |
+
+## Privacy and security
+
+The threat model, with the test or file behind each claim, is [docs/security.md](docs/security.md).
+
+- The server binds `127.0.0.1` only and checks the `Host` and `Origin` headers. That is a safeguard against other web pages,
+  **not authentication**: anyone who can reach the port can read the page.
+- The terminals are the exception: starting, typing into and ending a session need the one-time access code of this start
+  of the app, or, for agent control while you have it on, the secret of a grant you created.
+- Transcripts hold your prompts, file contents and possibly secrets. Never expose, forward or tunnel the port.
+- The monitor is read-only: it never writes to transcripts or Claude Code settings. Its database holds metadata only;
+  transcript text is read from the file when the page asks for it.
+- No network access other than the loopback server; the page loads nothing from the internet.
+- The access code travels in the fragment of the URL, works once and is exchanged for an HttpOnly cookie, which also guards
+  the transcript text that the app serves. A login link is a password: it gives a terminal that runs `claude` with your
+  rights.
+- Terminal output is kept in memory only; the app writes it to no file and no database. `claude` itself records the
+  conversation in its transcript.
+- **What stays open to any local client**, also a program of another account. On the app: the session lists, project folders,
+  first-prompt labels and working folders of all projects, the event list and monitor stream with short redacted summaries of
+  tool input, and the effective configuration (put no secret into `terminal.args`). On a task monitor: everything it shows,
+  transcript text included, because it has no sign-in.
+
+## Upgrading from Session monitor
+
+- The names changed (command `caw`, skill folder `claude-agent-workspace`, plugin `agent-workspace`, variables `CAW_*`). The
+  old ones keep working through every 5.x release, and workspaces, databases and installed hooks need no conversion.
+- The order is **stop, install, start**: stop the app and every task monitor, install the new version, then start them again.
+- `node install.mjs` turns the old skill folder into a forwarding folder, so old hook entries and scripts keep working.
+- Plugin users install `agent-workspace` and uninstall `session-monitor`.
+
+Every step, and going back: [docs/migrating-from-session-monitor.md](docs/migrating-from-session-monitor.md).
+
+### Workspaces made before 4.0
+
+Version 4.0 reads JavaScript regular expressions only. A task workspace created by an older version (Python regex syntax such
+as `(?P<name>...)`, no `instance.json`) is converted once:
 
 ```bash
-$MCS stop --task <slug>
-$MCS migrate-workspace --task <slug>            # dry run: shows what would change, writes nothing
-$MCS migrate-workspace --task <slug> --apply    # backs up to data/backups/ first, then converts
+caw stop --task <slug>
+caw migrate-workspace --task <slug>            # dry run: shows what would change, writes nothing
+caw migrate-workspace --task <slug> --apply    # backs up to data/backups/ first, then converts
 ```
 
-## Hooks (optional)
+## Configuration
 
-Hooks give the monitor live events without waiting for the next transcript read. They change a Claude Code settings file, which
-affects every session that uses it, so nothing installs them by default:
+The keys of the app and of a task, and the regular expression syntax, are in [docs/configuration.md](docs/configuration.md).
+A task is changed with `caw configure --task <slug>`, the app with `caw config set` or `caw configure --user`, followed by
+`caw restart`:
 
 ```bash
-$MCS hooks install                 # dry run: shows the settings file and the entries
-$MCS hooks install --yes           # writes them (asks first on a terminal)
-$MCS hooks enable --task <slug>    # route events to one task (writes the task's files, never a settings file)
-$MCS hooks verify --task <slug>    # settings file, paths, handler version, route file and a synthetic probe
-$MCS hooks uninstall --yes
+caw config set terminal.args '["--model","opus"]'
+caw restart
 ```
 
-The monitor works without hooks; they add events, and `hooks status` shows where they are installed.
+The environment variables that change how the product runs. When both names are set, the `CAW_` name wins.
 
-## MCP server (optional)
-
-```bash
-$MCS mcp --task <slug> --print-config   # prints the `claude mcp add` command and the .mcp.json entry; changes nothing
-```
-
-`$MCS mcp --task <slug>` runs a read-only server over stdio. Tools that read transcript text are off unless you pass
-`--include-text`, because transcript text is untrusted data.
-
-## Status and known limits
-
-- Version 4.0.0 plus the work after it (see [CHANGELOG.md](CHANGELOG.md)). The automated contract suite for responsive layout,
-  keyboard and language, and the strict check that no literal text is left in the web sources, are not finished.
-- Linux is tested in Docker, Windows by hand; macOS is not verified automatically.
-- The Docker panel reports an error when the Docker daemon does not run; the other panels are unaffected.
-- With hooks off the top bar can show the ingestion as down although transcript import works; this is a known display issue.
-- The monitoring pages have no authentication; only the terminals need an access code (see Privacy and security).
-
-## Doctor
-
-`$MCS doctor [--task <slug>]` checks Node, the runtime, the Claude home and, with a task, the workspace, configuration,
-database and port, and prints a `fix:` line for each problem. See [docs/troubleshooting.md](docs/troubleshooting.md).
+| Name                | Old name            | Meaning                                                            |
+| ------------------- | ------------------- | ------------------------------------------------------------------ |
+| `CAW_HOME`          | `MCS_HOME`          | per-user folder of the app, locks and route files                  |
+| `CAW_LOG_LEVEL`     | `MCS_LOG_LEVEL`     | log level of the server                                            |
+| `CAW_HOOK_DISABLE`  | `MCS_HOOK_DISABLE`  | `1`: the hook handler does nothing                                 |
+| `CAW_FS_WATCH`      | `MCS_FS_WATCH`      | `0` turns the file change hint off                                 |
+| `CAW_LAUNCHER_MODE` | `MCS_LAUNCHER_MODE` | `bundle` or `dev`: which program the launcher runs                 |
+| `CAW_DEBUG`         | `MCS_DEBUG`         | `1` adds stacks to errors                                          |
+| `CAW_NODE_PATH`     | none                | the `node.exe` that the `.bat` files run                           |
+| `CAW_NO_PROMPT`     | none                | the `.bat` files never pause or ask                                |
+| `CLAUDE_CONFIG_DIR` | none                | the Claude Code folder to read (Claude's own, default `~/.claude`) |
 
 ## Development
 
@@ -182,16 +308,14 @@ npm run docker:posix   # run the gates in throw-away Linux containers (needs Doc
 
 More: [docs/development.md](docs/development.md) and [docs/architecture.md](docs/architecture.md).
 
-## Privacy and security
+## Status and known limits
 
-- The server binds `127.0.0.1` only and checks the `Host` and `Origin` headers. That is a safeguard against other web pages,
-  **not authentication**: anyone who can reach the port can read the page.
-- The terminals are the exception: starting, typing into and ending a session need the one-time access code of this start
-  of the app, or, for agent control while you have it on, the secret of a grant you created.
-- Transcripts hold your prompts, file contents and possibly secrets. Never expose, forward or tunnel the port.
-- The monitor is read-only: it never writes to transcripts or Claude Code settings. Its database holds metadata only;
-  transcript text is read from the file when the page asks for it.
-- No network access other than the loopback server; the page loads nothing from the internet.
+- Version 4.0.0 plus the work after it (see [CHANGELOG.md](CHANGELOG.md)).
+- Linux is tested in Docker, Windows by hand; macOS is not verified automatically.
+- The terminals are Windows only, and untested on ARM64.
+- The Docker panel reports an error when the Docker daemon does not run; the other panels are unaffected.
+- With hooks off the top bar can show the ingestion as down although transcript import works; this is a known display issue.
+- A task monitor has no sign-in. What stays open on the app is listed under [Privacy and security](#privacy-and-security).
 
 ## License
 

@@ -1,6 +1,6 @@
 # 0078 CI is local only: GitHub Actions and the `ci-status` branch are dropped
 
-Status: Accepted (V4, 2026-10-20). Owner: platform area (A), by decision of the repository owner. Supersedes the GitHub Actions workflow and the
+Status: Accepted (V4, 2026-10-20); amended by 0103 (CAW). Owner: platform area (A), by decision of the repository owner. Supersedes the GitHub Actions workflow and the
 `ci-status` branch parts of ADR 0065 (items 1, 2, 3 and 6, and the macOS job of item 5) and the hosted-workflow consequence of ADR 0048. The Docker POSIX harness of
 ADR 0065 (item 4) stays.
 

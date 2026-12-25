@@ -1,6 +1,6 @@
 # 0026 API v3 conventions: read-only HTTP plus the hook nudge, error envelope and codes, keyset cursors, comma lists, instance stamping, legacy `/api/health`
 
-Status: Proposed (Phase 1, 2026-10-11). Owner: data/API design (`docs/design/03-data-api-realtime.md` sections 5, 6, 13).
+Status: Proposed (Phase 1, 2026-10-11); amended by 0079, 0084 and 0085 (CAW). Owner: data/API design (`docs/design/03-data-api-realtime.md` sections 5, 6, 13).
 
 ## Context
 Brief 11 asks for a small, consistent API with request/response schemas, one error structure, pagination, filter and sort semantics, id

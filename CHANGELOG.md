@@ -2,30 +2,22 @@
 
 ## Unreleased
 
-Work after the 4.0.0 tag. The version number is still 4.0.0.
+Work after the 4.0.0 tag. The version number is still 4.0.0. The session monitor became part of **Claude Agent Workspace**
+(CAW), a local app with terminals for Claude Code next to the monitor.
 
 ### Added
 
-- **New web UI.** A shell with navigation, a session switcher, a top bar with a Live control, a user menu and a shortcuts dialog;
-  design tokens and shared primitives; the pages Overview, Sessions, Session detail (transcript, errors, agents, tokens and events
-  tabs), Activity, Tasks, Analytics, Search and Settings with health; state badges with an evidence line and a shared state
-  vocabulary; an attention strip and quick filters. English and Vietnamese catalogues (i18n).
-- **Panels.** Git, machine (per-OS process and memory samplers), Docker, logs, ledger and chain log, served by
-  `GET /api/v3/panels/:key` and shown on the Overview.
-- **Attempts and completion evidence.** The attempts table of a chain log is read (`chain_log` and `attempts` in the
-  configuration); `GET /api/v3/completion` and `mcs verify-completion` say from observed evidence whether a run finished.
-- **Search, analytics, alerts and export.** Transcript search (the Search page and the search routes), usage by model, session,
-  day and tool with a cost estimate, alert rules with an evaluator, and `mcs export` (`.ndjson`, metadata only unless
-  `--include-content`) with retention through `mcs cleanup`.
-- **Hooks installer and ingest CLI.** `hooks install`, `uninstall`, `verify`, `status`, `enable`, `disable` and `ingest replay`
-  (opt-in; nothing is installed by default).
-- **Read-only MCP server.** `mcs mcp --task <slug>`, with `--print-config` to print the registration command and
-  `--include-text` to also offer the tools that read transcript text.
-- **Data and maintenance commands.** `sessions list`, `sessions show`, `usage`, `errors`, `backup` (list, restore), `upgrade`,
-  `db migrate`, `db rebuild`, `cleanup`, `config migrate`, `diagnostics` (a redacted report safe to share) and
-  `migrate-workspace --all`.
-- **Benchmarks and isolation tests.** A benchmark harness (`runtime/bench`; results stay on the machine) and an isolation test
-  suite for tasks that run side by side.
+- **The app instance.** `caw start` without `--task` starts it (a workspace of kind `user`, first port 7690). It reads every
+  project folder of the Claude home and lists the projects and their sessions. `start.bat`, `stop.bat` and `install-skill.bat` at
+  the root of a checkout start it, stop it and install the skill (ADR 0089, 0091, 0095).
+- **`caw` command line.** The new name of the command, with `open`, `autostart` (start at sign-in; Windows, off by default) and
+  `config get` and `config set` for the app; `stop` and `restart` refuse while terminals are live unless `--force` (ADR 0092 to
+  0095).
+- **One-time access code.** The browser signs in with a code from the URL fragment, exchanged for an HttpOnly cookie
+  (ADR 0085, 0094).
+- **Resume and native terminal.** A monitored session can be resumed in a terminal of the app, or opened in Windows Terminal
+  (ADR 0090, 0136).
+- **Themes.** A dark theme and a warm light theme with monospace type (ADR 0100).
 - **Workspace with terminals.** One app per user (Windows) that starts `claude` in real terminals in the browser, behind a
   one-time access code; it writes to and ends only the processes it started (ADR 0079).
 - **Attention center.** A "Needs you" strip, a chip on a closed folder, the key `n`, session titles on live rows, a count in
@@ -48,13 +40,13 @@ Work after the 4.0.0 tag. The version number is still 4.0.0.
 
 ### Changed
 
-- A session shows why it is in its state (an evidence line), and the lifecycle uses more evidence (hook coverage, due children).
-- `analytics.usageTrend` defaults to `true`; the time format of `attempts` is a documented strftime subset; the regex translator
-  prints a readable dialect.
-- The launcher no longer reads `MCS_LAUNCHER_NO_BOOTSTRAP`; the error codes `BOOTSTRAP_FAILED` and `RUNTIME_IN_USE` are gone.
+- **Name.** The product is Claude Agent Workspace and its command `caw`; output, hints, window title, skill and plugin use the
+  new names (see Renamed, ADR 0105).
+- **Scope.** The monitor stays read-only; the terminal part of the app acts, only on the processes it started (ADR 0079).
+- The app opens on the Workspace, the projects and sessions next to the terminal, and keeps the monitor pages in the menu; a task
+  monitor still opens on the Overview (ADR 0096).
 - The web bundle budgets (gzip) are: initial JavaScript 221 kB; all JavaScript 492 kB without the optional GPU renderer
   chunk; that GPU renderer chunk 34 kB; terminal chunk 105 kB; CSS 30 kB (ADR 0101).
-- The committed bundle, the JSON schemas and the API reference were regenerated.
 - `waiting_input` has two words: "Needs you" when something is blocked and "Ready for prompt" when a turn is over.
 - A terminal session no longer inherits the identity of the terminal that started the app, and gets the markers `CAW_ENV` and
   `CAW_TERMINAL`; a marker is a hint and never an authorization (ADR 0115).
@@ -69,22 +61,90 @@ Work after the 4.0.0 tag. The version number is still 4.0.0.
 - Keyboard focus in the "Needs you" strip, the skip links and the folder list overlay, and the folder list at 200 percent
   zoom.
 
-### Removed
+### Renamed
 
-- **GitHub Actions workflow and the `ci-status` channel.** CI is local only: `npm run ci`, `npm run ci:full` and the Docker POSIX
-  harness (`npm run docker:posix`) are the gates (ADR 0078). `ci-status.mjs`, `ci-lean.mjs`, `npm run ci -- --summary-json` and the
-  `MCS_CI_*` environment names went with them. The `ci-status` branch on the remote is no longer written or read.
+| Thing | Before | Now |
+|---|---|---|
+| Product | Session monitor | Claude Agent Workspace |
+| Command and launcher | `mcs`, `scripts/mcs.mjs` | `caw`, `scripts/caw.mjs` |
+| Skill and its folder | `monitoring-claude-sessions` | `claude-agent-workspace` |
+| Plugin and marketplace | `session-monitor` | `agent-workspace` |
+| Environment variables | `MCS_*` | `CAW_*` |
+| MCP server name | `mcs-<slug>` | `caw-<slug>` for new registrations |
+
+The per-user folder keeps its default name `mcs`, and identifiers that old and new versions exchange keep theirs (ADR 0105).
+
+### Deprecated
+
+- The `MCS_*` names of the runtime variables, the `mcs` command and `scripts/mcs.mjs`, the plugin id `session-monitor` and the
+  skill folder `monitoring-claude-sessions` (now a forwarding folder). All of them work through every 5.x release.
+
+### Security
+
+- The product now has a write surface. Every request that starts, writes to or ends a terminal, the terminal WebSocket and the
+  transcript content of the app need a sign-in (ADR 0084, 0085, 0094), or, for agent control, the secret of a grant that a
+  person created (ADR 0116); the terminal page has its own Content Security Policy (ADR 0086).
+- One native dependency, the terminal's `@lydell/node-pty`, ships in the bundle for Windows, pinned by sha256 (ADR 0080, 0082),
+  and `ws` serves the terminal WebSocket (ADR 0081).
+- Session lists, project folders, labels and tool summaries stay open to any local client. What is protected, what is not and
+  which test stands behind it: [docs/security.md](docs/security.md).
+
+### Migration
+
+- Stop the app and every monitor task, install, then start again. `node install.mjs` turns the old skill folder into a
+  forwarding folder (ADR 0106); plugin users install `agent-workspace` and uninstall `session-monitor`.
+- Task workspaces, databases and installed hooks need no conversion. With `CAW_HOME` set, run `caw hooks install --yes` once.
+- Every step, and going back: [docs/migrating-from-session-monitor.md](docs/migrating-from-session-monitor.md).
 
 ### Known issues
 
-- Not finished: the contract suite for responsive layout, keyboard and language, the rewrite of the browser smoke test, and the
-  strict check that no literal text is left in the web sources.
 - With hooks off, the top bar can show the ingestion as down although transcript import works.
 - The Docker panel reports an error when the Docker daemon does not run.
 - macOS is not verified automatically.
 - The terminals are untested on Windows on ARM64.
 - Some behaviour of the real `claude` and of notifications in an app window waits for a measurement by hand
   ([docs/manual-acceptance.md](docs/manual-acceptance.md)); a screen reader was not run.
+
+### Earlier work after 4.0.0
+
+Done after the 4.0.0 tag and before the app, under the old names.
+
+#### Added
+
+- **New web UI.** A shell with navigation, a session switcher, a top bar with a Live control, a user menu and a shortcuts dialog;
+  design tokens and shared primitives; the pages Overview, Sessions, Session detail (transcript, errors, agents, tokens and events
+  tabs), Activity, Tasks, Analytics, Search and Settings with health; state badges with an evidence line and a shared state
+  vocabulary; an attention strip and quick filters. English and Vietnamese catalogues (i18n).
+- **Panels.** Git, machine (per-OS process and memory samplers), Docker, logs, ledger and chain log, served by
+  `GET /api/v3/panels/:key` and shown on the Overview.
+- **Attempts and completion evidence.** The attempts table of a chain log is read (`chain_log` and `attempts` in the
+  configuration); `GET /api/v3/completion` and `mcs verify-completion` say from observed evidence whether a run finished.
+- **Search, analytics, alerts and export.** Transcript search (the Search page and the search routes), usage by model, session,
+  day and tool with a cost estimate, alert rules with an evaluator, and `mcs export` (`.ndjson`, metadata only unless
+  `--include-content`) with retention through `mcs cleanup`.
+- **Hooks installer and ingest CLI.** `hooks install`, `uninstall`, `verify`, `status`, `enable`, `disable` and `ingest replay`
+  (opt-in; nothing is installed by default).
+- **Read-only MCP server.** `mcs mcp --task <slug>`, with `--print-config` to print the registration command and
+  `--include-text` to also offer the tools that read transcript text.
+- **Data and maintenance commands.** `sessions list`, `sessions show`, `usage`, `errors`, `backup` (list, restore), `upgrade`,
+  `db migrate`, `db rebuild`, `cleanup`, `config migrate`, `diagnostics` (a redacted report safe to share) and
+  `migrate-workspace --all`.
+- **Benchmarks and isolation tests.** A benchmark harness (`runtime/bench`; results stay on the machine) and an isolation test
+  suite for tasks that run side by side.
+
+#### Changed
+
+- A session shows why it is in its state (an evidence line), and the lifecycle uses more evidence (hook coverage, due children).
+- `analytics.usageTrend` defaults to `true`; the time format of `attempts` is a documented strftime subset; the regex translator
+  prints a readable dialect.
+- The launcher no longer reads `MCS_LAUNCHER_NO_BOOTSTRAP`; the error codes `BOOTSTRAP_FAILED` and `RUNTIME_IN_USE` are gone.
+- The committed bundle, the JSON schemas and the API reference were regenerated.
+
+#### Removed
+
+- **GitHub Actions workflow and the `ci-status` channel.** CI is local only: `npm run ci`, `npm run ci:full` and the Docker POSIX
+  harness (`npm run docker:posix`) are the gates (ADR 0078). `ci-status.mjs`, `ci-lean.mjs`, `npm run ci -- --summary-json` and the
+  `MCS_CI_*` environment names went with them. The `ci-status` branch on the remote is no longer written or read.
 
 ## 4.0.0 (2026-10-19)
 

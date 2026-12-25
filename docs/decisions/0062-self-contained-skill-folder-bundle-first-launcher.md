@@ -1,6 +1,6 @@
 # 0062 Self-contained skill folder, runtime layouts and the bundle-first launcher
 
-Status: Accepted (V4, 2026-10-18). Owner: platform area (A). Amends 0007 (launcher: the bootstrap, the `RUNTIME_IN_USE` guard and the
+Status: Accepted (V4, 2026-10-18); amended by 0105 (CAW). Owner: platform area (A). Amends 0007 (launcher: the bootstrap, the `RUNTIME_IN_USE` guard and the
 npm resolution are removed), 0047 (stamps: the install stamp and the launcher's staleness check are removed; the build stamp stays
 and gains a bundle form), 0006 (the runtime marker accepts two server entry suffixes). Related: 0061, 0063, 0064.
 

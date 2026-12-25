@@ -1,6 +1,6 @@
 # 0073 UI information architecture: Overview is the landing page, one shell, built pages only
 
-Status: Proposed (V4, milestone M6). Owner: UI (`packages/web`). Amends ADR 0030 (route table: landing page, new `/search` route, tab
+Status: Proposed (V4, milestone M6); amended by 0096 (CAW). Owner: UI (`packages/web`). Amends ADR 0030 (route table: landing page, new `/search` route, tab
 names) and ADR 0033 (the top bar shows one live control; the three signals and the stale-data rule are unchanged). Replaces the shell
 description in `docs/design/04-ui.md` sections 4.1 and 4.4 (sidebar, top bar, session tabs, default columns) and section 6.3
 (responsive rules). Follows ADR 0071 (visual system) and ADR 0072 (languages).

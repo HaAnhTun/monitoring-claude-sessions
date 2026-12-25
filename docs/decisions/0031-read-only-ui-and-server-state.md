@@ -1,6 +1,6 @@
 # 0031 Read-only UI; server state in TanStack Query with instance-scoped keys; transcript window as a reducer
 
-Status: Proposed (Phase 1, 2026-10-11). Owner: UI design (`docs/design/04-ui.md` sections 1, 5.1-5.5).
+Status: Proposed (Phase 1, 2026-10-11); amended by 0079 and 0084 (CAW). Owner: UI design (`docs/design/04-ui.md` sections 1, 5.1-5.5).
 
 ## Context
 The UI shows data from one monitoring instance (D2) through API v3 (D11). It must reconcile realtime changes without duplicates, never

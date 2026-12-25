@@ -1,6 +1,6 @@
 # 0060 Read-only MCP server over stdio with the official MCP TypeScript SDK (v2 line), bundled, enabled by the user and never by the plugin
 
-Status: Proposed (V4 planning, 2026-10-18). Owner: backend Phase 5 (WP-64). Amends ADR 0041 (adds one production dependency family with
+Status: Proposed (V4 planning, 2026-10-18); amended by 0079 and 0105 (CAW). Owner: backend Phase 5 (WP-64). Amends ADR 0041 (adds one production dependency family with
 the documented reason that rule requires) and ADR 0008 (adds the `mcp` command; its stdout carries protocol frames, not CLI output).
 Closes the open item "ADR 0060: hand-rolled JSON-RPC versus an SDK" of the V3 plan (WP-64, foundations question 7, requirement R-8.9.10,
 which was `deferred-with-reason` and is now built). Related, not changed: ADR 0029 (one query layer), ADR 0031 (read-only server),

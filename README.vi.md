@@ -1,52 +1,28 @@
-# Session monitor cho Claude Code
+# Claude Agent Workspace
 
 [English](README.md)
 
-Công cụ theo dõi các phiên Claude Code, chạy cục bộ, chỉ đọc, có trang web. Claude Code ghi mọi phiên (phiên tương tác, lệnh
-`claude -p`, subagent, workflow) vào một file transcript ngay trong lúc chạy. Monitor đọc trực tiếp các file đó, giữ một cơ sở dữ
-liệu metadata nhỏ cho từng task và phục vụ một dashboard trên `127.0.0.1`: phiên nào đang chạy, đang làm gì, dùng bao nhiêu token,
-phiên nào đã xong khi có bằng chứng bên ngoài (một daemon job đã kết thúc, hoặc bảng attempts của một chain log) xác nhận.
-Phần theo dõi không bao giờ khởi động, dừng hay thay đổi một phiên; chỉ terminal của Workspace (bên dưới) mới tác động, và chỉ
-trên các phiên của chính nó.
+Claude Agent Workspace (CAW) là một ứng dụng web chạy cục bộ cho Claude Code trên máy của một người: mỗi phiên bạn mở trong đó
+có một terminal `claude` thật, kèm monitor chỉ đọc cho mọi phiên Claude Code trên máy, hiển thị trên một trang phục vụ từ
+`127.0.0.1`. Terminal chỉ chạy trên Windows; phần monitor chạy được cả trên Linux và macOS. Đây là công cụ kế nhiệm của
+Session monitor ([nâng cấp](#nâng-cấp-từ-session-monitor)).
 
-Công cụ được đóng gói dưới dạng một skill của Claude Code (`monitoring-claude-sessions`), để agent có thể cài đặt giúp bạn, và
-cũng dùng được như một dòng lệnh bình thường.
+Monitor đọc các file transcript mà Claude Code ghi ngay trong lúc chạy và giữ một cơ sở dữ liệu metadata nhỏ. Nó không bao giờ
+khởi động, dừng hay thay đổi một phiên; chỉ terminal mới tác động, và chỉ trên các phiên do chính ứng dụng khởi động. Skill
+của Claude Code, plugin, MCP server và hook đều là phần tích hợp tùy chọn: ứng dụng không cần cái nào trong số đó.
 
 ## Công cụ làm được gì
 
-- **Phiên.** Đọc transcript tại chỗ (phiên tương tác, `claude -p`, subagent, workflow), gom thành phiên, đặt nhãn bằng
-  `session_rules` và cho thấy trạng thái từng phiên kèm bằng chứng (quan sát trực tiếp hay suy ra, và độ chắc chắn). Một phiên im
-  lặng không bao giờ bị coi là đã xong: chỉ bằng chứng bên ngoài mới xác nhận một phiên đã hoàn thành.
-- **Token.** Khử trùng theo message id, cache đọc hiển thị riêng, có dấu "lower bound" và "partial"; theo phiên, model, ngày và
-  công cụ, kèm ước tính chi phí.
-- **Giao diện web** (loopback, sáng và tối, tiếng Anh và tiếng Việt): Overview (cần chú ý, đang chạy, các số token và các panel
-  Git, máy, ingestion), Sessions (lọc nhanh, tìm kiếm, sắp xếp, chọn cột), Chi tiết phiên (các tab transcript, lỗi, agent, token
-  và sự kiện), Activity, Tasks (bảng work item), Analytics, Search trên mọi transcript và Settings kèm trạng thái sức khỏe. Giao
-  diện cập nhật trực tiếp qua luồng server-sent events và báo khi dữ liệu đã cũ.
-- **Panel và bằng chứng hoàn thành.** Các nguồn Git, máy (theo hệ điều hành), Docker, log, ledger và chain log, cùng bảng attempts
-  của chain log (`chain_log` và `attempts` trong cấu hình) làm bằng chứng bên ngoài rằng một lần chạy đã thật sự xong.
-- **Tìm kiếm, phân tích, cảnh báo, xuất dữ liệu.** Tìm trong transcript, chuỗi thời gian sử dụng, luật cảnh báo kèm bộ đánh giá,
-  và `export` ra file `.ndjson` (mặc định chỉ metadata), dọn dữ liệu cũ bằng `cleanup`.
-- **Hook (tùy chọn).** Trình cài các mục hook của Claude Code, định tuyến theo task, spool và `ingest replay`. Không có gì được
-  cài nếu bạn không chạy `hooks install --yes`.
-- **MCP server (tùy chọn).** `mcs mcp` cung cấp cùng dữ liệu chỉ đọc cho Claude Code qua stdio.
-- **Dòng lệnh.** Cài đặt và vận hành (`init`, `configure`, `start`, `stop`, `restart`, `status`, `verify`, `doctor`, `instances`),
-  dữ liệu (`sessions list/show`, `usage`, `errors`, `events`, `wait`, `export`, `verify-completion`) và bảo trì (`backup`,
-  `upgrade`, `db migrate`, `db rebuild`, `db reimport`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Chạy `$MCS help`.
-- **Cô lập.** Mỗi task có một tiến trình, một cơ sở dữ liệu và một danh tính riêng; các task không đọc hay ghi dữ liệu của nhau.
+### Workspace: chạy phiên ngay trong trình duyệt
 
-## Workspace: chạy phiên ngay trong trình duyệt
+Mỗi người dùng có một ứng dụng. Ứng dụng liệt kê các dự án, các phiên của chúng kèm trạng thái, và khởi động `claude` trong
+thư mục bạn chọn ("New session", hoặc "Other folder..." cho thư mục chưa có trong danh sách). Đây là phần duy nhất có tác động,
+và nó chỉ ghi vào và kết thúc những tiến trình do chính nó khởi động. Terminal chạy trên Windows (x64; bản arm64 đã build nhưng
+chưa được kiểm thử).
 
-Ngoài các monitor theo task còn có một ứng dụng cho mỗi người dùng, Claude Agent Workspace, với terminal thật ngay trong trang:
-ứng dụng khởi động `claude` trong thư mục bạn chọn. Đây là phần duy nhất có tác động, và nó chỉ ghi vào và kết thúc những tiến
-trình do chính nó khởi động. Terminal chạy trên Windows (x64; bản arm64 đã build nhưng chưa được kiểm thử).
-
-```bash
-$MCS start            # khởi động ứng dụng và mở trình duyệt kèm mã truy cập dùng một lần
-$MCS open             # mở lại
-$MCS stop             # từ chối khi còn phiên đang chạy; --force sẽ kết thúc chúng
-```
-
+- **Terminal.** Đóng tab trình duyệt thì phiên vẫn chạy; mở lại ứng dụng sẽ phát lại phần cuối của đầu ra (mặc định 1 MiB).
+  "Stop session" hỏi lại trước khi kết thúc. Một phiên đang được theo dõi có thể được tiếp tục (resume) trong terminal của ứng
+  dụng, hoặc mở bằng Windows Terminal.
 - **Chú ý.** Dải "Cần bạn", số đếm trên tiêu đề tab, chấm trên biểu tượng tab và, nếu bạn bật, thông báo của hệ điều hành với
   nội dung cố định cho biết phiên nào đang bị chặn, lỗi hay đã xong ([docs/attention.md](docs/attention.md), tiếng Anh).
 - **Script.** `events` in ra các thay đổi của phiên, còn `wait` chờ đến khi một phiên cần bạn, hết lượt hoặc được chứng minh
@@ -63,6 +39,48 @@ $MCS stop             # từ chối khi còn phiên đang chạy; --force sẽ k
   trước một tác tử bị chèn prompt đang chạy trong terminal của ứng dụng
   ([docs/agent-control.md](docs/agent-control.md), tiếng Anh).
 
+### Monitor
+
+- **Phiên.** Phiên tương tác, lệnh `claude -p`, subagent và workflow, được đặt nhãn bằng `session_rules`, mỗi phiên có trạng
+  thái kèm bằng chứng (quan sát trực tiếp hay suy ra, và độ chắc chắn). Một phiên im lặng không bao giờ bị coi là đã xong: chỉ
+  bằng chứng bên ngoài (một daemon job đã kết thúc, hoặc một attempt đã kết thúc của chain log) mới xác nhận hoàn thành.
+- **Token.** Khử trùng theo message id, cache đọc hiển thị riêng, có dấu "lower bound" và "partial"; theo phiên, model, ngày và
+  công cụ, kèm ước tính chi phí.
+- **Các trang.** Overview, Sessions, Chi tiết phiên, Activity, Tasks, Analytics, Search trên mọi transcript và Settings kèm
+  trạng thái sức khỏe. Các trang cập nhật trực tiếp qua server-sent events và báo khi dữ liệu đã cũ.
+- **Panel, cảnh báo, xuất dữ liệu.** Panel Git, máy, Docker, log, ledger và chain log, luật cảnh báo, `export` ra file
+  `.ndjson` (mặc định chỉ metadata) và dọn dữ liệu cũ bằng `cleanup`.
+- **Monitor task.** Ngoài ứng dụng, mỗi repository có thể có monitor riêng: mỗi task một tiến trình, một cơ sở dữ liệu và một
+  danh tính, chỉ đọc, không có terminal.
+
+### Giao diện và ngôn ngữ
+
+Có giao diện tối và giao diện sáng tông ấm (hoặc theo hệ thống), và trang dùng tiếng Anh hoặc tiếng Việt.
+
+### Dòng lệnh `caw`
+
+Lệnh là `caw`; tên cũ `mcs` vẫn dùng được trong suốt các bản 5.x. `caw help` liệt kê các lệnh ([bên dưới](#các-lệnh)), còn
+`caw help <command>` cho biết tùy chọn của từng lệnh.
+
+### Tích hợp tùy chọn
+
+- **Skill và plugin của Claude Code.** Cho phép agent khởi động, kiểm tra và theo dõi ứng dụng cùng các task giúp bạn
+  ([SKILL.md](skills/claude-agent-workspace/SKILL.md), tiếng Anh). Skill không bao giờ tạo, gõ vào hay kết thúc một phiên
+  terminal, trừ khi qua `term` theo một grant do bạn tạo.
+- **MCP server.** `caw mcp --task <slug>` cung cấp dữ liệu của một task cho Claude Code qua stdio, chỉ đọc. Các công cụ đọc
+  nội dung transcript bị tắt trừ khi bạn truyền `--include-text`, vì nội dung transcript là dữ liệu không đáng tin.
+  `caw mcp --task <slug> --print-config` in lệnh đăng ký và không thay đổi gì.
+- **Hook.** Nhận sự kiện trực tiếp mà không phải chờ lần đọc transcript kế tiếp. Hook thay đổi một file settings của Claude
+  Code, ảnh hưởng mọi phiên dùng file đó, nên mặc định không có gì tự cài:
+
+```bash
+caw hooks install                 # chạy thử: cho biết file settings và các mục sẽ thêm
+caw hooks install --yes           # ghi thật (trên terminal sẽ hỏi trước)
+caw hooks enable --task <slug>    # định tuyến sự kiện về một task (không bao giờ ghi file settings)
+caw hooks verify --task <slug>    # file settings, đường dẫn, phiên bản handler, route file và một phép thử tổng hợp
+caw hooks uninstall --yes
+```
+
 ## Yêu cầu
 
 - Node.js 22.22 trở lên (đã kiểm thử trên 22, 24 và 26). Không cần gì thêm: không trình biên dịch, không Python, không
@@ -70,101 +88,212 @@ $MCS stop             # từ chối khi còn phiên đang chạy; --force sẽ k
 - Windows, macOS hoặc Linux (glibc), x64 hoặc arm64. Alpine (musl) được hỗ trợ ở mức cố gắng. Kết quả kiểm chứng theo nền tảng:
   [docs/platform-support.md](docs/platform-support.md). Dự án không dùng CI trên máy chủ: Linux được kiểm thử cục bộ trong
   Docker, Windows kiểm thử thủ công, còn macOS chưa được kiểm chứng tự động.
+- Terminal cần Windows 10 1809 trở lên và `claude` có trong `PATH`. Đã kiểm chứng trên x64; file cho arm64 có đi kèm nhưng chưa
+  chạy trên máy ARM64. Trên hệ điều hành khác, monitor vẫn chạy và trang báo rằng terminal không được hỗ trợ trên hệ này.
 
 ## Cài đặt
 
-### A. Plugin của Claude Code (khuyên dùng)
-
-Trong Claude Code:
-
-```text
-/plugin marketplace add <repo-url>
-/plugin install session-monitor@session-monitor
-```
-
-Plugin chỉ chứa skill. Plugin không cài hook và không đăng ký MCP server; cả hai đều là tùy chọn (xem bên dưới).
-
-### B. Clone và chạy script cài đặt
+### A. Từ bản checkout
 
 ```bash
-git clone <repo-url> session-monitor
-cd session-monitor
-node install.mjs                  # vào <CLAUDE_CONFIG_DIR hoặc ~/.claude>/skills/monitoring-claude-sessions
-node install.mjs --project <dir>  # hoặc vào <dir>/.claude/skills/monitoring-claude-sessions
+git clone <repo-url> claude-agent-workspace
+```
+
+Không có bước build: chương trình đã build được commit sẵn. Trên Windows, chạy `start.bat` trong thư mục checkout. Trên hệ khác
+chạy `node skills/claude-agent-workspace/scripts/caw.mjs start`.
+
+Muốn cài thêm skill vào thư mục skills của Claude Code, chạy `install-skill.bat` (Windows; khi chạy không tham số, script còn có
+thể ghi `caw.cmd` để gõ `caw` được ở mọi terminal) hoặc trình cài đặt:
+
+```bash
+cd claude-agent-workspace
+node install.mjs                  # vào <CLAUDE_CONFIG_DIR hoặc ~/.claude>/skills/claude-agent-workspace
+node install.mjs --project <dir>  # hoặc vào <dir>/.claude/skills/claude-agent-workspace
 ```
 
 `--dry-run` in ra những gì sẽ làm, `--force` thay thế bản cài do script tạo, `--uninstall` gỡ bản cài đó, `--dest <dir>` chọn
 một thư mục skills khác. `node install.mjs --help` liệt kê các tùy chọn.
 
-## Bắt đầu nhanh
+### B. Plugin của Claude Code
 
-Hãy nhờ Claude Code "theo dõi các phiên đang chạy", hoặc tự dùng launcher. Với cách cài B, launcher nằm ở
-`~/.claude/skills/monitoring-claude-sessions/scripts/mcs.mjs` (bản cài plugin để skill trong bộ nhớ đệm plugin của Claude Code;
-khi đó agent sẽ chạy launcher thay bạn). Chạy các lệnh trong repository có các phiên cần theo dõi, hoặc truyền `--repo PATH`.
+Trong Claude Code:
 
-```bash
-MCS="node $HOME/.claude/skills/monitoring-claude-sessions/scripts/mcs.mjs"
-$MCS init --name "Nightly build"                 # tạo .claude/monitor/tasks/nightly-build/ (hoặc dùng lại nếu đã có)
-$MCS configure --task nightly-build --reason "chỉ các phiên build" \
-  --set 'session_rules=[{"match":"STEP=([A-Z0-9]+)","label":"build step {1}"}]'
-$MCS start --task nightly-build                  # in ra URL, ví dụ http://127.0.0.1:8765
-$MCS verify --task nightly-build                 # monitor đang chạy trả về dữ liệu hợp lệ
-$MCS status --task nightly-build                 # URL, pid, thời gian chạy, số phiên theo trạng thái
-$MCS stop --task nightly-build
+```text
+/plugin marketplace add <repo-url>
+/plugin install agent-workspace@agent-workspace
 ```
 
-`$MCS help` liệt kê mọi lệnh, `$MCS help <command>` cho biết tùy chọn của từng lệnh. Một số lệnh hữu ích khác: `discover` (thư mục
-transcript và các phiên gần đây), `inspect` (cấu hình đang có hiệu lực), `check` (kiểm tra cấu hình), `restart`,
-`instances list`, `sessions list`, `usage`. Các khóa cấu hình và cú pháp biểu thức chính quy: [docs/configuration.md](docs/configuration.md) (tiếng Anh).
+Plugin chứa skill và chương trình mà skill chạy. Plugin không cài hook và không đăng ký MCP server.
 
-## Nâng cấp workspace tạo trước bản 4.0
+## Bắt đầu nhanh
+
+Trong các lệnh dưới đây, `caw` là viết tắt của `node skills/claude-agent-workspace/scripts/caw.mjs`, chạy từ bản checkout. Nếu
+`install-skill.bat` đã ghi `caw.cmd` cho bạn thì gõ nguyên như vậy. Bạn cũng có thể nhờ Claude Code "khởi động Claude Agent
+Workspace" hoặc "theo dõi các phiên đang chạy".
+
+```bash
+caw start            # khởi động ứng dụng chạy nền và mở trình duyệt kèm mã truy cập dùng một lần
+caw status           # địa chỉ, pid, số terminal đang chạy, autostart
+caw open             # mở lại trang với mã mới, khởi động ứng dụng nếu cần
+caw stop             # từ chối khi còn terminal đang chạy; --force sẽ kết thúc chúng
+```
+
+`start.bat` và `stop.bat` làm việc giống `caw start` và `caw stop`. Trong trang, chọn một thư mục rồi bấm "New session".
+
+Ứng dụng không tự chạy lại sau khi khởi động lại máy hoặc đăng nhập lại: chạy `start.bat` hoặc `caw open`. Nếu muốn ứng dụng tự
+khởi động mỗi lần đăng nhập (Windows, mặc định tắt):
+
+```bash
+caw autostart enable
+caw autostart status
+caw autostart disable
+```
+
+Một monitor task theo dõi một repository. Chạy các lệnh sau trong repository đó, hoặc truyền `--repo PATH`:
+
+```bash
+caw init --name "Nightly build"                 # tạo .claude/monitor/tasks/nightly-build/ (hoặc dùng lại nếu đã có)
+caw configure --task nightly-build --reason "chỉ các phiên build" \
+  --set 'session_rules=[{"match":"STEP=([A-Z0-9]+)","label":"build step {1}"}]'
+caw start --task nightly-build                  # in ra URL, ví dụ http://127.0.0.1:8765
+caw verify --task nightly-build                 # monitor đang chạy trả về dữ liệu hợp lệ
+caw status --task nightly-build                 # URL, pid, thời gian chạy, số phiên theo trạng thái
+caw stop --task nightly-build
+```
+
+Khi có sự cố, `caw doctor` (cho ứng dụng) hoặc `caw doctor --task <slug>` kiểm tra và in một dòng `fix:` cho mỗi vấn đề. Xem
+[docs/troubleshooting.md](docs/troubleshooting.md) (tiếng Anh).
+
+## Các lệnh
+
+Khi không có `--task`, `--repo` hay `--root`, các lệnh `start`, `stop`, `restart`, `status`, `serve`, `verify`, `doctor`,
+`check`, `events` và `wait` tác động lên ứng dụng. `open`, `autostart`, `config get` và `config set` là của riêng ứng dụng. Mọi
+lệnh khác tác động lên một task, hoặc lên ứng dụng khi thêm `--user`. Lệnh nào cũng nhận `--json` để in một tài liệu cho máy
+đọc.
+
+| Lệnh                    | Công dụng                                                                   |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `caw start`             | khởi động ứng dụng (hoặc monitor của một task) chạy nền                     |
+| `caw stop`              | dừng; ứng dụng từ chối khi còn terminal đang chạy, trừ khi có `--force`     |
+| `caw restart`           | dừng rồi khởi động lại để nạp mã mới                                        |
+| `caw status`            | địa chỉ, pid, thời gian chạy; với ứng dụng có cả số terminal và autostart   |
+| `caw open`              | mở ứng dụng trong trình duyệt; `--print` in ra link đăng nhập               |
+| `caw serve`             | chạy ở tiền cảnh                                                            |
+| `caw verify`            | kiểm tra server đang chạy trả về dữ liệu hợp lệ                             |
+| `caw doctor`            | kiểm tra Node, runtime, thư mục Claude, workspace và cổng                   |
+| `caw check`             | kiểm tra những gì ứng dụng cần, hoặc kiểm tra cấu hình của task             |
+| `caw autostart enable`  | tự khởi động ứng dụng khi đăng nhập (chỉ Windows)                           |
+| `caw autostart disable` | bỏ chế độ đó                                                                |
+| `caw autostart status`  | cho biết ứng dụng có tự khởi động khi đăng nhập không                       |
+| `caw config get`        | xem giá trị và nguồn của một thiết lập của ứng dụng                         |
+| `caw config set`        | đổi một thiết lập của ứng dụng                                              |
+| `caw events`            | in các thay đổi của phiên thành từng dòng                                   |
+| `caw wait`              | chờ một phiên đạt tới một điều kiện                                         |
+| `caw term`              | điều khiển bằng tác tử: mở, gửi prompt, chờ, đọc phiên khi có grant         |
+| `caw discover`          | xem transcript, các phiên gần đây, file log và task của một repository      |
+| `caw init`              | tạo task workspace, hoặc dùng lại cái đã có                                 |
+| `caw inspect`           | xem cấu hình đang có hiệu lực và trạng thái chạy của task                   |
+| `caw configure`         | đổi cấu hình của task (được kiểm tra và ghi nhật ký)                        |
+| `caw decide`            | ghi lại một quyết định của task                                             |
+| `caw audit`             | kiểm tra các task workspace                                                 |
+| `caw instances list`    | liệt kê các task của repository kèm trạng thái và phiên bản                 |
+| `caw instances repair`  | cấp danh tính mới cho workspace bị sao chép hoặc đổi tên                    |
+| `caw sessions list`     | liệt kê các phiên của task                                                  |
+| `caw sessions show`     | xem một phiên kèm bằng chứng, token và agent                                |
+| `caw usage`             | lượng token theo model, phiên, ngày hoặc công cụ                            |
+| `caw errors`            | các lỗi gần đây của task                                                    |
+| `caw export`            | ghi dữ liệu của task ra file `.ndjson`                                      |
+| `caw verify-completion` | kiểm tra bằng bằng chứng quan sát được xem một lần chạy đã xong chưa        |
+| `caw diagnostics`       | ghi một báo cáo đã che thông tin nhạy cảm, chia sẻ được                     |
+| `caw hooks install`     | cài các mục hook (chạy thử trừ khi có `--yes`)                              |
+| `caw hooks uninstall`   | gỡ các mục đó (chạy thử trừ khi có `--yes`)                                 |
+| `caw hooks status`      | cho biết hook được cài ở đâu                                                |
+| `caw hooks verify`      | kiểm tra việc cài hook                                                      |
+| `caw hooks enable`      | định tuyến sự kiện hook về một task                                         |
+| `caw hooks disable`     | ngừng định tuyến                                                            |
+| `caw ingest replay`     | đọc lại spool hook của task                                                 |
+| `caw mcp`               | chạy MCP server chỉ đọc của task, hoặc in cách đăng ký                      |
+| `caw backup`            | sao lưu cơ sở dữ liệu và các file tham chiếu của task                       |
+| `caw backup list`       | liệt kê các bản sao lưu                                                     |
+| `caw backup restore`    | khôi phục cơ sở dữ liệu từ một bản sao lưu                                  |
+| `caw upgrade`           | nâng task lên runtime này, có sao lưu trước                                 |
+| `caw migrate-workspace` | chuyển đổi task workspace tạo trước bản 4.0                                 |
+| `caw config migrate`    | chuyển các file cấu hình sang schema mới nhất                               |
+| `caw db migrate`        | áp dụng các migration còn thiếu của cơ sở dữ liệu                           |
+| `caw db rebuild`        | dựng lại cơ sở dữ liệu từ các nguồn trên đĩa                                |
+| `caw db reimport`       | đọc lại transcript để lấy lại các bản ghi                                   |
+| `caw cleanup`           | xóa trạng thái cũ, log, bản sao lưu hoặc dữ liệu cũ                         |
+| `caw version`           | in phiên bản, code stamp và phiên bản Node                                  |
+| `caw help`              | liệt kê các lệnh, hoặc tùy chọn của một lệnh                                |
+
+## Quyền riêng tư và bảo mật
+
+Mô hình mối đe dọa, kèm test hoặc file đứng sau từng khẳng định, nằm ở [docs/security.md](docs/security.md) (tiếng Anh).
+
+- Server chỉ lắng nghe trên `127.0.0.1` và kiểm tra header `Host` và `Origin`. Đó là lớp bảo vệ trước các trang web khác,
+  **không phải xác thực**: ai truy cập được cổng thì đọc được trang.
+- Terminal là ngoại lệ: khởi động, gõ vào và kết thúc một phiên đều cần mã truy cập dùng một lần của lần chạy ứng dụng này,
+  hoặc, với điều khiển bằng tác tử khi bạn đang bật, mã bí mật của một grant do bạn tạo.
+- Transcript chứa prompt của bạn, nội dung file và có thể cả thông tin bí mật. Đừng bao giờ mở, chuyển tiếp hay tunnel cổng này
+  ra ngoài.
+- Monitor chỉ đọc: không bao giờ ghi vào transcript hay cấu hình của Claude Code. Cơ sở dữ liệu chỉ chứa metadata; nội dung
+  transcript được đọc từ file khi trang cần.
+- Không truy cập mạng nào ngoài server loopback; trang web không tải gì từ internet.
+- Mã truy cập nằm trong phần fragment của URL, chỉ dùng được một lần và được đổi lấy một cookie HttpOnly; cookie này cũng bảo vệ
+  nội dung transcript mà ứng dụng trả về. Link đăng nhập là một mật khẩu: nó mở được terminal chạy `claude` với quyền của bạn.
+- Đầu ra của terminal chỉ giữ trong bộ nhớ; ứng dụng không ghi nó ra file hay cơ sở dữ liệu nào. Bản thân `claude` vẫn ghi cuộc
+  trò chuyện vào transcript của nó.
+- **Những gì vẫn mở cho mọi chương trình cục bộ**, kể cả chương trình của tài khoản khác. Trên ứng dụng: danh sách phiên, thư
+  mục dự án, nhãn lấy từ prompt đầu tiên và thư mục làm việc của mọi dự án, danh sách sự kiện và luồng theo dõi kèm tóm tắt
+  ngắn đã che của đầu vào công cụ, và cấu hình đang có hiệu lực (đừng đặt bí mật vào `terminal.args`). Trên monitor của task:
+  mọi thứ nó hiển thị, kể cả nội dung transcript, vì nó không có đăng nhập.
+
+## Nâng cấp từ Session monitor
+
+- Các tên đã đổi (lệnh `caw`, thư mục skill `claude-agent-workspace`, plugin `agent-workspace`, biến `CAW_*`). Tên cũ vẫn dùng
+  được trong suốt các bản 5.x; workspace, cơ sở dữ liệu và hook đã cài không cần chuyển đổi.
+- Thứ tự là **stop, install, start**: dừng ứng dụng và mọi monitor task, cài bản mới, rồi khởi động lại.
+- `node install.mjs` biến thư mục skill cũ thành thư mục chuyển tiếp, nên các mục hook và script cũ vẫn chạy.
+- Người dùng plugin cài `agent-workspace` rồi gỡ `session-monitor`.
+
+Đầy đủ từng bước và cách quay lại:
+[docs/migrating-from-session-monitor.md](docs/migrating-from-session-monitor.md) (tiếng Anh).
+
+### Workspace tạo trước bản 4.0
 
 Bản 4.0 chỉ đọc biểu thức chính quy cú pháp JavaScript. Một task workspace do phiên bản cũ tạo ra (cú pháp regex của Python như
 `(?P<name>...)`, chưa có `instance.json`) cần chuyển đổi một lần:
 
 ```bash
-$MCS stop --task <slug>
-$MCS migrate-workspace --task <slug>            # chạy thử: cho thấy sẽ đổi gì, không ghi gì
-$MCS migrate-workspace --task <slug> --apply    # sao lưu vào data/backups/ trước, rồi chuyển đổi
+caw stop --task <slug>
+caw migrate-workspace --task <slug>            # chạy thử: cho thấy sẽ đổi gì, không ghi gì
+caw migrate-workspace --task <slug> --apply    # sao lưu vào data/backups/ trước, rồi chuyển đổi
 ```
 
-## Hook (tùy chọn)
+## Cấu hình
 
-Hook cho monitor nhận sự kiện trực tiếp mà không phải chờ lần đọc transcript kế tiếp. Hook thay đổi một file settings của Claude
-Code, ảnh hưởng mọi phiên dùng file đó, nên mặc định không có gì tự cài:
+Các khóa của ứng dụng và của task, cùng cú pháp biểu thức chính quy, nằm ở [docs/configuration.md](docs/configuration.md) (tiếng
+Anh). Đổi cấu hình task bằng `caw configure --task <slug>`, cấu hình ứng dụng bằng `caw config set` hoặc
+`caw configure --user`, sau đó `caw restart`:
 
 ```bash
-$MCS hooks install                 # chạy thử: cho biết file settings và các mục sẽ thêm
-$MCS hooks install --yes           # ghi thật (trên terminal sẽ hỏi trước)
-$MCS hooks enable --task <slug>    # định tuyến sự kiện về một task (ghi file của task, không bao giờ ghi file settings)
-$MCS hooks verify --task <slug>    # file settings, đường dẫn, phiên bản handler, route file và một phép thử tổng hợp
-$MCS hooks uninstall --yes
+caw config set terminal.args '["--model","opus"]'
+caw restart
 ```
 
-Monitor chạy được khi không có hook; hook chỉ thêm sự kiện, và `hooks status` cho biết hook được cài ở đâu.
+Các biến môi trường làm thay đổi cách sản phẩm chạy. Khi đặt cả hai tên, tên `CAW_` thắng.
 
-## MCP server (tùy chọn)
-
-```bash
-$MCS mcp --task <slug> --print-config   # in lệnh `claude mcp add` và mục .mcp.json; không thay đổi gì
-```
-
-`$MCS mcp --task <slug>` chạy một server chỉ đọc qua stdio. Các công cụ đọc nội dung transcript bị tắt trừ khi bạn truyền
-`--include-text`, vì nội dung transcript là dữ liệu không đáng tin.
-
-## Trạng thái và giới hạn đã biết
-
-- Bản 4.0.0 cộng phần làm sau đó (xem [CHANGELOG.md](CHANGELOG.md)). Bộ test hợp đồng tự động cho responsive, bàn phím và ngôn
-  ngữ, cùng việc kiểm tra nghiêm rằng không còn chữ cứng trong mã web, chưa hoàn thành.
-- Linux được kiểm thử trong Docker, Windows kiểm thử thủ công; macOS chưa được kiểm chứng tự động.
-- Panel Docker báo lỗi khi Docker daemon không chạy; các panel khác không bị ảnh hưởng.
-- Khi hook tắt, thanh trên có thể hiện ingestion là "down" dù việc nhập transcript vẫn chạy; đây là lỗi hiển thị đã biết.
-- Các trang theo dõi không có xác thực; chỉ terminal mới cần mã truy cập (xem phần Quyền riêng tư và bảo mật).
-
-## Doctor
-
-`$MCS doctor [--task <slug>]` kiểm tra Node, runtime, thư mục Claude và, khi có task, cả workspace, cấu hình, cơ sở dữ liệu và
-cổng; mỗi vấn đề có một dòng `fix:` gợi ý cách sửa. Xem thêm [docs/troubleshooting.md](docs/troubleshooting.md) (tiếng Anh).
+| Tên                 | Tên cũ              | Ý nghĩa                                                             |
+| ------------------- | ------------------- | ------------------------------------------------------------------- |
+| `CAW_HOME`          | `MCS_HOME`          | thư mục riêng của người dùng cho ứng dụng, khóa và route file       |
+| `CAW_LOG_LEVEL`     | `MCS_LOG_LEVEL`     | mức log của server                                                  |
+| `CAW_HOOK_DISABLE`  | `MCS_HOOK_DISABLE`  | `1`: trình xử lý hook không làm gì                                  |
+| `CAW_FS_WATCH`      | `MCS_FS_WATCH`      | `0` tắt gợi ý thay đổi file                                         |
+| `CAW_LAUNCHER_MODE` | `MCS_LAUNCHER_MODE` | `bundle` hoặc `dev`: launcher chạy chương trình nào                 |
+| `CAW_DEBUG`         | `MCS_DEBUG`         | `1` thêm stack vào lỗi                                              |
+| `CAW_NODE_PATH`     | không có            | `node.exe` mà các file `.bat` dùng                                  |
+| `CAW_NO_PROMPT`     | không có            | các file `.bat` không dừng chờ hay hỏi                              |
+| `CLAUDE_CONFIG_DIR` | không có            | thư mục Claude Code cần đọc (biến của Claude, mặc định `~/.claude`) |
 
 ## Phát triển
 
@@ -183,17 +312,15 @@ npm run docker:posix   # chạy các cổng kiểm tra trong container Linux dù
 
 Chi tiết: [docs/development.md](docs/development.md) và [docs/architecture.md](docs/architecture.md) (tiếng Anh).
 
-## Quyền riêng tư và bảo mật
+## Trạng thái và giới hạn đã biết
 
-- Server chỉ lắng nghe trên `127.0.0.1` và kiểm tra header `Host` và `Origin`. Đó là lớp bảo vệ trước các trang web khác,
-  **không phải xác thực**: ai truy cập được cổng thì đọc được trang.
-- Terminal là ngoại lệ: khởi động, gõ vào và kết thúc một phiên đều cần mã truy cập dùng một lần của lần chạy ứng dụng này,
-  hoặc, với điều khiển bằng tác tử khi bạn đang bật, mã bí mật của một grant do bạn tạo.
-- Transcript chứa prompt của bạn, nội dung file và có thể cả thông tin bí mật. Đừng bao giờ mở, chuyển tiếp hay tunnel cổng này
-  ra ngoài.
-- Monitor chỉ đọc: không bao giờ ghi vào transcript hay cấu hình của Claude Code. Cơ sở dữ liệu chỉ chứa metadata; nội dung
-  transcript được đọc từ file khi trang cần.
-- Không truy cập mạng nào ngoài server loopback; trang web không tải gì từ internet.
+- Bản 4.0.0 cộng phần làm sau đó (xem [CHANGELOG.md](CHANGELOG.md)).
+- Linux được kiểm thử trong Docker, Windows kiểm thử thủ công; macOS chưa được kiểm chứng tự động.
+- Terminal chỉ chạy trên Windows, và chưa được kiểm thử trên ARM64.
+- Panel Docker báo lỗi khi Docker daemon không chạy; các panel khác không bị ảnh hưởng.
+- Khi hook tắt, thanh trên có thể hiện ingestion là "down" dù việc nhập transcript vẫn chạy; đây là lỗi hiển thị đã biết.
+- Monitor của task không có đăng nhập. Những gì còn mở trên ứng dụng được liệt kê ở mục
+  [Quyền riêng tư và bảo mật](#quyền-riêng-tư-và-bảo-mật).
 
 ## Giấy phép
 

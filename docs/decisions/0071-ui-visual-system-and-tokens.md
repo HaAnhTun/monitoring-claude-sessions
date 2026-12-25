@@ -1,6 +1,6 @@
 # 0071 UI visual system: calm, dense, one accent; new design tokens, per-feature style files, wider responsive rules
 
-Status: Proposed (V4, milestone M6). Owner: UI (`packages/web`). Supersedes ADR 0035 (CSS tokens ported from the legacy page). Amends ADR 0037
+Status: Proposed (V4, milestone M6); amended by 0100 (CAW). Owner: UI (`packages/web`). Supersedes ADR 0035 (CSS tokens ported from the legacy page). Amends ADR 0037
 (icon size and stroke). Reaffirms ADR 0033 (stale data is marked by an outline and an "as of" line, never by opacity) and ADR 0038 (no
 virtualisation). Changes `docs/design/04-ui.md` sections 4.1, 6.1 and 6.3 (those sections stop being normative once this ADR is accepted).
 Planned for a later 4.x release.

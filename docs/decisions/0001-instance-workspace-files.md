@@ -1,6 +1,6 @@
 # 0001 Instance workspace: Node-owned files beside the legacy files
 
-Status: Proposed (Phase 1, 2026-10-11). Owner: instances/config/ops design (`docs/design/01-instances-config-ops.md` sections 1, 3).
+Status: Proposed (Phase 1, 2026-10-11); amended by 0091 (CAW). Owner: instances/config/ops design (`docs/design/01-instances-config-ops.md` sections 1, 3).
 
 ## Context
 D2/D3 make the existing task workspace `<repo>/.claude/monitor/tasks/<slug>/` the instance workspace. The legacy engine shares
