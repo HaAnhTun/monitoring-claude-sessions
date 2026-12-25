@@ -194,7 +194,7 @@ answers to it through every 5.x release; when both are defined, the `CAW_` name 
 | Name | Legacy name | Meaning |
 |---|---|---|
 | `CLAUDE_CONFIG_DIR` | none | the Claude Code config folder to read transcripts from (default `~/.claude`) |
-| `CAW_HOME` | `MCS_HOME` | per-user folder for the app, locks and route files (an absolute path; default `%LOCALAPPDATA%/mcs` on Windows, `${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere: the folder keeps its name). A hook copy installed by an older version reads only `MCS_HOME`, so run `hooks install --yes` once after you set `CAW_HOME` |
+| `CAW_HOME` | `MCS_HOME` | per-user folder for the app, locks and route files (an absolute path; default `%LOCALAPPDATA%/mcs` on Windows, `${XDG_STATE_HOME:-~/.local/state}/mcs` elsewhere: the folder keeps its name). A hook copy installed by an older version reads only `MCS_HOME`, so install the hooks again once after you set `CAW_HOME`: `caw hooks install --task <slug>` (a dry run), show the person the plan, and run `caw hooks install --task <slug> --yes` only after they agreed to it (with `--scope user` on both runs if installed there) |
 | `CAW_HOOK_DISABLE` | `MCS_HOOK_DISABLE` | `1`: the hook handler does nothing (either name switches it off) |
 | `CAW_LOG_LEVEL` | `MCS_LOG_LEVEL` | log level of the server (`error`, `warn`, `info`, `debug`) |
 | `CAW_FS_WATCH` | `MCS_FS_WATCH` | `0` turns the file change hint off; polling stays the source of truth |

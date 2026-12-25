@@ -52,6 +52,13 @@ function calls(page: string): string[] {
     .map((command) => command.text.slice('$CAW '.length));
 }
 
+/** The program word of a launcher line, in any of the forms a page writes it. */
+const PROGRAM_WORD = /^(?:"\$CAW"|\$\{CAW\}|\$CAW|caw|node\s+(?:"[^"]*"|'[^']*'|\S+))\s+/;
+
+/** Every command line of a page without its program word, inline `caw …` spans of prose and table cells included. */
+const launcherCalls = (page: string): string[] =>
+  validator.extractCommands(read(page)).map((command) => command.text.replace(PROGRAM_WORD, ''));
+
 const runs = (call: string, command: string): boolean => call === command || call.startsWith(`${command} `);
 
 /** A call without the options that apply it, and without a comment: what its dry run looks like. */
@@ -172,7 +179,7 @@ describe('what needs the agreement of the person', () => {
     (page) => {
       const seen: string[] = [];
       const unannounced: string[] = [];
-      for (const call of calls(page)) {
+      for (const call of launcherCalls(page)) {
         if (/ --(?:yes|apply)(?![\w-])/.test(call) && !seen.includes(dryRunOf(call))) unannounced.push(call);
         seen.push(dryRunOf(call));
       }
