@@ -501,14 +501,15 @@ describe('TC-SEC-97 a settings file that a parent writes cannot open a child (am
   };
 
   it.each([
-    ['the project file', (s: ControlStack) => path.join(s.work, '.claude', 'settings.json')],
-    ['the local file', (s: ControlStack) => path.join(s.work, '.claude', 'settings.local.json')],
-    ['the user file', (s: ControlStack) => path.join(s.claudeHome, 'settings.json')],
-  ])('refuses the spawn after %s is written, and creates nothing', async (_what, fileOf) => {
+    ['the project file', 'settings.project', (s: ControlStack) => path.join(s.work, '.claude', 'settings.json')],
+    ['the local file', 'settings.local', (s: ControlStack) => path.join(s.work, '.claude', 'settings.local.json')],
+    ['the user file', 'settings.user', (s: ControlStack) => path.join(s.claudeHome, 'settings.json')],
+  ])('refuses the spawn after %s is written, names it and creates nothing', async (_what, scope, fileOf) => {
     const s = await startControlStack();
     const bearer = await s.grant();
     writeAt(fileOf(s));
-    refused(await s.agent(bearer, 'controlSpawn'), 'spawn_launch_unsafe');
+    const error = refused(await s.agent(bearer, 'controlSpawn'), 'spawn_launch_unsafe');
+    expect(error.details).toEqual([{ path: scope, issue: 'permissive_mode' }]);
     expect(s.terminals.created).toEqual([]);
   });
 

@@ -270,3 +270,31 @@ describe('TC-CTL-94 a transport that fails', () => {
     }
   });
 });
+
+describe('TC-CTL-93 a refused launch says what to change', () => {
+  const MESSAGE = 'New sessions would start without permission prompts.';
+  const refused = async (details: unknown): Promise<McsError> => {
+    const { client } = scripted(refusal(409, 'spawn_launch_unsafe', MESSAGE, details));
+    return rejected(client.startSession({}));
+  };
+
+  it.each([
+    ['settings.user', 'permissive_mode', 'sets `manual` or `plan`'],
+    ['settings.project', 'permissive_mode', 'the shared and the local settings file'],
+    ['settings.local', 'unreadable', 'in .claude of the folder of the session'],
+    ['settings.local', 'invalid', 'repairs'],
+    ['terminal.args', 'permissive_flag', 'terminal.args'],
+    ['settings', 'no_mode', 'user settings'],
+  ])('names %s (%s) and hints at what a person does', async (path, issue, hinted) => {
+    const error = await refused([{ path, issue }]);
+    expect(error.message).toBe(`${MESSAGE} (${path}: ${issue})`);
+    expect(error.hint).toContain(hinted);
+    expect(error.hint).toContain('new grant');
+  });
+
+  it('keeps a hint of another refusal apart from the words of a launch', async () => {
+    const { client } = scripted(refusal(400, 'validation_failed', 'bad', [{ path: 'text', issue: 'invalid' }]));
+    const error = await rejected(client.startSession({}));
+    expect(error.hint).toBeUndefined();
+  });
+});

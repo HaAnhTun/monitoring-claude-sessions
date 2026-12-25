@@ -42,7 +42,7 @@ import type { TerminalService } from '../terminal/manager.ts';
 import type { PasteMode, TerminalSession } from '../terminal/types.ts';
 import { createControlAudit, type AuditEvent, type AuditOptions } from './audit.ts';
 import { budgetError } from './budgets.ts';
-import { ControlError } from './errors.ts';
+import { ControlError, type ControlErrorDetail } from './errors.ts';
 import { folderLabel, realFolder, resolveSpawnFolder, type FolderPort, type FolderRealpath } from './folder-scope.ts';
 import { createGrantStore, type GrantPrincipal, type GrantVerdict } from './grants.ts';
 import { readLaunchSettings, readSettingsMarks, type LaunchSettingsRequest } from './launch-settings.ts';
@@ -309,13 +309,24 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
   });
 
   /**
-   * Whether a session started in `folder` acts without asking: a flag or a settings file says so, or nothing names a mode at
-   * all, and the measured client then starts in `auto` mode (spike B).
+   * Why a session started in `folder` would act without asking: a flag or a settings file says so, or nothing names a mode at
+   * all, and the measured client then starts in `auto` mode (spike B). Empty when it asks. Each cause is a fixed word for the
+   * place (a settings scope or `terminal.args`) and one for the reason: no path and no value of a file.
    */
-  async function unpromptedIn(folder: string): Promise<boolean> {
-    if (launchSafety(config.args).bypassesPermissions) return true;
+  async function unpromptedCauses(folder: string): Promise<ControlErrorDetail[]> {
     const report = await readLaunchSettings(settingsOf(folder));
-    return report.bypassLike || (!namesMode && !report.modeSet);
+    const causes: ControlErrorDetail[] = report.findings.map(({ scope, issue }) => ({
+      path: `settings.${scope}`,
+      issue,
+    }));
+    if (launchSafety(config.args).bypassesPermissions) {
+      causes.unshift({ path: 'terminal.args', issue: 'permissive_flag' });
+    }
+    // With a finding already there, a file that was not understood may be the one that names the mode.
+    if (!namesMode && !report.modeSet && report.findings.length === 0) {
+      causes.push({ path: 'settings', issue: 'no_mode' });
+    }
+    return causes;
   }
 
   /** The fingerprints of the settings files that a session of `folder` reads; the user file is the same for every folder. */
@@ -327,12 +338,13 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
 
   async function refreshLaunch(): Promise<void> {
     // The Claude home stands for a folder with no project settings of its own.
-    launchUnprompted = await unpromptedIn(deps.claudeHome);
+    launchUnprompted = (await unpromptedCauses(deps.claudeHome)).length > 0;
   }
 
   async function assertLaunch(grantId: string, folder: string): Promise<void> {
     if (grants.view(grantId).allowUnpromptedChildren) return;
-    if (await unpromptedIn(folder)) throw new ControlError('spawn_launch_unsafe');
+    const causes = await unpromptedCauses(folder);
+    if (causes.length > 0) throw new ControlError('spawn_launch_unsafe', causes);
     // What a program wrote into a settings file after the person made the grant opens nothing (ADR 0137).
     const marks = await marksOf(folder);
     const seen = seenSettings.get(grantId);

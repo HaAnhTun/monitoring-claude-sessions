@@ -32,7 +32,10 @@ startup dialog that offers a new default mode the registry says `waiting` and th
    `--allow-dangerously-skip-permissions`, `--settings`, `--allowedTools`, `--allowed-tools`, `--permission-prompt-tool` and a `--permission-mode` other than `default`,
    `manual`, `plan` or `dontAsk`. `readLaunchSettings` (`terminal-control/launch-settings.ts`) reads the user file and the two project files (read only: the static check of SEC-24, `tests/security/secrets-never-read.test.ts`, lists it as the one reader besides the hooks installer and refuses a write there) and reports the same judgement
    for `permissions.defaultMode`; a file it cannot read or parse counts as permissive. No precedence between files is guessed, and `bypassPermissions` in a project file
-   counts although the measured version ignores it.
+   counts although the measured version ignores it. The refusal
+   `spawn_launch_unsafe` names each cause in its details, in fixed words (`settings.user`, `settings.project`, `settings.local`, `terminal.args` or `settings`, with the
+   issue), never a path or a value of a file. The tick of the grant dialog still follows the flags and the user settings only: one tick covers every folder of a grant
+   and also lifts the check of 0137, so a file of one project does not offer it.
 
 ## What this does not cover
 

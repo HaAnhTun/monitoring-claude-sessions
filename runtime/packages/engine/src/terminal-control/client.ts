@@ -150,11 +150,26 @@ const ISSUE_HINTS: Readonly<Partial<Record<string, string>>> = {
   unsent_input: 'text may stand unsent in the input box of the session: a person sends or clears it',
 };
 
+/** Where the file of a `settings.*` place is. It spells no file name: SEC-24 keeps those in the launch safety. */
+const SETTINGS_PLACES =
+  'settings.user is your own settings file; settings.project and settings.local are the shared and the local settings file in .claude of the folder of the session';
+const REPAIR_HINT = `a person repairs the named settings file and creates a new grant (${SETTINGS_PLACES})`;
+
+/** What a person changes after `spawn_launch_unsafe`, by cause. The words are read for that code only. */
+const LAUNCH_HINTS: Readonly<Partial<Record<string, string>>> = {
+  permissive_mode: `a person sets \`manual\` or \`plan\` as permissions.defaultMode in the named settings file and creates a new grant (${SETTINGS_PLACES})`,
+  unreadable: REPAIR_HINT,
+  invalid: REPAIR_HINT,
+  permissive_flag: 'a person takes the permissive flag out of terminal.args, restarts the app and creates a new grant',
+  no_mode: 'a person names `manual` or `plan` as permissions.defaultMode in the user settings and creates a new grant',
+};
+
 function refusalOf(envelope: ErrorEnvelope, status: number): McsError {
   const { code, message, details } = envelope.error;
   const known: Readonly<Partial<Record<string, CliErrorCode>>> = TERM_API_ERROR_CLI_CODES;
   const issues = (details ?? []).map(({ path, issue }) => `${path}: ${issue}`);
-  const hint = details?.map((detail) => ISSUE_HINTS[detail.issue]).find((found) => found !== undefined) ?? HINTS[code];
+  const byIssue = code === 'spawn_launch_unsafe' ? LAUNCH_HINTS : ISSUE_HINTS;
+  const hint = details?.map((detail) => byIssue[detail.issue]).find((found) => found !== undefined) ?? HINTS[code];
   return new McsError(known[code] ?? 'API_ERROR', issues.length === 0 ? message : `${message} (${issues.join('; ')})`, {
     ...(hint === undefined ? {} : { hint }),
     details: { reason: code, status, ...(issues.length === 0 ? {} : { issues }) },

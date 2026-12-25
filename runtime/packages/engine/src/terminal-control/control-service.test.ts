@@ -357,6 +357,58 @@ describe('TC-CTL-59 launch safety from the flags and from the settings files', (
     await expect(asking.run(second.agent.spawn({}))).resolves.toMatchObject({ startedReady: true });
     await expect(asking.run(second.agent.whoami())).resolves.toMatchObject({ launchUnprompted: false });
   });
+
+  it.each([
+    ['project', 'settings.json', '{"permissions":{"defaultMode":"bypassPermissions"}}', 'permissive_mode'],
+    ['local', 'settings.local.json', '{"permissions":{"defaultMode":"acceptEdits"}}', 'permissive_mode'],
+    ['local', 'settings.local.json', 'not json', 'invalid'],
+  ])('only the %s file of the folder refuses: the refusal names it (%s, %s)', async (scope, file, text, issue) => {
+    const r = rig();
+    const { agent } = await r.granted();
+    r.settings.set(path.join(FOLDER, '.claude', file), text);
+    await expect(r.run(agent.spawn({}))).rejects.toMatchObject({
+      code: 'spawn_launch_unsafe',
+      details: [{ path: `settings.${scope}`, issue }],
+    });
+    // The dialog offers its tick by this word, which the files of a folder do not change.
+    expect(r.plane.view()).toMatchObject({ launchUnprompted: false });
+    expect(r.terminals.created).toEqual([]);
+  });
+
+  it('names the same file when it refuses a prompt, and types nothing', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    r.settings.set(path.join(FOLDER, '.claude', 'settings.json'), '{"permissions":{"defaultMode":"auto"}}');
+    await expect(r.run(agent.prompt(name, { text: 'hello' }))).rejects.toMatchObject({
+      code: 'spawn_launch_unsafe',
+      details: [{ path: 'settings.project', issue: 'permissive_mode' }],
+    });
+    expect(r.written(name)).toBe('');
+  });
+
+  it('names every cause at once: the flag and each file', async () => {
+    const r = rig({ args: ['--dangerously-skip-permissions'] });
+    r.settings.clear();
+    r.settings.set(path.join(FOLDER, '.claude', 'settings.local.json'), '[]');
+    const { agent } = await r.granted();
+    await expect(r.run(agent.spawn({}))).rejects.toMatchObject({
+      details: [
+        { path: 'terminal.args', issue: 'permissive_flag' },
+        { path: 'settings.local', issue: 'invalid' },
+      ],
+    });
+  });
+
+  it('says that no file names a mode', async () => {
+    const r = rig();
+    r.settings.clear();
+    const { agent } = await r.granted();
+    await expect(r.run(agent.spawn({}))).rejects.toMatchObject({
+      code: 'spawn_launch_unsafe',
+      details: [{ path: 'settings', issue: 'no_mode' }],
+    });
+  });
 });
 
 describe('TC-CTL-60 spawn: the ready wait and the first prompt', () => {

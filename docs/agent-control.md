@@ -88,6 +88,10 @@ a person typing, and at most once per 3 seconds per session. The rules for a pro
   `.claude/settings.json` and `.claude/settings.local.json` of the folder included; repair a file that cannot be read; take a permissive flag out of
   `terminal.args`; when no file names a mode, name one in your user settings. Then create a new grant. The tick is offered only when `terminal.args` or your
   user settings already make new sessions start without prompts: a setting in a project file alone never brings it up.
+- **The refusal names what to change,** in fixed words and with no path and no value of a file: `settings.user`, `settings.project`
+  (`.claude/settings.json` of the folder of the session) or `settings.local` (`.claude/settings.local.json`) with `permissive_mode`,
+  `unreadable` or `invalid`; `terminal.args: permissive_flag`; `settings: no_mode`. For example
+  `(settings.project: permissive_mode)`. Every cause is listed, and `term` adds a hint.
 
 The measurements behind these rules were made with one version of `claude` ([ADR 0117](decisions/0117-typed-prompt-submission.md)); another version can change them.
 
