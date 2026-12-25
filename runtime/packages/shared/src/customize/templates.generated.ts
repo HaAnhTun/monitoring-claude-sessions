@@ -127,7 +127,7 @@ export const GUIDE_TEMPLATE: readonly string[] = [
   ' view            table: columns (at most {{data:columns}}), each {field,render,title}',
   '                 list: primary and optionally secondary, meta, badge, each {field,render}',
   '                 stats: tiles (at most {{data:tiles}}), each {label,value:{agg,field}}, optionally render, where:{field,equals}',
-  '                 agg: count, sum, max, min, avg, first (of the rows fetched), value (a field of the response)',
+  '                 agg: count (no field), sum, max, min, avg, first (of the rows fetched), value (a field of the response)',
   '                 a column or a list part may also take link and maxChars',
   ' empty           the text when there is no row',
   ' "link":{"session":FIELD} opens a session; FIELD is one marked (session link). A title is text or {"en":..,"vi":..}.',

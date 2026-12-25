@@ -19,7 +19,7 @@ CONFIG: five keys (the set op replaces a whole key and keeps the others)
  view            table: columns (at most 8), each {field,render,title}
                  list: primary and optionally secondary, meta, badge, each {field,render}
                  stats: tiles (at most 8), each {label,value:{agg,field}}, optionally render, where:{field,equals}
-                 agg: count, sum, max, min, avg, first (of the rows fetched), value (a field of the response)
+                 agg: count (no field), sum, max, min, avg, first (of the rows fetched), value (a field of the response)
                  a column or a list part may also take link and maxChars
  empty           the text when there is no row
  "link":{"session":FIELD} opens a session; FIELD is one marked (session link). A title is text or {"en":..,"vi":..}.

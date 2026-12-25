@@ -107,6 +107,21 @@ describe('DP-14 the guide section', () => {
     for (const id of DATA_SOURCE_IDS) expect(section, id).toContain(id);
   });
 
+  it('says for each aggregate whether it takes a field, as the validator does', () => {
+    const line = /^ +agg: (.+)$/m.exec(section)?.[1] ?? '';
+    // `count (no field), sum, ..., value (a field of the response)`: a name, then maybe a note in brackets
+    const named = [...line.matchAll(/([a-z]+)(?: \(([^)]*)\))?(?:, |$)/g)].map(([, agg, note]) => ({ agg, note }));
+    expect(named.map((one) => one.agg)).toEqual(['count', 'sum', 'max', 'min', 'avg', 'first', 'value']);
+    for (const { agg, note } of named) {
+      const taken = (value: object): boolean => {
+        const view = { kind: 'stats', tiles: [{ label: 'n', value }] };
+        return validateDataPanelConfig({ source: 'usage', view }).config !== null;
+      };
+      const field = agg === 'value' ? 'totals.sessions' : 'usage.total';
+      expect([taken({ agg }), taken({ agg, field })], agg).toEqual(note === 'no field' ? [true, false] : [false, true]);
+    }
+  });
+
   it('is pointed at by the core guide', () => {
     expect(renderGuide()).toContain('mcs customize --section data');
   });

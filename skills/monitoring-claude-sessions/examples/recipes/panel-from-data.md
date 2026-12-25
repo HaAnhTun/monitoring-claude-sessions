@@ -8,7 +8,7 @@ One row per active agent: its name, kind, state, last activity and tokens. A cli
 
 ## How it behaves
 
-A data panel (`caw.data`) reads one source every few seconds and draws it. It starts nothing and has no button. Its whole definition is its config in the layout, so the person sees what it reads before it is on screen.
+A data panel (`caw.data`) reads one source every few seconds and draws it. It starts nothing and has no button. Its whole definition is its config in the layout, and it is on screen only after the person applies the proposal, so say in `--assume` what it reads.
 
 ## Built from
 
