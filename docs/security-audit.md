@@ -236,7 +236,7 @@ app (ADR 0116); no probe below claims otherwise, and TC-SEC-88 pins it.
 
 ### AUDSEC-F13 (medium, fixed): a settings file written during a turn
 
-- **Evidence (measured, `claude` 2.1.358, [spike results](design/spike-results.md)):** the check runs before a session starts and before a prompt is typed, and the
+- **Evidence (measured, `claude` 2.1.358; the probe is named in ADR 0137, Evidence):** the check runs before a session starts and before a prompt is typed, and the
   client reads its settings again while it runs. An allow rule written to any of the three files during a turn let the command of that turn run without a question;
   a hook written during a turn ran.
 - **Fix:** a child of a grant without the tick is started with a `ConfigChange` hook that refuses every change of a settings file while it runs; the spawn is refused

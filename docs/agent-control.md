@@ -38,7 +38,7 @@ control channel you have. The decision and its alternatives: [ADR 0116](decision
 | Sessions alive at once | of those | 3 | 6 |
 | Prompts | over the life of the grant | 50 | 200 |
 | Prompts per minute | | 6 | 12 |
-| Let it start sessions that skip permission prompts | offered only when `terminal.args` or your user settings already make a new session start without them; project settings files do not count | off | |
+| Let it start sessions that skip permission prompts | offered only when `terminal.args` or your user settings already make a new session start without them, or turn hooks off; project settings files do not count | off | |
 
 At most 8 grants live at once. The secret of the grant (`cawg_` and 43 characters) is **shown once**. Put it in the environment of the script as `CAW_GRANT`.
 Never paste it into a prompt, a file or a chat. Grants live in memory: every one ends when the app stops, and nothing can widen one after it was created.
@@ -87,7 +87,7 @@ a person typing, and at most once per 3 seconds per session. The rules for a pro
 - To start sessions and type prompts without the tick, set a mode that asks (`manual` or `plan`) in whichever settings file names the other one, the
   `.claude/settings.json` and `.claude/settings.local.json` of the folder included; repair a file that cannot be read; take a permissive flag out of
   `terminal.args`; when no file names a mode, name one in your user settings. Then create a new grant. The tick is offered only when `terminal.args` or your
-  user settings already make new sessions start without prompts: a setting in a project file alone never brings it up.
+  user settings already make new sessions start without prompts, or turn hooks off (see below): a setting in a project file alone never brings it up.
 - **The refusal names what to change,** in fixed words and with no path and no value of a file: `settings.user`, `settings.project`
   (`.claude/settings.json` of the folder of the session) or `settings.local` (`.claude/settings.local.json`) with `permissive_mode`,
   `unreadable` or `invalid`; `terminal.args: permissive_flag`; `settings: no_mode`. For example
@@ -106,7 +106,10 @@ has no fingerprint of its own, so any settings file there counts as new.
 - The user file is one for all folders: changing it refuses every start and prompt of every grant made before.
 - **What to do:** create a new grant; it takes the files as they are then.
 - A grant with the tick "sessions that skip permission prompts" is not checked.
-- **Not covered:** a file written while a turn runs (`claude` reads its settings again), what stood there before the grant, managed settings, settings of parent
+- **A session that a grant starts** without the tick is also held to the settings it starts with: a `ConfigChange` hook makes `claude` refuse a settings file that
+  changes while it runs. Where hooks are off (`disableAllHooks` in a user, project or local file, or `--bare` or `--safe-mode` in `terminal.args`) the hold would not
+  work, so such a start is refused with `spawn_launch_unsafe` and the detail `settings: hooks_disabled` (exit 28).
+- **Not covered:** a file written while a turn runs in a session that a person started (`claude` reads its settings again), what stood there before the grant, managed settings, settings of parent
   folders, and the commands, skills and agents below `.claude`.
 
 The decision: [ADR 0137](decisions/0137-settings-written-after-a-grant.md).
@@ -149,7 +152,7 @@ also while control is off.
 - The secret is in the environment of the shell that holds it; a process of your account can read it.
 - The 8 second guard and the unsent-input rule are estimates: half a typed line can still be joined with a prompt.
 - What the registry says while the folder trust question of `claude` is open was not measured, and another version of `claude` can change what is measured.
-- A settings file written while a turn runs is not noticed until the next prompt.
+- A session that a person started, and that a grant names, reads a settings file written while its turn runs; only the next prompt is refused.
 - A loop of refused calls fills the audit and can push older lines out of it (a grant is limited to 20 requests a second; Pause or Revoke ends it).
 - A crash of the app drops the grants and leaves the started sessions running as ordinary sessions.
 
