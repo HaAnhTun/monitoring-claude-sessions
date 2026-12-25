@@ -47187,7 +47187,7 @@ const StatTileSchema = strictObject({
 	where: strictObject({
 		field: FieldPathSchema,
 		equals: union([
-			string().max(60),
+			safeText(string().max(60)),
 			number$1(),
 			boolean()
 		])
@@ -49884,7 +49884,7 @@ const FINDING_ACTIONS = {
 	collection_unknown: rare("Take the rows out of the view, or use a source with rows."),
 	query_key_not_allowed: rare("Remove the query key, or use one the source takes."),
 	query_invalid: rare("Set a query value the source accepts."),
-	field_excluded: rare("Take that field out of the view."),
+	field_excluded: rare("Use a field that customize catalog sources ID lists."),
 	render_mismatch: rare("Use a render that fits the kind of the field."),
 	link_invalid: rare("Link a session only through a session id field."),
 	agg_invalid: rare("Count or compare a field of the matching kind."),

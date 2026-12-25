@@ -53030,7 +53030,7 @@ var init_config = __esmMin((() => {
 		where: strictObject({
 			field: FieldPathSchema,
 			equals: union([
-				string().max(60),
+				safeText(string().max(60)),
 				number$1(),
 				boolean()
 			])
@@ -56622,7 +56622,7 @@ var init_finding_actions = __esmMin((() => {
 		collection_unknown: rare("Take the rows out of the view, or use a source with rows."),
 		query_key_not_allowed: rare("Remove the query key, or use one the source takes."),
 		query_invalid: rare("Set a query value the source accepts."),
-		field_excluded: rare("Take that field out of the view."),
+		field_excluded: rare("Use a field that customize catalog sources ID lists."),
 		render_mismatch: rare("Use a render that fits the kind of the field."),
 		link_invalid: rare("Link a session only through a session id field."),
 		agg_invalid: rare("Count or compare a field of the matching kind."),
@@ -56926,7 +56926,7 @@ var init_templates_generated = __esmMin((() => {
 		" a new or separate workspace: a whole document with a new id",
 		" a panel shows the data asked for, even only partly: use it; say in --assume what it lacks",
 		" a table, list or figures over sessions, agents, events, usage, tools, work items, health or alerts that no panel",
-		" shows: a data panel; first read {{cli}} customize --section data",
+		" shows: a data panel (caw.monitor lists sessions, not agents); first read {{cli}} customize --section data",
 		" no panel has that data (for example git files or commits): propose nothing; say it is not available and what you can",
 		"   offer instead",
 		" themes or styles: propose nothing; say they are not available and what Settings has",
