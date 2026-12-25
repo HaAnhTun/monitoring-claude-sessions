@@ -17,16 +17,22 @@ import { useScopedT } from './scoped-i18n.ts';
  * `key`: `null` while there is nothing to read or to read against.
  */
 function useReadSince(key: string | null, refetch: () => Promise<{ readonly isSuccess: boolean }>) {
-  const [readFor, setReadFor] = useState<string | null>(null);
+  // how the last read made here ended; another read of the query does not count, and does not take a failure back
+  const [last, setLast] = useState<{ readonly key: string | null; readonly ok: boolean } | null>(null);
+  const latest = useRef(0);
   const read = useCallback(() => {
+    latest.current += 1;
+    const mine = latest.current;
     void refetch().then(({ isSuccess }) => {
-      if (isSuccess) setReadFor(key);
+      // a read that a later one replaced ends with that one's answer, possibly after it: it says nothing about `key`
+      if (mine === latest.current) setLast({ key, ok: isSuccess });
     });
   }, [key, refetch]);
   useEffect(() => {
     if (key !== null) read();
   }, [key, read]);
-  return { done: key !== null && readFor === key, read };
+  const ended = key !== null && last?.key === key ? last : null;
+  return { done: ended?.ok === true, failed: ended?.ok === false, read };
 }
 
 export interface PreviewBannerProps {
@@ -53,9 +59,9 @@ export function PreviewBanner({ preview, snapshot, busy, claimFocus, onApply, on
   const pending = snapshot?.pending?.id === pid ? snapshot.pending : null;
   const detail = useProposalDetail(pid, pending);
   const since = shown === undefined || snapshot === undefined ? null : `${pid} ${String(snapshot.revision)}`;
-  const { done, read } = useReadSince(since, detail.refetch);
+  const { done, failed, read } = useReadSince(since, detail.refetch);
   let wait: DetailWait | null = detail.wait;
-  if (wait === null && detail.isError && !detail.isFetching) wait = 'notLoaded';
+  if (wait === null && (detail.isError || failed) && !detail.isFetching) wait = 'notLoaded';
   if (wait === null && (!done || detail.isFetching)) wait = 'loading';
   const waitId = useId();
   const errors = Math.max(

@@ -12,11 +12,12 @@ import {
   type PendingSummary,
   type Proposal,
 } from '@mcs/shared/layout';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { usePreviewProposal } from '../data/hooks/usePreviewProposal.ts';
+import { qk } from '../data/query-keys.ts';
 import type { Locale } from '../i18n/types.ts';
 import { createFakeApi, errorResponse, type FakeHandlers } from '../test/fake-api.ts';
 import { makeAuthSession, makeInstance } from '../test/fixtures/index.ts';
@@ -96,10 +97,13 @@ function renderBanner(answer: NonNullable<FakeHandlers['layoutProposalGet']>, op
   }
   const first = 'snapshot' in options ? options.snapshot : served();
   const view = renderWithIntl(<Banner snapshot={first} />, { api, instance, locale });
+  // what a refused write, a resync of the stream or a reconnect does: the query is read again, not by the banner
+  const readElsewhere = () =>
+    act(() => view.queryClient.invalidateQueries({ queryKey: qk.layout(instance.instanceId) }));
   const show = (snapshot: LayoutGetResponse | undefined) => {
     view.rerender(<Banner snapshot={snapshot} />);
   };
-  return { api, onApply, show };
+  return { api, onApply, show, readElsewhere };
 }
 
 const apply = (locale: Locale = 'en') => screen.getByRole('button', { name: say('proposal.apply', undefined, locale) });
@@ -187,6 +191,43 @@ describe('CAW-222 the consent lines of the preview banner', () => {
     expect(screen.queryByText(say('proposal.notLoaded'))).toBeNull();
     await userEvent.click(apply());
     expect(onApply.mock.calls).toEqual([[PID, layoutHash(2)]]);
+  });
+
+  it('keeps the retry offered after a failed read that another read of the query followed', async () => {
+    let tries = 0;
+    const { api, readElsewhere } = renderBanner(() => {
+      tries += 1;
+      return tries === 2 ? errorResponse('internal_error') : { proposal: detail() };
+    });
+    expect(await screen.findByText(say('proposal.notLoaded'))).toBeVisible();
+    await readElsewhere();
+    expect(api.callsTo('layoutProposalGet')).toHaveLength(3);
+    await waitFor(() => {
+      expect(readings()).toBeInTheDocument();
+    });
+    // nothing is in flight: the banner does not say that it is loading
+    expect(screen.queryByText(say('proposal.loading'))).toBeNull();
+    expect(apply()).toBeDisabled();
+    expect(apply()).toHaveAccessibleDescription(say('proposal.notLoaded'));
+    await userEvent.click(screen.getByRole('button', { name: say('proposal.retry') }));
+    await applyIsOffered();
+    expect(retry()).toBeNull();
+  });
+
+  it('offers Apply when the served layout changes while the detail is read', async () => {
+    const { answer, release } = answerThenHold(detail, detail);
+    const { api, show } = renderBanner(answer);
+    await waitFor(() => {
+      expect(api.callsTo('layoutProposalGet')).toHaveLength(2);
+    });
+    // the read for the new layout takes the place of the one in flight, whose promise then ends after it
+    show(served(summary(), 2));
+    await waitFor(() => {
+      expect(api.callsTo('layoutProposalGet')).toHaveLength(3);
+    });
+    expect(apply()).toBeDisabled();
+    release();
+    await applyIsOffered();
   });
 
   it('offers no Apply on a detail that lists other changes than the summary, until it is read again', async () => {
