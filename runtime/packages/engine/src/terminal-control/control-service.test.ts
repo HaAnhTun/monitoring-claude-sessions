@@ -1014,6 +1014,21 @@ describe('a refused call of a grant is counted like a read (AUDSEC-F12, ADR 0118
     expect((await callLines(r)).filter(([verb]) => verb === 'spawn')).toEqual([['spawn', 'control_disabled', 1]]);
   });
 
+  it('a start whose process was spawned and that then failed is its own line, at once', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const create = vi.spyOn(r.terminals, 'create');
+    for (const code of ['START_TIMEOUT', 'SPAWN_FAILED', 'SHUTTING_DOWN'] as const) {
+      create.mockRejectedValueOnce(Object.assign(new TerminalError(code), { spawned: true }));
+      await expect(r.run(agent.spawn({}))).rejects.toMatchObject({ code });
+    }
+    expect(await callLines(r)).toEqual([
+      ['spawn', 'start_timeout', 1],
+      ['spawn', 'spawn_failed', 1],
+      ['spawn', 'shutting_down', 1],
+    ]);
+  });
+
   it('an interrupt that sent its ESC and failed is its own line', async () => {
     const r = rig();
     const { agent } = await r.granted();

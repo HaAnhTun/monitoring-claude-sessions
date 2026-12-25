@@ -50,6 +50,8 @@ const MESSAGES: Readonly<Record<TerminalErrorCode, string>> = {
 
 export class TerminalError extends Error {
   readonly code: TerminalErrorCode;
+  /** True when `create` failed after it had spawned the process: it ran, and it can still run. */
+  spawned = false;
 
   constructor(code: TerminalErrorCode, options?: { cause?: unknown }) {
     super(MESSAGES[code], options);

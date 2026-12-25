@@ -685,7 +685,11 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
             }
             guard(id, 'spawn');
             assertRunning();
-            ({ name } = await terminals.create(folder));
+            ({ name } = await terminals.create(folder).catch((error: unknown) => {
+              // A start can fail after its process was spawned: then the call did something.
+              trace.acted = error instanceof TerminalError && error.spawned;
+              throw error;
+            }));
             trace.session = name;
             trace.acted = true;
             if (!reservation.commit(name)) {

@@ -529,6 +529,7 @@ describe('create: the error codes', () => {
     r.backend.spawnError = new Error(`File not found: ${CLAUDE_EXE} ${CANARY.key}`);
     const error = await failure(r.service.create({ folder: FOLDER }));
     expect(error.code).toBe('SPAWN_FAILED');
+    expect(error.spawned).toBe(false);
     expect(error.message).not.toContain(CANARY.key);
     expect(error.message).not.toContain(CLAUDE_EXE);
     expect(error.cause).toBeUndefined();
@@ -549,6 +550,7 @@ describe('create: the error codes', () => {
     r.backend.last?.failStart(new Error(`exit 267 in ${CLAUDE_EXE}`));
     const error = await failure(attempt);
     expect(error.code).toBe('SPAWN_FAILED');
+    expect(error.spawned).toBe(true);
     expect(error.message).not.toContain(CLAUDE_EXE);
     expect(error.cause).toBeUndefined();
   });
@@ -557,7 +559,7 @@ describe('create: the error codes', () => {
     const r = rig({ backendOptions: { pty: { autoStart: false } } });
     const attempt = r.service.create({ folder: FOLDER });
     r.backend.last?.failStart(new TerminalError('START_TIMEOUT'));
-    expect((await failure(attempt)).code).toBe('START_TIMEOUT');
+    expect(await failure(attempt)).toMatchObject({ code: 'START_TIMEOUT', spawned: true });
   });
 
   it('START_TIMEOUT when no first output arrives within terminal.startTimeoutMs', async () => {
@@ -567,7 +569,7 @@ describe('create: the error codes', () => {
     await vi.advanceTimersByTimeAsync(3999);
     expect(r.service.liveCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect((await settled).code).toBe('START_TIMEOUT');
+    expect(await settled).toMatchObject({ code: 'START_TIMEOUT', spawned: true });
   });
 
   it('lists a code for every TerminalErrorCode: the service raises them or leaves them to its callers', () => {
@@ -1247,7 +1249,7 @@ describe('create: the child of a failed start is ended or recorded', () => {
     const { r, attempt, pty } = silent();
     r.service.beginDrain();
     pty.start();
-    expect((await attempt).code).toBe('SHUTTING_DOWN');
+    expect(await attempt).toMatchObject({ code: 'SHUTTING_DOWN', spawned: true });
     expect(r.registry?.added).toEqual([{ pid: 1000, at: FIXTURE_EPOCH_MS }]);
     await vi.advanceTimersByTimeAsync(1000);
     expect(r.trees).toEqual([1000]);
@@ -1257,7 +1259,7 @@ describe('create: the child of a failed start is ended or recorded', () => {
     const { r, attempt, pty } = silent({ startTimeoutMs: 60_000 });
     pty.reportPid();
     const done = r.service.shutdown();
-    expect((await attempt).code).toBe('SHUTTING_DOWN');
+    expect(await attempt).toMatchObject({ code: 'SHUTTING_DOWN', spawned: true });
     await vi.advanceTimersByTimeAsync(999);
     expect(r.registry?.closes).toBe(0);
     await vi.advanceTimersByTimeAsync(1);

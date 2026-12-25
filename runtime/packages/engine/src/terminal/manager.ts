@@ -521,6 +521,7 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
       starting.delete(name);
       abandon(name, child);
       const failure = startFailure(error);
+      failure.spawned = true;
       logSpawnFailure(failure);
       throw failure;
     }

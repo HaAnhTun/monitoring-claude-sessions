@@ -231,7 +231,8 @@ app (ADR 0116); no probe below claims otherwise, and TC-SEC-88 pins it.
   wrote to a terminal before it failed stays a line of its own. ADR [0118](decisions/0118-control-audit-and-pause.md), decision 3.
 - **Tests:** TC-AUDSEC-35 (`packages/server/test/terminal/security-audit-b.int.test.ts`), and the tests of `audit.ts` and `control-service.ts`, red before the fix.
 - **Residual:** a call that succeeds is still a line each, also one that changes little or nothing (a `note` set again and again, an `interrupt` of an idle session, a
-  `prompt` repeated with the same key), so a loop of those still fills the rotation. A counted line appears up to a minute after its calls.
+  `prompt` repeated with the same key), so a loop of those still fills the rotation. So can a `spawn` whose process started and then failed: its line is its own, and it
+  gives its `children` budget back. A counted line appears up to a minute after its calls.
 
 ### AUDSEC-F13 (medium, accepted): a settings file written during a turn
 
