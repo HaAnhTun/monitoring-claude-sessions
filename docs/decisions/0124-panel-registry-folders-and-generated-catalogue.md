@@ -21,7 +21,7 @@ about 15 files, two of them the message catalogues of more than a thousand lines
 4. **Words live beside the panel.** `i18n.ts` holds the body text for `useScopedT` and the text of the definition; `definition.ts` imports it, its only run-time import. The
    literal-text audit leaves out exactly these `i18n.ts` files (and that of the layout host), and a parity test holds them.
 5. **A panel has no way to act.** Outside `terminal/` and `projects/`, ESLint and a test that reads the sources refuse terminal and write modules, the workspace session and the
-   network globals; the host passes the selected session read only. The layout host refuses the terminal action modules. This is a guard for first-party code, not a sandbox.
+   network globals; the host passes the selected session read only. The layout host and the registry's own files refuse the terminal action modules. This is a guard for first-party code, not a sandbox.
 6. **One visibility rule.** A hidden panel is unmounted, so the web options of a panel are its chrome and its preview behaviour only.
 
 ## Alternatives

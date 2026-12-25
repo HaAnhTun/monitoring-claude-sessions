@@ -19,8 +19,26 @@ const TERMINAL_MODULES = [
   'useTerminalConnection',
   'TerminalView',
   'TerminalPane',
+  // they hand out the socket factory and the events stream
+  'seams',
+  'useTerminalEvents',
 ];
-const WRITE_MODULES = ['api-client', 'access-flow', 'useAuth', 'useControlActions', 'useRestorable', 'useLayoutOps'];
+const WRITE_MODULES = [
+  'api-client',
+  'access-flow',
+  'useAuth',
+  'useControlActions',
+  'useRestorable',
+  'useLayoutOps',
+  'stream-client',
+  // the app chrome that writes or opens a connection
+  'AgentControlDrawer',
+  'UserMenu',
+  'TopBar',
+  'AppShell',
+  'AccessGate',
+  'AppProviders',
+];
 const WORDS = [
   ['use', 'Workspace', 'Session'],
   ['Workspace', 'Session', 'Context'],
@@ -37,6 +55,9 @@ const WORDS = [
 const FETCH_CALL = new RegExp(['\\bfet', 'ch\\s*\\('].join(''));
 /** A call of the write method of the API client, with or without a type argument. */
 const POST_CALL = new RegExp(['\\.po', 'st\\s*[(<]'].join(''));
+
+/** The provider that opens the stream, by name: the read hooks of the module of the same name stay allowed. */
+const STREAM_PROVIDER = /\bStreamProvider\b(?!\.tsx)/;
 
 const slashes = (path: string): string => path.split(sep).join('/');
 
@@ -97,6 +118,7 @@ function offences(path: string, source: string): string[] {
   }
   if (FETCH_CALL.test(source)) out.push(`${path}: calls the network`);
   if (POST_CALL.test(source)) out.push(`${path}: calls a write route`);
+  if (STREAM_PROVIDER.test(source)) out.push(`${path}: names the stream provider`);
   return out;
 }
 
@@ -120,6 +142,16 @@ describe('the boundary of a panel folder', () => {
     "import { createApiClient } from '../../data/api-client.ts';",
     "export { TerminalPane } from '../../pages/workspace/TerminalPane.tsx';",
     "export const load = () => import('../../terminal/ws-client.ts');",
+    "import { useTerminalSeams } from '../../terminal/seams.ts';",
+    "import { useTerminalEvents } from '../../terminal/useTerminalEvents.ts';",
+    "import { createStreamClient } from '../../stream/stream-client.ts';",
+    "export const load = () => import('../../shell/AgentControlDrawer.tsx');",
+    "import { UserMenu } from '../../shell/UserMenu.tsx';",
+    "import { TopBar } from '../../shell/TopBar.tsx';",
+    "import { AppShell } from '../../shell/AppShell.tsx';",
+    "import { AccessGate } from '../../shell/AccessGate.tsx';",
+    "import { AppProviders } from '../../app/AppProviders.tsx';",
+    "import { StreamProvider } from '../../stream/StreamProvider.tsx';",
     'export const load = (name: string) => import(name);',
     "import { WorkspaceSidebar } from '../../pages/workspace/WorkspaceSidebar.tsx';",
     "import Other from '../monitor/Panel.tsx';",
@@ -141,6 +173,7 @@ describe('the boundary of a panel folder', () => {
       "import { messages } from './i18n.ts';",
       "import { useScopedT } from '../../layout-host/scoped-i18n.ts';",
       "import { Button } from '../../components/Button.tsx';",
+      "import { useStreamSnapshot } from '../../stream/StreamProvider.tsx';",
     ].join('\n');
     expect(offences('panels-registry/probe/Panel.tsx', source)).toEqual([]);
   });
@@ -160,13 +193,21 @@ describe('the boundary of a panel folder', () => {
 });
 
 describe('the host', () => {
+  // the host folder and the files of the registry itself, which belong to no panel folder
+  const hostFiles = [
+    ...sources('layout-host'),
+    ...sources('panels-registry').filter((path) => path.split('/').length === 2),
+  ];
+
   it('has no terminal action import', () => {
-    const offenders = sources('layout-host').flatMap((path) =>
+    const offenders = hostFiles.flatMap((path) =>
       importsOf(readFileSync(resolve(SRC, path), 'utf8'))
         .filter((entry) => TERMINAL_MODULES.includes(moduleName(entry.from)))
         .map((entry) => `${path}: imports ${entry.from}`),
     );
-    expect(sources('layout-host')).toContain('layout-host/constants.ts');
+    expect(hostFiles).toEqual(
+      expect.arrayContaining(['layout-host/constants.ts', 'panels-registry/registry.ts', 'panels-registry/types.ts']),
+    );
     expect(offenders).toEqual([]);
   });
 

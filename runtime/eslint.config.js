@@ -183,13 +183,16 @@ const XTERM_MESSAGE = 'xterm.js is imported only by src/terminal/xterm-loader.ts
 const XTERM_IMPORT_SYNTAX = [{ selector: 'ImportExpression[source.value=/^@xterm./]', message: XTERM_MESSAGE }];
 
 /**
- * The boundary of the panel registry and the layout host (ADR 0124): a module that acts on a terminal is not imported by
- * either; a panel folder other than `terminal/` and `projects/` imports no module that writes or runs a session flow and
- * reaches no network global. `panels-registry/boundary.test.ts` reads the sources for the same.
+ * The boundary of the panel registry and the layout host (ADR 0124): a module that acts on a terminal, or hands out what
+ * does (`seams`, `useTerminalEvents`), is not imported by the host or by the registry's own files; a panel folder other than
+ * `terminal/` and `projects/` also imports no module that writes, opens a connection or runs a session flow (the app chrome
+ * that does so included) and reaches no network global. `panels-registry/boundary.test.ts` reads the sources for the same.
  */
 const TERMINAL_ACTION_MODULES =
-  'useTerminalActions|ws-client|events-client|useTerminalConnection|TerminalView|TerminalPane';
-const PANEL_BANNED_MODULES = `${TERMINAL_ACTION_MODULES}|api-client|access-flow|useAuth|useControlActions|useRestorable|useLayoutOps|WorkspaceSessionContext|useWorkspaceSession`;
+  'useTerminalActions|ws-client|events-client|useTerminalConnection|TerminalView|TerminalPane|seams|useTerminalEvents';
+const WRITE_MODULES = 'api-client|access-flow|useAuth|useControlActions|useRestorable|useLayoutOps|stream-client';
+const WRITE_UI_MODULES = 'AgentControlDrawer|UserMenu|TopBar|AppShell|AccessGate|AppProviders';
+const PANEL_BANNED_MODULES = `${TERMINAL_ACTION_MODULES}|${WRITE_MODULES}|${WRITE_UI_MODULES}|WorkspaceSessionContext|useWorkspaceSession`;
 const TERMINAL_MESSAGE = 'The layout host and the panels never act on a terminal (ADR 0124).';
 const PANEL_MESSAGE =
   'A panel neither writes nor runs a session flow; only panels-registry/terminal and projects may (ADR 0124).';
@@ -206,6 +209,8 @@ const PANEL_NETWORK_SYNTAX = {
 /** The module of the data hooks also hands out the API client, whose write method a panel never calls. */
 const API_CLIENT_HOLDER = 'useInstance';
 const API_CLIENT_NAMES = ['useApi', 'useDataEnv', 'ApiContext'];
+/** The stream module hands out read hooks and the provider, which opens the stream: a panel takes the hooks only. */
+const STREAM_PROVIDER = 'StreamProvider';
 const PANEL_WRITE_SYNTAX = { selector: "MemberExpression[property.name='post']", message: PANEL_MESSAGE };
 
 /** Web import rule; flags lift single exceptions owned by one file (04-ui.md section 8). */
@@ -498,7 +503,8 @@ export default defineConfig(
   },
   // ---- panels and the layout host (ADR 0124); a test file of them keeps the rules of the test block below
   {
-    files: ['packages/web/src/layout-host/**/*.{ts,tsx}'],
+    // the host, and the files of the registry itself, which belong to no panel folder
+    files: ['packages/web/src/layout-host/**/*.{ts,tsx}', 'packages/web/src/panels-registry/*.{ts,tsx}'],
     ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': webImports({
@@ -523,6 +529,7 @@ export default defineConfig(
           { regex: '(^|/)pages/workspace/', message: PANEL_MESSAGE },
           { group: ['@tanstack/react-query'], importNames: ['useMutation'], message: PANEL_MESSAGE },
           { regex: `(^|/)${API_CLIENT_HOLDER}(\\.tsx?)?$`, importNames: API_CLIENT_NAMES, message: PANEL_MESSAGE },
+          { regex: `(^|/)${STREAM_PROVIDER}(\\.tsx?)?$`, importNames: [STREAM_PROVIDER], message: PANEL_MESSAGE },
         ],
       }),
       'no-restricted-globals': [...webGlobals(), { name: 'XMLHttpRequest', message: PANEL_GLOBAL_MESSAGE }],
@@ -531,7 +538,7 @@ export default defineConfig(
         ...UNSAFE_HTML_SYNTAX,
         ...WEB_SYNTAX,
         ...XTERM_IMPORT_SYNTAX,
-        lazyImportOf(`${PANEL_BANNED_MODULES}|${API_CLIENT_HOLDER}`, PANEL_MESSAGE),
+        lazyImportOf(`${PANEL_BANNED_MODULES}|${API_CLIENT_HOLDER}|${STREAM_PROVIDER}`, PANEL_MESSAGE),
         PANEL_NETWORK_SYNTAX,
         PANEL_WRITE_SYNTAX,
       ],
