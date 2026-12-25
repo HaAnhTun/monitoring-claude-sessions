@@ -17,6 +17,8 @@ import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useWorkspaceSessionContext } from '../pages/workspace/WorkspaceSessionContext.tsx';
+import { createPrefs } from '../lib/prefs.ts';
+import { createPrefsStore } from '../state/prefs-store.ts';
 import { MQ_LIST_OVERLAY, MQ_SHEET } from '../state/use-media-query.ts';
 import { handshake, stubTerminalGates } from '../test/fake-terminal.ts';
 import { makeInstance, makeUnavailableTerminalState } from '../test/fixtures/index.ts';
@@ -31,9 +33,10 @@ import type * as LayoutRendererModule from './LayoutRenderer.tsx';
 import { candidateOf, EMBEDDED_LAYOUT, type LayoutCandidate } from './layout-source.ts';
 import { LayoutHost } from './LayoutHost.tsx';
 import { createPanelStateStore } from './panel-state.ts';
+import type * as ProjectsPanelModule from '../panels-registry/projects/Panel.tsx';
 
 /** What the mocked renderer throws for: a test sets it. */
-const crash = vi.hoisted(() => ({ when: (tree: unknown): boolean => tree === null }));
+const crash = vi.hoisted(() => ({ when: (tree: unknown): boolean => tree === null, list: false }));
 
 vi.mock('./LayoutRenderer.tsx', async (original) => {
   const real = await original<typeof LayoutRendererModule>();
@@ -41,6 +44,16 @@ vi.mock('./LayoutRenderer.tsx', async (original) => {
     LayoutRenderer: (props: Parameters<typeof real.LayoutRenderer>[0]) => {
       if (crash.when(props.tree)) throw new Error('FIXTURE renderer failure');
       return <real.LayoutRenderer {...props} />;
+    },
+  };
+});
+
+vi.mock('../panels-registry/projects/Panel.tsx', async (original) => {
+  const real = await original<typeof ProjectsPanelModule>();
+  return {
+    default: () => {
+      if (crash.list) throw new Error('FIXTURE project list failure');
+      return <real.default />;
     },
   };
 });
@@ -172,6 +185,7 @@ function media(matching: readonly string[]): void {
 
 beforeEach(() => {
   crash.when = () => false;
+  crash.list = false;
   stubTerminalGates();
 });
 
@@ -404,5 +418,138 @@ describe('LH-15 a narrow window', () => {
     await live(rig);
     expect(screen.queryByRole('tab')).toBeNull();
     expect(view.container.querySelector('.lhost-drawer .workspace-sidebar')).toHaveAttribute('data-overlay', 'true');
+  });
+});
+
+/** The column folded away once, on the default page: the stored preference `workspaceCollapsed`. */
+function foldedRig(): WorkspaceRig {
+  const prefsStore = createPrefsStore(createPrefs(null));
+  prefsStore.setPref('workspaceCollapsed', true);
+  return workspaceRig({ prefsStore });
+}
+
+const PROJECTS = { use: 'caw.projects', config: {} };
+const HEALTH = { use: 'caw.health', config: {} };
+const toggle = () => screen.queryByRole('button', { name: msg('workspace.pane.toggleList') });
+const foldedList = (view: Rendered['view']) =>
+  view.container.querySelector('[data-instance="projects"]')?.closest('.lhost-slot--folded') ?? null;
+
+/** Waits for the column itself, so that what is asserted about its slot is asserted about a drawn list. */
+const drawnList = () => screen.findByRole('navigation', { name: msg('workspace.sidebar.label') });
+
+describe('the folded project column', () => {
+  it('folds it beside the terminal of the selection, whose header unfolds it', async () => {
+    const user = userEvent.setup();
+    const { rig, view } = renderHost({}, foldedRig());
+    await live(rig);
+    await drawnList();
+    expect(foldedList(view)).not.toBeNull();
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle()!);
+    expect(foldedList(view)).toBeNull();
+  });
+
+  const without: readonly [string, LayoutDocument][] = [
+    ['no terminal', row({ projects: PROJECTS, health: HEALTH })],
+    ['a slot terminal only', row({ projects: PROJECTS, terminal: terminalPanel({ bind: 'slot', slot: 'a' }) })],
+    [
+      'the terminal in a hidden tab',
+      row(
+        { projects: PROJECTS, health: HEALTH, terminal: terminalPanel() },
+        {
+          type: 'split',
+          dir: 'row',
+          children: [
+            { size: { px: 320 }, node: { type: 'panel', id: 'projects' } },
+            { size: { weight: 1 }, node: { type: 'tabs', active: 'health', items: ['health', 'terminal'] } },
+          ],
+        },
+      ),
+    ],
+  ];
+
+  it.each(without)('never folds it away in a layout with %s', async (_name, doc) => {
+    const { view } = renderHost({ source: embedded(doc) }, foldedRig());
+    await drawnList();
+    expect(foldedList(view)).toBeNull();
+    expect(toggle()).toBeNull();
+    expect(newSession()).toBeNull();
+  });
+
+  it('offers no toggle for a list that is a tab and not a column', async () => {
+    const doc = row(
+      { projects: PROJECTS, health: HEALTH, terminal: terminalPanel() },
+      {
+        type: 'split',
+        dir: 'row',
+        children: [
+          { size: { px: 320 }, node: { type: 'tabs', active: 'projects', items: ['projects', 'health'] } },
+          { size: { weight: 1 }, node: { type: 'panel', id: 'terminal' } },
+        ],
+      },
+    );
+    const { rig } = renderHost({ source: embedded(doc) }, foldedRig());
+    await live(rig);
+    await drawnList();
+    expect(await terminalRegion()).toBeInTheDocument();
+    expect(toggle()).toBeNull();
+  });
+
+  it('offers no toggle where the panels stand side by side without the splitter library', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    crash.when = () => true;
+    const { rig } = renderHost({}, foldedRig());
+    await live(rig);
+    await drawnList();
+    expect(await terminalRegion()).toBeInTheDocument();
+    expect(toggle()).toBeNull();
+  });
+});
+
+describe('LH-18 a project list that cannot be used', () => {
+  const tabbed = [
+    ['behind the terminal tab', row({ projects: PROJECTS, terminal: terminalPanel(), health: HEALTH })],
+    ['behind another tab from the start', row({ health: HEALTH, projects: PROJECTS, terminal: terminalPanel() })],
+  ] as const;
+
+  it.each(tabbed)('has the New session control while its drawer has no button: %s', async (_name, doc) => {
+    const narrow = workspaceRig();
+    media([MQ_LIST_OVERLAY, MQ_SHEET]);
+    const { rig } = renderHost({ source: embedded(doc) }, narrow);
+    fireEvent.click(await screen.findByRole('tab', { name: /health/i }));
+    await waitFor(() => {
+      expect(newSession()).not.toBeNull();
+    });
+    expect(toggle()).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    await live(rig);
+    expect(await screen.findByRole('button', { name: msg('workspace.pane.toggleList') })).toBeInTheDocument();
+    expect(newSession()).toBeNull();
+  });
+
+  it('has the New session control while the breaker keeps the list off', async () => {
+    const ledger = createCrashLedger();
+    for (let crashes = 0; crashes < 3; crashes += 1) ledger.record('projects');
+    const { rig } = renderHost({ ledger });
+    expect(await screen.findByText(scopedMsg(messages, 'crash.off'))).toBeInTheDocument();
+    await live(rig);
+    expect(newSession()).not.toBeNull();
+    expect(toggle()).toBeNull();
+  });
+
+  it('adds the New session control at the crash that switches the list off', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    crash.list = true;
+    const user = userEvent.setup();
+    const { rig } = renderHost();
+    await live(rig);
+    const retry = () => screen.findByRole('button', { name: scopedMsg(messages, 'crash.retry') });
+    await user.click(await retry());
+    await user.click(await retry());
+    expect(await screen.findByText(scopedMsg(messages, 'crash.off'))).toBeInTheDocument();
+    await waitFor(() => {
+      expect(newSession()).not.toBeNull();
+    });
+    expect(openSockets(rig)).toHaveLength(1);
   });
 });

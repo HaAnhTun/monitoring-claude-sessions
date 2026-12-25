@@ -21,10 +21,12 @@ process, so the pool buys only scrollback at the price of a second lifetime for 
    views. At most two terminals are shown; a third, and a second terminal of the same session, show a card in words. A panel that keeps crashing stays off until the page is
    loaded again. A preview draws the panels that may act as frames and mounts nothing of them.
 4. **The project list.** Below 1024 px, beside a terminal that follows the selection, it is the overlay it was (the button of the terminal header opens it) and takes no room in
-   the layout. Folded by the person, or absent because terminals cannot run, its slot takes no room. In a layout without such a terminal it is an ordinary panel. Below 900 px
+   the layout. Folded by the person, or absent because terminals cannot run, its slot takes no room. The stored fold applies only while the list has a slot of its own beside
+   the shown terminal of the selection, whose header holds the button that unfolds it; elsewhere (no such terminal, a list in a tab) the list is shown. In a layout without such a terminal it is an ordinary panel. Below 900 px
    the other panels are one tab group in document order (ADR 0125), so the default page stays one pane.
-5. **What no layout can take away.** The "Needs you" strip and a way to start a session: the project list has both; while no list is shown, the host draws the strip and a
-   "New session" button above the layout.
+5. **What no layout can take away.** The "Needs you" strip and a way to start a session: the project list has both; while no list can be used, the host draws the strip and a
+   "New session" button above the layout. A list in an inactive tab, one that the crash breaker switched off, a preview frame and a drawer without a button to open it do not
+   count.
 6. **One `h1`.** The first shown terminal of the selection owns it (and the id `terminal` of the skip link). While it is not there yet (its chunk loads), and in a layout without
    such a terminal, the host draws a hidden heading; the focus a navigation gave it moves to the heading that replaces it.
 7. **A size floor** stays with the terminal panel (ADR 0124): a box under 160 by 64 px mounts no view, so no sliver resizes a process.

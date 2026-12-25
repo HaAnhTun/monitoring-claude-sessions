@@ -477,7 +477,10 @@ describe('style architecture (ADR 0071 decision 10)', () => {
       it('collapses the column from 1024 px on the data-list attribute', () => {
         const wide = '@media (min-width: 1024px)';
         expect(declared('layout-host.css', '.lhost-separator--folded', 'display')).toBe('none');
-        expect(workspace(".workspace[data-list='collapsed'] .workspace-sidebar", 'display', wide)).toBe('none');
+        // only in the slot the host folded: elsewhere there would be no button to bring the list back (ADR 0126)
+        const folded = ".workspace[data-list='collapsed'] .lhost-slot--folded .workspace-sidebar";
+        expect(workspace(folded, 'display', wide)).toBe('none');
+        expect(sources['workspace.css']).not.toContain("[data-list='collapsed'] .workspace-sidebar");
       });
 
       it('draws the activity mark from the recency tokens: a disc, half a disc and a ring', () => {

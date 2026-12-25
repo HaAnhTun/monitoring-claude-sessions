@@ -110,6 +110,26 @@ test('LH-19 the project column keeps its width, also when the sign-in answers la
   await expect.poll(() => listWidth(page)).toBeCloseTo(280, -1);
 });
 
+test('LH-18 a folded column is hidden only while the terminal header can bring it back', async ({ app, watch }) => {
+  await enableCustomization(app);
+  const page = await watch.page();
+  await signIn(page, await app.instance.accessUrl());
+  const session = (await app.instance.createSession(app.world.folders.alpha)).name;
+  await openSession(page, app.origin, session);
+  const ui = workspace(page);
+  await ui.listToggle.click();
+  await expect(ui.sidebar).toBeHidden();
+  // the terminal goes behind a new tab, and its header with it
+  await awaitLayout(page, await applyLayout(app, [{ ...HEALTH, into: 'terminal' }]));
+  await expect(ui.sidebar).toBeVisible();
+  await page.getByRole('tab', { name: 'Terminal' }).click();
+  await expect(ui.sidebar).toBeHidden();
+  await ui.listToggle.click();
+  await expect(ui.sidebar).toBeVisible();
+  // the tests of this file share the instance: the next one starts from the default layout
+  await applyLayout(app, [DROP]);
+});
+
 test('LH-20 fifty layouts: the same program and screen, one socket, at most one resize per change', async ({
   app,
   watch,

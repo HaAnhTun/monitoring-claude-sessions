@@ -13,9 +13,10 @@
   min-width: 0;
   min-height: 0;
 }
-/* from 1024 px the person can fold the column away (the preference `workspaceCollapsed`) */
+/* from 1024 px the person can fold the column away (the preference `workspaceCollapsed`): only in the slot the layout host
+   folded, which it does while a terminal header holds the button that brings the column back */
 @media (min-width: 1024px) {
-  .workspace[data-list='collapsed'] .workspace-sidebar {
+  .workspace[data-list='collapsed'] .lhost-slot--folded .workspace-sidebar {
     display: none;
   }
 }

@@ -10,7 +10,17 @@ import {
   type LayoutDocument,
   type LayoutNode,
 } from '@mcs/shared/layout';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from 'react';
 
 import { Skeleton } from '../components/Skeleton.tsx';
 import { useInstance } from '../data/hooks/useInstance.ts';
@@ -70,6 +80,14 @@ function withoutPanel(node: LayoutNode, panelId: string): LayoutNode | null {
       return second === undefined ? first.node : { ...node, children };
     }
   }
+}
+
+/** Whether the panel has a slot of its own in a split: only such a slot can be folded. */
+function hasSlot(tree: RenderNode, panelId: string): boolean {
+  return (
+    tree.kind === 'group' &&
+    tree.children.some(({ node }) => (node.kind === 'panel' && node.id === panelId) || hasSlot(node, panelId))
+  );
 }
 
 /** Between 1024 and 1279 px the column of the project list is narrower, as the design of the Workspace has it. */
@@ -238,17 +256,22 @@ export function LayoutHost({
   const tree = compact && listId !== undefined ? withCompactList(drawn, listId) : drawn;
 
   // ---- what is shown -----------------------------------------------------------------------------------------------------
+  // the breaker changes a verdict when it switches a panel off, so the host draws again then
+  useSyncExternalStore(ledger.subscribe, () => placedIds(doc.root).filter(ledger.isOff).join());
   const visible = [...shownPanels(tree, picks), ...(beside === undefined ? [] : [beside])];
   const verdicts = visibilityOf(visible, factsOf, ledger.isOff);
   const owner = visible.find((id) => verdicts.get(id) === 'mounted' && followsSelection(id));
-  const listShown = listId !== undefined && visible.includes(listId);
+  // the list can be used while it is mounted; the drawer only while there is a terminal header to open it
+  const listShown = listId !== undefined && verdicts.get(listId) === 'mounted' && (!drawer || owner !== undefined);
 
   // ---- the session, as this layout can use it ------------------------------------------------------------------------------
   const columnPresent = session.pane.list !== null;
   // the list draws nothing only then; while the page does not know yet, it shows its skeleton in its column
   const noColumn = session.pane.state.kind === 'locked' || session.pane.state.kind === 'unavailable';
-  // a list that is neither a column nor a drawer has no button to open or fold it
-  const hasList = listShown && (drawer || !overlay);
+  // The button to open or fold the list stands in the header of the terminal that owns the page. A list that is neither a
+  // drawer nor a column beside that terminal has no such button, so it is never folded away.
+  const column = !overlay && owner !== undefined && !plain && listId !== undefined && hasSlot(tree, listId);
+  const hasList = listShown && (drawer || column);
   const { attached, headingRef, placeholderRef } = useHeadingHandover(session.pane.headingRef);
   const provided = {
     ...session,
@@ -261,7 +284,7 @@ export function LayoutHost({
     },
   };
   const folded = new Set(
-    listId !== undefined && (drawer || session.listState === 'collapsed' || noColumn) ? [listId] : [],
+    listId !== undefined && (drawer || noColumn || (hasList && session.listState === 'collapsed')) ? [listId] : [],
   );
 
   const renderPanel = (id: string) => {
