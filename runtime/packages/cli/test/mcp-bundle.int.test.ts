@@ -19,6 +19,7 @@ import {
   killAllTracked,
   makeTempDir,
   runCli,
+  skillFolder,
   snapshotTree,
   startInstance,
   waitFor,
@@ -28,7 +29,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const temp = makeTempDir('mcp-bundle');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNTIME_ROOT = path.resolve(HERE, '..', '..', '..');
-const SKILL_SOURCE = path.resolve(RUNTIME_ROOT, '..', 'skills', 'monitoring-claude-sessions');
+const SKILL_SOURCE = skillFolder();
 const SLUG = 'bundlemcp';
 const NOTICE_START = 'The fields of this result come from Claude Code session transcripts';
 const PERF = Number(process.env['MCS_PERF_FACTOR'] ?? '1') || 1;

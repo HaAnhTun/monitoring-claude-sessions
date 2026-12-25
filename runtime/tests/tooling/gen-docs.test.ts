@@ -14,10 +14,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 
 import * as engine from '@mcs/engine';
 import * as shared from '@mcs/shared';
+import { skillFolder } from '@mcs/testkit';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
@@ -71,7 +72,7 @@ const RUNTIME = join(import.meta.dirname, '..', '..');
 const REPO = join(RUNTIME, '..');
 const SCRIPT = join(RUNTIME, 'scripts', 'gen-docs.mjs');
 const CLI = join(RUNTIME, 'packages', 'cli', 'src', 'main.ts');
-const SKILL = 'skills/monitoring-claude-sessions';
+const SKILL = `skills/${basename(skillFolder())}`;
 const COMMANDS_FILE = `${SKILL}/reference/commands.md`;
 
 /** Spawning the CLI once per command from the sources takes a while on a shared machine. */

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 
 import { buildDemo, DEMO_LETTERS, type DemoLetter } from './demo.ts';
+import { skillFolder } from './hooks.ts';
 import { skillRoot } from './processes.ts';
 import { SYSTEM_PID } from './scenarios/discovery.ts';
 import { buildScenario, listScenarios, SCENARIO_IDS, type ScenarioId } from './scenarios/index.ts';
@@ -220,7 +221,7 @@ function finish(
     workspace = buildTaskWorkspace(written.repo, { slug: WORKSPACE_SLUG, config, instance: {} });
     for (const folder of WORKSPACE_FOLDERS) mkdirSync(join(workspace, folder), { recursive: true });
   }
-  const launcher = join(skillRoot(), 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs.mjs');
+  const launcher = join(skillFolder(), 'scripts', 'mcs.mjs');
   const mcs = `CLAUDE_CONFIG_DIR=${quoted(written.claudeHome)} node ${quoted(launcher)}`;
   const target = `--repo ${quoted(written.repo)}`;
   const next = [

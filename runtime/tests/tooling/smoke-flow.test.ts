@@ -6,9 +6,9 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 
-import { allocatePort, assertPortClosed, hermeticEnv } from '@mcs/testkit';
+import { allocatePort, assertPortClosed, hermeticEnv, skillFolder } from '@mcs/testkit';
 import { afterAll, describe, expect, it } from 'vitest';
 
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
@@ -48,8 +48,7 @@ const flow = flowModule as unknown as {
   portClosed: (port: number) => Promise<boolean>;
 };
 
-const REPO = resolve(import.meta.dirname, '..', '..', '..');
-const SKILLDIR = join(REPO, 'skills', 'monitoring-claude-sessions');
+const SKILLDIR = skillFolder();
 const hasBundle = existsSync(join(SKILLDIR, 'bundle', 'mcs-cli.mjs'));
 const windows = process.platform === 'win32';
 const EXTENSIONS = windows ? ['', '.exe', '.cmd', '.bat', '.ps1', '.com'] : [''];

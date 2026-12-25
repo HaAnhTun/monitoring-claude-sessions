@@ -1,5 +1,5 @@
 // T-HK-01..14, T-HK-16 and T-HK-17 (02 2.12) against the real built handler, started through the installed stub
-// (`skills/monitoring-claude-sessions/scripts/mcs-hook.mjs`, ADR 0062 item 6) or directly (`dist/hook.js`). Every test runs
+// (`skills/<skill>/scripts/mcs-hook.mjs`, ADR 0062 item 6) or directly (`dist/hook.js`). Every test runs
 // with a temp `MCS_HOME`; none touches real settings. The runtime must be built first: `scripts/ci.mjs` builds before it
 // tests; standalone runs need `npm run build`.
 import { spawn } from 'node:child_process';
@@ -44,6 +44,7 @@ import {
   killAllTracked,
   runCli,
   runHookHandler,
+  skillFolder,
   snapshotTree,
   useTempDirs,
   waitFor,
@@ -52,7 +53,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const makeTemp = useTempDirs();
 const SKILL = join(import.meta.dirname, '..', '..', '..', '..');
-const STUB = join(SKILL, 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs-hook.mjs');
+const STUB = join(skillFolder(), 'scripts', 'mcs-hook.mjs');
 const HOOK_JS = join(SKILL, 'runtime', 'packages', 'cli', 'dist', 'hook.js');
 const PERF = Number(process.env['MCS_PERF_FACTOR'] ?? '1') || 1;
 const LF = String.fromCharCode(10);
@@ -775,12 +776,12 @@ describe('T-HK-11 runtime unavailable and the handler candidates (ADR 0062 item 
     ].join(LF);
 
   /**
-   * A checkout-shaped copy of the stub: `<repo>/skills/monitoring-claude-sessions/scripts/mcs-hook.mjs`, with an optional
+   * A checkout-shaped copy of the stub: `<repo>/skills/<skill>/scripts/mcs-hook.mjs`, with an optional
    * `<repo>/runtime/packages/cli/dist/hook.js` and an optional `<skillDir>/bundle/mcs-hook.mjs`.
    */
   function copiedStub(root: string, files: { dist?: string; bundle?: string }): string {
     const repo = join(root, 'checkout');
-    const skillDir = join(repo, 'skills', 'monitoring-claude-sessions');
+    const skillDir = join(repo, 'skills', 'example-skill');
     mkdirSync(join(skillDir, 'scripts'), { recursive: true });
     copyFileSync(STUB, join(skillDir, 'scripts', 'mcs-hook.mjs'));
     if (files.dist !== undefined) {

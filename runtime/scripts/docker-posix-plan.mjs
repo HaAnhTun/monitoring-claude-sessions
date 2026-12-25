@@ -1,6 +1,9 @@
 // Pure planning half of the Docker POSIX harness (ADR 0065 item 4): targets, derived image Dockerfiles and tags, gate lists,
 // the in-container shell script and the `docker` argument lists. No I/O here, so the tests can check every command line.
 import { createHash } from 'node:crypto';
+import { basename } from 'node:path';
+
+import { skillDir } from './lib.mjs';
 
 export const SUMMARY_SCHEMA = 'mcs.docker-posix/1';
 export const HARNESS_LABEL = 'mcs-v4-harness=1';
@@ -93,7 +96,7 @@ export function containerScript({ target, quick, bundle, smoke }) {
   ];
   if (TARGETS[target].floor) {
     lines.push(
-      'launcher=skills/monitoring-claude-sessions/scripts/caw.mjs',
+      `launcher=skills/${basename(skillDir())}/scripts/caw.mjs`,
       '[ -f "$launcher" ] || launcher=scripts/caw.mjs',
       'out=$(node "$launcher" --version 2>&1); code=$?',
       'printf "%s\\n" "$out"',

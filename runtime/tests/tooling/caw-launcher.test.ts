@@ -1,4 +1,4 @@
-// The canonical launcher `skills/monitoring-claude-sessions/scripts/caw.mjs` and its alias `mcs.mjs` (CAW-04, design 07 sections
+// The canonical launcher `skills/<skill>/scripts/caw.mjs` and its alias `mcs.mjs` (CAW-04, design 07 sections
 // 5.2 and 8.1): `caw.mjs` holds the whole launcher and exports `run(argv, { program, launcherPath })`; `mcs.mjs` is a short alias
 // that calls it with the program `mcs` and the path of `caw.mjs`. This file pins what is specific to that split: the floor message
 // from both entry points, the hand-over of the argv and of the canonical `launcherPath`, the exported `run` that a legacy shim
@@ -7,18 +7,19 @@
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { DOCUMENTED_ENV_VARS } from '@mcs/shared';
+import { skillFolder } from '@mcs/testkit';
 import { Linter } from 'eslint';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
-const SKILLDIR = join(REPO, 'skills', 'monitoring-claude-sessions');
+const SKILLDIR = skillFolder();
 const CAW = join(SKILLDIR, 'scripts', 'caw.mjs');
 const MCS = join(SKILLDIR, 'scripts', 'mcs.mjs');
-const CAW_RELATIVE = 'skills/monitoring-claude-sessions/scripts/caw.mjs';
+const CAW_RELATIVE = `skills/${basename(SKILLDIR)}/scripts/caw.mjs`;
 
 interface BenchTarget {
   DEFAULT_LAUNCHER: string;
@@ -170,7 +171,7 @@ describe('the two entry points', () => {
 
   it('hands the argv over verbatim and the canonical caw.mjs path to the CLI, with the program of the entry point', async () => {
     const root = tempRoot('handover');
-    const fake = fakeSkill(root, fakeCli(5), 'skill folder ñé ü/monitoring-claude-sessions');
+    const fake = fakeSkill(root, fakeCli(5), 'skill folder ñé ü/example-skill');
     const argv = ['status', '--json', '--name=a b', '', 'ünï côdé', '--', '-x'];
     for (const [entry, program] of [
       [fake.caw, 'caw'],
@@ -332,7 +333,7 @@ describe('the repository tooling that names the launcher', () => {
 
   it('the container floor check runs caw.mjs, from the checkout layout and from a bare scripts folder', () => {
     const script = dockerPlan.containerScript({ target: 'floor', quick: true, bundle: false });
-    expect(script).toContain('launcher=skills/monitoring-claude-sessions/scripts/caw.mjs');
+    expect(script).toContain(`launcher=${CAW_RELATIVE}`);
     expect(script).toContain('launcher=scripts/caw.mjs');
     expect(script).not.toContain('mcs.mjs');
   });

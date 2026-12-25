@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { ASYNC_HOOK_EVENTS, INSTALLED_HOOK_EVENTS } from '@mcs/shared/protocol';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -10,6 +10,7 @@ import {
   hookPayload,
   hookStubPath,
   runHookHandler,
+  skillFolder,
   type HookEventName,
   type RunHookOptions,
 } from './hooks.ts';
@@ -108,11 +109,34 @@ describe('hookPayload', () => {
   });
 });
 
+describe('skillFolder', () => {
+  function repoWith(folders: Record<string, boolean>): string {
+    const repo = tempDir('skill-folder').path;
+    for (const [name, isSkill] of Object.entries(folders)) {
+      mkdirSync(join(repo, 'skills', name), { recursive: true });
+      if (isSkill) writeFileSync(join(repo, 'skills', name, 'SKILL.md'), '---\n---\n');
+    }
+    return repo;
+  }
+
+  it('is the one folder below skills/ that holds SKILL.md', () => {
+    const repo = repoWith({ 'example-skill': true, notes: false });
+    expect(skillFolder(repo)).toBe(join(repo, 'skills', 'example-skill'));
+    expect(dirname(dirname(skillFolder()))).toBe(skillRoot());
+  });
+
+  it('throws when there is none or several', () => {
+    expect(() => skillFolder(repoWith({ notes: false }))).toThrow(/found none/);
+    expect(() => skillFolder(repoWith({}))).toThrow(/found none/);
+    expect(() => skillFolder(repoWith({ beta: true, alpha: true }))).toThrow(/found alpha, beta/);
+  });
+});
+
 describe('hookCommand', () => {
   it('spawns the stub scripts/mcs-hook.mjs of the skill folder by default (02 2.1, ADR 0062 item 6)', () => {
     const cmd = hookCommand('SessionStart', {});
     expect(cmd.file).toBe(process.execPath);
-    expect(hookStubPath()).toBe(join(skillRoot(), 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs-hook.mjs'));
+    expect(hookStubPath()).toBe(join(skillFolder(), 'scripts', 'mcs-hook.mjs'));
     expect(cmd.args).toEqual(['--no-warnings', hookStubPath(), '--mcs-hook', 'SessionStart']);
   });
 

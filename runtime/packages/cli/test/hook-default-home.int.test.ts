@@ -16,10 +16,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { resolveMcsHome, routeKey, type HookRouteV1 } from '@mcs/shared/protocol';
-import { buildRepo, buildTaskWorkspace, hookPayload, useTempDirs } from '@mcs/testkit';
+import { buildRepo, buildTaskWorkspace, hookPayload, skillFolder, useTempDirs } from '@mcs/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
@@ -36,7 +35,6 @@ const INSTANCE = '6a0f3c1e-1b2c-4d3e-8f40-0123456789ab';
 const win32 = process.platform === 'win32';
 const fwd = (p: string): string => p.split(sep).join('/');
 /** `<skill>/`: this file sits in `<skill>/runtime/packages/cli/test`. */
-const SKILL_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
 let buildRoot = '';
 let bundledHook = '';
@@ -60,7 +58,7 @@ function skillCopy(root: string, withHandler: boolean): string {
   const scripts = join(root, 'skill', 'scripts');
   mkdirSync(scripts, { recursive: true });
   const stub = join(scripts, 'mcs-hook.mjs');
-  copyFileSync(join(SKILL_ROOT, 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs-hook.mjs'), stub);
+  copyFileSync(join(skillFolder(), 'scripts', 'mcs-hook.mjs'), stub);
   if (withHandler) {
     mkdirSync(join(root, 'skill', 'bundle'));
     copyFileSync(bundledHook, join(root, 'skill', 'bundle', 'mcs-hook.mjs'));

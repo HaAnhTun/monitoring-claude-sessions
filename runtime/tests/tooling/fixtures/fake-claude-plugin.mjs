@@ -5,7 +5,7 @@
 // { noPlugin: true, exit: { "<command>": code }, keepListed: true, details: "text", plant: [{ in, path, bytes }] }
 // where `in` is "cache" (the installed folder), "home", "config" or "root" (the parent of the config folder).
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 const args = process.argv.slice(2);
 const plan = JSON.parse(process.env.FAKE_CLAUDE_PLAN ?? '{}');
@@ -61,6 +61,7 @@ if (command === 'install') {
   const target = join(config, 'plugins', 'cache', catalog.name, entry.name, entry.version);
   cpSync(join(state.marketplace, entry.source), target, { recursive: true });
   state.installed = { id: `${entry.name}@${catalog.name}`, version: entry.version, installPath: target };
+  state.skill = basename(entry.source);
   save();
   const roots = { cache: target, home: process.env.HOME, config, root: dirname(config) };
   for (const planted of plan.plant ?? []) {
@@ -75,7 +76,7 @@ if (command === 'list') {
   done(JSON.stringify(state.installed === undefined ? [builtin] : [state.installed, builtin]), 'list');
 }
 if (command === 'details') {
-  done(plan.details ?? 'Component inventory\n  Skills (1)  monitoring-claude-sessions\n  Agents (0)', 'details');
+  done(plan.details ?? `Component inventory\n  Skills (1)  ${state.skill}\n  Agents (0)`, 'details');
 }
 if (command === 'uninstall') {
   if (plan.keepListed !== true) delete state.installed;

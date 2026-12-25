@@ -8,6 +8,7 @@ import { InstanceFileSchema } from '@mcs/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { runTestkitCli } from './cli.ts';
+import { skillFolder } from './hooks.ts';
 import { killAllTracked, skillRoot, spawnTracked } from './processes.ts';
 import { SCENARIO_IDS } from './scenarios/index.ts';
 import { useTempDirs } from './temp.ts';
@@ -225,7 +226,7 @@ describe('demo', () => {
     });
     expect((result.json['sessions'] as { letter: string }[]).map((x) => x.letter)).toEqual(['A', 'C']);
     const next = (result.json['next'] as string[]).join('\n');
-    expect(next).toContain(join('skills', 'monitoring-claude-sessions', 'scripts', 'mcs.mjs'));
+    expect(next).toContain(join(skillFolder(), 'scripts', 'mcs.mjs'));
     expect(next).toContain('--port 18920');
     expect(existsSync(join(out, 'hooks'))).toBe(false);
   });
@@ -241,7 +242,7 @@ describe('demo', () => {
       expect(words.slice(0, 3)).toEqual([
         `CLAUDE_CONFIG_DIR=${join(out, 'claude-home')}`,
         'node',
-        join(skillRoot(), 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs.mjs'),
+        join(skillFolder(), 'scripts', 'mcs.mjs'),
       ]);
       expect(words[words.indexOf('--repo') + 1]).toBe(join(out, 'repo'));
     }

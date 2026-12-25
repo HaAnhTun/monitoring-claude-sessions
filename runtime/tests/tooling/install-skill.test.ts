@@ -17,14 +17,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, parse, resolve } from 'node:path';
+import { basename, dirname, join, parse, resolve } from 'node:path';
 
-import { hermeticEnv, makeJunction, snapshotTree } from '@mcs/testkit';
+import { hermeticEnv, makeJunction, skillFolder, snapshotTree } from '@mcs/testkit';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
 const INSTALLER = join(REPO, 'install.mjs');
-const NAME = 'monitoring-claude-sessions';
+const NAME = basename(skillFolder());
 
 const temps: string[] = [];
 afterAll(() => {

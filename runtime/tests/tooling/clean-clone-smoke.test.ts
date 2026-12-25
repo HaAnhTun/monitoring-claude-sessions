@@ -14,8 +14,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
+import { skillFolder } from '@mcs/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
@@ -52,7 +53,7 @@ const smoke = smokeModule as unknown as {
 };
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
-const SKILL = 'monitoring-claude-sessions';
+const SKILL = basename(skillFolder());
 const VERSION = '9.8.7';
 const gitInstalled = spawnSync('git', ['--version']).status === 0;
 

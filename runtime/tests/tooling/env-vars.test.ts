@@ -295,14 +295,14 @@ describe('scanEnvironment on throw-away trees', () => {
 
   it('finds a name used in a skill script of the plugin layout and ignores the committed bundle/ of a skill folder', () => {
     const skill = tree({
-      'skills/monitoring-claude-sessions/scripts/mcs-hook.mjs': `export const a = process.env.${bogus};\n`,
-      'skills/monitoring-claude-sessions/bundle/mcs-cli.mjs': `export const b = process.env.${bogus};\n`,
-      'skills/monitoring-claude-sessions/bundle/scripts/x.mjs': `export const c = process.env.${bogus};\n`,
+      'skills/example-skill/scripts/mcs-hook.mjs': `export const a = process.env.${bogus};\n`,
+      'skills/example-skill/bundle/mcs-cli.mjs': `export const b = process.env.${bogus};\n`,
+      'skills/example-skill/bundle/scripts/x.mjs': `export const c = process.env.${bogus};\n`,
       'runtime/packages/engine/src/bundle/y.ts': `export const d = process.env.${bogus};\n`,
     });
     expect(scanEnvironment(skill, []).undocumented).toEqual([
       `runtime/packages/engine/src/bundle/y.ts: ${bogus}`,
-      `skills/monitoring-claude-sessions/scripts/mcs-hook.mjs: ${bogus}`,
+      `skills/example-skill/scripts/mcs-hook.mjs: ${bogus}`,
     ]);
   });
 

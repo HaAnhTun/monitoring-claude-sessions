@@ -3,10 +3,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { McsError } from '@mcs/shared';
-import { makeJunction, useTempDirs } from '@mcs/testkit';
+import { makeJunction, skillFolder, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
 import { readSmallFile } from '../../platform/fsx.ts';
@@ -24,8 +23,7 @@ import {
 import { sha256Hex } from './settings-io.ts';
 
 const makeTemp = useTempDirs();
-const SKILL = fileURLToPath(new URL('../../../../../../', import.meta.url));
-const TRACKED_HOOK = path.join(SKILL, 'skills', 'monitoring-claude-sessions', 'bundle', HOOK_SCRIPT_NAME);
+const TRACKED_HOOK = path.join(skillFolder(), 'bundle', HOOK_SCRIPT_NAME);
 
 const HANDLER_V1 = 'import { readFileSync } from "node:fs";\nexport const VERSION = "FIXTURE-1";\n';
 const HANDLER_V2 = 'import { readFileSync } from "node:fs";\nexport const VERSION = "FIXTURE-2";\n';

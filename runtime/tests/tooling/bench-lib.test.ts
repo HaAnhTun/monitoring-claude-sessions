@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { assertPortClosed, hermeticEnv, useTempDirs } from '@mcs/testkit';
+import { assertPortClosed, hermeticEnv, skillFolder, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
 const BENCH_LIB = resolve(import.meta.dirname, '..', '..', 'bench', 'lib');
@@ -71,6 +71,7 @@ interface StatsModule {
   summarize(rows: Row[], host: Host, ids?: string[]): Summary;
 }
 interface TargetModule {
+  DEFAULT_LAUNCHER: string;
   TargetError: new (message: string) => Error;
   resolveTarget(opts: {
     launcher?: string;
@@ -424,6 +425,10 @@ const VERSION_DATA = {
 };
 
 describe('target', () => {
+  it('defaults to the launcher of the skill folder it finds', () => {
+    expect(target.DEFAULT_LAUNCHER).toBe(join(skillFolder(), 'scripts', 'caw.mjs'));
+  });
+
   it('refuses a launcher that does not exist', async () => {
     const dir = makeTemp('bench-target').path;
     await expect(target.resolveTarget({ launcher: join(dir, 'missing', 'mcs.mjs') })).rejects.toThrow(

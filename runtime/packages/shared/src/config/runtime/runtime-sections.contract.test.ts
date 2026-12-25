@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -27,8 +27,12 @@ function asRecord(value: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value));
 }
 
+// The folder below skills/ with a SKILL.md (the rule of skillDir() in scripts/lib.mjs; shared cannot import the testkit).
+const SKILL_NAME =
+  readdirSync(new URL('skills/', SKILL)).find((name) => existsSync(new URL(`skills/${name}/SKILL.md`, SKILL))) ?? '';
+
 /** The 22 legacy keys: every non-comment key of the shipped defaults (`schema_version` is shared by both files). */
-const LEGACY_DEFAULTS = asRecord(JSON.parse(readText('skills/monitoring-claude-sessions/config/defaults.json')));
+const LEGACY_DEFAULTS = asRecord(JSON.parse(readText(`skills/${SKILL_NAME}/config/defaults.json`)));
 const L_KEYS = Object.keys(LEGACY_DEFAULTS).filter((k) => !k.startsWith('_'));
 
 /** Dotted catalogue path -> value of the parsed default; `alerts.rules.<id>` is one leaf (a whole rule object). */

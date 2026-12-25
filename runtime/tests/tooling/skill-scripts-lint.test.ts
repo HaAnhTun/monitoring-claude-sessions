@@ -4,9 +4,10 @@
 // its base path), so the test builds its own flat config and runs ESLint with the skill repository root as `cwd`.
 import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import js from '@eslint/js';
+import { skillFolder } from '@mcs/testkit';
 import { ESLint, type Linter } from 'eslint';
 import globals from 'globals';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -52,7 +53,7 @@ afterAll(() => {
 
 describe('skill scripts lint', () => {
   it('finds at least the hook stub', () => {
-    expect(scriptsOf(SKILL_ROOT)).toContain('skills/monitoring-claude-sessions/scripts/mcs-hook.mjs');
+    expect(scriptsOf(SKILL_ROOT)).toContain(`skills/${basename(skillFolder())}/scripts/mcs-hook.mjs`);
   });
 
   it('reports no message for any skill script or the installer', async () => {
@@ -69,7 +70,7 @@ describe('skill scripts lint', () => {
     const root = mkdtempSync(join(tmpdir(), 'mcs-script-lint-'));
     temps.push(root);
     const dir = join(root, 'skills', 'probe', 'scripts');
-    cpSync(join(SKILL_ROOT, 'skills', 'monitoring-claude-sessions', 'scripts'), dir, { recursive: true });
+    cpSync(join(skillFolder(), 'scripts'), dir, { recursive: true });
     writeFileSync(
       join(dir, 'broken.mjs'),
       ['const unusedProbe = 1;', 'export function probe() {', '  return undefinedProbeName;', '}', ''].join('\n'),

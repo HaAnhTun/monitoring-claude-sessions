@@ -2,7 +2,7 @@
 // list, the engine migrations, the prebuilt web assets, the native terminal files (ADR 0082), the third-party notices and a
 // sorted `.mcs-build.json` manifest.
 // Usage:
-//   node scripts/bundle.mjs                          write the tracked bundle (`skills/monitoring-claude-sessions/bundle`)
+//   node scripts/bundle.mjs                          write the tracked bundle (`skills/<skill>/bundle`)
 //   node scripts/bundle.mjs --out <dir> [--no-web]   write a complete bundle into another folder (never the tracked one)
 //   node scripts/bundle.mjs --check [--against <dir>] [--no-web]   build into a temp folder and compare, never write
 // Native files: `native/<target>/` for every pinned target (`scripts/native-pins.json`), staged by `native-stage.mjs` from the
@@ -27,7 +27,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { collectNotices, nativeNotice, renderNotices } from './bundle-notices.mjs';
-import { RUNTIME_ROOT, readJson } from './lib.mjs';
+import { RUNTIME_ROOT, readJson, skillDir } from './lib.mjs';
 import { nativeFilesOf, readNativePins, stageTarget } from './native-stage.mjs';
 
 /** The bundle entries: output name -> source entry (relative to the runtime root). The MCP area adds its entry here. */
@@ -56,7 +56,7 @@ export function nativeWanted(entries) {
 export const CONDITION_NAMES = Object.freeze(['@mcs/source', 'node', 'module']);
 
 export const REPO_ROOT = resolve(RUNTIME_ROOT, '..');
-export const SKILL_DIR = join(REPO_ROOT, 'skills', 'monitoring-claude-sessions');
+export const SKILL_DIR = skillDir(REPO_ROOT);
 export const TRACKED_BUNDLE_DIR = join(SKILL_DIR, 'bundle');
 export const WEB_DIST_DIR = join(RUNTIME_ROOT, 'packages', 'web', 'dist');
 export const MIGRATIONS_DIR = join(RUNTIME_ROOT, 'packages', 'engine', 'migrations');

@@ -37,6 +37,7 @@ import {
   TranscriptBuilder,
   makeJunction,
   scanFilesFor,
+  skillFolder,
   waitFor,
   writeRegistryEntry,
   type UserSandbox,
@@ -222,7 +223,7 @@ async function hooks(args: readonly string[], codes: readonly number[] = [0]): P
 
 async function installerFlow(): Promise<void> {
   const skill = join(task.root, 'skill');
-  cpSync(join(RUNTIME_DIR, '..', 'skills', 'monitoring-claude-sessions'), skill, { recursive: true });
+  cpSync(skillFolder(), skill, { recursive: true });
   launcher = join(skill, 'scripts', 'mcs.mjs');
   await hooks(['install']);
   await hooks(['install', '--scope', 'user']);
@@ -409,7 +410,7 @@ describe('secrets and real settings are never read (SEC-24)', () => {
         .filter((name) => name !== 'testkit')
         .map((name) => join(packages, name, 'src')),
       join(RUNTIME_DIR, 'scripts'),
-      join(RUNTIME_DIR, '..', 'skills', 'monitoring-claude-sessions', 'scripts'),
+      join(skillFolder(), 'scripts'),
     ];
     const naming = roots
       .flatMap(sourcesBelow)

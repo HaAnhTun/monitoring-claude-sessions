@@ -5,8 +5,9 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
+import { skillFolder } from '@mcs/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
@@ -46,7 +47,7 @@ interface Result {
 
 const FAKE = join(import.meta.dirname, 'fixtures', 'fake-claude-plugin.mjs');
 const RUNTIME = resolve(import.meta.dirname, '..', '..');
-const SKILL = 'monitoring-claude-sessions';
+const SKILL = basename(skillFolder());
 const ID = 'session-monitor@session-monitor';
 const windows = process.platform === 'win32';
 const TIMEOUT = 90_000;

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // Data part only (plan WP-02, P-1): the behavioural cases of 01 1.6 (CONFIG_INVALID messages, provenance, an explicit
 // runtime value winning over the derivation) need `resolveConfig` and are tested in WP-12.
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -19,9 +19,10 @@ function asRecord(value: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value));
 }
 
-const defaultsPath = fileURLToPath(
-  new URL('../../../../../../skills/monitoring-claude-sessions/config/defaults.json', import.meta.url),
-);
+// The folder below skills/ with a SKILL.md (the rule of skillDir() in scripts/lib.mjs; shared cannot import the testkit).
+const skills = new URL('../../../../../../skills/', import.meta.url);
+const SKILL = readdirSync(skills).find((name) => existsSync(new URL(`${name}/SKILL.md`, skills))) ?? '';
+const defaultsPath = fileURLToPath(new URL(`../../../../../../skills/${SKILL}/config/defaults.json`, import.meta.url));
 const LEGACY = asRecord(JSON.parse(readFileSync(defaultsPath, 'utf8')));
 
 function legacyValue(path: string): unknown {

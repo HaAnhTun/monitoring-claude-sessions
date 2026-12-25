@@ -5,15 +5,17 @@ import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
-import { waitFor } from '@mcs/testkit';
+import { skillFolder, waitFor } from '@mcs/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
 import * as planModule from '../../scripts/docker-posix-plan.mjs';
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
 import * as harnessModule from '../../scripts/docker-posix.mjs';
+// @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
+import * as libModule from '../../scripts/lib.mjs';
 
 interface HarnessIo {
   env: NodeJS.ProcessEnv;
@@ -37,13 +39,15 @@ interface GateRow {
   ms: number;
 }
 
-const { dockerfileFor, imageTag, parseGateTables, runArgs } = planModule as unknown as {
+const { containerScript, dockerfileFor, imageTag, parseGateTables, runArgs } = planModule as unknown as {
+  containerScript: (options: { target: string; quick: boolean; bundle: boolean }) => string;
   dockerfileFor: (target: string, platform: string) => string;
   imageTag: (target: string, platform: string) => string;
   parseGateTables: (text: string) => GateRow[][];
   runArgs: (spec: RunSpec) => string[];
 };
 const { runHarness } = harnessModule as unknown as { runHarness: (argv: string[], io: HarnessIo) => Promise<number> };
+const { skillDir } = libModule as unknown as { skillDir: (repoRoot?: string) => string };
 
 const FAKE = join(import.meta.dirname, 'fixtures', 'fake-docker.mjs');
 const gitInstalled = spawnSync('git', ['--version']).status === 0;
@@ -135,6 +139,46 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('the skill folder is found, not spelled (design 07 section 8.4)', () => {
+  /** A temp repository with these folders below `skills/`, each with or without a `SKILL.md`. */
+  function withSkills(folders: Record<string, boolean>, use: (repo: string) => void): void {
+    const repo = mkdtempSync(join(tmpdir(), 'mcs-skilldir-'));
+    try {
+      for (const [name, isSkill] of Object.entries(folders)) {
+        mkdirSync(join(repo, 'skills', name), { recursive: true });
+        if (isSkill) writeFileSync(join(repo, 'skills', name, 'SKILL.md'), '---\n---\n');
+      }
+      use(repo);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  }
+
+  it('is the one folder below skills/ that holds SKILL.md, for the scripts and for the testkit', () => {
+    expect(skillDir()).toBe(skillFolder());
+    withSkills({ 'example-skill': true, notes: false }, (repo) => {
+      expect(skillDir(repo)).toBe(join(repo, 'skills', 'example-skill'));
+    });
+  });
+
+  it('refuses a repository with no skill folder or with several', () => {
+    withSkills({ notes: false }, (repo) => {
+      expect(() => skillDir(repo)).toThrow(/found none/);
+    });
+    withSkills({}, (repo) => {
+      expect(() => skillDir(repo)).toThrow(/found none/);
+    });
+    withSkills({ beta: true, alpha: true }, (repo) => {
+      expect(() => skillDir(repo)).toThrow(/found alpha, beta/);
+    });
+  });
+
+  it('is where the floor check of the container finds the launcher', () => {
+    const script = containerScript({ target: 'floor', quick: true, bundle: false });
+    expect(script).toContain(`launcher=skills/${basename(skillFolder())}/scripts/caw.mjs`);
+  });
 });
 
 describe('derived image', () => {

@@ -7,11 +7,13 @@ import { cpus, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { skillDir } from '../../scripts/lib.mjs';
+
 export const BENCH_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const RUNTIME_ROOT = resolve(BENCH_DIR, '..');
 export const SKILL_ROOT = resolve(RUNTIME_ROOT, '..');
 export const RESULTS_DIR = join(BENCH_DIR, 'results');
-export const DEFAULT_LAUNCHER = join(SKILL_ROOT, 'skills', 'monitoring-claude-sessions', 'scripts', 'caw.mjs');
+export const DEFAULT_LAUNCHER = join(skillDir(SKILL_ROOT), 'scripts', 'caw.mjs');
 
 export class TargetError extends Error {
   constructor(message) {

@@ -1,4 +1,4 @@
-// The bundle-first launcher `skills/monitoring-claude-sessions/scripts/caw.mjs` (ADR 0062 item 4; CAW-04: canonical file, `mcs.mjs`
+// The bundle-first launcher `skills/<skill>/scripts/caw.mjs` (ADR 0062 item 4; CAW-04: canonical file, `mcs.mjs`
 // is its alias): the pure helpers, the in-process hand-over to a (fake) bundle and a checkout's `dist`, the floor check on a
 // spoofed old Node, the real committed bundle on a hermetic instance under a path with spaces and non-ASCII characters, the
 // parity of the alias with the canonical file (same `--version`, help, exit codes; the CLI gets the canonical `launcherPath`),
@@ -9,12 +9,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { allocatePort, hermeticEnv, snapshotTree } from '@mcs/testkit';
+import { allocatePort, hermeticEnv, skillFolder, snapshotTree } from '@mcs/testkit';
 import { Linter } from 'eslint';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
-const SKILLDIR = join(REPO, 'skills', 'monitoring-claude-sessions');
+const SKILLDIR = skillFolder();
 const LAUNCHER = join(SKILLDIR, 'scripts', 'caw.mjs');
 const ALIAS = join(SKILLDIR, 'scripts', 'mcs.mjs');
 
@@ -316,7 +316,7 @@ describe('launcher hand-over (fake runtimes)', () => {
 describe('launcher with the committed bundle', () => {
   it('runs --version, init, start, verify, status and stop from a copied skill folder and writes nothing into it', async () => {
     const root = tempRoot('real');
-    const skillDir = join(root, 'skill folder ñé ü', 'monitoring-claude-sessions');
+    const skillDir = join(root, 'skill folder ñé ü', 'example-skill');
     cpSync(SKILLDIR, skillDir, { recursive: true });
     const before = snapshotTree(skillDir);
     const copy = join(skillDir, 'scripts', 'caw.mjs');
@@ -362,7 +362,7 @@ describe('launcher with the committed bundle', () => {
 describe('alias parity with the committed bundle', () => {
   it('caw.mjs and mcs.mjs give identical --version, help, usage errors and exit codes, and the CLI sees caw.mjs', async () => {
     const root = tempRoot('parity');
-    const skillDir = join(root, 'skill folder ñé ü', 'monitoring-claude-sessions');
+    const skillDir = join(root, 'skill folder ñé ü', 'example-skill');
     cpSync(SKILLDIR, skillDir, { recursive: true });
     const caw = join(skillDir, 'scripts', 'caw.mjs');
     const alias = join(skillDir, 'scripts', 'mcs.mjs');

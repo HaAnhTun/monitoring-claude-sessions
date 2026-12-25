@@ -1,7 +1,7 @@
 // Hook payloads as Claude Code sends them on stdin, and the runner that feeds them to the real handler (05 4.4).
 // Payload shapes: docs/research/claude-code-hooks.md sections 2 and 11. The event list and the async set are 02's
 // (`@mcs/shared/protocol`); the testkit never lists the events itself.
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ASYNC_HOOK_EVENTS, type INSTALLED_HOOK_EVENTS } from '@mcs/shared/protocol';
@@ -157,9 +157,26 @@ export interface RunHookOptions {
   rawStdin?: string;
 }
 
-/** The hook stub of the skill folder: `<repo>/skills/monitoring-claude-sessions/scripts/mcs-hook.mjs` (ADR 0062 item 6). */
+/**
+ * The skill folder of the repository: the one folder below `skills/` that holds a `SKILL.md` (design 07 section 8.4), so no
+ * test spells its name. The same rule as `skillDir` of `scripts/lib.mjs`; throws when there is none or several.
+ */
+export function skillFolder(repoRoot: string = skillRoot()): string {
+  const skills = join(repoRoot, 'skills');
+  const found = (existsSync(skills) ? readdirSync(skills) : [])
+    .filter((name) => existsSync(join(skills, name, 'SKILL.md')))
+    .sort();
+  const [name, ...more] = found;
+  if (name === undefined || more.length > 0) {
+    const what = name === undefined ? 'none' : found.join(', ');
+    throw new Error(`expected one folder with a SKILL.md below ${skills}, found ${what}`);
+  }
+  return join(skills, name);
+}
+
+/** The hook stub of the skill folder: `<repo>/skills/<skill>/scripts/mcs-hook.mjs` (ADR 0062 item 6). */
 export function hookStubPath(): string {
-  return join(skillRoot(), 'skills', 'monitoring-claude-sessions', 'scripts', 'mcs-hook.mjs');
+  return join(skillFolder(), 'scripts', 'mcs-hook.mjs');
 }
 
 /**

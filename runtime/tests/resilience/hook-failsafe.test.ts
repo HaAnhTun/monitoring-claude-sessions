@@ -7,10 +7,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { installHookScript } from '@mcs/engine';
-import { allocatePort, hookPayload, runHookHandler, type RunHookOptions } from '@mcs/testkit';
+import { allocatePort, hookPayload, runHookHandler, skillFolder, type RunHookOptions } from '@mcs/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
@@ -23,7 +22,7 @@ const { ENTRIES, buildBundle } = bundleModule as unknown as {
 };
 
 const SESSION = 'a0000000-0000-4000-8000-00000000000c';
-const STUB = fileURLToPath(new URL('../../../skills/monitoring-claude-sessions/scripts/mcs-hook.mjs', import.meta.url));
+const STUB = path.join(skillFolder(), 'scripts', 'mcs-hook.mjs');
 /** SEC-25: the provider waits for the hook, so a broken monitor may cost it less than this. */
 const BUDGET_MS = 1000;
 

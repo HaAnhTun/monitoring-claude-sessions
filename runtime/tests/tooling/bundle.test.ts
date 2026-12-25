@@ -23,6 +23,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { skillFolder } from '@mcs/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // @ts-expect-error TS7016: repository scripts are plain .mjs files without declaration files
@@ -440,6 +441,10 @@ describe('node scripts/bundle.mjs', () => {
 });
 
 describe('the server bundle in a temp skill copy', () => {
+  it('takes the files from the skill folder of the repository', () => {
+    expect(SKILL_DIR).toBe(skillFolder());
+  });
+
   it(
     'starts through the bundled CLI and answers GET /api/v3/health with 200 through Express',
     () => {

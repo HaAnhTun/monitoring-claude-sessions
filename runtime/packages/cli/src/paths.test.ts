@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { SKILL_FOLDER_NAME } from '@mcs/engine';
 import { useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -18,11 +19,11 @@ describe('mainPathsOf', () => {
   it('finds a checkout from a src URL and from a dist URL (source layout, Windows drive)', () => {
     const fs = seam('win32', [
       'C:/repo/runtime/packages/engine/package.json',
-      'C:/repo/skills/monitoring-claude-sessions/SKILL.md',
+      `C:/repo/skills/${SKILL_FOLDER_NAME}/SKILL.md`,
     ]);
     const expected = {
-      launcherPath: 'C:\\repo\\skills\\monitoring-claude-sessions\\scripts\\caw.mjs',
-      skillDir: 'C:\\repo\\skills\\monitoring-claude-sessions',
+      launcherPath: `C:\\repo\\skills\\${SKILL_FOLDER_NAME}\\scripts\\caw.mjs`,
+      skillDir: `C:\\repo\\skills\\${SKILL_FOLDER_NAME}`,
       runtimeDir: 'C:\\repo\\runtime',
     };
     expect(mainPathsOf('file:///C:/repo/runtime/packages/cli/src/main.ts', fs)).toEqual(expected);
@@ -30,19 +31,19 @@ describe('mainPathsOf', () => {
   });
 
   it('finds the bundle folder of an installed skill (POSIX)', () => {
-    const fs = seam('linux', ['/opt/claude/skills/monitoring-claude-sessions/bundle/mcs-server.mjs']);
-    expect(mainPathsOf('file:///opt/claude/skills/monitoring-claude-sessions/bundle/mcs-cli.mjs', fs)).toEqual({
-      launcherPath: '/opt/claude/skills/monitoring-claude-sessions/scripts/caw.mjs',
-      skillDir: '/opt/claude/skills/monitoring-claude-sessions',
-      runtimeDir: '/opt/claude/skills/monitoring-claude-sessions/bundle',
+    const fs = seam('linux', ['/opt/claude/skills/example-skill/bundle/mcs-server.mjs']);
+    expect(mainPathsOf('file:///opt/claude/skills/example-skill/bundle/mcs-cli.mjs', fs)).toEqual({
+      launcherPath: '/opt/claude/skills/example-skill/scripts/caw.mjs',
+      skillDir: '/opt/claude/skills/example-skill',
+      runtimeDir: '/opt/claude/skills/example-skill/bundle',
     });
   });
 
   it('decodes spaces and percent-escapes of a file URL (plugin cache path, Windows drive)', () => {
-    const fs = seam('win32', ['D:/Plugin Cache/a%23b/monitoring-claude-sessions/bundle/mcs-server.mjs']);
-    const paths = mainPathsOf('file:///D:/Plugin%20Cache/a%2523b/monitoring-claude-sessions/bundle/mcs-cli.mjs', fs);
-    expect(paths.runtimeDir).toBe('D:\\Plugin Cache\\a%23b\\monitoring-claude-sessions\\bundle');
-    expect(paths.skillDir).toBe('D:\\Plugin Cache\\a%23b\\monitoring-claude-sessions');
+    const fs = seam('win32', ['D:/Plugin Cache/a%23b/example-skill/bundle/mcs-server.mjs']);
+    const paths = mainPathsOf('file:///D:/Plugin%20Cache/a%2523b/example-skill/bundle/mcs-cli.mjs', fs);
+    expect(paths.runtimeDir).toBe('D:\\Plugin Cache\\a%23b\\example-skill\\bundle');
+    expect(paths.skillDir).toBe('D:\\Plugin Cache\\a%23b\\example-skill');
   });
 
   it('throws INTERNAL with a hint for a module outside any layout', () => {

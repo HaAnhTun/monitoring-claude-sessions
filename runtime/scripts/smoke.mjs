@@ -9,16 +9,15 @@ import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { RUNTIME_ROOT } from './lib.mjs';
+import { RUNTIME_ROOT, skillDir } from './lib.mjs';
 
 const SKIP_EXIT = 77;
 const argv = process.argv.slice(2);
 const bundle = argv.includes('--bundle');
 const dirAt = argv.indexOf('--bundle-dir');
-const BUNDLE_DIR =
-  dirAt >= 0 && argv[dirAt + 1] !== undefined
-    ? resolve(argv[dirAt + 1])
-    : join(RUNTIME_ROOT, '..', 'skills', 'monitoring-claude-sessions', 'bundle');
+const givenDir = dirAt >= 0 ? argv[dirAt + 1] : undefined;
+// looked up only for --bundle without --bundle-dir: the plain smoke needs no skill folder
+const BUNDLE_DIR = !bundle ? '' : givenDir !== undefined ? resolve(givenDir) : join(skillDir(), 'bundle');
 const CLI = bundle ? join(BUNDLE_DIR, 'mcs-cli.mjs') : join(RUNTIME_ROOT, 'packages/cli/dist/main.js');
 
 if (bundle) {

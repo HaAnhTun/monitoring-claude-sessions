@@ -1,14 +1,15 @@
 // Offline re-check of the plugin, marketplace and skill-folder rules of ADR 0061 and 0062 (the verifier also runs
 // `claude plugin validate --strict` when the CLI is available).
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 
+import { skillFolder } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
 const RUNTIME = join(REPO, 'runtime');
-const SKILL_NAME = 'monitoring-claude-sessions';
-const SKILLDIR = join(REPO, 'skills', SKILL_NAME);
+const SKILLDIR = skillFolder();
+const SKILL_NAME = basename(SKILLDIR);
 
 /** Files `SKILL.md` may reference before the work packages that create them land (none left since the launcher, WP-21). */
 const PENDING: readonly string[] = [];

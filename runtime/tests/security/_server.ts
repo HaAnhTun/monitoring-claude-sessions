@@ -10,7 +10,6 @@ import { cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { StateFileSchema, type ErrorCode } from '@mcs/shared';
@@ -24,6 +23,7 @@ import {
   killAllTracked,
   makeTempDir,
   runCli,
+  skillFolder,
   startInstance,
   waitFor,
   type TempDir,
@@ -35,9 +35,8 @@ import { expect } from 'vitest';
 const run = promisify(execFile);
 
 /** `<runtime>/`: this file sits in `tests/security`, two levels below it. */
-const RUNTIME_DIR = fileURLToPath(new URL('../../', import.meta.url)).replace(/[\\/]$/, '');
 /** The skill folder of the checkout, with the committed bundle. */
-const SKILL_DIR = join(RUNTIME_DIR, '..', 'skills', 'monitoring-claude-sessions');
+const SKILL_DIR = skillFolder();
 
 /** A start on a loaded machine; the hooks of the security files use it. */
 export const START_TIMEOUT_MS = 120_000;

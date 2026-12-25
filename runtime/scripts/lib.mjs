@@ -1,6 +1,6 @@
 // Shared helpers for repository scripts. Zero dependencies; Node >= 22.22.0 (the one floor, 01 section 5.1).
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -10,6 +10,23 @@ export const PACKAGES = ['shared', 'engine', 'server', 'cli', 'web', 'testkit'];
 
 export function readJson(file) {
   return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+/**
+ * The skill folder of the repository at `repoRoot`: the one folder below `skills/` that holds a `SKILL.md` (design 07 section
+ * 8.4), so no script spells its name. Throws when there is none or several. A function, not a constant: tests copy this file
+ * into trees without a skill.
+ */
+export function skillDir(repoRoot = resolve(RUNTIME_ROOT, '..')) {
+  const skills = join(repoRoot, 'skills');
+  const found = (existsSync(skills) ? readdirSync(skills) : [])
+    .filter((name) => existsSync(join(skills, name, 'SKILL.md')))
+    .sort();
+  if (found.length !== 1) {
+    const what = found.length === 0 ? 'none' : found.join(', ');
+    throw new Error(`expected one folder with a SKILL.md below ${skills}, found ${what}`);
+  }
+  return join(skills, found[0]);
 }
 
 /** Absolute path of a tool's JS entry, read from its package.json "bin" (never a .cmd shim). */

@@ -110,7 +110,7 @@ describe('validateCommand', () => {
     ok('mcs help <command>');
     ok('mcs <command> --repo <dir>');
     ok('node "${CLAUDE_SKILL_DIR}/scripts/mcs.mjs" <command>');
-    ok('node skills/monitoring-claude-sessions/scripts/caw.mjs version --short');
+    ok('node skills/example-skill/scripts/caw.mjs version --short');
     ok('caw wait --session "$ID" --until completed --timeout 8h');
     ok('caw wait [--task SLUG] --session ID --until needs_you|turn_ended|completed|failed|ended');
     ok('caw events [--task SLUG] [--follow] [--since SEQ] [--kind session[,agent,tool_call,...]|all] [--json]');
