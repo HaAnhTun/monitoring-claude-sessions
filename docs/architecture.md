@@ -96,7 +96,7 @@ lifecycle facts --> session / agent / workflow state with evidence, basis and co
         v
 query layer --> HTTP API (api.md) --> web UI (polling plus server-sent events)
 
-browser keys  --> terminal WebSocket --> terminal service --> claude          (never stored)
+browser keys  --> terminal WebSocket --> terminal service --> claude          (not stored by the app)
 claude output --> terminal service --> replay buffer (memory) --> WebSocket --> xterm.js
 ```
 
@@ -108,8 +108,13 @@ because its `workItemIds` are read from those links.
 The claude home is `CLAUDE_CONFIG_DIR` when set, else `~/.claude`. `transcripts_dir: "auto"` finds the project folder of the
 repository from its path; the user instance reads every project folder (`projects.scope`). The database holds metadata only (ids,
 times, states, counts, file references): transcript text is read from the transcript file on request and is never copied into the
-database (ADR 0016, 0022). Terminal input and output are never written to disk or to the database; the one file about terminals
-that survives a restart is the restore list of folders and session ids (`terminal.restore`, ADR 0113).
+database (ADR 0016, 0022). The app writes what you type and what a terminal prints to no file and no database; `claude` itself
+records the conversation in its transcript.
+
+Two files about terminals can survive a restart. The restore list (`data/terminal-restore.json` of the instance, ADR 0113) holds
+session ids, folders and times; `terminal.restore: off` writes none. The child registry (`<CAW_HOME>/terminals/`, ADR 0083) holds
+only process ids and start times, is left behind only when the app did not stop cleanly or could not end a process, and is
+written whatever `terminal.restore` says.
 
 ## State model
 
