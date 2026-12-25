@@ -138,8 +138,8 @@ function rig(o: Options = {}) {
     instanceDir: dir,
     claudeHome,
     terminals: {
-      create: async (folder) => {
-        const { name } = await terminals.create({ folder });
+      create: async (folder, options) => {
+        const { name } = await terminals.create({ folder, ...options });
         if (o.autoLink ?? true) fresh(name);
         return { name };
       },
@@ -316,6 +316,53 @@ describe('TC-CTL-58 spawn: the budgets', () => {
     await expect(r.run(agent.spawn({ folder: 'D:\\work\\app2' }))).rejects.toEqual(refusal('grant_scope'));
     await expect(r.run(agent.spawn({ folder: 'D:\\work\\app\\sub' }))).resolves.toMatchObject({ folder: 'sub' });
     expect(r.terminals.created).toEqual(['D:\\work\\app\\sub']);
+  });
+});
+
+describe('TC-AUDSEC-43 a child is held to the settings it started with (AUDSEC-F13)', () => {
+  it('starts a held session, and one that is not held for a grant with the tick', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    await r.run(agent.spawn({}));
+    const ticked = await r.granted({ allowUnpromptedChildren: true });
+    await r.run(ticked.agent.spawn({}));
+    expect(r.terminals.requests.map((request) => request.holdSettings)).toEqual([true, false]);
+  });
+});
+
+describe('TC-AUDSEC-44 a child that cannot be held is not started (AUDSEC-F13)', () => {
+  const OFF = '{"permissions":{"defaultMode":"manual"},"disableAllHooks":true}';
+  const hooksDisabled = refusal('spawn_launch_unsafe', 'hooks_disabled');
+
+  it.each<[string, (claudeHome: string) => string]>([
+    ['the user file', (claudeHome) => path.join(claudeHome, 'settings.json')],
+    ['the project file', () => path.join(FOLDER, '.claude', 'settings.json')],
+    ['the local file', () => path.join(FOLDER, '.claude', 'settings.local.json')],
+  ])('refuses the spawn when %s turns hooks off, and the tick takes it', async (_what, fileOf) => {
+    const r = rig();
+    r.settings.set(fileOf(r.claudeHome), OFF);
+    const { agent } = await r.granted();
+    await expect(r.run(agent.spawn({}))).rejects.toEqual(hooksDisabled);
+    expect(r.terminals.created).toEqual([]);
+    expect(r.plane.view().grants[0]?.used).toMatchObject({ children: 0, live: 0 });
+
+    const ticked = await r.granted({ allowUnpromptedChildren: true });
+    await expect(r.run(ticked.agent.spawn({}))).resolves.toMatchObject({ startedReady: true });
+  });
+
+  it.each(['--safe-mode', '--bare'])('refuses the spawn under the launch flag %s', async (flag) => {
+    const r = rig({ args: [flag] });
+    const { agent } = await r.granted();
+    await expect(r.run(agent.spawn({}))).rejects.toEqual(hooksDisabled);
+    expect(r.terminals.created).toEqual([]);
+  });
+
+  it('still types into a session of a person, which is not held either way', async () => {
+    const r = rig();
+    r.settings.set(path.join(FOLDER, '.claude', 'settings.json'), OFF);
+    const own = await r.personSession();
+    const { agent } = await r.granted({ folders: [], named: [own] });
+    await expect(r.run(agent.prompt(own, { text: 'FIXTURE' }))).resolves.toMatchObject({ duplicate: false });
   });
 });
 

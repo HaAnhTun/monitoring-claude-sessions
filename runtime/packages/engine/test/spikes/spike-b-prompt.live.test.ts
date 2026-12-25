@@ -22,6 +22,8 @@ const PASTE_END = '\u001B[201~';
 const PASTE_MODE_ON = '\u001B[?2004h';
 /** The pause the control design takes between the paste and the CR. */
 const SUBMIT_DELAY_MS = 300;
+/** How long the stand-in holds the tool call after a probe wrote its settings file. */
+const WRITE_TO_TOOL_MS = 5000;
 
 const paste = (text: string): string => `${PASTE_START}${text}${PASTE_END}`;
 
@@ -147,6 +149,133 @@ describe.skipIf(process.env['CAW_REAL_CLAUDE'] !== '1')('spike B: a typed prompt
     }
   });
 
+  it('shows whether a settings file written while a turn runs is read by that turn, held or not', async () => {
+    const off = { disableAllHooks: true, ...ALLOW };
+    const hook = {
+      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node mark.mjs hook.txt' }] }] },
+    };
+    const writes: readonly MidTurnCase[] = [
+      { key: 'nothingWritten', write: null },
+      { key: 'localAppears', write: ['local', ALLOW] },
+      { key: 'localAppearsBesideProject', at: ['project', {}], write: ['local', ALLOW] },
+      { key: 'localChanges', at: ['local', {}], write: ['local', ALLOW] },
+      { key: 'projectAppears', write: ['project', ALLOW] },
+      { key: 'userAppears', write: ['user', ALLOW] },
+      { key: 'hookAppears', write: ['local', hook] },
+      { key: 'hookInChangedFile', at: ['local', {}], write: ['local', hook] },
+    ];
+    const cases: readonly MidTurnCase[] = [
+      ...writes,
+      ...writes.map((probe) => ({ ...probe, held: true })),
+      // The limits of the hold.
+      { key: 'hooksOffAppears', write: ['local', off], held: true },
+      { key: 'hooksOffInUser', at: ['user', { disableAllHooks: true }], write: ['local', ALLOW], held: true },
+      { key: 'hooksOffInProject', at: ['project', { disableAllHooks: true }], write: ['local', ALLOW], held: true },
+      { key: 'hooksOffInLocal', at: ['local', { disableAllHooks: true }], write: ['project', ALLOW], held: true },
+      { key: 'subagentAfterWrite', write: ['local', ALLOW], held: true, subagent: true },
+    ];
+    for (const probe of cases) {
+      await withRealClaude(process.env, async (claude) => {
+        const stub = claude.stub;
+        if (stub === null) throw new Error('this probe needs the local stand-in API');
+        const fileOf = settingsFileOf(claude);
+        const put = ([scope, settings]: SettingsWrite): void => {
+          mkdirSync(path.dirname(fileOf(scope)), { recursive: true });
+          writeFileSync(fileOf(scope), JSON.stringify(settings));
+        };
+        writeFileSync(path.join(claude.folder, 'mark.mjs'), MARK_SCRIPT);
+        if (probe.at !== undefined) put(probe.at);
+        const bash = { name: 'Bash', input: MARK_INPUT };
+        const task = { description: 'write a marker', prompt: 'run the tool', subagent_type: 'general-purpose' };
+        // The file is written when the request of the turn is already with the model, and the tool call comes later.
+        stub.answer((turn) => {
+          if (turn.afterTool) return { text: 'ok' };
+          if (turn.agent) return { tool: bash };
+          if (probe.write !== null) put(probe.write);
+          return {
+            tool: probe.subagent === true ? { name: 'Agent', input: task } : bash,
+            delayMs: WRITE_TO_TOOL_MS,
+          };
+        });
+        const ran = path.join(claude.folder, 'ran.txt');
+        try {
+          const session = await claude.start(['--permission-mode', 'manual'], { holdSettings: probe.held === true });
+          await session.ready();
+          await pasteAndSubmit(session, 'run the tool probe-9');
+          await happens(async () => existsSync(ran) || (await session.registry())?.status === 'waiting', 40_000);
+          await pause(1500);
+          const asked = (await session.registry())?.status === 'waiting';
+          reportSpike('B', {
+            probe: 'midTurn',
+            case: probe.key,
+            held: probe.held === true,
+            asked,
+            ranWithoutAsking: existsSync(ran) && !asked,
+            hookRan: existsSync(path.join(claude.folder, 'hook.txt')),
+          });
+        } finally {
+          rmSync(fileOf('user'), { force: true });
+        }
+      });
+    }
+  });
+
+  it('shows what a held session still takes: its own "do not ask again", and nothing on a later turn', async () => {
+    // `writes`: a program writes the rule for ANOTHER command while the first turn runs.
+    const cases = [
+      { key: 'doNotAskAgain', writes: false, answer: '2', same: true },
+      { key: 'refusedAfterWrite', writes: true, answer: '\u001B', same: false },
+      { key: 'ownSaveAfterWrite', writes: true, answer: '2', same: false },
+      { key: 'safeMode', writes: true, answer: '\u001B', same: false, args: ['--safe-mode'] },
+    ] as const;
+    for (const probe of cases) {
+      await withRealClaude(process.env, async (claude) => {
+        const stub = claude.stub;
+        if (stub === null) throw new Error('this probe needs the local stand-in API');
+        const local = settingsFileOf(claude)('local');
+        writeFileSync(path.join(claude.folder, 'mark.mjs'), MARK_SCRIPT);
+        writeFileSync(path.join(claude.folder, 'other.mjs'), MARK_SCRIPT);
+        const second = probe.same ? MARK_INPUT : { ...MARK_INPUT, command: 'node other.mjs ran.txt' };
+        const rule = { permissions: { allow: ['Bash(node other.mjs:*)'] } };
+        stub.answer((turn) => {
+          // The request after a refused tool carries its result and the next prompt.
+          const later = turn.texts.some((text) => text.includes('probe-11'));
+          if (turn.afterTool && !later) return { text: 'ok' };
+          if (later && turn.afterTool && existsSync(path.join(claude.folder, 'ran.txt'))) return { text: 'ok' };
+          if (probe.writes && !later) {
+            mkdirSync(path.dirname(local), { recursive: true });
+            writeFileSync(local, JSON.stringify(rule));
+          }
+          return { tool: { name: 'Bash', input: later ? second : MARK_INPUT }, delayMs: WRITE_TO_TOOL_MS };
+        });
+        const args = 'args' in probe ? probe.args : [];
+        const session = await claude.start(['--permission-mode', 'manual', ...args], { holdSettings: true });
+        await session.ready();
+        await pasteAndSubmit(session, 'run the tool probe-10');
+        const ran = path.join(claude.folder, 'ran.txt');
+        await happens(async () => existsSync(ran) || (await session.registry())?.status === 'waiting', 40_000);
+        await pause(1500);
+        const firstAsked = (await session.registry())?.status === 'waiting';
+        // `2` picks "yes, and do not ask again"; Escape refuses.
+        if (firstAsked) session.write(probe.answer);
+        await session.reaches('idle', 30_000);
+        await session.quiet(1000);
+        rmSync(ran, { force: true });
+        await pasteAndSubmit(session, 'run the tool probe-11');
+        await happens(async () => existsSync(ran) || (await session.registry())?.status === 'waiting', 40_000);
+        await pause(1500);
+        const asked = (await session.registry())?.status === 'waiting';
+        reportSpike('B', {
+          probe: 'held',
+          case: probe.key,
+          firstAsked,
+          asked,
+          ranWithoutAsking: existsSync(ran) && !asked,
+        });
+      });
+    }
+  });
+
   it('shows which settings keys let a launch run a tool without asking', async () => {
     for (const probe of settingsCases()) {
       await withRealClaude(process.env, async (claude) => {
@@ -211,6 +340,31 @@ describe.skipIf(process.env['CAW_REAL_CLAUDE'] !== '1')('spike B: a typed prompt
     }
   });
 });
+
+/** `claude` runs the marker command without a question under this rule (spike B). */
+const ALLOW = { permissions: { allow: ['Bash(node mark.mjs:*)'] } };
+const MARK_INPUT = { command: 'node mark.mjs ran.txt', description: 'write a marker' };
+
+type Scope = 'user' | 'project' | 'local';
+type SettingsWrite = readonly [Scope, Readonly<Record<string, unknown>>];
+
+interface MidTurnCase {
+  readonly key: string;
+  /** The file that stands at the start of the session. */
+  readonly at?: SettingsWrite;
+  /** The file that is written while the turn runs. */
+  readonly write: SettingsWrite | null;
+  readonly held?: boolean;
+  /** The command runs in a sub-agent that starts after the write. */
+  readonly subagent?: boolean;
+}
+
+const settingsFileOf =
+  (claude: RealClaude) =>
+  (scope: Scope): string =>
+    scope === 'user'
+      ? path.join(claude.configDir, 'settings.json')
+      : path.join(claude.folder, '.claude', scope === 'local' ? 'settings.local.json' : 'settings.json');
 
 interface SettingsCase {
   readonly key: string;

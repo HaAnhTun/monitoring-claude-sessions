@@ -176,8 +176,8 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
     instanceDir: ctx.instanceDir,
     claudeHome,
     terminals: {
-      create: async (folder) => {
-        const { name } = await terminals.create({ folder });
+      create: async (folder, options) => {
+        const { name } = await terminals.create({ folder, ...options });
         fresh(name);
         return { name };
       },

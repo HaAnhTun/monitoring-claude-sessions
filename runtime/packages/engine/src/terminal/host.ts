@@ -122,7 +122,8 @@ export interface HostSession {
 export interface HostSessions {
   list(): readonly TerminalSessionInfo[];
   get(name: string): HostSession | null;
-  create(input: { readonly path: string }): Promise<TerminalSessionInfo>;
+  /** `holdSettings` as in `CreateSessionRequest`: asked by agent control only, never by the route of a person. */
+  create(input: { readonly path: string; readonly holdSettings?: boolean }): Promise<TerminalSessionInfo>;
   kill(name: string): Promise<boolean>;
   /** `listener` runs when the membership, a viewer count, a size or a link changes (not on output). */
   subscribe(listener: () => void): () => void;
@@ -386,7 +387,7 @@ export function createTerminalHost(deps: TerminalHostDeps): TerminalHost {
       const session = service.get(name);
       return session === undefined ? null : portOf(name, session);
     },
-    create: (input) => createTracked({ folder: input.path }),
+    create: ({ path: folder, ...options }) => createTracked({ folder, ...options }),
     kill: (name) => service.kill(name),
     subscribe: (listener) => {
       listeners.add(listener);

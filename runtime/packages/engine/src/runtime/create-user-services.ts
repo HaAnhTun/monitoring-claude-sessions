@@ -239,7 +239,7 @@ export function createUserServices(
       instanceDir: ctx.instanceDir,
       claudeHome: ctx.claudeHome,
       terminals: {
-        create: (folder) => host.sessions.create({ path: folder }),
+        create: (folder, options) => host.sessions.create({ path: folder, ...options }),
         get: (name) => terminal.get(name),
         liveCount: () => terminal.liveCount(),
         kill: (name) => terminal.kill(name),

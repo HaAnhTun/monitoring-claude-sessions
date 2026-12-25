@@ -130,6 +130,30 @@ describe('TC-AUDSEC-34 the folder of a named session is held to what stood when 
   });
 });
 
+// ---- AUDSEC-F13: a settings file written while a turn runs --------------------------------------------------------------------------
+
+describe('TC-AUDSEC-43 AUDSEC-F13: the child of a grant is started held to the settings it starts with', () => {
+  it('asks for a held session, and for a plain one under the tick of the person', async () => {
+    const s = await startControlStack();
+    okOf('controlSpawn', await s.agent(await s.grant(), 'controlSpawn'));
+    okOf('controlSpawn', await s.agent(await s.grant({ allowUnpromptedChildren: true }), 'controlSpawn'));
+    expect(s.terminals.requests.map((request) => request.holdSettings)).toEqual([true, false]);
+  });
+});
+
+describe('TC-AUDSEC-44 AUDSEC-F13: a child that could not be held is not started', () => {
+  it('refuses the spawn over settings that turn hooks off, and creates nothing', async () => {
+    const s = await startControlStack();
+    put(projectSettings(s), { disableAllHooks: true });
+    const reply = await s.agent(await s.grant(), 'controlSpawn');
+    expect(errorOf(reply)).toMatchObject({
+      code: 'spawn_launch_unsafe',
+      details: [{ path: 'settings', issue: 'hooks_disabled' }],
+    });
+    expect(s.terminals.created).toEqual([]);
+  });
+});
+
 // ---- the audit of agent control -----------------------------------------------------------------------------------------------------
 
 describe('TC-AUDSEC-35 AUDSEC-F12: the refused calls of a grant are counted, so a loop cannot push lines out', () => {

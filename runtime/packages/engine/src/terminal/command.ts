@@ -192,6 +192,14 @@ export interface LaunchSafety {
   readonly flags: readonly string[];
 }
 
+/** Flags that start `claude` with its hooks off, the hook of `HELD_SETTINGS` too (`--safe-mode` measured, `--bare` by its help). */
+const HOOKS_OFF_FLAGS: ReadonlySet<string> = new Set(['--bare', '--safe-mode']);
+
+/** Whether a session started with these arguments runs the hook that holds it to its settings. */
+export function launchKeepsHooks(args: readonly string[]): boolean {
+  return !args.some((arg) => HOOKS_OFF_FLAGS.has(arg.split('=', 1)[0] ?? ''));
+}
+
 /**
  * Reads the configured arguments (`terminal.args`) and tells whether a session started with them can act without asking. Pure;
  * it reads the arguments before any quoting of the launch. Every position is read, also after `--`: a false alarm only asks a
@@ -221,6 +229,16 @@ function cmdExeOf(env: EnvSource, fs: CommandFs): string {
 }
 
 /**
+ * The settings of a held session (ADR 0137): `claude` asks this hook before it applies a settings file that changed while it
+ * runs, and exit code 2 refuses the change. Measured with 2.1.358 (spike B). One fixed value with no character that cmd.exe
+ * reads (`% ! ^ & | < >`), so it passes the shim route although it holds quotes. It is passed inline: a file could be rewritten
+ * by the program that it is meant to stop.
+ */
+export const HELD_SETTINGS = JSON.stringify({
+  hooks: { ConfigChange: [{ hooks: [{ type: 'command', command: 'exit 2' }] }] },
+});
+
+/**
  * How to start the resolved program. `args` are the configured arguments; `resume` is a Claude session id that becomes
  * `--resume <id>` after them. Windows: `.exe` and `.com` run directly with an argv array. `.cmd` and `.bat` run as the string
  * `cmd.exe /d /s /c ""<shim>" <quoted args>"` (the array form fails: node-pty wraps the first element in escaped quotes and
@@ -232,7 +250,15 @@ function cmdExeOf(env: EnvSource, fs: CommandFs): string {
 export function buildLaunch(
   resolved: ResolvedCommand,
   args: readonly string[],
-  o: { env: EnvSource; platform: HostPlatform; fs: CommandFs; resume?: string; fork?: boolean },
+  o: {
+    env: EnvSource;
+    platform: HostPlatform;
+    fs: CommandFs;
+    resume?: string;
+    fork?: boolean;
+    /** Adds `--settings HELD_SETTINGS`. */
+    holdSettings?: boolean;
+  },
 ): ClaudeLaunch {
   const all = [...args];
   if (o.resume !== undefined) {
@@ -245,8 +271,15 @@ export function buildLaunch(
     throw new TerminalError('ARGS_UNSAFE');
   }
   if (all.some((arg) => CONTROL_CHARACTER.test(arg))) throw new TerminalError('ARGS_UNSAFE');
+  // Not part of `all`: the allow-list of the shim route is for what a configuration or a caller gave.
+  const held = o.holdSettings === true ? ['--settings', HELD_SETTINGS] : [];
 
-  const direct = (): ClaudeLaunch => ({ kind: 'exe', file: resolved.path, args: all, display: resolved.path });
+  const direct = (): ClaudeLaunch => ({
+    kind: 'exe',
+    file: resolved.path,
+    args: [...all, ...held],
+    display: resolved.path,
+  });
   if (o.platform !== 'win32') return direct();
 
   const ext = path.win32.extname(resolved.path).toLowerCase();
@@ -256,6 +289,6 @@ export function buildLaunch(
   if (UNSAFE_SHIM_PATH.test(resolved.path)) throw new TerminalError('COMMAND_UNSUPPORTED');
   const file = cmdExeOf(o.env, o.fs);
   if (!all.every(isCmdSafeArg)) throw new TerminalError('ARGS_UNSAFE');
-  const tail = all.map((arg) => ` ${quoteWindowsArg(arg)}`).join('');
+  const tail = [...all, ...held].map((arg) => ` ${quoteWindowsArg(arg)}`).join('');
   return { kind: 'shim', file, args: `/d /s /c ""${resolved.path}"${tail}"`, display: resolved.path };
 }

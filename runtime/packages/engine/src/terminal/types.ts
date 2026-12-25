@@ -128,6 +128,8 @@ export interface CreateSessionRequest {
   readonly resume?: string;
   /** With `resume`: a copy of that session (`--fork-session` after `--resume <id>`); without `resume` it is refused (ARGS_UNSAFE). */
   readonly fork?: boolean;
+  /** The session keeps the settings it started with: a settings file that changes while it runs is refused (ADR 0137). */
+  readonly holdSettings?: boolean;
 }
 
 export interface TerminalStatus {

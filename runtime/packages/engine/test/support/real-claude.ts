@@ -136,7 +136,10 @@ export interface Turn {
 
 export type Answer =
   | { readonly text: string; readonly delayMs?: number }
-  | { readonly tool: { readonly name: string; readonly input: Readonly<Record<string, unknown>> } }
+  | {
+      readonly tool: { readonly name: string; readonly input: Readonly<Record<string, unknown>> };
+      readonly delayMs?: number;
+    }
   /** Never answered: keeps a sub-agent running until the stub closes. */
   | { readonly hold: true };
 
@@ -369,7 +372,8 @@ export interface RealClaude {
   readonly folder: string;
   readonly configDir: string;
   readonly stub: Stub | null;
-  start(args?: readonly string[]): Promise<LiveSession>;
+  /** `holdSettings`: the start of a session of a grant, which keeps the settings it started with (ADR 0137). */
+  start(args?: readonly string[], options?: { readonly holdSettings?: boolean }): Promise<LiveSession>;
   /** Ends every session, closes the stub and removes the folder. */
   close(): Promise<void>;
 }
@@ -387,7 +391,10 @@ export async function openRealClaude(source: EnvSource): Promise<RealClaude> {
   const services: TerminalService[] = [];
   const roots: number[] = [];
 
-  const start = async (args: readonly string[] = []): Promise<LiveSession> => {
+  const start = async (
+    args: readonly string[] = [],
+    options: { readonly holdSettings?: boolean } = {},
+  ): Promise<LiveSession> => {
     const service = createDefaultTerminalService({
       config: {
         ...TerminalSectionSchema.parse(undefined),
@@ -402,7 +409,7 @@ export async function openRealClaude(source: EnvSource): Promise<RealClaude> {
     const chunks: Buffer[] = [];
     let changedAt = Date.now();
     const spawnedAtMs = Date.now();
-    const info = await service.create({ folder });
+    const info = await service.create({ folder, holdSettings: options.holdSettings === true });
     roots.push(info.pid);
     service.get(info.name)?.attach(
       {

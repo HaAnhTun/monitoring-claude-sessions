@@ -6,7 +6,8 @@
 // Rules that hold here, beyond those of `submit.ts`:
 //   - nothing is created, typed or interrupted once a drain has begun;
 //   - a session is typed into only when the monitor observed it as ready, its launch does not act without asking and the
-//     settings files of its folder are those the person saw when they made the grant (or the person ticked that on the grant),
+//     settings files of its folder are those the person saw when they made the grant (or the person ticked that on the grant);
+//     a session that the plane starts also refuses a settings file that changes while it runs,
 //     and nothing stands unsent in its input box as far as that can be known: no person typed, and
 //     no prompt of the plane stalled, after the last prompt that was sent from that box;
 //   - Pause, revoke, take over and a drain stop a prompt under way: no further byte of it is written;
@@ -35,7 +36,7 @@ import type { z } from 'zod';
 
 import type { Logger } from '../log/logger.ts';
 import { hostPlatform, type HostPlatform } from '../platform/host.ts';
-import { launchSafety } from '../terminal/command.ts';
+import { launchKeepsHooks, launchSafety } from '../terminal/command.ts';
 import { TerminalError } from '../terminal/errors.ts';
 import { folderKey } from '../terminal/folder.ts';
 import type { TerminalService } from '../terminal/manager.ts';
@@ -45,7 +46,7 @@ import { budgetError } from './budgets.ts';
 import { ControlError, type ControlErrorDetail } from './errors.ts';
 import { folderLabel, realFolder, resolveSpawnFolder, type FolderPort, type FolderRealpath } from './folder-scope.ts';
 import { createGrantStore, type GrantPrincipal, type GrantVerdict } from './grants.ts';
-import { readLaunchSettings, readSettingsMarks, type LaunchSettingsRequest } from './launch-settings.ts';
+import { readHooksOff, readLaunchSettings, readSettingsMarks, type LaunchSettingsRequest } from './launch-settings.ts';
 import { createLineage, type StartedBy } from './lineage.ts';
 import { createControlMode } from './mode.ts';
 import type { RegistryStatusProbe } from './monitor-adapter.ts';
@@ -79,7 +80,8 @@ const PERMISSION_MODE_FLAG = '--permission-mode';
 
 /** What the plane needs of the terminals: `create` goes through the host, so that the new terminal is linked. */
 export interface PlaneTerminals {
-  create(folder: string): Promise<{ readonly name: string }>;
+  /** `holdSettings`: the session keeps the settings it starts with (ADR 0137). */
+  create(folder: string, options: { readonly holdSettings: boolean }): Promise<{ readonly name: string }>;
   get(name: string): TerminalSession | undefined;
   liveCount(): number;
   kill(name: string): Promise<boolean>;
@@ -356,6 +358,16 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
     const seen = seenSettings.get(grantId);
     if (marks.some(([file, mark]) => (seen?.get(file) ?? null) !== mark)) {
       throw new ControlError('spawn_launch_unsafe', [{ path: 'settings', issue: 'changed_since_grant' }]);
+    }
+  }
+
+  /**
+   * A child is held to the settings it starts with by a hook (ADR 0137). Where hooks are off the hold would not work, and a
+   * file written while a turn runs would be read: such a child needs the tick of the person.
+   */
+  async function assertHoldable(folder: string): Promise<void> {
+    if (!launchKeepsHooks(config.args) || (await readHooksOff(settingsOf(folder)))) {
+      throw new ControlError('spawn_launch_unsafe', [{ path: 'settings', issue: 'hooks_disabled' }]);
     }
   }
 
@@ -669,7 +681,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
           let name: string;
           let folder: string;
           try {
-            const { folders, used, budgets } = grants.view(id);
+            const { folders, used, budgets, allowUnpromptedChildren } = grants.view(id);
             folder = await resolveSpawnFolder({
               requested: body.folder,
               roots: folders.map((root) => root.path),
@@ -677,6 +689,8 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
               realpath: deps.realpath,
             });
             await assertLaunch(id, folder);
+            const holdSettings = !allowUnpromptedChildren;
+            if (holdSettings) await assertHoldable(folder);
             if (prompt !== undefined) {
               requireProfile();
               // As it would be pasted; the session says later whether it can be.
@@ -685,7 +699,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
             }
             guard(id, 'spawn');
             assertRunning();
-            ({ name } = await terminals.create(folder).catch((error: unknown) => {
+            ({ name } = await terminals.create(folder, { holdSettings }).catch((error: unknown) => {
               // A start can fail after its process was spawned: then the call did something.
               trace.acted = error instanceof TerminalError && error.spawned;
               throw error;

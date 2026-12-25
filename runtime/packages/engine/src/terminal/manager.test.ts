@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LOG_FIELD_NAMES, createLogger } from '../log/logger.ts';
 import type { HostPlatform } from '../platform/host.ts';
+import { HELD_SETTINGS } from './command.ts';
 import { TERMINAL_ERROR_CODES, TerminalError, type TerminalErrorCode } from './errors.ts';
 import { FakePtyBackend, type FakePty, type FakePtyBackendOptions } from './fake-pty.ts';
 import { LIVENESS_PROBE_MS, MAX_COLS, MAX_ROWS, MIN_COLS, MIN_ROWS } from './limits.ts';
@@ -224,7 +225,7 @@ async function failure(promise: Promise<unknown>): Promise<TerminalError> {
 async function create(
   r: Rig,
   folder = FOLDER,
-  extra: { resume?: string; fork?: boolean; cols?: number; rows?: number } = {},
+  extra: { resume?: string; fork?: boolean; holdSettings?: boolean; cols?: number; rows?: number } = {},
 ) {
   const info = await r.service.create({ folder, ...extra });
   const pty = r.backend.last;
@@ -324,6 +325,12 @@ describe('create (design 01 section 3.10, the 12 steps)', () => {
     const r = rig({ config: { args: ['--verbose'] } });
     await create(r, FOLDER, { resume: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' });
     expect(r.backend.spawns[0]?.args).toEqual(['--verbose', '--resume', 'a1b2c3d4-e5f6-7890-abcd-ef1234567890']);
+  });
+
+  it('starts a held session with the settings hook after the configured arguments', async () => {
+    const r = rig({ config: { args: ['--verbose'] } });
+    await create(r, FOLDER, { holdSettings: true });
+    expect(r.backend.spawns[0]?.args).toEqual(['--verbose', '--settings', HELD_SETTINGS]);
   });
 
   it('adds --fork-session after --resume <id> for a copy of a session', async () => {

@@ -68,6 +68,28 @@ Also seen, and important for anything that types for a person: when the user set
 client may ask at startup whether to make `auto` the default. The registry then says `waiting` (`dialog open`), the highlighted
 answer is yes, so **a blind CR would change the user's settings**. Type only when the registry says `idle`.
 
+### A settings file written while a turn runs (CAW-214, 2026-12-25)
+
+Each row: the file was written when the request of a turn was with the model, and the tool call came 5 s later, in `manual` mode. "Held" is a launch with
+`--settings` and a `ConfigChange` hook that exits 2 (`HELD_SETTINGS`), given inline through the `.cmd` shim.
+
+| Written during the turn | Plain launch | Held launch |
+|---|---|---|
+| an allow rule, in a new local, project or user file, or in a local file that stood | **runs without asking** | asked |
+| a `PreToolUse` hook, in a new or a changed local file | **the hook runs** | does not run |
+| `disableAllHooks: true` with an allow rule | not run | asked |
+| an allow rule, then a sub-agent that runs the command | not run | asked |
+
+What the hold does not cover, and what it leaves working:
+
+| Case | Observed in a held launch |
+|---|---|
+| `disableAllHooks: true` already in the user, project or local file at the launch | **no hold: the rule written during the turn is applied** |
+| the launch flag `--safe-mode` | **no hold** (`--bare` was not run: its help says that it skips hooks) |
+| the person answers "do not ask again" (no file written) | works: the same command is not asked again |
+| the call of the turn is refused after a rule was written | the rule stays out: the next turn asks |
+| the person answers "do not ask again" after a rule was written | **the client saves the local file and takes the written rule with it** |
+
 ## Spike C: Shift+Enter
 
 Typed (not pasted) input, each word and each candidate sequence written as its own unbracketed chunk: after `ESC CR`, after `LF`

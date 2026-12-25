@@ -237,6 +237,8 @@ export class FakeTerminals<P extends Pty = Pty> implements Pick<
   readonly links = new FakeLinks();
   /** The folders that `create` was asked for. */
   readonly created: string[] = [];
+  /** The whole requests of `create`, in the same order. */
+  readonly requests: CreateSessionRequest[] = [];
   readonly #options: FakeTerminalsOptions<P>;
   readonly #sessions = new Map<string, { readonly session: Session; readonly pty: P }>();
   readonly #listeners = new Set<(change: TerminalChange) => void>();
@@ -250,6 +252,7 @@ export class FakeTerminals<P extends Pty = Pty> implements Pick<
 
   create(req: CreateSessionRequest): Promise<SessionInfo> {
     this.created.push(req.folder);
+    this.requests.push(req);
     this.#names += 1;
     const name = `${path.win32.basename(req.folder).replace(/[^A-Za-z0-9_-]/g, '-') || 'root'}-${String(this.#names)}`;
     return Promise.resolve(this.#start(name, req.folder));

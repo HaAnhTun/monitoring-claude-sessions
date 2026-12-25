@@ -4,6 +4,7 @@ import { Prng } from '../../test/support/prng.ts';
 import type { HostPlatform } from '../platform/host.ts';
 import {
   buildLaunch,
+  HELD_SETTINGS,
   isCmdSafeArg,
   launchSafety,
   quoteWindowsArg,
@@ -450,7 +451,7 @@ const WIN_ENV: EnvSource = { SystemRoot: SYSTEM_ROOT };
 function launchWin(
   resolved: ResolvedCommand,
   args: readonly string[] = [],
-  o: { env?: EnvSource; files?: readonly string[]; resume?: string; fork?: boolean } = {},
+  o: { env?: EnvSource; files?: readonly string[]; resume?: string; fork?: boolean; holdSettings?: boolean } = {},
 ): ClaudeLaunch {
   const fs = winFs(o.files ?? [CMD_EXE]);
   return buildLaunch(resolved, args, {
@@ -459,6 +460,7 @@ function launchWin(
     fs,
     ...(o.resume === undefined ? {} : { resume: o.resume }),
     ...(o.fork === undefined ? {} : { fork: o.fork }),
+    ...(o.holdSettings === undefined ? {} : { holdSettings: o.holdSettings }),
   });
 }
 
@@ -719,6 +721,30 @@ describe('TC-UNIT-04 buildLaunch: a copy of a session (--fork-session)', () => {
 
   it('adds nothing at all when fork is false and nothing is resumed', () => {
     expect(launchWin(EXE, ['--verbose'], { fork: false })).toMatchObject({ args: ['--verbose'] });
+  });
+});
+
+describe('TC-UNIT-04 buildLaunch: a session that keeps the settings it started with (ADR 0137)', () => {
+  it('asks claude through a hook to refuse a settings file that changes while it runs', () => {
+    expect(JSON.parse(HELD_SETTINGS)).toEqual({
+      hooks: { ConfigChange: [{ hooks: [{ type: 'command', command: 'exit 2' }] }] },
+    });
+    // The value holds quotes, so the shim route lets it through as this one constant: cmd.exe reads nothing into it.
+    expect(HELD_SETTINGS).not.toMatch(/[%!^&|<>]/u);
+  });
+
+  it('appends --settings and that one value after the configured arguments', () => {
+    expect(launchWin(EXE, ['--verbose'], { holdSettings: true })).toMatchObject({
+      args: ['--verbose', '--settings', HELD_SETTINGS],
+    });
+    const line = shim(launchWin(SHIM, ['--model', 'opus plan'], { holdSettings: true })).args;
+    expect(parseCommandLine(cmdInner(line))).toEqual([SHIM.path, '--model', 'opus plan', '--settings', HELD_SETTINGS]);
+  });
+
+  it('adds nothing for false or absent, and lets no configured argument with quotes pass the shim route', () => {
+    expect(launchWin(EXE, [], { holdSettings: false })).toMatchObject({ args: [] });
+    expect(launchWin(EXE)).toMatchObject({ args: [] });
+    expect(codeOf(() => launchWin(SHIM, ['a "b"'], { holdSettings: true }))).toBe('ARGS_UNSAFE');
   });
 });
 

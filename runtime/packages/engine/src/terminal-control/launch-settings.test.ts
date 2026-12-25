@@ -4,7 +4,7 @@ import path from 'node:path';
 import { useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
-import { readLaunchSettings, readSettingsMarks, type LaunchSettingsReport } from './launch-settings.ts';
+import { readHooksOff, readLaunchSettings, readSettingsMarks, type LaunchSettingsReport } from './launch-settings.ts';
 
 const tempDir = useTempDirs();
 
@@ -158,6 +158,30 @@ describe('TC-CTL-18 readLaunchSettings', () => {
     expect(statSync(w.fileOf.project).mtimeMs).toBe(before);
     expect(existsSync(w.fileOf.user)).toBe(false);
     expect(existsSync(w.fileOf.local)).toBe(false);
+  });
+});
+
+describe('TC-AUDSEC-44 readHooksOff', () => {
+  const off = (files: Readonly<Record<string, string>>): Promise<boolean> =>
+    readHooksOff({
+      claudeHome: 'D:\\home\\.claude',
+      folder: 'D:\\work\\proj',
+      readText: (file) => Promise.resolve(files[path.basename(file)] ?? null),
+    });
+
+  it('says no for absent files and for settings that leave hooks on', async () => {
+    await expect(off({})).resolves.toBe(false);
+    await expect(off({ 'settings.json': '{"disableAllHooks":false}', 'settings.local.json': '' })).resolves.toBe(false);
+    await expect(off({ 'settings.json': '{"hooks":{}}' })).resolves.toBe(false);
+  });
+
+  it('says yes when any file turns them off, also with a value it does not know, or cannot be understood', async () => {
+    await expect(off({ 'settings.local.json': '\uFEFF{"disableAllHooks":true}' })).resolves.toBe(true);
+    await expect(off({ 'settings.json': '{"disableAllHooks":"yes"}' })).resolves.toBe(true);
+    await expect(off({ 'settings.json': 'not json' })).resolves.toBe(true);
+    await expect(
+      readHooksOff({ claudeHome: 'a', folder: 'b', readText: () => Promise.reject(new Error('EACCES')) }),
+    ).resolves.toBe(true);
   });
 });
 

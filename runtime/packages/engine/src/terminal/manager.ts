@@ -488,6 +488,7 @@ export function createTerminalService(deps: TerminalDeps): TerminalService {
       fs: deps.fs,
       ...(req.resume === undefined ? {} : { resume: req.resume }),
       ...(req.fork === undefined ? {} : { fork: req.fork }),
+      ...(req.holdSettings === undefined ? {} : { holdSettings: req.holdSettings }),
     });
     const size = clampSessionSize(
       req.cols !== undefined && Number.isFinite(req.cols) ? req.cols : DEFAULT_COLS,

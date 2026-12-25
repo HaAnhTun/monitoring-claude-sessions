@@ -17,6 +17,7 @@ import { defaultSkillDir } from '../src/config/defaults.ts';
 import { createDaMemoryReader } from '../src/folders/da-memory.ts';
 import { createIngestService, type IngestService } from '../src/ingest/service.ts';
 import { buildInstanceContext, type InstanceContext } from '../src/runtime/context.ts';
+import { HELD_SETTINGS } from '../src/terminal/command.ts';
 import { createUserServices } from '../src/runtime/create-user-services.ts';
 import type { UserServices } from '../src/runtime/user-services.ts';
 import type { Pty, PtyBackend, PtyExit, Unsubscribe } from '../src/terminal/types.ts';
@@ -139,10 +140,13 @@ async function start() {
 
   const childEnv = { ...hermeticEnv(root), FAKE_CLAUDE_AUTOREGISTER: '1', FAKE_CLAUDE_AUTOTURN: '1500' };
   const ptys: ChildPty[] = [];
+  /** The arguments of each launch. */
+  const launches: (readonly string[] | string)[] = [];
   const backend: PtyBackend = {
     name: 'fake',
     support: { supported: true },
-    spawn: (_command, _args, cwd) => {
+    spawn: (_command, args, cwd) => {
+      launches.push(args);
       const pty = new ChildPty(cwd, childEnv);
       ptys.push(pty);
       return pty;
@@ -167,14 +171,14 @@ async function start() {
   const { control, folders } = services;
   if (!control || !folders) throw new Error('the user instance has no control plane');
   const folder = await folders.add(work);
-  return { services, control, ctx, folder, work, ptys };
+  return { services, control, ctx, folder, work, ptys, launches };
 }
 
 describe('TC-CTL-69 agent control in a user instance', () => {
   it(
     'is off until a person turns it on; then a script starts a session, types a prompt and reads the answer',
     async () => {
-      const { services, control, ctx, folder, work, ptys } = await start();
+      const { services, control, ctx, folder, work, ptys, launches } = await start();
       expect(control.view()).toMatchObject({ mode: 'off', grants: [] });
       services.access?.mint();
       await waitFor(async () => (await control.audit(10)).lines.some((line) => line.verb === 'access_code'), {
@@ -199,6 +203,8 @@ describe('TC-CTL-69 agent control in a user instance', () => {
 
       const started = await agent.spawn({ prompt: 'FIXTURE first task' });
       expect(started).toMatchObject({ folder: 'app', startedReady: true });
+      // held to the settings it started with, through the whole chain of the user services (ADR 0137)
+      expect(launches).toEqual([['--settings', HELD_SETTINGS]]);
       const token = started.prompt?.token ?? '';
       expect(await agent.wait(started.name, { after: token, timeoutMs: WAIT_MS }, signal)).toMatchObject({
         outcome: 'ready',
