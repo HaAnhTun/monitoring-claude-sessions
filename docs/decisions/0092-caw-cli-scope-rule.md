@@ -41,7 +41,7 @@ silently ignored.
 9. **The `mcs` note.** `mcs start`, `stop`, `status` and the rest used to act on the task `default` when no selector was given; they now act on the app. When the program is `mcs` and the
    scope came from the default (nobody typed a selector), the kernel appends one `warning:` line (and one entry of `warnings` in `--json`): "without --task, --repo or --root this command
    now acts on the Claude Agent Workspace app (before it acted on the task 'default'); pass --task default to keep the old behaviour". It is never shown for `caw`, for a call that chose a
-   scope, for `--help` or in front of an error. **The note ships in 4.1.0 and is shown by two releases (4.1 and 4.2); it is removed in 4.3.0** together with `withScopeNote` and its tests
+   scope, for `--help`, in front of an error or for a command of the app only (it takes no `--task`, so the advice of the note would fail). **The note ships in 4.1.0 and is shown by two releases (4.1 and 4.2); it is removed in 4.3.0** together with `withScopeNote` and its tests
    in `main.test.ts` (the code says so next to the constant). The shipped `SKILL.md` already passes `--task`, so the skill is not affected.
 
 10. **The words of an app call are the kernel's, not each command's.** The operations of the engine know the app as the task `user`, so the commands they suggest carry `--task user`

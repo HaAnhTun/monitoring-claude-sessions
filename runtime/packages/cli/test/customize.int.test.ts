@@ -53,6 +53,8 @@ describe('customize on an empty home', () => {
     expect(json.code, json.stderr).toBe(0);
     expect(bytes(json.stdout)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.manifest);
     const envelope = cliEnvelopeSchema(CustomizeManifestSchema).parse(JSON.parse(json.stdout));
+    // the suggested `--task default` is an unknown option here, so the note about the old default scope is not given
+    expect(envelope.warnings).toEqual([]);
     expect(envelope.data).toMatchObject({
       health: 'ok',
       instance: { initialized: false, running: false, url: null, viewers: null },

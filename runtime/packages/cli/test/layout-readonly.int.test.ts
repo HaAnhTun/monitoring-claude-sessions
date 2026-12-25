@@ -83,6 +83,7 @@ describe('the reading verbs with the app stopped', () => {
     const show = await caw(sb, ['layout', 'show', '--resolved', '--json']);
     expect(show.code, show.stderr).toBe(0);
     const shown = dataOf(show.stdout, LayoutShowDataSchema);
+    expect(CliEnvelopeSchema.parse(JSON.parse(show.stdout)).warnings).toEqual([]);
     expect(shown).toMatchObject({ id: 'default', active: true, origin: 'applied' });
     expect(shown.document.panels).toEqual(DEFAULT_LAYOUT.panels);
 
