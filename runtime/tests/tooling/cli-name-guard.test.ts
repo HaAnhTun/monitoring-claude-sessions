@@ -101,12 +101,19 @@ const scanned = () =>
     .filter(inScope)
     .map((path) => ({ path, text: readText(path) ?? '' }));
 
-describe('the CLI-name guard (ADR 0105)', () => {
-  it('finds no literal that names the old command outside the allow-list and no stale entry in it', () => {
-    expect(violations(scanned(), ALLOWED)).toEqual([]);
-  });
+/** The first two tests read every tracked source and one parses each: too slow for the default limit on a loaded machine. */
+const SCAN_TIMEOUT = 60_000;
 
-  it('reads the sources of every package, the scripts and the installer', () => {
+describe('the CLI-name guard (ADR 0105)', () => {
+  it(
+    'finds no literal that names the old command outside the allow-list and no stale entry in it',
+    () => {
+      expect(violations(scanned(), ALLOWED)).toEqual([]);
+    },
+    SCAN_TIMEOUT,
+  );
+
+  it('reads the sources of every package, the scripts and the installer', { timeout: SCAN_TIMEOUT }, () => {
     const paths = scanned().map((file) => file.path);
     expect(paths).toContain('install.mjs');
     for (const prefix of ['runtime/packages/cli/src/', 'runtime/packages/web/src/', 'runtime/scripts/']) {

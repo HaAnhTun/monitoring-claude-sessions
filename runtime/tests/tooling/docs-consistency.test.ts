@@ -60,8 +60,8 @@ export function brokenLinks(path: string, text: string, exists: (rel: string) =>
   return broken;
 }
 
-/** `ADR 0105`, `ADRs 0107-0110 and 0114`, `decisions/0041`; a record number starts with 0, which no year does. */
-const CITATION = /\bADRs?\s+(0\d{3}(?:(?:\s*(?:,|and|to|-|\/)\s*)0\d{3})*)|decisions\/(0\d{3})/g;
+/** `ADR 0105`, `ADR-0041`, `ADRs 0107-0110 and 0114`, `decisions/0041`; a record number starts with 0, which no year does. */
+const CITATION = /\bADRs?[\s-]+(0\d{3}(?:(?:\s*(?:,|and|to|-|\/)\s*)0\d{3})*)|decisions\/(0\d{3})/g;
 
 export function citedRecords(text: string): string[] {
   return [...text.matchAll(CITATION)].flatMap(([, list, path]) => (list ?? path ?? '').match(/0\d{3}/g) ?? []);
@@ -129,6 +129,7 @@ describe('the documents (design 07 section 12.3)', () => {
     const cite = ['ADRs', '0107-0110 and 0114, 2026'].join(' ');
     expect(citedRecords(cite)).toEqual(['0107', '0110', '0114']);
     expect(citedRecords(['ADR', '0999'].join(' '))).toEqual(['0999']);
+    expect(citedRecords(['ADR', '0999'].join('-'))).toEqual(['0999']);
     expect(citedRecords(['docs', 'decisions', '0041'].join('/'))).toEqual(['0041']);
   });
 });
