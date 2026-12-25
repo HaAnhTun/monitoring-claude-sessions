@@ -185,7 +185,9 @@ async function startApp(options: { autoturn?: boolean } = {}) {
   const env = hermeticEnv(root);
   const claudeHome = env['CLAUDE_CONFIG_DIR'] ?? '';
   // the app and the shell below are one process here: both get the hermetic homes, before the server boots
-  const shell = { MCS_HOME: env['MCS_HOME'] ?? '', CLAUDE_CONFIG_DIR: claudeHome, HOME: env['HOME'] ?? '' };
+  // both spellings: a `CAW_HOME` of the machine would win over the `MCS_HOME` of the test (ADR 0105)
+  const home = env['CAW_HOME'] ?? '';
+  const shell = { CAW_HOME: home, MCS_HOME: home, CLAUDE_CONFIG_DIR: claudeHome, HOME: env['HOME'] ?? '' };
   for (const [name, value] of Object.entries({ ...shell, USERPROFILE: shell.HOME, CAW_TERMINAL: '', CAW_GRANT: '' })) {
     vi.stubEnv(name, value);
   }
