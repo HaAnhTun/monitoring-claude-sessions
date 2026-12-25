@@ -6,7 +6,10 @@ import type { LayoutNode, SplitChild, SplitNode } from '@mcs/shared/layout';
 export type Axis = 'w' | 'h';
 
 export interface AdapterContext {
-  /** Names the document (its hash): the sizes of a group are defaults only, so a new document mounts its groups anew (A6). */
+  /**
+   * Names the tree without the amounts of its sizes. The sizes of a group are defaults only, so only a change other than
+   * sizes mounts the groups anew (A6).
+   */
   readonly documentKey: string;
   /** The smallest size of the type of a panel along an axis, in CSS pixels; 0 for none (A5). */
   readonly minOf: (panelId: string, axis: Axis) => number;

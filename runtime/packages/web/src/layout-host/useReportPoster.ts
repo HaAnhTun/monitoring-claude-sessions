@@ -45,6 +45,15 @@ const CLIENT_ID = clientIdOf();
 
 type Visibility = 'visible' | 'hidden';
 
+/**
+ * A layout that is announced is not drawn yet: what the host calls mounted is what the instances before it said, so it is
+ * sent as loading, with no socket. The report that follows says what was drawn (ADR 0122).
+ */
+const notDrawnYet = (panel: PanelReport): PanelReport =>
+  panel.status === 'mounted'
+    ? { ...panel, status: 'loading', ...(panel.attached === undefined ? {} : { attached: 0 }) }
+    : panel;
+
 const visibilityNow = (): Visibility => (document.visibilityState === 'hidden' ? 'hidden' : 'visible');
 
 function subscribeVisibility(listener: () => void): () => void {
@@ -114,7 +123,10 @@ export function useReportPoster({ content, preview, enabled }: ReportPosterOptio
       if (!active || announced.current?.hash === layoutHash) return;
       // what was sent before no longer counts: the report of what gets mounted follows, a second later at the earliest
       last.current = { key: null, at: Date.now() };
-      announced.current = { hash: layoutHash, sent: post(layoutHash, true, panels).catch(() => undefined) };
+      announced.current = {
+        hash: layoutHash,
+        sent: post(layoutHash, true, panels.map(notDrawnYet)).catch(() => undefined),
+      };
     },
     [active, post],
   );

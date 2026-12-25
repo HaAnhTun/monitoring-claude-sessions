@@ -263,8 +263,13 @@ describe('LH-26 the render report of the host', () => {
       edit(DEFAULT_LAYOUT, { op: 'add', use: 'caw.health', id: 'health', side: 'bottom' }),
     );
     await poll();
+    // every panel is mounted anew: the announcement says nothing of what the old instances showed
     await waitFor(() => {
-      expect(reports(rig)[before]?.panels.find((panel) => panel.id === 'health')?.status).toBe('loading');
+      expect(reports(rig)[before]?.panels).toEqual([
+        { id: 'projects', use: 'caw.projects', status: 'loading' },
+        { id: 'terminal', use: 'caw.terminal', status: 'loading', attached: 0 },
+        { id: 'health', use: 'caw.health', status: 'loading' },
+      ]);
     });
     await advance(2000);
     await waitFor(() => {
