@@ -199,7 +199,7 @@ describe('LIMITS', () => {
 });
 
 const INITIAL_JS_LIMIT_KB = 221;
-const ALL_JS_LIMIT_KB = 446;
+const ALL_JS_LIMIT_KB = 492;
 const TERMINAL_LIMIT_KB = 105;
 const GPU_LIMIT_KB = 34;
 

@@ -60,19 +60,23 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
    | Row                            | Measured | Limit      | Change          |
    | ------------------------------ | -------- | ---------- | --------------- |
    | Initial JS                     | 191.2 kB | **221 kB** | from 200 kB     |
-   | All JS (without the GPU chunk) | 441.3 kB | 446 kB     | none (ADR 0107) |
+   | All JS (without the GPU chunk) | 446.7 kB | **492 kB** | from 446 kB     |
    | Terminal chunk                 | 94.9 kB  | 105 kB     | none (ADR 0135) |
    | Terminal GPU chunk             | 30.6 kB  | 34 kB      | none (ADR 0135) |
    | CSS total                      | 19.7 kB  | 30 kB      | none (ADR 0097) |
    - **Initial JS.** The rule: keep 200 kB only while the measured value is at most 170 kB; otherwise the limit is the measured value plus
      30 kB, never above 230 kB. The attention center (ADR 0107: its host, stores and strip load with the shell) is part of the initial set,
      and this stage of the program needs the headroom.
-   - **All JS** stays at 446 kB by owner decision (2026-12-24). It is not set to the measured value plus 10 percent.
+   - **All JS.** The owner decision of 2026-12-25 replaces the one of 2026-12-24 that held the row at 446 kB: the row may be raised as
+     the layout and control screens need it, each time to the measured value plus 10 percent, never above 600 kB, and each raise is
+     recorded here. The first raise: agent control in the browser (ADR 0116) together with the fixes that landed beside it measured
+     446.7 kB, so the limit is 492 kB. The limit of the initial JS does not change.
    - **Per-chunk cap.** The cap on the terminal is the "Terminal chunk" row at 105 kB, computed from the module graph of the build manifest.
      An earlier plan named 110 kB on files called `terminal-*`; the tighter limit in force is kept, and no rule reads file names. The build
      also fails when xterm.js or its WebGL renderer reaches the initial set.
    - **No later change of a limit.** A later package that goes over a limit does not raise it: it splits the code with `React.lazy` (which
-     helps the initial set) or removes code. Splitting does not lower All JS.
+     helps the initial set) or removes code. Splitting does not lower All JS. The one exception is the All JS row under the rule above, after
+     the package has tried to make its code smaller.
 
 8. **Tests of the gate.** `packages/web/src/test/bundle-budget.test.ts` feeds `checkBudget` a synthetic `dist` (over budget, over a chunk
    cap, no manifest); `tests/tooling/web-bundle-budget.test.ts` pins the limits and covers the manifest graph and the page audit.
@@ -93,6 +97,10 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
   (`routesWithoutDocs`, about 2.9 kB): in a built page `routes.*.summary` is an empty string and `routes.*.errors` an empty list.
   Tests, the dev server, the server, `docs/api/reference.md` and `schemas/**` use the unchanged sources. All JS then measured
   445.7 of 446 kB, initial JS 182.4 kB, so about 0.3 kB of room is left.
+- The first raise of the All JS row (decision 7): the joined build measured 446.7 of 446 kB. Making the code smaller was measured
+  first. Removing six message keys that no view reads and leaving the routes of a grant out of the web build gave 446.2 kB. Marking
+  every contract schema as free of side effects in a third build rewrite gave 445.8 kB: 0.2 kB of room for more build-only code.
+  That was not judged reasonable, so no code was changed for the budget.
 - The initial limit allows about 30 kB of growth in what every first load pays. It is served from loopback, and the growth is visible in
   the table that each build prints.
 - The browser suite needs an installed Chrome and several minutes, so it does not run in `npm run ci`. A layout change can pass the CI
@@ -104,7 +112,8 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
 
 ## Alternatives rejected
 
-- **All JS = measured plus 10 percent** (about 485 kB): above the total with the GPU chunk that the owner accepted in ADR 0107.
+- **All JS = measured plus 10 percent** (about 485 kB): rejected on 2026-12-24, above the total with the GPU chunk that the owner
+  accepted in ADR 0107; the owner decision of 2026-12-25 made it the rule (decision 7).
 - **Initial JS kept at 200 kB:** 8.8 kB of room for the rest of the stage.
 - **A second cap on chunks named `terminal-*`:** the build has no chunk of that name, so the rule would pass on everything; the manifest
   graph already measures the terminal whatever the bundler calls its files.
