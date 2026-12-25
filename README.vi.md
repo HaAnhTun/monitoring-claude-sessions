@@ -16,12 +16,12 @@ của Claude Code, plugin, MCP server và hook đều là phần tích hợp tù
 ### Workspace: chạy phiên ngay trong trình duyệt
 
 Mỗi người dùng có một ứng dụng. Ứng dụng liệt kê các dự án, các phiên của chúng kèm trạng thái, và khởi động `claude` trong
-thư mục bạn chọn ("New session", hoặc "Other folder..." cho thư mục chưa có trong danh sách). Đây là phần duy nhất có tác động,
+thư mục bạn chọn ("Phiên mới", hoặc "Thư mục khác..." cho thư mục chưa có trong danh sách). Đây là phần duy nhất có tác động,
 và nó chỉ ghi vào và kết thúc những tiến trình do chính nó khởi động. Terminal chạy trên Windows (x64; bản arm64 đã build nhưng
 chưa được kiểm thử).
 
 - **Terminal.** Đóng tab trình duyệt thì phiên vẫn chạy; mở lại ứng dụng sẽ phát lại phần cuối của đầu ra (mặc định 1 MiB).
-  "Stop session" hỏi lại trước khi kết thúc. Một phiên đang được theo dõi có thể được tiếp tục (resume) trong terminal của ứng
+  "Dừng phiên" hỏi lại trước khi kết thúc. Một phiên đang được theo dõi có thể được tiếp tục (resume) trong terminal của ứng
   dụng, hoặc mở bằng Windows Terminal.
 - **Chú ý.** Dải "Cần bạn", số đếm trên tiêu đề tab, chấm trên biểu tượng tab và, nếu bạn bật, thông báo của hệ điều hành với
   nội dung cố định cho biết phiên nào đang bị chặn, lỗi hay đã xong ([docs/attention.md](docs/attention.md), tiếng Anh).
@@ -46,7 +46,7 @@ chưa được kiểm thử).
   bằng chứng bên ngoài (một daemon job đã kết thúc, hoặc một attempt đã kết thúc của chain log) mới xác nhận hoàn thành.
 - **Token.** Khử trùng theo message id, cache đọc hiển thị riêng, có dấu "lower bound" và "partial"; theo phiên, model, ngày và
   công cụ, kèm ước tính chi phí.
-- **Các trang.** Overview, Sessions, Chi tiết phiên, Activity, Tasks, Analytics, Search trên mọi transcript và Settings kèm
+- **Các trang.** Tổng quan, Phiên, Chi tiết phiên, Hoạt động, Tác vụ, Phân tích, Tìm kiếm trên mọi transcript và Cài đặt kèm
   trạng thái sức khỏe. Các trang cập nhật trực tiếp qua server-sent events và báo khi dữ liệu đã cũ.
 - **Panel, cảnh báo, xuất dữ liệu.** Panel Git, máy, Docker, log, ledger và chain log, luật cảnh báo, `export` ra file
   `.ndjson` (mặc định chỉ metadata) và dọn dữ liệu cũ bằng `cleanup`.
@@ -138,7 +138,7 @@ caw open             # mở lại trang với mã mới, khởi động ứng d�
 caw stop             # từ chối khi còn terminal đang chạy; --force sẽ kết thúc chúng
 ```
 
-`start.bat` và `stop.bat` làm việc giống `caw start` và `caw stop`. Trong trang, chọn một thư mục rồi bấm "New session".
+`start.bat` và `stop.bat` làm việc giống `caw start` và `caw stop`. Trong trang, chọn một thư mục rồi bấm "Phiên mới".
 
 Ứng dụng không tự chạy lại sau khi khởi động lại máy hoặc đăng nhập lại: chạy `start.bat` hoặc `caw open`. Nếu muốn ứng dụng tự
 khởi động mỗi lần đăng nhập (Windows, mặc định tắt):
@@ -171,60 +171,60 @@ Khi không có `--task`, `--repo` hay `--root`, các lệnh `start`, `stop`, `re
 lệnh khác tác động lên một task, hoặc lên ứng dụng khi thêm `--user`. Lệnh nào cũng nhận `--json` để in một tài liệu cho máy
 đọc.
 
-| Lệnh                    | Công dụng                                                                   |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `caw start`             | khởi động ứng dụng (hoặc monitor của một task) chạy nền                     |
-| `caw stop`              | dừng; ứng dụng từ chối khi còn terminal đang chạy, trừ khi có `--force`     |
-| `caw restart`           | dừng rồi khởi động lại để nạp mã mới                                        |
-| `caw status`            | địa chỉ, pid, thời gian chạy; với ứng dụng có cả số terminal và autostart   |
-| `caw open`              | mở ứng dụng trong trình duyệt; `--print` in ra link đăng nhập               |
-| `caw serve`             | chạy ở tiền cảnh                                                            |
-| `caw verify`            | kiểm tra server đang chạy trả về dữ liệu hợp lệ                             |
-| `caw doctor`            | kiểm tra Node, runtime, thư mục Claude, workspace và cổng                   |
-| `caw check`             | kiểm tra những gì ứng dụng cần, hoặc kiểm tra cấu hình của task             |
-| `caw autostart enable`  | tự khởi động ứng dụng khi đăng nhập (chỉ Windows)                           |
-| `caw autostart disable` | bỏ chế độ đó                                                                |
-| `caw autostart status`  | cho biết ứng dụng có tự khởi động khi đăng nhập không                       |
-| `caw config get`        | xem giá trị và nguồn của một thiết lập của ứng dụng                         |
-| `caw config set`        | đổi một thiết lập của ứng dụng                                              |
-| `caw events`            | in các thay đổi của phiên thành từng dòng                                   |
-| `caw wait`              | chờ một phiên đạt tới một điều kiện                                         |
-| `caw term`              | điều khiển bằng tác tử: mở, gửi prompt, chờ, đọc phiên khi có grant         |
-| `caw discover`          | xem transcript, các phiên gần đây, file log và task của một repository      |
-| `caw init`              | tạo task workspace, hoặc dùng lại cái đã có                                 |
-| `caw inspect`           | xem cấu hình đang có hiệu lực và trạng thái chạy của task                   |
-| `caw configure`         | đổi cấu hình của task (được kiểm tra và ghi nhật ký)                        |
-| `caw decide`            | ghi lại một quyết định của task                                             |
-| `caw audit`             | kiểm tra các task workspace                                                 |
-| `caw instances list`    | liệt kê các task của repository kèm trạng thái và phiên bản                 |
-| `caw instances repair`  | cấp danh tính mới cho workspace bị sao chép hoặc đổi tên                    |
-| `caw sessions list`     | liệt kê các phiên của task                                                  |
-| `caw sessions show`     | xem một phiên kèm bằng chứng, token và agent                                |
-| `caw usage`             | lượng token theo model, phiên, ngày hoặc công cụ                            |
-| `caw errors`            | các lỗi gần đây của task                                                    |
-| `caw export`            | ghi dữ liệu của task ra file `.ndjson`                                      |
-| `caw verify-completion` | kiểm tra bằng bằng chứng quan sát được xem một lần chạy đã xong chưa        |
-| `caw diagnostics`       | ghi một báo cáo đã che thông tin nhạy cảm, chia sẻ được                     |
-| `caw hooks install`     | cài các mục hook (chạy thử trừ khi có `--yes`)                              |
-| `caw hooks uninstall`   | gỡ các mục đó (chạy thử trừ khi có `--yes`)                                 |
-| `caw hooks status`      | cho biết hook được cài ở đâu                                                |
-| `caw hooks verify`      | kiểm tra việc cài hook                                                      |
-| `caw hooks enable`      | định tuyến sự kiện hook về một task                                         |
-| `caw hooks disable`     | ngừng định tuyến                                                            |
-| `caw ingest replay`     | đọc lại spool hook của task                                                 |
-| `caw mcp`               | chạy MCP server chỉ đọc của task, hoặc in cách đăng ký                      |
-| `caw backup`            | sao lưu cơ sở dữ liệu và các file tham chiếu của task                       |
-| `caw backup list`       | liệt kê các bản sao lưu                                                     |
-| `caw backup restore`    | khôi phục cơ sở dữ liệu từ một bản sao lưu                                  |
-| `caw upgrade`           | nâng task lên runtime này, có sao lưu trước                                 |
-| `caw migrate-workspace` | chuyển đổi task workspace tạo trước bản 4.0                                 |
-| `caw config migrate`    | chuyển các file cấu hình sang schema mới nhất                               |
-| `caw db migrate`        | áp dụng các migration còn thiếu của cơ sở dữ liệu                           |
-| `caw db rebuild`        | dựng lại cơ sở dữ liệu từ các nguồn trên đĩa                                |
-| `caw db reimport`       | đọc lại transcript để lấy lại các bản ghi                                   |
-| `caw cleanup`           | xóa trạng thái cũ, log, bản sao lưu hoặc dữ liệu cũ                         |
-| `caw version`           | in phiên bản, code stamp và phiên bản Node                                  |
-| `caw help`              | liệt kê các lệnh, hoặc tùy chọn của một lệnh                                |
+| Lệnh                    | Công dụng                                                                 |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `caw start`             | khởi động ứng dụng (hoặc monitor của một task) chạy nền                   |
+| `caw stop`              | dừng; ứng dụng từ chối khi còn terminal đang chạy, trừ khi có `--force`   |
+| `caw restart`           | dừng rồi khởi động lại để nạp mã mới                                      |
+| `caw status`            | địa chỉ, pid, thời gian chạy; với ứng dụng có cả số terminal và autostart |
+| `caw open`              | mở ứng dụng trong trình duyệt; `--print` in ra link đăng nhập             |
+| `caw serve`             | chạy ở tiền cảnh                                                          |
+| `caw verify`            | kiểm tra server đang chạy trả về dữ liệu hợp lệ                           |
+| `caw doctor`            | kiểm tra Node, runtime, thư mục Claude, workspace và cổng                 |
+| `caw check`             | kiểm tra những gì ứng dụng cần, hoặc kiểm tra cấu hình của task           |
+| `caw autostart enable`  | tự khởi động ứng dụng khi đăng nhập (chỉ Windows)                         |
+| `caw autostart disable` | bỏ chế độ đó                                                              |
+| `caw autostart status`  | cho biết ứng dụng có tự khởi động khi đăng nhập không                     |
+| `caw config get`        | xem giá trị và nguồn của một thiết lập của ứng dụng                       |
+| `caw config set`        | đổi một thiết lập của ứng dụng                                            |
+| `caw events`            | in các thay đổi của phiên thành từng dòng                                 |
+| `caw wait`              | chờ một phiên đạt tới một điều kiện                                       |
+| `caw term`              | điều khiển bằng tác tử: mở, gửi prompt, chờ, đọc phiên khi có grant       |
+| `caw discover`          | xem transcript, các phiên gần đây, file log và task của một repository    |
+| `caw init`              | tạo task workspace, hoặc dùng lại cái đã có                               |
+| `caw inspect`           | xem cấu hình đang có hiệu lực và trạng thái chạy của task                 |
+| `caw configure`         | đổi cấu hình của task (được kiểm tra và ghi nhật ký)                      |
+| `caw decide`            | ghi lại một quyết định của task                                           |
+| `caw audit`             | kiểm tra các task workspace                                               |
+| `caw instances list`    | liệt kê các task của repository kèm trạng thái và phiên bản               |
+| `caw instances repair`  | cấp danh tính mới cho workspace bị sao chép hoặc đổi tên                  |
+| `caw sessions list`     | liệt kê các phiên của task                                                |
+| `caw sessions show`     | xem một phiên kèm bằng chứng, token và agent                              |
+| `caw usage`             | lượng token theo model, phiên, ngày hoặc công cụ                          |
+| `caw errors`            | các lỗi gần đây của task                                                  |
+| `caw export`            | ghi dữ liệu của task ra file `.ndjson`                                    |
+| `caw verify-completion` | kiểm tra bằng bằng chứng quan sát được xem một lần chạy đã xong chưa      |
+| `caw diagnostics`       | ghi một báo cáo đã che thông tin nhạy cảm, chia sẻ được                   |
+| `caw hooks install`     | cài các mục hook (chạy thử trừ khi có `--yes`)                            |
+| `caw hooks uninstall`   | gỡ các mục đó (chạy thử trừ khi có `--yes`)                               |
+| `caw hooks status`      | cho biết hook được cài ở đâu                                              |
+| `caw hooks verify`      | kiểm tra việc cài hook                                                    |
+| `caw hooks enable`      | định tuyến sự kiện hook về một task                                       |
+| `caw hooks disable`     | ngừng định tuyến                                                          |
+| `caw ingest replay`     | đọc lại spool hook của task                                               |
+| `caw mcp`               | chạy MCP server chỉ đọc của task, hoặc in cách đăng ký                    |
+| `caw backup`            | sao lưu cơ sở dữ liệu và các file tham chiếu của task                     |
+| `caw backup list`       | liệt kê các bản sao lưu                                                   |
+| `caw backup restore`    | khôi phục cơ sở dữ liệu từ một bản sao lưu                                |
+| `caw upgrade`           | nâng task lên runtime này, có sao lưu trước                               |
+| `caw migrate-workspace` | chuyển đổi task workspace tạo trước bản 4.0                               |
+| `caw config migrate`    | chuyển các file cấu hình sang schema mới nhất                             |
+| `caw db migrate`        | áp dụng các migration còn thiếu của cơ sở dữ liệu                         |
+| `caw db rebuild`        | dựng lại cơ sở dữ liệu từ các nguồn trên đĩa                              |
+| `caw db reimport`       | đọc lại transcript để lấy lại các bản ghi                                 |
+| `caw cleanup`           | xóa trạng thái cũ, log, bản sao lưu hoặc dữ liệu cũ                       |
+| `caw version`           | in phiên bản, code stamp và phiên bản Node                                |
+| `caw help`              | liệt kê các lệnh, hoặc tùy chọn của một lệnh                              |
 
 ## Quyền riêng tư và bảo mật
 

@@ -1,6 +1,6 @@
 # 0045 Local server request security: loopback, exact Host/Origin, fetch metadata, CSRF header, data-free hook nudge
 
-Status: Proposed (Phase 1, 2026-10-11); amended by 0079, 0084 and 0085 (CAW). Owner: tooling/security design (05 section 5.3 S-NET, S-ING). Implemented in
+Status: Proposed (Phase 1, 2026-10-11); amended by 0079, 0084, 0085 and 0099 (CAW). Owner: tooling/security design (05 section 5.3 S-NET, S-ING). Implemented in
 `packages/server/src/http/guards.ts`.
 
 ## Context

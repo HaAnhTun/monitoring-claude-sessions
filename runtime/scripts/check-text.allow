@@ -38,6 +38,8 @@ long-hex runtime/packages/server/src/route-adapter.test.ts made-up control token
 # Public commit ids and digests of public files
 long-hex runtime/packages/shared/test/fixtures/layout/v1/hashes.json digests of the made-up layout documents beside it
 long-hex runtime/scripts/native-pins.json SHA-256 pins of the native terminal files
+long-hex install.mjs:55 SHA-256 of the public config/defaults.json of the last release before the rename
+long-hex install.mjs:56 SHA-256 of the public runtime/defaults.json of the last release before the rename
 long-hex runtime/scripts/bundle-notices.mjs upstream commit address in a licence notice
 long-hex skills-lock.json commit and content hash of a locked skill
 long-hex skills/*/bundle/.mcs-build.json content hashes of the bundle
