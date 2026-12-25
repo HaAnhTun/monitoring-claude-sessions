@@ -114,7 +114,8 @@ The decision: [ADR 0137](decisions/0137-settings-written-after-a-grant.md).
 ## Stopping it
 
 - **Take over** (the strip over a controlled terminal): the session leaves every grant, their waits on it end, and no further byte of a prompt under way is
-  written. A note that a grant left on the row stays until it expires.
+  written. A note that a grant left on the row is removed, and a result
+  that was being read is answered `taken_over`.
 - **Revoke** (in the grant table) ends one grant.
 - **Pause all** (in the drawer), or `mcs term pause` from a plain shell, revokes every grant and ends every wait. No session is ended. Resume restores no
   grant. Control also pauses by itself when an audit line cannot be written.
