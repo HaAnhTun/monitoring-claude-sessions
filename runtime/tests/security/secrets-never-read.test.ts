@@ -142,8 +142,9 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
     '../layout/parse.ts',
   ],
 };
-// not after a quote or a dot: the query keys 'from' and 'window.from' in quotes are not the keyword
-const IMPORTED = /(?<!['".])(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
+// `from` not after a quote or a dot: the query keys 'from' and 'window.from' in quotes are not the keyword. Only `from`:
+// `import` and `require` follow a dot in `module.require(...)`, `import.meta.require(...)` and a spread.
+const IMPORTED = /(?:(?<!['".])\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
 /**
  * What code needs to find a Claude config directory without an import (the environment, its name, a loader that hides the
  * module it loads), and the other settings file of Claude Code.
@@ -452,6 +453,27 @@ describe('secrets and real settings are never read (SEC-24)', () => {
       .map(fromRuntime)
       .sort();
     expect(naming).toEqual([...CLAUDE_SETTINGS_NAMED_IN, ...CLAUDE_SETTINGS_READ_BY, ...LAYOUT_SWITCH_NAMED_IN].sort());
+  });
+
+  // the two tests below scan with IMPORTED: this holds it to what it has to see and what it must not take for an import
+  it('reads an import in every form, also right after a dot, and no quoted query key', () => {
+    const imported = (text: string): string[] => [...text.matchAll(IMPORTED)].map((match) => match[1] ?? '');
+    for (const text of [
+      "import { x } from 'node:os';",
+      "export * from'node:os';",
+      "import 'node:os';",
+      "await import('node:os')",
+      "require('node:os')",
+      "module.require('node:os')",
+      "import.meta.require('node:os')",
+      "{ ...require('node:os') }",
+      "[...require('node:os').constants]",
+    ]) {
+      expect(imported(text), text).toEqual(['node:os']);
+    }
+    for (const text of ["['from', 'to']", "fields('iso', 'window.from', 'window.to')"]) {
+      expect(imported(text), text).toEqual([]);
+    }
   });
 
   it('gives the launch safety no way to write a settings file', () => {
