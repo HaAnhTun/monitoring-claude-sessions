@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LimitsCatalogSchema, PanelCatalogEntrySchema, PanelListEntrySchema, SourceCatalogSchema } from './index.ts';
 import { applyOps } from '../layout/apply-ops.ts';
 import { validateLayout } from '../layout/validate.ts';
+import { DATA_SOURCE_IDS } from '../layout/data/source-types.ts';
 import { CUSTOMIZE_BUDGETS } from './budgets.ts';
 import { utf8ByteLength } from './bytes.ts';
 import {
@@ -111,10 +112,24 @@ describe('the other sections', () => {
     expect(utf8ByteLength(renderLimits(limits))).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.limits);
   });
 
-  it('says that no data source is installed', () => {
+  it('lists the sources of the data panels under the budget, one line each', () => {
     const catalog = SourceCatalogSchema.parse(sourceCatalog(DATA_SOURCES));
-    expect(catalog).toEqual({ installed: false, sources: [] });
-    expect(renderSourceList(catalog)).toContain('not installed');
+    expect(catalog.installed).toBe(true);
+    expect(catalog.sources.map((source) => source.id)).toEqual([...DATA_SOURCE_IDS]);
+    const text = renderSourceList(DATA_SOURCES);
+    for (const { id, summary } of catalog.sources) {
+      expect(summary).toMatch(/^D[12]: /);
+      expect(text).toMatch(new RegExp(`^${id} \\(`, 'm'));
+    }
+    expect(utf8ByteLength(text)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.sourceList);
+    expect(DATA_SOURCES.detail('agents')).toContain('route listAgents');
+    expect(DATA_SOURCES.detail('git')).toBeNull();
+  });
+
+  it('says that no data source is installed when the port has none', () => {
+    const none = { installed: false, list: () => [], overview: () => '', detail: () => null };
+    expect(sourceCatalog(none)).toEqual({ installed: false, sources: [] });
+    expect(renderSourceList(none)).toContain('not installed');
   });
 
   it('lists the examples under the budget, or says that there is none', () => {

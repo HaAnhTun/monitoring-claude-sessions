@@ -41,7 +41,7 @@ export const FINDING_ACTIONS: Readonly<Record<FindingCode, FindingAction>> = {
   min_width_overflow: common('Too wide for 1024 px: use side "top" or "bottom", or a tab ("into").'),
   no_session_entry: rare('Keep the caw.projects panel visible.'),
   i18n_missing: rare('Nothing, or add the other language.'),
-  source_unknown: rare('Use a listed source; this version has none.'),
+  source_unknown: rare('Use a source of: customize catalog sources'),
   collection_unknown: rare('Take the rows out of the view, or use a source with rows.'),
   query_key_not_allowed: rare('Remove the query key, or use one the source takes.'),
   query_invalid: rare('Set a query value the source accepts.'),
@@ -63,9 +63,27 @@ export const FINDING_ACTIONS: Readonly<Record<FindingCode, FindingAction>> = {
   layout_exists: rare('Choose another layout id.'),
 };
 
+const line = (code: FindingCode): string => ` ${code.padEnd(24)} ${FINDING_ACTIONS[code].action}`;
+
 /** `code  action` for every code flagged common, in the order of the code table. */
 export function commonFindingLines(): string[] {
-  return FINDING_CODE_NAMES.filter((code) => FINDING_ACTIONS[code].common === true).map(
-    (code) => ` ${code.padEnd(24)} ${FINDING_ACTIONS[code].action}`,
-  );
+  return FINDING_CODE_NAMES.filter((code) => FINDING_ACTIONS[code].common === true).map(line);
+}
+
+/** The codes that only a config of a data panel has (ADR 0131); the general ones are in the core guide. */
+const DATA_CONFIG_CODES: ReadonlySet<FindingCode> = new Set([
+  'source_unknown',
+  'collection_unknown',
+  'query_key_not_allowed',
+  'query_invalid',
+  'field_excluded',
+  'render_mismatch',
+  'link_invalid',
+  'agg_invalid',
+  'view_invalid',
+]);
+
+/** The same lines for the codes of a data panel, for the guide section about them. */
+export function dataFindingLines(): string[] {
+  return FINDING_CODE_NAMES.filter((code) => DATA_CONFIG_CODES.has(code)).map(line);
 }

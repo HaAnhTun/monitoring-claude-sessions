@@ -73,6 +73,7 @@ describe('customize on an empty home', () => {
       ['customize', 'catalog', 'panels', 'caw.terminal'],
       ['customize', 'catalog', 'limits'],
       ['customize', 'catalog', 'sources'],
+      ['customize', 'catalog', 'sources', 'agents'],
       ['customize', 'catalog', 'examples'],
       ['customize', 'schema'],
     ];

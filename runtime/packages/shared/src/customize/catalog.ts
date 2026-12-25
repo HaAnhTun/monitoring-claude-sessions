@@ -217,10 +217,9 @@ export function sourceCatalog(port: DataSourcesPort): SourceCatalog {
   return { installed: port.installed, sources: port.list().map(({ id, summary }) => ({ id, summary })) };
 }
 
-export function renderSourceList(catalog: SourceCatalog): string {
-  if (!catalog.installed) return 'Data sources are not installed in this version: there is no data panel yet.\n';
-  const rows = catalog.sources.map(({ id, summary }) => fitBytes(`${id.padEnd(20)} ${summary}`, PANEL_ROW_MAX));
-  return `${fitBytes(rows.join('\n'), CUSTOMIZE_BUDGETS.sourceList - 1)}\n`;
+export function renderSourceList(port: DataSourcesPort): string {
+  if (!port.installed) return 'Data sources are not installed in this version: there is no data panel yet.\n';
+  return `${fitBytes(port.overview(), CUSTOMIZE_BUDGETS.sourceList - 1)}\n`;
 }
 
 export function limitsCatalog(): LimitsCatalog {

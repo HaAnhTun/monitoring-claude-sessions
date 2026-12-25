@@ -167,9 +167,10 @@ describe('the invalid corpus', () => {
 describe('the recipes', () => {
   const recipes = filesOf('recipes', '.md');
 
-  it('are the five of the corpus', () => {
+  it('are the six of the corpus', () => {
     expect(recipes.map(nameOf)).toEqual([
       'move-a-panel',
+      'panel-from-data',
       'refused-requests',
       'resize-and-hide',
       'workspace-for-multiple-agents',

@@ -18,8 +18,10 @@ interface Generator {
   GOLDEN_RUNTIME: string;
   GENERATED_FILE: string;
   GUIDE_TEMPLATE_FILE: string;
+  DATA_TEMPLATE_FILE: string;
   HOME_TEMPLATE_FILE: string;
   GUIDE_GOLDEN: string;
+  DATA_GOLDEN: string;
   HOME_GOLDEN: string;
   generate(root?: string): Promise<Map<string, string>>;
   compareFiles(files: Map<string, string>, root: string): string[];
@@ -43,9 +45,11 @@ function copy(): string {
   root = mkdtempSync(join(tmpdir(), 'mcs-gen-customize-'));
   const files = [
     generator.GUIDE_TEMPLATE_FILE,
+    generator.DATA_TEMPLATE_FILE,
     generator.HOME_TEMPLATE_FILE,
     generator.GENERATED_FILE,
     generator.GUIDE_GOLDEN,
+    generator.DATA_GOLDEN,
     generator.HOME_GOLDEN,
   ];
   for (const file of files) cpSync(join(REPO, file), join(root, file), { recursive: true });
@@ -57,7 +61,12 @@ const run = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args]
 describe('the generated customization files', () => {
   it('equal a fresh generation', async () => {
     const files = await generator.generate();
-    expect([...files.keys()]).toEqual([generator.GENERATED_FILE, generator.GUIDE_GOLDEN, generator.HOME_GOLDEN]);
+    expect([...files.keys()]).toEqual([
+      generator.GENERATED_FILE,
+      generator.GUIDE_GOLDEN,
+      generator.DATA_GOLDEN,
+      generator.HOME_GOLDEN,
+    ]);
     expect(generator.compareFiles(files, REPO)).toEqual([]);
   });
 

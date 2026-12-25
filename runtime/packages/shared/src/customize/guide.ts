@@ -1,13 +1,14 @@
 // The guide that `customize` prints (ADR 0128): a hand-written template and tables generated from the contracts, so no
 // text of a contract is copied by hand. This file renders a given template; `bound.ts` gives it the committed one.
 import { CLI_EXIT_CODES } from './exit-codes.ts';
-import { commonFindingLines } from './finding-actions.ts';
+import { commonFindingLines, dataFindingLines } from './finding-actions.ts';
 import { LAYOUT_LIMITS, LAYOUT_SCHEMA_ID, OP_CATALOGUE } from './layout-port.ts';
 import { registryPanels } from './registry-port.ts';
+import { DATA_PANEL_FACTS, exampleDataPanel } from './sources-port.ts';
 import { TemplateError, fillMarkers, splitSections } from './template.ts';
 
 export const CUSTOMIZE_CONTRACT = 1;
-export const GUIDE_SECTIONS = ['core'] as const;
+export const GUIDE_SECTIONS = ['core', 'data'] as const;
 export type GuideSection = (typeof GUIDE_SECTIONS)[number];
 
 /** The files of the app that nobody reads or writes by hand. */
@@ -62,6 +63,13 @@ export function markerValues(context: GuideContext): Record<string, string | rea
     'table:exit-codes': CLI_EXIT_CODES.map(({ code, meaning }) => ` ${String(code)} ${meaning}`),
     'table:finding-actions': commonFindingLines(),
     'table:never': neverLines(),
+    'data:sources': DATA_PANEL_FACTS.sources,
+    'data:refresh': DATA_PANEL_FACTS.refresh,
+    'data:columns': DATA_PANEL_FACTS.columns,
+    'data:tiles': DATA_PANEL_FACTS.tiles,
+    'data:example-title': exampleDataPanel().title,
+    'data:example': exampleDataPanel().lines,
+    'table:data-findings': dataFindingLines(),
   };
 }
 

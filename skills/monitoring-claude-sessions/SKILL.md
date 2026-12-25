@@ -88,8 +88,8 @@ Health and housekeeping:
 
 ## Customizing the workspace (layout, panels)
 
-For panels of the app and new workspaces; `configure` above is about task settings only. These commands act on the app, so
-they take no `--repo`, `--root` or `--task`.
+For panels and data panels of the app and new workspaces; `configure` above is about task settings only. These commands act
+on the app, so they take no `--repo`, `--root` or `--task`.
 
 1. Run `$MCS customize` first. It prints the guide of this exact version: follow it, not memory of another version.
 2. Change a layout only through `$MCS layout propose`. Nothing is live until the person applies the proposal in the

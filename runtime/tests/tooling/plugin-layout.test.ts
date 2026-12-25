@@ -177,6 +177,7 @@ describe('SKILL.md', () => {
   it('keeps the customization section a short router to the guide the binary prints', () => {
     const router = /^## Customizing the workspace[^\n]*\n[\s\S]*?(?=^## )/m.exec(body)?.[0] ?? '';
     expect(router).toContain('$MCS customize');
+    expect(router).toContain('data panels');
     expect(utf8ByteLength(router)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.router);
   });
 

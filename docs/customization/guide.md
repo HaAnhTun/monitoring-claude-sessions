@@ -34,6 +34,8 @@ PICK THE SMALLEST CHANGE
  change the current screen (move, resize, hide, show, add, settings): ops on the active layout
  a new or separate workspace: a whole document with a new id
  a panel shows the data asked for, even only partly: use it; say in --assume what it lacks
+ a table, list or figures over sessions, agents, events, usage, tools, work items, health or alerts that no panel
+ shows: a data panel; first read {{cli}} customize --section data
  no panel has that data (for example git files or commits): propose nothing; say it is not available and what you can
    offer instead
  themes or styles: propose nothing; say they are not available and what Settings has

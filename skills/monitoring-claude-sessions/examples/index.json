@@ -167,5 +167,17 @@
     ],
     "bytes": 854,
     "sha256": "33294302b995da6aacbf5f34917bc02d1401006637bb5f0ae07a5de5fcdb5cbb"
+  },
+  {
+    "id": "panel-from-data",
+    "kind": "recipe",
+    "file": "recipes/panel-from-data.md",
+    "title": "Panel from data",
+    "summary": "A table of the active agents (a data panel)",
+    "covers": [
+      "1"
+    ],
+    "bytes": 1694,
+    "sha256": "3e9df664e7117091c9ab571a9314203e41c2fd157bea7379a68999bd8705eba7"
   }
 ]

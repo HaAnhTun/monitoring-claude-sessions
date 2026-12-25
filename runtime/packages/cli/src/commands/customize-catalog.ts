@@ -69,16 +69,18 @@ function sources(id: string | undefined): CommandResult {
   const catalog = sourceCatalog(DATA_SOURCES);
   if (id !== undefined) {
     const found = catalog.sources.find((source) => source.id === id);
-    if (found === undefined) {
+    const detail = DATA_SOURCES.detail(id);
+    if (found === undefined || detail === null) {
       throw unknownId(
         'sources',
         id,
         catalog.sources.map((source) => source.id),
       );
     }
-    return { data: found, text: [`${found.id}  ${found.summary}`] };
+    // `detail` is in the data too: an agent that reads `--json` needs the fields as much as one that reads the text
+    return { data: { ...found, detail }, text: lines(detail) };
   }
-  return { data: catalog, text: lines(renderSourceList(catalog)) };
+  return { data: catalog, text: lines(renderSourceList(DATA_SOURCES)) };
 }
 
 /** `null` when there is no index; a broken one is said, never fatal. */

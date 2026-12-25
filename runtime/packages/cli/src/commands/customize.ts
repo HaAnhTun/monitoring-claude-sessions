@@ -18,7 +18,7 @@ export function makeCustomizeCommand(
   return {
     name: 'customize',
     summary: 'how an agent changes the app: the guide, or the facts with --json',
-    synopsis: '[--section core]',
+    synopsis: `[--section ${GUIDE_SECTIONS.join('|')}]`,
     options: {
       section: {
         type: 'string',

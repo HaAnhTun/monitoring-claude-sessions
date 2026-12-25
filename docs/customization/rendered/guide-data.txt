@@ -1,0 +1,53 @@
+[customize contract 1 / caw.layout/1 / mcs 0.0.0]
+CAW data panels
+
+A data panel, type caw.data, SHOWS data CAW already has: a table, a list or a strip of figures. It runs no code and
+has no button. Git state, files and transcripts are not sources: propose nothing and say it is not available.
+
+PATTERN
+ 1 mcs customize catalog sources        the sources: sessions, agents, events, work-items, usage, usage-series, tools, overview, health, alerts
+ 2 mcs customize catalog sources ID     its query keys and fields: use only these
+ 3 add the panel (PowerShell 5.1 and cmd: put the op in a JSON array file and use --ops-file FILE)
+   mcs layout propose --op '{"op":"add","use":"caw.data","side":"right","config":CONFIG}' --request "..." --assume "..."
+ 4 mcs layout wait PID --timeout 90     the person decides
+ 5 mcs layout verify --wait 15
+
+CONFIG: five keys (the set op replaces a whole key and keeps the others)
+ source          an id of step 1
+ query           the keys of that source; the route filters and sorts, a view does neither
+ refreshSeconds  default 10, from 5 to 300
+ view            table: columns (at most 8), each {field,render,title}
+                 list: primary and optionally secondary, meta, badge, each {field,render}
+                 stats: tiles (at most 8), each {label,value:{agg,field}}, optionally render, where:{field,equals}
+                 agg: count, sum, max, min, avg, first (of the rows fetched), value (a field of the response)
+                 a column or a list part may also take link and maxChars
+ empty           the text when there is no row
+ "link":{"session":FIELD} opens a session; FIELD is one marked (session link). A title is text or {"en":..,"vi":..}.
+
+EXAMPLE CONFIG: a table of the active agents
+{
+ "source":"agents",
+ "query":{"state":"active","limit":20},
+ "view":{
+  "kind":"table",
+  "columns":[
+   {"field":"label","render":"text","title":"Agent","link":{"session":"sessionId"}},
+   {"field":"kind","render":"badge","title":"Kind"},
+   {"field":"state.state","render":"state","title":"State"},
+   {"field":"lastActivityAt","render":"relative-time","title":"Last activity"},
+   {"field":"usage.total","render":"tokens","title":"Tokens"}
+  ]
+ },
+ "empty":"No agent is active"
+}
+
+FINDINGS of a config (apply a printed fix and propose again)
+ source_unknown           Use a source of: customize catalog sources
+ collection_unknown       Take the rows out of the view, or use a source with rows.
+ query_key_not_allowed    Remove the query key, or use one the source takes.
+ query_invalid            Set a query value the source accepts.
+ field_excluded           Take that field out of the view.
+ render_mismatch          Use a render that fits the kind of the field.
+ link_invalid             Link a session only through a session id field.
+ agg_invalid              Count or compare a field of the matching kind.
+ view_invalid             Correct the shape of "view" at the finding path.

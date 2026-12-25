@@ -29,8 +29,11 @@ import { RUNTIME_ROOT } from './lib.mjs';
 export const GOLDEN_RUNTIME = '0.0.0';
 export const GENERATED_FILE = 'runtime/packages/shared/src/customize/templates.generated.ts';
 export const GUIDE_TEMPLATE_FILE = 'docs/customization/guide.md';
+/** The section about data panels is a file of its own and part of the same template. */
+export const DATA_TEMPLATE_FILE = 'docs/customization/data-panels.md';
 export const HOME_TEMPLATE_FILE = 'docs/customization/home-agents.md';
 export const GUIDE_GOLDEN = 'docs/customization/rendered/guide.txt';
+export const DATA_GOLDEN = 'docs/customization/rendered/guide-data.txt';
 // `.txt` like the guide: a golden of printed bytes is not a document of the repository
 export const HOME_GOLDEN = 'docs/customization/rendered/home-AGENTS.txt';
 export const EXAMPLES_DIR = 'skills/monitoring-claude-sessions/examples';
@@ -57,6 +60,7 @@ const EXAMPLES = [
   ['workspace-for-pr-review', 'recipe', 'Review workspace', 'A compact layout for pull requests', ['3']],
   ['workspace-for-multiple-agents', 'recipe', 'Agents workspace', 'Several terminals in one layout', ['6']],
   ['refused-requests', 'recipe', 'Refused requests', 'Git panel and themes: what to say', ['4', '7']],
+  ['panel-from-data', 'recipe', 'Panel from data', 'A table of the active agents (a data panel)', ['1']],
 ];
 const EXAMPLE_FILES = {
   layout: (id) => `layouts/${id}.json`,
@@ -96,7 +100,7 @@ export function generateExamples(root = resolve(RUNTIME_ROOT, '..')) {
 
 /** The files generated from the templates, as a map of path (below the repository root) to text. */
 export async function generate(root = resolve(RUNTIME_ROOT, '..')) {
-  const guide = templateLines(root, GUIDE_TEMPLATE_FILE);
+  const guide = [...templateLines(root, GUIDE_TEMPLATE_FILE), ...templateLines(root, DATA_TEMPLATE_FILE)];
   const home = templateLines(root, HOME_TEMPLATE_FILE);
   const source = [
     HEADER,
@@ -112,6 +116,7 @@ export async function generate(root = resolve(RUNTIME_ROOT, '..')) {
   return new Map([
     [GENERATED_FILE, await format(source, { ...options, filepath: committed })],
     [GUIDE_GOLDEN, renderGuideFrom(guide, context)],
+    [DATA_GOLDEN, renderGuideFrom(guide, context, 'data')],
     [HOME_GOLDEN, homeDocsFrom(home, context)['AGENTS.md']],
   ]);
 }

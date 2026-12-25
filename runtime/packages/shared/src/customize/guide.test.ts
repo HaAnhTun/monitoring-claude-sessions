@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { DATA_LIMITS } from '../layout/data/limits.ts';
 import { RUNTIME_VERSION } from '../version.ts';
 import { CURRENT_GUIDE_CONTEXT, renderGuide } from './bound.ts';
 import { CUSTOMIZE_BUDGETS } from './budgets.ts';
@@ -61,9 +62,20 @@ describe('the guide', () => {
     expect(other).not.toMatch(/\bmcs (customize|layout)\b/);
   });
 
+  it('prints the section about data panels alone, with the limits and the finding actions of the contracts', () => {
+    const data = renderGuide(CURRENT_GUIDE_CONTEXT, 'data');
+    expect(data.split('\n', 1)[0]).toBe(versionLine(CURRENT_GUIDE_CONTEXT));
+    expect(data).toMatch(/^[\x20-\x7e\n]*$/);
+    expect(data).not.toContain('{{');
+    expect(data).not.toContain('WHAT YOU CAN DO');
+    expect(data).toContain(`from ${String(DATA_LIMITS.refreshMinSeconds)} to ${String(DATA_LIMITS.refreshMaxSeconds)}`);
+    for (const code of ['source_unknown', 'query_key_not_allowed', 'field_excluded'] as const) {
+      expect(data).toContain(FINDING_ACTIONS[code].action);
+    }
+    expect(utf8ByteLength(data)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.guideData);
+  });
+
   it('refuses a section the template has not', () => {
-    expect(() => renderGuideFrom(['@@section core', 'x'], CURRENT_GUIDE_CONTEXT, 'data' as never)).toThrow(
-      /no section data/,
-    );
+    expect(() => renderGuideFrom(['@@section core', 'x'], CURRENT_GUIDE_CONTEXT, 'data')).toThrow(/no section data/);
   });
 });

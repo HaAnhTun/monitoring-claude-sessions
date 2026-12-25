@@ -107,10 +107,22 @@ describe('customize catalog', () => {
     await expect(run('limits', 'x')).rejects.toMatchObject({ code: 'USAGE' });
   });
 
-  it('prints the limits, and that there are no data sources yet', async () => {
+  it('prints the limits', async () => {
     expect(utf8ByteLength(textOf(await run('limits')))).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.limits);
-    expect(textOf(await run('sources'))).toContain('not installed');
-    await expect(run('sources', 'x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('lists the data sources, and the fields and query keys of one', async () => {
+    const list = textOf(await run('sources'));
+    expect(list).toContain('sessions (D2)');
+    expect(utf8ByteLength(list)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.sourceList);
+    const one = await run('sources', 'agents');
+    expect(one.data).toMatchObject({ id: 'agents' });
+    expect(textOf(one)).toContain('row fields');
+    expect(textOf(one)).toContain('usage.total');
+    await expect(run('sources', 'agent')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      details: { didYouMean: ['agents'] },
+    });
   });
 
   it('says that no examples are installed, then lists an index and one entry of it', async () => {
@@ -160,7 +172,7 @@ describe('the description that help --json prints', () => {
       .map((command) => describeCommand(command, {}))
       .map(({ command, usage, options }) => [command, usage, options.map((option) => option.name)]);
     expect(described).toEqual([
-      ['customize', 'mcs customize [--section core]', ['section']],
+      ['customize', 'mcs customize [--section core|data]', ['section']],
       ['customize catalog', 'mcs customize catalog [panels|sources|limits|examples] [ID]', []],
       ['customize schema', 'mcs customize schema [NAME]', []],
     ]);

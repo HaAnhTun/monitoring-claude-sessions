@@ -13,10 +13,11 @@ installed skill has no `docs/` and no `schemas/` folder, and a document that res
    and the two home documents. The barrel of `@mcs/shared` is unchanged. The commands are a separate ticket.
 2. **A template and generated tables.** `docs/customization/guide.md` and `home-agents.md` are hand-written, with `;;` comments, `@@section` and `{{marker}}`; the tables (ops,
    limits, common findings, exit codes, files never edited) come from the contracts. An unknown marker, an empty table or an unknown section fails the rendering. No condition and no loop.
+   `data-panels.md` is the second file of the guide template: the section `customize --section data` prints (data panels), at most 3,000 B.
 3. **Committed and checked.** `runtime/scripts/gen-customize.mjs` writes `templates.generated.ts` (the bundle holds no file of `docs/`) and the goldens
    `docs/customization/rendered/`, rendered for version `0.0.0`. `npm run customize:check` and `tests/tooling/customize-drift.test.ts` compare them. It is not a gate of `npm run ci`.
 4. **One table of byte budgets** (`budgets.ts`): guide 8,000, manifest 2,000 as printed, panel list 4,000, one panel 3,000, one schema 8,000, home document 2,500. A change of a number is a line here.
-5. **One file reads each foreign contract**: `layout-port.ts`, `registry-port.ts`, `sources-port.ts`. No data source exists yet: the sources port answers "not installed".
+5. **One file reads each foreign contract**: `layout-port.ts`, `registry-port.ts`, `sources-port.ts`. The sources port reads the source tables of ADR 0131.
 6. **The findings table** has exactly the finding codes, checked both ways; only the codes flagged common are printed in the guide.
 7. **The home documents are written by the engine** (`engine/src/customize/home.ts`): before the store starts and on each of its ticks. A missing or older file is written again
    in silence; an edited one too, with one `customize.tampered` line in the audit that names the files and nothing of their text. A failure is a code word once, never a failed start.

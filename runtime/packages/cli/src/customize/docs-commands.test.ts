@@ -67,6 +67,7 @@ describe('the lint itself', () => {
 describe('the texts an agent reads name real commands', () => {
   it.each([
     ['the guide', () => template('guide.md'), '{{cli}}'],
+    ['the data panel section', () => template('data-panels.md'), '{{cli}}'],
     ['the home AGENTS.md', () => template('home-agents.md'), '{{cli}}'],
     ['the router of the skill', () => routerOf(read(path.join(SKILL, 'SKILL.md'))), '$MCS'],
   ])('%s', (_name, text, prefix) => {

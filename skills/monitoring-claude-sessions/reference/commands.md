@@ -185,12 +185,12 @@ mcs configure --task SLUG [--set KEY=JSON]... [--unset KEY]... [--reason TEXT] [
 how an agent changes the app: the guide, or the facts with --json
 
 ```text
-mcs customize [--section core]
+mcs customize [--section core|data]
 ```
 
-| Option      | Value | Required | Description                                                 |
-| ----------- | ----- | -------- | ----------------------------------------------------------- |
-| `--section` | yes   | no       | the part of the guide to print (default core) (one of core) |
+| Option      | Value | Required | Description                                                       |
+| ----------- | ----- | -------- | ----------------------------------------------------------------- |
+| `--section` | yes   | no       | the part of the guide to print (default core) (one of core, data) |
 
 ## `customize catalog`
 
