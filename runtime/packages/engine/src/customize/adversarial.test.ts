@@ -484,6 +484,46 @@ describe('AUD: consent against file edits', () => {
     expect(await codeOf(store.applyProposal(id, { candidateHash: hash }))).toBe('proposal_stale');
   });
 
+  it('AUD-12 names a proposal after its document, not after the new name its file claims', async () => {
+    const r = rig();
+    const store = await r.started();
+    const claim = (id: string, as: string): void => {
+      const file = at(r, 'proposals', `${id}.json`);
+      put(r, `proposals/${id}.json`, JSON.stringify({ ...(JSON.parse(read(file)) as Proposal), as }));
+    };
+
+    // a change of the applied layout that calls itself a new one
+    const change = (await store.propose({ source: 'agent', ops: [resize(400)] })).proposal;
+    const id = change?.id ?? '';
+    claim(id, 'other');
+    // a new layout that calls itself another one, or none
+    const added = (await store.propose({ source: 'agent', as: 'wide', ops: [resize(500)] })).proposal?.id ?? '';
+    claim(added, 'other');
+    await store.tickNow();
+
+    const cli = await r.loaded();
+    for (const reader of [store, cli]) {
+      expect(reader.proposal(id)?.status).toBe('pending');
+      expect(reader.proposal(id)).not.toHaveProperty('as');
+      expect(reader.proposal(added)?.as).toBe('wide');
+    }
+
+    // an edit that cannot be used makes no layout at all
+    put(r, 'layouts/default.json', '{');
+    await store.tickNow();
+    const broken = store.proposals().find((proposal) => proposal.source === 'disk');
+    expect(broken?.doc).toBeNull();
+    claim(broken?.id ?? '', 'other');
+    await store.tickNow();
+    expect(store.proposal(broken?.id ?? '')).not.toHaveProperty('as');
+
+    // what `layout wait` reads after Apply, and what is written back
+    await store.applyProposal(id, { candidateHash: change?.candidateHash ?? '' });
+    expect(store.proposal(id)?.status).toBe('applied');
+    expect(store.proposal(id)).not.toHaveProperty('as');
+    expect(JSON.parse(read(at(r, 'proposals', `${id}.json`)))).not.toHaveProperty('as');
+  });
+
   it("AUD-13 takes a flipped switch as the person's own and nothing else from that file", async () => {
     const r = rig();
     const store = await r.started();

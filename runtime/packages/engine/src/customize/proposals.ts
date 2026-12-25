@@ -188,6 +188,17 @@ const proposalIdOfFile = (name: string): string | null => {
   return ProposalIdSchema.safeParse(id).success ? id : null;
 };
 
+/**
+ * `as` of a proposal file is a claim too: the person and the agent are told the name Apply writes, which is the one of the
+ * document. There is one exactly when the document is of another layout than the base.
+ */
+function namedAfterDocument(proposal: Proposal): Proposal {
+  const named = { ...proposal };
+  delete named.as;
+  if (named.doc !== null && named.doc.id !== named.base.id) named.as = named.doc.id;
+  return named;
+}
+
 /** `null` for a file that is not there, cannot be used or does not agree with itself. */
 export async function readProposal(io: FilesIo, id: string): Promise<Proposal | null> {
   if (!ProposalIdSchema.safeParse(id).success) return null;
@@ -196,7 +207,7 @@ export async function readProposal(io: FilesIo, id: string): Promise<Proposal | 
   if (stored.state !== 'ok') return null;
   const proposal = stored.value;
   const hash = proposal.doc === null ? null : layoutHashOf(proposal.doc);
-  return proposal.id === id && proposal.candidateHash === hash ? proposal : null;
+  return proposal.id === id && proposal.candidateHash === hash ? namedAfterDocument(proposal) : null;
 }
 
 /** The newest first. */
