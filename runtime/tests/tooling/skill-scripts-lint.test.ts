@@ -1,5 +1,5 @@
 // Lints the plain Node scripts that live outside the workspace (CR-WP-25-2, decision D-07): every
-// `skills/*/scripts/*.mjs` and the root `install.mjs`, found at run time so that new launchers and the installer are
+// `skills/*/scripts/*.mjs`, `skills/*/compat/*.mjs` and the root `install.mjs`, found at run time so that new launchers and the installer are
 // covered without edits. The workspace `eslint.config.js` does not reach these files (ESLint ignores everything above
 // its base path), so the test builds its own flat config and runs ESLint with the skill repository root as `cwd`.
 import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,10 +30,12 @@ function scriptsOf(root: string): string[] {
   if (existsSync(skillsDir)) {
     for (const skill of readdirSync(skillsDir, { withFileTypes: true })) {
       if (!skill.isDirectory()) continue;
-      const scriptsDir = join(skillsDir, skill.name, 'scripts');
-      if (!existsSync(scriptsDir)) continue;
-      for (const entry of readdirSync(scriptsDir, { withFileTypes: true })) {
-        if (entry.isFile() && entry.name.endsWith('.mjs')) found.push(`skills/${skill.name}/scripts/${entry.name}`);
+      for (const folder of ['scripts', 'compat']) {
+        const dir = join(skillsDir, skill.name, folder);
+        if (!existsSync(dir)) continue;
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          if (entry.isFile() && entry.name.endsWith('.mjs')) found.push(`skills/${skill.name}/${folder}/${entry.name}`);
+        }
       }
     }
   }
@@ -54,6 +56,13 @@ afterAll(() => {
 describe('skill scripts lint', () => {
   it('finds at least the hook stub', () => {
     expect(scriptsOf(SKILL_ROOT)).toContain(`skills/${basename(skillFolder())}/scripts/mcs-hook.mjs`);
+  });
+
+  it('finds the forwarding scripts of the old skill folder', () => {
+    const compat = `skills/${basename(skillFolder())}/compat`;
+    expect(scriptsOf(SKILL_ROOT)).toEqual(
+      expect.arrayContaining([`${compat}/legacy-hook.mjs`, `${compat}/legacy-launcher.mjs`]),
+    );
   });
 
   it('reports no message for any skill script or the installer', async () => {

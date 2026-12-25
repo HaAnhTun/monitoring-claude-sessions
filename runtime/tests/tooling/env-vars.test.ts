@@ -452,6 +452,15 @@ describe('scanEnvironment on throw-away trees', () => {
 describe('TC-GATE-06 environment variables of the repository (01 section 2.10)', () => {
   const report = scanEnvironment(SKILL, DOCUMENTED_ENV_VARS, KNOWN_UNDOCUMENTED);
 
+  it('scans the forwarding scripts the installer puts at the old skill path', () => {
+    expect(sourceFiles(SKILL)).toEqual(
+      expect.arrayContaining([
+        'skills/claude-agent-workspace/compat/legacy-hook.mjs',
+        'skills/claude-agent-workspace/compat/legacy-launcher.mjs',
+      ]),
+    );
+  });
+
   it('reads no MCS_* name that is not documented in DOCUMENTED_ENV_VARS', () => {
     expect(report.undocumented).toEqual([]);
   });

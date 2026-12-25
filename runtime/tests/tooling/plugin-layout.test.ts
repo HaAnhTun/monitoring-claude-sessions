@@ -30,10 +30,13 @@ const BUNDLE_ENTRIES = [
 const FORMER_PLUGIN_NAME = 'session-monitor';
 
 /** The documented top-level entries of the skill folder (ADR 0062 item 1). */
-const SKILLDIR_ENTRIES = ['SKILL.md', 'config', 'runtime', 'scripts', 'bundle', 'reference'];
+const SKILLDIR_ENTRIES = ['SKILL.md', 'config', 'runtime', 'scripts', 'compat', 'bundle', 'reference'];
 
 /** The files of `scripts/`: the canonical launcher, its `mcs` alias (design 07 section 5.2) and the hook stub. */
 const SCRIPT_FILES = ['caw.mjs', 'mcs-hook.mjs', 'mcs.mjs'];
+
+/** The files of `compat/`: what the installer puts at the path of the skill folder before the rename (ADR 0106). */
+const COMPAT_FILES = ['legacy-hook.mjs', 'legacy-launcher.mjs'];
 
 /** The commands `mcs help` lists; `SKILL.md` may teach only these. */
 const CLI_COMMANDS = [
@@ -366,6 +369,13 @@ describe('TC-GATE-07 skill folder', () => {
     const scripts = join(SKILLDIR, 'scripts');
     expect(readdirSync(scripts).sort()).toEqual(SCRIPT_FILES);
     for (const name of SCRIPT_FILES) expect(lstatSync(join(scripts, name)).isFile(), name).toBe(true);
+  });
+
+  // no SKILL.md in here: the installer copies these two files to the old skill folder, which must not load as a skill
+  it('holds in compat/ exactly the two forwarding scripts, all plain files', () => {
+    const compat = join(SKILLDIR, 'compat');
+    expect(readdirSync(compat).sort()).toEqual(COMPAT_FILES);
+    for (const name of COMPAT_FILES) expect(lstatSync(join(compat, name)).isFile(), name).toBe(true);
   });
 
   it('holds the only copies of config/defaults.json and reference/transcript-format.md (the root originals are gone)', () => {

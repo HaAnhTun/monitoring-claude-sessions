@@ -8,6 +8,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -20,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, parse, resolve } from 'node:path';
 
 import { CLI_NAME } from '@mcs/shared';
-import { hermeticEnv, makeJunction, skillFolder, snapshotTree } from '@mcs/testkit';
+import { hermeticEnv, makeJunction, skillFolder, snapshotTree, spawnTracked, waitFor } from '@mcs/testkit';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..');
@@ -401,6 +402,445 @@ describe('install.mjs: uninstall', () => {
     expect(run(s.installer, ['--dest', s.skills, '--uninstall'], s.env).code).toBe(0);
     expect(existsSync(s.target)).toBe(false);
   });
+});
+
+// ---- the folder of the skill before the rename (design 07 section 7.1, ADR 0106) ---------------------------------------
+
+const LEGACY = 'monitoring-claude-sessions';
+const SKILL_SOURCE = join(REPO, 'skills', NAME);
+const COMPAT_FILES = ['legacy-hook.mjs', 'legacy-launcher.mjs'];
+const SHIM_FILES = ['.caw-legacy-shim.json', 'scripts/mcs-hook.mjs', 'scripts/mcs.mjs'];
+const VERSION = '9.9.9-test';
+
+/** `config/defaults.json` of the last release before CAW (commit 12005cf), byte for byte. */
+const PRE_CAW_CONFIG = [
+  '{',
+  '  "_comment": "Shared defaults for every monitored task. A task\'s config.json overrides single keys; dict keys (panels, ui, poll, limits) merge key by key, lists and scalars replace. Keys starting with _ are ignored.",',
+  '  "schema_version": 1,',
+  '  "title": "Claude sessions monitor",',
+  '  "port": 8765,',
+  '  "repo": ".",',
+  '  "transcripts_dir": "auto",',
+  '  "window_hours": 8,',
+  '  "active_seconds": 120,',
+  '  "pending_tool_grace_seconds": 900,',
+  '  "include_unmatched": false,',
+  '  "session_rules": [],',
+  '  "session_ids": [],',
+  '  "panels": { "machine": true, "git": true, "logs": true, "ledger": false, "chain_log": false, "attempts": false },',
+  '  "live_log_globs": [],',
+  '  "chain_log": null,',
+  '  "ledger": null,',
+  '  "stop_file": null,',
+  '  "attempts": null,',
+  '  "watched_processes": ["claude.exe", "java.exe", "node.exe", "python.exe", "docker.exe", "com.docker.backend.exe", "vmmemWSL", "chrome.exe", "Code.exe"],',
+  '  "docker": true,',
+  '  "ui": { "theme": "auto", "density": "comfortable", "newest_first": true, "show_tools": true, "show_thinking": false, "show_prompts": false },',
+  '  "poll": { "events_ms": 1500, "sessions_ms": 6000, "machine_ms": 2000, "logs_ms": 3000, "overview_ms": 5000, "attempts_ms": 6000, "stale_after_ms": 15000 },',
+  '  "limits": { "event_window_mb": 8, "max_events": 20000, "text_chars": 6000, "usage_scan_budget_ms": 1500, "usage_max_mb": 512 }',
+  '}',
+  '',
+].join('\n');
+/** `runtime/defaults.json` of the same release. */
+const PRE_CAW_RUNTIME = '{\n  "schema_version": 1\n}\n';
+
+/** `setup` plus what the forwarding folder needs: the real launcher, the real compat files and a fake hook handler. */
+function legacySetup(label: string) {
+  const s = setup(label);
+  copyFileSync(join(SKILL_SOURCE, 'scripts', 'caw.mjs'), join(s.source, 'scripts', 'caw.mjs'));
+  mkdirSync(join(s.source, 'compat'));
+  for (const file of COMPAT_FILES) copyFileSync(join(SKILL_SOURCE, 'compat', file), join(s.source, 'compat', file));
+  // the launcher looks for the CLI of the bundle before it answers `--version`
+  write(join(s.source, 'bundle', 'mcs-cli.mjs'), 'export async function main() {\n  return 0;\n}\n');
+  write(
+    join(s.source, 'bundle', 'mcs-hook.mjs'),
+    `export const HANDLER_VERSION = '${VERSION}';\nexport async function runHook() {}\n`,
+  );
+  return { ...s, legacy: join(s.skills, LEGACY) };
+}
+
+/** An install of the old skill as the installer of the release before CAW left it (synthetic files, real defaults). */
+function legacyInstall(dir: string, opts: { config?: string; runtime?: string } = {}): void {
+  write(join(dir, 'SKILL.md'), `---\nname: ${LEGACY}\ndescription: Synthetic old skill.\n---\n`);
+  write(join(dir, '.mcs-installed.json'), `{ "skill": "${LEGACY}" }\n`);
+  write(join(dir, 'scripts', 'mcs.mjs'), 'process.stdout.write("mcs 4.0.0\\n");\n');
+  write(join(dir, 'scripts', 'mcs-hook.mjs'), 'process.exit(0);\n');
+  write(join(dir, 'config', 'defaults.json'), opts.config ?? PRE_CAW_CONFIG);
+  write(join(dir, 'runtime', 'defaults.json'), opts.runtime ?? PRE_CAW_RUNTIME);
+}
+
+/** Runs a script of the forwarding folder with `--version`. */
+function versionOf(dir: string, script: string, env: Record<string, string>): Run {
+  const r = spawnSync(process.execPath, [join(dir, 'scripts', script), '--version'], {
+    env,
+    input: '',
+    encoding: 'utf8',
+    timeout: 60_000,
+    windowsHide: true,
+  });
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+/** The folder is the forwarding folder: two scripts equal to the compat files, the marker and nothing else. */
+function expectShim(legacy: string, source: string, version = VERSION): void {
+  expect(Object.keys(filesOf(legacy)).sort()).toEqual(SHIM_FILES);
+  for (const [script, compat] of [
+    ['mcs.mjs', 'legacy-launcher.mjs'],
+    ['mcs-hook.mjs', 'legacy-hook.mjs'],
+  ] as const) {
+    expect(readFileSync(join(legacy, 'scripts', script), 'utf8'), script).toBe(
+      readFileSync(join(source, 'compat', compat), 'utf8'),
+    );
+  }
+  const marker = JSON.parse(readFileSync(join(legacy, '.caw-legacy-shim.json'), 'utf8')) as Record<string, unknown>;
+  expect(marker).toEqual({ shim: true, forwardsTo: NAME, version, installedAt: expect.stringMatching(/Z$/) as string });
+}
+
+/** The one backup folder of the old skill that is left in `skills`. */
+function legacyBackupOf(skills: string): string {
+  const found = readdirSync(skills).filter((name) => name.startsWith(`${LEGACY}.bak-`));
+  expect(found).toHaveLength(1);
+  return join(skills, found[0] ?? '');
+}
+
+describe('install.mjs: the folder of the skill before the rename', () => {
+  it('leaves nothing at the old path of a fresh machine', () => {
+    const s = legacySetup('legacy-absent');
+    const r = run(s.installer, ['--dest', s.skills], s.env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).not.toContain('legacy:');
+    expect(siblingsOf(s.skills)).toEqual([NAME]);
+  });
+
+  it('replaces an install it made by a forwarding folder without SKILL.md and removes the backup', () => {
+    const s = legacySetup('legacy-ours');
+    legacyInstall(s.legacy);
+    const r = run(s.installer, ['--dest', s.skills], s.env);
+    expect(r.stderr).toBe('');
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('forwarding folder');
+    expectShim(s.legacy, s.source);
+    expect(siblingsOf(s.skills)).toEqual([NAME, LEGACY]);
+    expect(versionOf(s.legacy, 'mcs.mjs', s.env)).toEqual({ code: 0, stdout: `caw ${VERSION}\n`, stderr: '' });
+    expect(versionOf(s.legacy, 'mcs-hook.mjs', s.env)).toEqual({ code: 0, stdout: `${VERSION}\n`, stderr: '' });
+  });
+
+  it('does the same with an explicit --legacy shim and in the skills folder of --project', () => {
+    const s = legacySetup('legacy-project');
+    const project = join(s.root, 'project');
+    const skills = join(project, '.claude', 'skills');
+    legacyInstall(join(skills, LEGACY));
+    const r = run(s.installer, ['--project', project, '--legacy', 'shim'], s.env);
+    expect(r.code, r.stderr).toBe(0);
+    expectShim(join(skills, LEGACY), s.source);
+    expect(siblingsOf(skills)).toEqual([NAME, LEGACY]);
+  });
+
+  it('--legacy remove deletes the old install', () => {
+    const s = legacySetup('legacy-remove');
+    legacyInstall(s.legacy);
+    const r = run(s.installer, ['--dest', s.skills, '--legacy', 'remove'], s.env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(siblingsOf(s.skills)).toEqual([NAME]);
+  });
+
+  it('--legacy keep leaves the old install and warns that two skills will load', () => {
+    const s = legacySetup('legacy-keep');
+    legacyInstall(s.legacy);
+    const before = snapshotTree(s.legacy);
+    const r = run(s.installer, ['--dest', s.skills, '--legacy', 'keep'], s.env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('two skills will load');
+    expect(snapshotTree(s.legacy)).toEqual(before);
+  });
+
+  it('exits 2 on a --legacy value it does not know and writes nothing', () => {
+    const s = legacySetup('legacy-usage');
+    for (const args of [['--legacy'], ['--legacy', 'delete'], ['--legacy', '--force']]) {
+      const r = run(s.installer, ['--dest', s.skills, ...args], s.env);
+      expect(r.code, args.join(' ')).toBe(2);
+      expect(r.stderr).toContain('--legacy needs shim, remove or keep');
+    }
+    expect(existsSync(s.skills)).toBe(false);
+  });
+
+  it.each([
+    [
+      'a folder without the old marker',
+      (dir: string) => {
+        legacyInstall(dir);
+        rmSync(join(dir, '.mcs-installed.json'));
+      },
+    ],
+    [
+      'a marked folder whose SKILL.md names another skill',
+      (dir: string) => {
+        legacyInstall(dir);
+        write(join(dir, 'SKILL.md'), '---\nname: something-else\n---\n');
+      },
+    ],
+    [
+      'a marked folder that looks like a checkout',
+      (dir: string) => {
+        legacyInstall(dir);
+        mkdirSync(join(dir, '.git'));
+      },
+    ],
+    [
+      'a forwarding folder to which somebody added a SKILL.md',
+      (dir: string) => {
+        write(join(dir, '.caw-legacy-shim.json'), '{}\n');
+        write(join(dir, 'SKILL.md'), '---\nname: own\n---\n');
+      },
+    ],
+    [
+      'a file',
+      (dir: string) => {
+        write(dir, 'a file\n');
+      },
+    ],
+  ])('leaves %s alone, with a warning, in every mode', (_label, make) => {
+    const s = legacySetup('legacy-foreign');
+    make(s.legacy);
+    const snapshot = (): string =>
+      lstatSync(s.legacy).isFile() ? readFileSync(s.legacy, 'utf8') : snapshotTree(s.legacy);
+    const before = snapshot();
+    for (const args of [[], ['--force', '--legacy', 'remove'], ['--force', '--legacy', 'keep'], ['--uninstall']]) {
+      const r = run(s.installer, ['--dest', s.skills, ...args], s.env);
+      expect(r.code, `${args.join(' ')}: ${r.stderr}`).toBe(0);
+      if (!args.includes('--uninstall')) expect(r.stdout).toContain('was not installed by this script');
+      expect(snapshot()).toEqual(before);
+    }
+  });
+
+  it('leaves a link at the old path and what it points to alone', () => {
+    const s = legacySetup('legacy-link');
+    const other = join(s.root, 'other');
+    legacyInstall(other);
+    mkdirSync(s.skills, { recursive: true });
+    makeJunction(s.legacy, other);
+    const before = snapshotTree(other);
+    const r = run(s.installer, ['--dest', s.skills, '--legacy', 'remove'], s.env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('was not installed by this script');
+    expect(lstatSync(s.legacy).isSymbolicLink()).toBe(true);
+    expect(snapshotTree(other)).toEqual(before);
+  });
+
+  it.each([
+    ['the launcher of the forwarding folder', 'legacy-launcher.mjs', 'process.exitCode = 1;\n'],
+    ['the hook of the forwarding folder', 'legacy-hook.mjs', 'process.exit(0);\n'],
+  ])('restores the old folder when %s fails its self-check, and --force retries', (_label, file, broken) => {
+    const s = legacySetup('legacy-selfcheck');
+    legacyInstall(s.legacy);
+    const before = snapshotTree(s.legacy);
+    write(join(s.source, 'compat', file), broken);
+    const r = run(s.installer, ['--dest', s.skills], s.env);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('the new copy is installed');
+    expect(r.stderr).toContain('is back');
+    expect(snapshotTree(s.legacy)).toEqual(before);
+    expect(siblingsOf(s.skills)).toEqual([NAME, LEGACY]);
+    copyFileSync(join(SKILL_SOURCE, 'compat', file), join(s.source, 'compat', file));
+    const retry = run(s.installer, ['--dest', s.skills, '--force'], s.env);
+    expect(retry.code, retry.stderr).toBe(0);
+    expectShim(s.legacy, s.source);
+    expect(siblingsOf(s.skills)).toEqual([NAME, LEGACY]);
+  });
+
+  it('refreshes the forwarding folder on a second run and leaves nothing else behind', () => {
+    const s = legacySetup('legacy-twice');
+    legacyInstall(s.legacy);
+    expect(run(s.installer, ['--dest', s.skills], s.env).code).toBe(0);
+    write(
+      join(s.source, 'compat', 'legacy-launcher.mjs'),
+      `// changed\n${readFileSync(join(SKILL_SOURCE, 'compat', 'legacy-launcher.mjs'), 'utf8')}`,
+    );
+    for (let i = 0; i < 2; i += 1) {
+      const r = run(s.installer, ['--dest', s.skills, '--force'], s.env);
+      expect(r.code, r.stderr).toBe(0);
+      expectShim(s.legacy, s.source);
+      expect(siblingsOf(s.skills)).toEqual([NAME, LEGACY]);
+    }
+    const keep = snapshotTree(s.legacy);
+    expect(run(s.installer, ['--dest', s.skills, '--force', '--legacy', 'keep'], s.env).code).toBe(0);
+    expect(snapshotTree(s.legacy)).toEqual(keep);
+    expect(run(s.installer, ['--dest', s.skills, '--force', '--legacy', 'remove'], s.env).code).toBe(0);
+    expect(siblingsOf(s.skills)).toEqual([NAME]);
+  });
+
+  it('--uninstall removes the forwarding folder too, also when it is all that is left; --legacy keep keeps it', () => {
+    const s = legacySetup('legacy-uninstall');
+    legacyInstall(s.legacy);
+    expect(run(s.installer, ['--dest', s.skills], s.env).code).toBe(0);
+    const kept = run(s.installer, ['--dest', s.skills, '--uninstall', '--legacy', 'keep'], s.env);
+    expect(kept.code, kept.stderr).toBe(0);
+    expect(siblingsOf(s.skills)).toEqual([LEGACY]);
+    const alone = run(s.installer, ['--dest', s.skills, '--uninstall'], s.env);
+    expect(alone.code, alone.stderr).toBe(0);
+    expect(siblingsOf(s.skills)).toEqual([]);
+    legacyInstall(s.legacy);
+    expect(run(s.installer, ['--dest', s.skills], s.env).code).toBe(0);
+    const both = run(s.installer, ['--dest', s.skills, '--uninstall'], s.env);
+    expect(both.code, both.stderr).toBe(0);
+    expect(siblingsOf(s.skills)).toEqual([]);
+    expect(run(s.installer, ['--dest', s.skills, '--uninstall'], s.env).code).toBe(1);
+  });
+
+  it('--uninstall leaves an old install that was never migrated', () => {
+    const s = legacySetup('legacy-uninstall-ours');
+    legacyInstall(s.legacy);
+    expect(run(s.installer, ['--dest', s.skills, '--legacy', 'keep'], s.env).code).toBe(0);
+    const before = snapshotTree(s.legacy);
+    expect(run(s.installer, ['--dest', s.skills, '--uninstall'], s.env).code).toBe(0);
+    expect(siblingsOf(s.skills)).toEqual([LEGACY]);
+    expect(snapshotTree(s.legacy)).toEqual(before);
+  });
+
+  it('--dry-run prints what it would do with the old folder and writes nothing', () => {
+    const s = legacySetup('legacy-dry');
+    legacyInstall(s.legacy);
+    const before = snapshotTree(s.skills);
+    for (const [mode, says] of [
+      ['shim', 'by a forwarding folder without SKILL.md'],
+      ['remove', 'decision:    delete'],
+      ['keep', 'two skills will load'],
+    ] as const) {
+      const r = run(s.installer, ['--dest', s.skills, '--legacy', mode, '--dry-run'], s.env);
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stdout, mode).toContain('legacy:');
+      expect(r.stdout, mode).toContain(says);
+      expect(snapshotTree(s.skills)).toEqual(before);
+    }
+    expect(run(s.installer, ['--dest', s.skills], s.env).code).toBe(0);
+    const installed = snapshotTree(s.skills);
+    for (const extra of [['--force'], ['--uninstall']]) {
+      const r = run(s.installer, ['--dest', s.skills, ...extra, '--dry-run'], s.env);
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stdout).toContain(s.legacy);
+      expect(snapshotTree(s.skills)).toEqual(installed);
+    }
+  });
+
+  it.each([
+    ['config/defaults.json', { config: PRE_CAW_CONFIG.replace('"window_hours": 8', '"window_hours": 9') }],
+    ['runtime/defaults.json', { runtime: '{ "schema_version": 1, "title": "own" }\n' }],
+  ])('keeps the backup of an old install, without its SKILL.md, when %s was edited', (file, opts) => {
+    const s = legacySetup('legacy-edited');
+    legacyInstall(s.legacy, opts);
+    const edited = readFileSync(join(s.legacy, ...file.split('/')), 'utf8');
+    const r = run(s.installer, ['--dest', s.skills], s.env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain(`because ${file} was edited`);
+    expectShim(s.legacy, s.source);
+    const backup = legacyBackupOf(s.skills);
+    expect(existsSync(join(backup, 'SKILL.md'))).toBe(false);
+    expect(readFileSync(join(backup, ...file.split('/')), 'utf8')).toBe(edited);
+    // a later run sweeps leftovers, never this one
+    const again = run(s.installer, ['--dest', s.skills, '--force'], s.env);
+    expect(again.code, again.stderr).toBe(0);
+    expect(readFileSync(join(backup, ...file.split('/')), 'utf8')).toBe(edited);
+  });
+
+  it('keeps the edited defaults with --legacy remove as well', () => {
+    const s = legacySetup('legacy-edited-remove');
+    legacyInstall(s.legacy, { config: '{ "port": 8800 }\n' });
+    const r = run(s.installer, ['--dest', s.skills, '--legacy', 'remove'], s.env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(existsSync(s.legacy)).toBe(false);
+    expect(readFileSync(join(legacyBackupOf(s.skills), 'config', 'defaults.json'), 'utf8')).toBe('{ "port": 8800 }\n');
+  });
+
+  it('sweeps the backups an earlier run could not remove, and no folder that is not its own', () => {
+    const s = legacySetup('legacy-sweep');
+    expect(run(s.installer, ['--dest', s.skills], s.env).code).toBe(0);
+    const own = join(s.skills, `${NAME}.bak-20260101T000000Z`);
+    write(join(own, '.caw-installed.json'), '{}\n');
+    write(join(own, 'SKILL.md'), SKILL_MD);
+    const oldOwn = join(s.skills, `${LEGACY}.bak-20260101T000000Z-123`);
+    legacyInstall(oldOwn);
+    const unmarked = join(s.skills, `${NAME}.bak-20260102T000000Z`);
+    write(join(unmarked, 'keep.txt'), 'keep\n');
+    const named = join(s.skills, `${NAME}.bak-mine`);
+    write(join(named, '.caw-installed.json'), '{}\n');
+
+    const dry = run(s.installer, ['--dest', s.skills, '--force', '--dry-run'], s.env);
+    expect(dry.code, dry.stderr).toBe(0);
+    expect(dry.stdout).toContain(own);
+    expect(existsSync(own)).toBe(true);
+
+    const r = run(s.installer, ['--dest', s.skills, '--force'], s.env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(siblingsOf(s.skills)).toEqual([NAME, basename(unmarked), basename(named)].sort());
+  });
+
+  it('migrates an old install with the real skill folder of this checkout', () => {
+    const root = tempRoot('legacy-real');
+    const env = hermeticEnv(join(root, 'state'));
+    const skills = join(root, 'my skills');
+    const legacy = join(skills, LEGACY);
+    legacyInstall(legacy);
+    const r = run(INSTALLER, ['--dest', skills], env, root);
+    expect(r.stderr).toBe('');
+    expect(r.code).toBe(0);
+    const marker = JSON.parse(readFileSync(join(skills, NAME, '.caw-installed.json'), 'utf8')) as { version: string };
+    expectShim(legacy, SKILL_SOURCE, marker.version);
+    expect(versionOf(legacy, 'mcs.mjs', env)).toEqual({ code: 0, stdout: `caw ${marker.version}\n`, stderr: '' });
+    const hook = versionOf(legacy, 'mcs-hook.mjs', env);
+    expect(hook.code, hook.stderr).toBe(0);
+    expect(hook.stdout).toMatch(/^\d+\.\d+\.\d+/);
+    expect(siblingsOf(skills)).toEqual([NAME, LEGACY]);
+  }, 60_000);
+
+  // a running app maps the terminal addon of its own skill folder: Windows lets that folder be renamed but not deleted
+  it.runIf(process.platform === 'win32' && process.arch === 'x64')(
+    'warns and exits 0 when a running app holds the native files of a backup; a later run sweeps it',
+    async () => {
+      const s = legacySetup('legacy-held');
+      const rel = ['bundle', 'native', 'win32-x64', 'prebuilds', 'win32-x64', 'conpty.node'];
+      mkdirSync(dirname(join(s.source, ...rel)), { recursive: true });
+      copyFileSync(join(SKILL_SOURCE, ...rel), join(s.source, ...rel));
+      expect(run(s.installer, ['--dest', s.skills], s.env).code).toBe(0);
+      legacyInstall(s.legacy);
+      mkdirSync(dirname(join(s.legacy, ...rel)), { recursive: true });
+      copyFileSync(join(SKILL_SOURCE, ...rel), join(s.legacy, ...rel));
+
+      const ready = join(s.root, 'ready');
+      const holder = spawnTracked(process.execPath, [
+        '-e',
+        `const fs = require('node:fs'); for (const file of process.argv.slice(1, 3)) process.dlopen({ exports: {} }, file); fs.writeFileSync(process.argv[3], 'ok'); setInterval(() => {}, 60000);`,
+        join(s.target, ...rel),
+        join(s.legacy, ...rel),
+        ready,
+      ]);
+      try {
+        await waitFor(() => existsSync(ready), { timeoutMs: 30_000 });
+        write(join(s.source, 'reference', 'notes with space.md'), 'Changed synthetic text.\n');
+        const r = run(s.installer, ['--dest', s.skills, '--force'], s.env);
+        expect(r.stderr).toBe('');
+        expect(r.code).toBe(0);
+        expect(r.stdout.match(/a running app holds files/g)).toHaveLength(2);
+        expect(r.stdout).toContain('run caw stop');
+        expect(readFileSync(join(s.target, 'reference', 'notes with space.md'), 'utf8')).toBe(
+          'Changed synthetic text.\n',
+        );
+        expectShim(s.legacy, s.source);
+        const backups = readdirSync(s.skills).filter((name) => name.includes('.bak-'));
+        expect(backups).toHaveLength(2);
+        for (const name of backups) {
+          expect(r.stdout).toContain(join(s.skills, name));
+          expect(existsSync(join(s.skills, name, 'SKILL.md')), name).toBe(false);
+        }
+      } finally {
+        holder.kill();
+        await holder.exited;
+      }
+      const later = run(s.installer, ['--dest', s.skills, '--force'], s.env);
+      expect(later.code, later.stderr).toBe(0);
+      expect(siblingsOf(s.skills)).toEqual([NAME, LEGACY]);
+    },
+    120_000,
+  );
 });
 
 describe('install.mjs: static', () => {

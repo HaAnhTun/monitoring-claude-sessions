@@ -4,7 +4,7 @@
 // parity of the alias with the canonical file (same `--version`, help, exit codes; the CLI gets the canonical `launcherPath`),
 // and static checks of the file itself. `caw-launcher.test.ts` holds the checks that are specific to the two entry points.
 import { execFile } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -449,5 +449,195 @@ describe('launcher static rules', () => {
     // negative controls: ES2022 top-level await and ES2021 logical assignment are rejected
     expect(parse('await Promise.resolve(1);\n')).toHaveLength(1);
     expect(parse('let a = 0;\na ||= 1;\n')).toHaveLength(1);
+  });
+});
+
+// ---- the forwarding scripts of the old skill folder (design 07 section 7.1, ADR 0106) ----------------------------------
+
+const COMPAT = join(SKILLDIR, 'compat');
+const SHIM_LAUNCHER = join(COMPAT, 'legacy-launcher.mjs');
+const SHIM_HOOK = join(COMPAT, 'legacy-hook.mjs');
+const HOOK_STUB = join(SKILLDIR, 'scripts', 'mcs-hook.mjs');
+
+/**
+ * A skills folder as the installer leaves it: the new skill with the real launcher and fake runtimes, and the old folder
+ * that holds only the two forwarding scripts under their old names.
+ */
+function forwarding(root: string, opts: { target?: boolean } = {}) {
+  const skills = join(root, 'skills folder ñé');
+  const next = join(skills, 'claude-agent-workspace');
+  const old = join(skills, 'monitoring-claude-sessions', 'scripts');
+  write(join(old, 'mcs.mjs'), readFileSync(SHIM_LAUNCHER, 'utf8'));
+  write(join(old, 'mcs-hook.mjs'), readFileSync(SHIM_HOOK, 'utf8'));
+  const caw = join(next, 'scripts', 'caw.mjs');
+  if (opts.target !== false) {
+    write(caw, readFileSync(LAUNCHER, 'utf8'));
+    write(
+      join(next, 'bundle', 'mcs-cli.mjs'),
+      [
+        "import { writeFileSync } from 'node:fs';",
+        'export async function main(argv, paths) {',
+        '  writeFileSync(process.env.FAKE_RECORD, JSON.stringify({ argv, paths }));',
+        "  process.stdout.write('out ' + argv.join('|') + '\\n');",
+        "  process.stderr.write('err line\\n');",
+        '  return 7;',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    write(join(next, 'bundle', '.mcs-build.json'), '{"schemaVersion":1,"runtimeVersion":"8.8.8"}\n');
+    write(
+      join(next, 'bundle', 'mcs-hook.mjs'),
+      [
+        "import { writeFileSync } from 'node:fs';",
+        "export const HANDLER_VERSION = '8.8.8';",
+        'export async function runHook(argv) {',
+        '  writeFileSync(process.env.FAKE_RECORD, JSON.stringify({ argv }));',
+        '}',
+        '',
+      ].join('\n'),
+    );
+  }
+  return { next, caw, launcher: join(old, 'mcs.mjs'), hook: join(old, 'mcs-hook.mjs') };
+}
+
+/** Like `runNode`, with `input` written to stdin and stdin closed, as Claude Code runs a hook. */
+function runWithInput(args: readonly string[], env: Record<string, string>, cwd: string, input: string): Promise<Run> {
+  return new Promise((done) => {
+    const child = execFile(
+      process.execPath,
+      [...args],
+      { cwd, env, windowsHide: true, timeout: 60_000, encoding: 'utf8' },
+      (error, stdout, stderr) => {
+        const code = error === null ? 0 : typeof error.code === 'number' ? error.code : -1;
+        done({ code, stdout, stderr });
+      },
+    );
+    child.stdin?.end(input);
+  });
+}
+
+describe('forwarding launcher of the old skill folder', () => {
+  it('forwards the arguments, the output and the exit code to caw.mjs of the folder next to it', async () => {
+    const root = tempRoot('shim');
+    const fake = forwarding(root);
+    const record = join(root, 'record.json');
+    const run = await runNode([fake.launcher, 'mcp', '--task', 'a b'], cleanEnv({ FAKE_RECORD: record }), root);
+    expect(run).toEqual({ code: 7, stdout: 'out mcp|--task|a b\n', stderr: 'err line\n' });
+    expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({
+      argv: ['mcp', '--task', 'a b'],
+      paths: {
+        launcherPath: fake.caw,
+        skillDir: fake.next,
+        runtimeDir: join(fake.next, 'bundle'),
+        program: 'mcs',
+      },
+    });
+    expect(await runNode([fake.launcher, '--version'], cleanEnv(), root)).toEqual({
+      code: 0,
+      stdout: `${CLI_NAME} 8.8.8\n`,
+      stderr: '',
+    });
+  });
+
+  it('says how to repair it and exits 1 when the new skill folder is not there', async () => {
+    const root = tempRoot('shim-alone');
+    const fake = forwarding(root, { target: false });
+    expect(await runNode([fake.launcher, 'status'], cleanEnv(), root)).toEqual({
+      code: 1,
+      stdout: '',
+      stderr:
+        'ERROR: Claude Agent Workspace is not installed next to this folder ' +
+        `(expected ${fake.caw}); run node install.mjs from its checkout\n`,
+    });
+  });
+});
+
+describe('forwarding hook of the old skill folder', () => {
+  const PAYLOAD = '{"hook_event_name":"Stop"}';
+
+  /** A hook environment with its own per-user folder; the switch of `cleanEnv` is off so that the handler is reached. */
+  function hookEnv(root: string, extra: Record<string, string> = {}): Record<string, string> {
+    const home = join(root, 'state');
+    return cleanEnv({
+      CAW_HOME: home,
+      MCS_HOME: home,
+      MCS_HOOK_DISABLE: '0',
+      FAKE_RECORD: join(root, 'record.json'),
+      ...extra,
+    });
+  }
+
+  it('exits 0 without output and reaches the handler of the new folder', async () => {
+    const root = tempRoot('shim-hook');
+    const fake = forwarding(root);
+    const run = await runWithInput([fake.hook, '--mcs-hook', 'Stop'], hookEnv(root), root, PAYLOAD);
+    expect(run).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(JSON.parse(readFileSync(join(root, 'record.json'), 'utf8'))).toEqual({ argv: ['--mcs-hook', 'Stop'] });
+    expect(await runWithInput([fake.hook, '--version'], hookEnv(root), root, '')).toEqual({
+      code: 0,
+      stdout: '8.8.8\n',
+      stderr: '',
+    });
+  });
+
+  it.each(['CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE'])('does nothing with %s=1', async (name) => {
+    const root = tempRoot('shim-hook-off');
+    const fake = forwarding(root);
+    const run = await runWithInput([fake.hook, '--mcs-hook', 'Stop'], hookEnv(root, { [name]: '1' }), root, PAYLOAD);
+    expect(run).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(existsSync(join(root, 'record.json'))).toBe(false);
+  });
+
+  it('stays silent and exits 0 when the new skill folder is not there', async () => {
+    const root = tempRoot('shim-hook-alone');
+    const fake = forwarding(root, { target: false });
+    for (const args of [['--mcs-hook', 'Stop'], ['--version'], []]) {
+      const run = await runWithInput([fake.hook, ...args], hookEnv(root), root, PAYLOAD);
+      expect(run, args.join(' ')).toEqual({ code: 0, stdout: '', stderr: '' });
+    }
+    expect(readFileSync(join(root, 'state', 'logs', 'hook-handler.jsonl'), 'utf8')).toContain('HANDLER_UNAVAILABLE');
+  });
+});
+
+describe('forwarding scripts: static rules', () => {
+  const sources = { launcher: readFileSync(SHIM_LAUNCHER, 'utf8'), hook: readFileSync(SHIM_HOOK, 'utf8') };
+
+  it.each(Object.entries(sources))('the %s uses no syntax newer than ES2020 and only node:* imports', (_name, text) => {
+    const messages = new Linter().verify(text, [{ languageOptions: { ecmaVersion: 2020, sourceType: 'module' } }]);
+    expect(messages.filter((m) => m.fatal)).toEqual([]);
+    const statics = [...text.matchAll(/^import\s[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+    expect(statics.length).toBeGreaterThan(0);
+    for (const name of statics) expect(name, name).toMatch(/^node:/);
+    expect(text).not.toContain('child_process');
+  });
+
+  // The hook is a copy of the stub (it cannot import it: the old folder holds nothing else). Only the handler it looks for
+  // and the last statement differ: the stub ends in a top-level await, which an old Node cannot parse.
+  it('the forwarding hook is the hook stub but for its handler candidate and its last statement', () => {
+    const code = (text: string): string[] =>
+      text
+        .replace(/\/\*\*[\s\S]*?\*\//g, '')
+        .split('\n')
+        .filter((line) => line.trim() !== '' && !line.trim().startsWith('//'));
+    const parts = (text: string) => {
+      const lines = code(text);
+      const end = lines.findIndex((line) => line.startsWith('try {') || line.startsWith('main()'));
+      expect(end).toBeGreaterThan(0);
+      return {
+        candidates: lines.filter((line) => line.startsWith('const HANDLER_CANDIDATES')),
+        body: lines.slice(0, end).filter((line) => !line.startsWith('const HANDLER_CANDIDATES')),
+        tail: lines.slice(end),
+      };
+    };
+    const stub = parts(readFileSync(HOOK_STUB, 'utf8'));
+    const shim = parts(sources.hook);
+    expect(shim.body).toEqual(stub.body);
+    expect(shim.candidates).toEqual([
+      "const HANDLER_CANDIDATES = ['../../claude-agent-workspace/bundle/mcs-hook.mjs'];",
+    ]);
+    expect(stub.tail.join(' ')).toBe('try {   await main(); } catch { } process.exit(0);');
+    expect(shim.tail.join(' ')).toContain('main()');
+    expect(shim.tail.join(' ')).toContain('process.exit(0)');
   });
 });
