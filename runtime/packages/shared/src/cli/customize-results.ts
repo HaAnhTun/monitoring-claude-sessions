@@ -205,7 +205,7 @@ export const LayoutStatusDataSchema = z.strictObject({
     /** Who applied it: `ui`, `disk`, `system` or `builtin` when nothing was applied yet. */
     by: z.string(),
   }),
-  /** The switch of `settings.json`. */
+  /** The switch that turns layout customization on. */
   enabled: z.boolean(),
   lastLoad: z.strictObject({ ok: z.boolean(), code: z.string().nullable() }),
   /** An earlier revision or the built-in is served because the files could not be used. */

@@ -31,7 +31,7 @@ export interface LayoutState {
   readonly home: string;
   readonly applied: AppliedLayout;
   readonly load: { readonly ok: boolean; readonly code: string | null };
-  /** The switch of `settings.json`. */
+  /** The switch that turns layout customization on. */
   readonly enabled: boolean;
   /** The built-ins and the layout files. */
   readonly layouts: readonly LayoutListEntry[];
