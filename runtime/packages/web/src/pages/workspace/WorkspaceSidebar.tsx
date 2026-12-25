@@ -75,6 +75,8 @@ export interface WorkspaceSidebarProps {
   eventsOpen?: boolean;
   /** Below 1024 px: the overlay is shown. Ignored from 1024 px, where the list is a column. */
   open?: boolean;
+  /** Under a layout host, which decides the narrow behaviour itself: the list is always a column, never an overlay. */
+  layoutOwnsNarrow?: boolean;
   /** The overlay asks to be closed (Escape, a click outside, a selection). */
   onClose?: () => void;
   /** The button that opened the overlay: Escape gives the focus back to it, and a click on it is not a click outside. */
@@ -88,6 +90,7 @@ export function WorkspaceSidebar({
   selected,
   eventsOpen = false,
   open = false,
+  layoutOwnsNarrow = false,
   onClose,
   returnFocusRef,
   onNewSession,
@@ -100,7 +103,8 @@ export function WorkspaceSidebar({
   const terminal = useTerminalState({ eventsOpen });
   const folders = useFolders();
   const { prefs, setPref } = usePrefs();
-  const overlay = useMediaQuery(MQ_LIST_OVERLAY);
+  const narrow = useMediaQuery(MQ_LIST_OVERLAY);
+  const overlay = narrow && !layoutOwnsNarrow;
   // No column at all without the session, and where terminals cannot run: the pane takes the whole width and says why.
   const present = auth.data?.authenticated !== false && terminal.data?.capabilities.available !== false;
   const shown = !overlay || open;

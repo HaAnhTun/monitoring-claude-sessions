@@ -478,6 +478,23 @@ describe('the end of a session (TC-UI-06)', () => {
   });
 });
 
+describe('the id of the root (LH-11, ADR 0124)', () => {
+  it('is terminal when left out, and domId when a host gives one', () => {
+    expect(renderView().root.id).toBe('terminal');
+    const other = renderWithIntl(
+      viewOf({ session: SESSION, gone: false, focusOnLive: false, onEnded: () => undefined, domId: 'lhost-two' }),
+      {
+        wrap: (children) => (
+          <TerminalSeamsContext value={fakeSeams().seams}>
+            <AnnouncerProvider>{children}</AnnouncerProvider>
+          </TerminalSeamsContext>
+        ),
+      },
+    );
+    expect(other.container.querySelector('.terminal-view')).toHaveAttribute('id', 'lhost-two');
+  });
+});
+
 describe('what is announced (design 04 7.7)', () => {
   it('announces the end of the session by name', async () => {
     const rig = await renderLive();

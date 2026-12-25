@@ -20,6 +20,8 @@ export type NoticeState = Extract<
 export interface TerminalNoticeProps {
   state: NoticeState;
   headingRef: Ref<HTMLHeadingElement>;
+  /** 1 (the default) only for the pane that owns the heading of the page. */
+  headingLevel?: 1 | 2 | undefined;
   /** Retry after a failed first load. */
   onRetry: () => void;
   /** Only where the project column is hidden: the one primary button of "nothing selected". */
@@ -37,17 +39,27 @@ const UNAVAILABLE = {
   claude_not_found: { title: 'terminal.unavailable.claude.title', body: 'terminal.unavailable.claude.body' },
 } as const satisfies Readonly<Record<PaneUnavailableReason, { title: MessageKey; body: MessageKey }>>;
 
-export function TerminalNotice({ state, headingRef, onRetry, onOtherFolder, onOpenList }: TerminalNoticeProps) {
+export function TerminalNotice({
+  state,
+  headingRef,
+  headingLevel = 1,
+  onRetry,
+  onOtherFolder,
+  onOpenList,
+}: TerminalNoticeProps) {
   const t = useT();
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
   switch (state.kind) {
     case 'loading':
-      return <EmptyState icon="terminal" title={t('workspace.loading')} headingLevel={1} titleRef={headingRef} />;
+      return (
+        <EmptyState icon="terminal" title={t('workspace.loading')} headingLevel={headingLevel} titleRef={headingRef} />
+      );
     case 'error':
       return (
         <>
-          <h1 ref={headingRef} tabIndex={-1} className="sr-only">
+          <Heading ref={headingRef} tabIndex={-1} className="sr-only">
             {t('route.workspace.title')}
-          </h1>
+          </Heading>
           <ErrorState
             kind="load"
             size="page"
@@ -60,7 +72,7 @@ export function TerminalNotice({ state, headingRef, onRetry, onOtherFolder, onOp
     case 'unavailable': {
       const words = UNAVAILABLE[state.reason];
       return (
-        <EmptyState icon="terminal" title={t(words.title)} headingLevel={1} titleRef={headingRef}>
+        <EmptyState icon="terminal" title={t(words.title)} headingLevel={headingLevel} titleRef={headingRef}>
           <p>{t(words.body)}</p>
         </EmptyState>
       );
@@ -70,7 +82,7 @@ export function TerminalNotice({ state, headingRef, onRetry, onOtherFolder, onOp
         <EmptyState
           icon="terminal"
           title={t('workspace.pane.none.title')}
-          headingLevel={1}
+          headingLevel={headingLevel}
           titleRef={headingRef}
           primary={
             onOtherFolder === undefined ? undefined : { label: t('workspace.otherFolder'), onClick: onOtherFolder }
@@ -92,7 +104,7 @@ export function TerminalNotice({ state, headingRef, onRetry, onOtherFolder, onOp
         <EmptyState
           icon="search"
           title={t('workspace.pane.notFound.title')}
-          headingLevel={1}
+          headingLevel={headingLevel}
           titleRef={headingRef}
           secondary={<Link to="/">{t('route.workspace.title')}</Link>}
         >

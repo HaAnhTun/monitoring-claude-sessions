@@ -862,3 +862,16 @@ describe('WorkspaceSidebar: the restore list', () => {
     expect(document.body).toHaveFocus();
   });
 });
+
+describe('WorkspaceSidebar under a layout host (LH-11, ADR 0124)', () => {
+  it('leaves the narrow behaviour to the host: a column below 1024 px too, never an overlay', async () => {
+    stubOverlay(true);
+    const { onClose } = renderSidebar({}, { layoutOwnsNarrow: true, open: true });
+    await loaded();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(nav().parentElement).not.toHaveAttribute('hidden');
+    expect(nav().parentElement).toHaveAttribute('data-overlay', 'false');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'outside' }));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

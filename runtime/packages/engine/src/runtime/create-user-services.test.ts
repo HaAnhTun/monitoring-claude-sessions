@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { RUNTIME_VERSION } from '@mcs/shared';
+import { BUILTIN_PANELS, panelTypeId } from '@mcs/shared/layout';
 import { ACCESS_CODE_RE } from '@mcs/shared/protocol';
 import { FakeClock, useTempDirs } from '@mcs/testkit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -591,7 +592,31 @@ describe('LAY-L2e the customization store in the user services', () => {
     return store;
   }
 
-  it('serves the built-in default over the panel types of the two panels, switched off', async () => {
+  it('knows every panel type of the generated catalogue, and no other', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    await startAll(services);
+    const store = storeOf(services);
+    // the default layout holds two of the types; every other one is added as a tab beside the terminal
+    const others = BUILTIN_PANELS.map(panelTypeId).filter((use) => !['caw.projects', 'caw.terminal'].includes(use));
+    for (const [index, use] of others.entries()) {
+      await store.applyOps({
+        baseHash: store.snapshot().hash,
+        ops: [{ op: 'add', use, id: `panel-${String(index)}`, into: 'terminal' }],
+      });
+    }
+    const panels = Object.values(store.response().body.document.panels).map((panel) => panel.use);
+    expect(panels.sort()).toEqual(BUILTIN_PANELS.map(panelTypeId).sort());
+    expect(Object.values(store.response().body.panels).every((panel) => panel.available)).toBe(true);
+    await expect(
+      store.applyOps({
+        baseHash: store.snapshot().hash,
+        ops: [{ op: 'add', use: 'caw.nothing', id: 'nothing', into: 'terminal' }],
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('serves the built-in default over the panel types of the catalogue, switched off', async () => {
     const env = await makeEnv();
     const services = build(env);
     await startAll(services);

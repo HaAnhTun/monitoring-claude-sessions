@@ -16,9 +16,9 @@
 //   - the plane of agent control (ADR 0116), where a terminal can run: over the host (a session it starts is linked), the linker,
 //     the query layer, the folder list and a read of the registry of its own. It is off at the start; a drain of the census drains
 //     it too, and every access code that is made is a line of its audit, also while it is off;
-//   - the store of the layout (ADR 0121, `<instanceDir>/customize/`), over the panel types of `BOOTSTRAP_PANEL_FACTS`. It is
-//     given nothing of the terminals: a layout never touches a process. A store that cannot read its folder serves the built-in
-//     layout, and its start never fails the start of the app.
+//   - the store of the layout (ADR 0121, `<instanceDir>/customize/`), over the panel types of the generated catalogue
+//     `BUILTIN_PANELS` (ADR 0124). It is given nothing of the terminals: a layout never touches a process. A store that
+//     cannot read its folder serves the built-in layout, and its start never fails the start of the app.
 // The components start in this order and stop in the reverse order: `folders`, `terminal-link`, `customize`, `terminal`, and
 // `control` where there is a plane. The terminal one
 // sweeps the registry of a dead run first (at most 10 s; a failing or slow sweep never keeps the app down), registers the
@@ -29,7 +29,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { BOOTSTRAP_PANEL_FACTS, createStaticCatalogue } from '@mcs/shared/layout';
+import { BUILTIN_PANELS, catalogueFromDefinitions } from '@mcs/shared/layout';
 
 import type { CustomizeFs } from '../customize/fs.ts';
 import { openCustomizeStore } from '../customize/store.ts';
@@ -269,7 +269,7 @@ export function createUserServices(
   }
   const control = controlPlane();
 
-  const panelTypes = createStaticCatalogue(BOOTSTRAP_PANEL_FACTS);
+  const panelTypes = catalogueFromDefinitions(BUILTIN_PANELS);
   const customize = openCustomizeStore({
     ws: resolveWorkspace(path.dirname(ctx.instanceDir), path.basename(ctx.instanceDir)),
     clock: ctx.clock,
