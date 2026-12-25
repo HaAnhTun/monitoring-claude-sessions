@@ -3,7 +3,7 @@ import { makeFinding } from '@mcs/shared/layout';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { PanelViewStatus } from '../lib/panel-status.ts';
 import { msg } from '../test/msg.ts';
@@ -81,6 +81,29 @@ describe('LH-09 InstanceFrame', () => {
     expect(statusLine(container)).toBeEmptyDOMElement();
     expect(container.querySelector('time')).toBeNull();
   });
+
+  it.each(['frame', 'bare'] as const)(
+    'AUD-65 a body that holds more than it shows is a named stop of Tab, one that fits is none (%s)',
+    (chrome) => {
+      const fits = renderWithIntl(
+        <InstanceFrame chrome={chrome} title="Mine" headingLevel={2} status={null}>
+          <p>body</p>
+        </InstanceFrame>,
+      );
+      expect(fits.container.querySelector('[tabindex="0"]')).toBeNull();
+      expect(screen.queryByRole('group')).not.toBeInTheDocument();
+      fits.unmount();
+
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(500);
+      renderWithIntl(
+        <InstanceFrame chrome={chrome} title="Mine" headingLevel={2} status={null}>
+          <p>body</p>
+        </InstanceFrame>,
+      );
+      expect(screen.getByRole('group', { name: 'Mine' })).toHaveAttribute('tabindex', '0');
+      vi.restoreAllMocks();
+    },
+  );
 
   it('gives the owner of the page a focusable h1', () => {
     renderWithIntl(

@@ -23,6 +23,15 @@ import {
   type TerminalSessionInfo,
   type TerminalState,
 } from '@mcs/shared';
+import {
+  applyOps,
+  BUILTIN_PANELS,
+  catalogueFromDefinitions,
+  DEFAULT_LAYOUT,
+  diffLayouts,
+  type LayoutDocument,
+  type LayoutOp,
+} from '@mcs/shared/layout';
 
 import { createFakeApi, errorResponse, type FakeApi, type FakeHandlers } from '../../src/test/fake-api.ts';
 import {
@@ -63,7 +72,13 @@ import {
   makeWorkItem,
   makeWorkItemBoard,
 } from '../../src/test/fixtures/index.ts';
-import { makeLayoutSnapshot } from '../../src/test/fixtures/layout.ts';
+import {
+  layoutHash,
+  makeLayoutList,
+  makeLayoutSnapshot,
+  makePendingSummary,
+  makeProposal,
+} from '../../src/test/fixtures/layout.ts';
 import { routeTerminalSocket, type TerminalFixture } from './terminal-fixture.ts';
 import type { SampleName } from './terminal-sample.ts';
 
@@ -902,6 +917,57 @@ export async function fixtureApi(
   };
   await page.route('**/api/v3/**', answer);
   return api;
+}
+
+// ---- layouts of the Workspace (CAW-132) --------------------------------------------------------------------------------------------
+
+/** A change that waits for the person: what it was asked with and what it changes. */
+export interface LayoutProposalScene {
+  readonly id: string;
+  readonly request: string;
+  readonly ops: readonly LayoutOp[];
+}
+
+/** `ops` applied to the built-in layout; an error when they are refused, so that a view never draws something else. */
+function changedDefault(ops: readonly LayoutOp[]): LayoutDocument {
+  const result = applyOps(DEFAULT_LAYOUT, ops, catalogueFromDefinitions(BUILTIN_PANELS));
+  if (!result.ok) throw new Error(`the layout of the view was refused: ${result.findings.map((f) => f.code).join()}`);
+  return result.doc;
+}
+
+/**
+ * Turns customization on for the page: it draws the built-in layout changed by `ops`, with `proposal` waiting in its bar. A
+ * view reloads the page after it, because the page asks again for a layout that was off only after a minute.
+ */
+export function arrangeLayout(api: FixtureApi, ops: readonly LayoutOp[], proposal?: LayoutProposalScene): void {
+  const document = changedDefault(ops);
+  const candidate = proposal === undefined ? undefined : changedDefault([...ops, ...proposal.ops]);
+  const changes = candidate === undefined ? [] : diffLayouts(document, candidate);
+  const snapshot = makeLayoutSnapshot({
+    document,
+    canUndo: true,
+    pendingCount: proposal === undefined ? 0 : 1,
+    pending:
+      proposal === undefined
+        ? null
+        : makePendingSummary({ id: proposal.id, request: proposal.request, changes: [...changes] }),
+  });
+  api.fake.handlers.layoutGet = () => snapshot;
+  api.fake.handlers.layoutList = () => makeLayoutList();
+  api.fake.handlers.layoutSlots = () => ({ slots: {} });
+  api.fake.handlers.layoutReportPost = () => ({ accepted: true, rolledBack: false });
+  if (proposal !== undefined && candidate !== undefined) {
+    api.fake.handlers.layoutProposalGet = () => ({
+      proposal: makeProposal({
+        id: proposal.id,
+        request: proposal.request,
+        base: { id: document.id, hash: layoutHash(1) },
+        ops: [...proposal.ops],
+        doc: candidate,
+        changes: [...changes],
+      }),
+    });
+  }
 }
 
 // ---- the attention surfaces (ADR 0107; the UX audit, CAW-89) ------------------------------------------------------------------------

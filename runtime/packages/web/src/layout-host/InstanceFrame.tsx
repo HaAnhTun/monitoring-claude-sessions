@@ -1,7 +1,8 @@
 // The frame of one instance. `frame`: a card named by its heading, with the age of the data and the status line. `bare`: the
 // panel draws its own card and heading, and the host adds only the status line. The line is always there (empty while all is
-// well), so a report is announced and never remounts the body.
-import { useId, type ReactNode } from 'react';
+// well), so a report is announced and never remounts the body. A body that holds more than it shows scrolls, and is then a
+// named stop of Tab, so the keyboard can scroll it (WCAG 2.1.1).
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { RelativeTime, useNow } from '../components/RelativeTime.tsx';
 import type { PanelViewStatus } from '../lib/panel-status.ts';
@@ -43,11 +44,48 @@ function Status({ status }: { status: PanelViewStatus | null }) {
   );
 }
 
+/**
+ * Whether the box holds more than it shows. It is measured when its size or that of a child of it changes, and when a child
+ * comes or goes; what changes inside a child is not watched, which a terminal does with every line.
+ */
+function useScrolls(box: RefObject<HTMLDivElement | null>): boolean {
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element === null) return undefined;
+    const measure = (): void => {
+      setScrolls(element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1);
+    };
+    const sizes = new ResizeObserver(measure);
+    const watch = (): void => {
+      sizes.disconnect();
+      sizes.observe(element);
+      for (const child of element.children) sizes.observe(child);
+      measure();
+    };
+    watch();
+    const children = new MutationObserver(watch);
+    children.observe(element, { childList: true });
+    return () => {
+      sizes.disconnect();
+      children.disconnect();
+    };
+  }, [box]);
+  return scrolls;
+}
+
 export function InstanceFrame({ chrome, title, headingLevel, status, children }: InstanceFrameProps) {
   const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const scrolls = useScrolls(box);
   if (chrome === 'bare') {
     return (
-      <div className="lhost-bare" data-status={status?.kind}>
+      <div
+        ref={box}
+        className="lhost-bare"
+        data-status={status?.kind}
+        {...(scrolls ? { role: 'group', 'aria-label': title, tabIndex: 0 } : {})}
+      >
         <Status status={status} />
         {children}
       </div>
@@ -67,7 +105,11 @@ export function InstanceFrame({ chrome, title, headingLevel, status, children }:
           </span>
         )}
       </header>
-      <div className="lhost-frame__body">
+      <div
+        ref={box}
+        className="lhost-frame__body"
+        {...(scrolls ? { role: 'group', 'aria-labelledby': titleId, tabIndex: 0 } : {})}
+      >
         <Status status={status} />
         {children}
       </div>

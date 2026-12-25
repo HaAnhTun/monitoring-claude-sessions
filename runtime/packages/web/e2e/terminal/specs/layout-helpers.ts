@@ -1,7 +1,7 @@
-// Helpers of the layout scenarios (`layout-host.spec.ts`, ADR 0126, `layout-pipeline.spec.ts` and `layout-resize-slots.spec.ts`,
-// ADR 0127): the layout routes as a signed-in browser calls them, the terminal sockets, resize frames and render reports a page
-// sends, the wait for a layout to be drawn, and the files of the store as another program would write them. Nothing here reads
-// the screen.
+// Helpers of the layout scenarios (`layout-host.spec.ts`, ADR 0126, `layout-pipeline.spec.ts`, `layout-resize-slots.spec.ts`,
+// ADR 0127, `layout-lifecycle.spec.ts` and `layout-a11y.spec.ts`): the layout routes as a signed-in browser calls them, the
+// terminal sockets, resize frames and render reports a page sends, the wait for a layout to be drawn, a panel made to crash,
+// and the files of the store as another program would write them. Nothing here reads the screen.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,11 +13,16 @@ import {
   BUILTIN_PANELS,
   catalogueFromDefinitions,
   diffLayouts,
+  evaluateReport,
+  formatLayout,
   layoutHashInput,
+  tabGroupsOf,
   type LayoutDocument,
   type LayoutGetResponse,
   type LayoutOp,
   type RenderReport,
+  type ReportSummary,
+  type ReportVerdict,
 } from '@mcs/shared/layout';
 
 import type { TerminalApp } from '../fixture.ts';
@@ -124,15 +129,56 @@ export async function drawnPanels(page: Page): Promise<string[]> {
   return Promise.all(boxes.map(async (box) => (await box.getAttribute('data-instance')) ?? ''));
 }
 
+function webManifest(): Record<string, { file: string; isDynamicEntry?: boolean }> {
+  const file = path.join(import.meta.dirname, '..', '..', '..', 'dist', '.vite', 'manifest.json');
+  return JSON.parse(readFileSync(file, 'utf8')) as Record<string, { file: string; isDynamicEntry?: boolean }>;
+}
+
 /** The dynamic entries of the built web app for the panel folders, as the manifest of the build lists them. */
 export function panelChunks(): string[] {
-  const manifest = JSON.parse(
-    readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'dist', '.vite', 'manifest.json'), 'utf8'),
-  ) as Record<string, { isDynamicEntry?: boolean }>;
-  return Object.entries(manifest)
+  return Object.entries(webManifest())
     .filter(([key, chunk]) => chunk.isDynamicEntry === true && /^src\/panels-registry\/[^/]+\/Panel\.tsx$/.test(key))
     .map(([key]) => key.split('/')[2] ?? '')
     .sort();
+}
+
+/**
+ * The chunk of the panel folder `folder` is answered with a module whose component throws while it renders: the way to a panel
+ * crash in the built app, which has no switch for one. Call it before the page draws that panel.
+ */
+export async function breakPanel(page: Page, folder: string, message: string): Promise<void> {
+  const entry = webManifest()[`src/panels-registry/${folder}/Panel.tsx`];
+  if (entry === undefined) throw new Error(`the build has no chunk of the panel ${folder}`);
+  await page.route(
+    (url) => url.pathname === `/${entry.file}`,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/javascript',
+        body: `export default function Broken() { throw new Error(${JSON.stringify(message)}); }`,
+      }),
+  );
+}
+
+/**
+ * What `layout verify` would say about the newest report of the client `clientId` alone (ADR 0122): a page that was closed or
+ * reloaded leaves a report for two minutes, which says nothing about this one. `no_report` while the server has none.
+ */
+export async function reportVerdict(app: TerminalApp, clientId: string): Promise<ReportVerdict | 'no_report'> {
+  const reply = await (await api(app)).get('/api/v3/layout/report');
+  expect(reply.status, 'reading the render reports').toBe(200);
+  const { hash, clients } = reply.json as ReportSummary & { hash: string };
+  const own = clients.filter((client) => client.clientId === clientId);
+  if (own.length === 0) return 'no_report';
+  const { document } = await served(app);
+  return evaluateReport(
+    { clients: own },
+    {
+      activeHash: hash,
+      catalogue: catalogueFromDefinitions(BUILTIN_PANELS),
+      tabGroups: tabGroupsOf(document.root),
+    },
+  );
 }
 
 // ---- the files of the store, as another program of the person would write them -------------------------------------------
@@ -215,6 +261,21 @@ export async function editActivePointer(app: TerminalApp, ops: readonly LayoutOp
     appliedAt: at,
     by: 'ui',
   });
+}
+
+/** Stores `doc` as a layout of the store and switches to it, as the layout menu does; answers the revision to draw. */
+export async function switchToDocument(app: TerminalApp, doc: LayoutDocument): Promise<number> {
+  const file = path.join(storeOf(app), 'layouts', `${doc.id}.json`);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, formatLayout(doc));
+  return switchTo(app, doc.id);
+}
+
+/** Switches to a layout that the store holds or that is built in; answers the revision to draw. */
+export async function switchTo(app: TerminalApp, id: string): Promise<number> {
+  const reply = await (await api(app)).post('/api/v3/layout/switch', { id });
+  expect(reply.status, `switching to the layout ${id}`).toBe(200);
+  return (await appliedLayout(app)).revision;
 }
 
 /** The bytes of the working copy of a layout. */

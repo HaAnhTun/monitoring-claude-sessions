@@ -415,6 +415,40 @@ describe('5 fit: 100 ms debounce, dedupe and clamp (TC-UI-06)', () => {
     expect(resizeFrames(rig.socket)).toEqual([encodeResize(100, 30), encodeResize(90, 25)]);
   });
 
+  it('AUD-56 fits until the size holds and sends only that size: the cells are rounded from the columns of the moment', async () => {
+    const rig = await mountLive();
+    const fit = rig.fake.engine.last().fit;
+    const terminal = terminalOf(rig);
+    // as the DOM renderer does: at 100 columns the host takes 135, and at 135 columns, with the new cell size, 136
+    fit.proposeDimensions = () => ({ cols: terminal.cols === 100 ? 135 : 136, rows: 40 });
+    fit.fit = () => {
+      fit.fitCalls += 1;
+      const next = fit.proposeDimensions();
+      if (next !== undefined) terminal.resize(next.cols, next.rows);
+    };
+    rig.ro.trigger();
+    await settle(100);
+    expect(resizeFrames(rig.socket)).toEqual([encodeResize(100, 30), encodeResize(136, 40)]);
+    expect(rig.result.current.size).toEqual({ cols: 136, rows: 40 });
+  });
+
+  it('AUD-56 gives up after a few passes when the proposal never holds, and sends one size', async () => {
+    const rig = await mountLive();
+    const fit = rig.fake.engine.last().fit;
+    const terminal = terminalOf(rig);
+    fit.proposeDimensions = () => ({ cols: terminal.cols === 135 ? 136 : 135, rows: 40 });
+    fit.fit = () => {
+      fit.fitCalls += 1;
+      const next = fit.proposeDimensions();
+      if (next !== undefined) terminal.resize(next.cols, next.rows);
+    };
+    rig.ro.trigger();
+    await settle(100);
+    expect(resizeFrames(rig.socket)).toHaveLength(2);
+    expect(resizeFrames(rig.socket).at(-1)).toBe(encodeResize(terminal.cols, terminal.rows));
+    expect(fit.fitCalls).toBeLessThanOrEqual(4);
+  });
+
   it('sends a size again only when it changed', async () => {
     const rig = await mountLive();
     const fit = rig.fake.engine.last().fit;
@@ -525,6 +559,23 @@ describe('7 size owner: mirror and take back (TC-UI-06, risk R4)', () => {
     expect(rig.socket.sent.slice(before).map((frame) => frame.kind)).toEqual(['text', 'binary']);
     expect(resizeFrames(rig.socket).at(-1)).toBe(encodeResize(100, 30));
     expect(sentTextOf(rig.socket)).toEqual(['x']);
+  });
+
+  // a layout change takes a focused view out of the page: the program asked for focus reports (ConPTY always does), so xterm
+  // reports the blur, and that report is no keystroke of the person
+  it('AUD-57 sends a focus report to the program without taking the size back', async () => {
+    const rig = await mountLive();
+    act(() => {
+      rig.socket.message({ type: 'size', cols: 80, rows: 40 });
+    });
+    const resizes = resizeFrames(rig.socket).length;
+    act(() => {
+      terminalOf(rig).emitData('\u001B[O');
+      terminalOf(rig).emitData('\u001B[I');
+    });
+    expect(rig.result.current.sizeOwner).toEqual({ cols: 80, rows: 40 });
+    expect(resizeFrames(rig.socket)).toHaveLength(resizes);
+    expect(sentTextOf(rig.socket)).toEqual(['\u001B[O', '\u001B[I']);
   });
 
   it('does not take the size of its own resize for another window (the server echoes it to every viewer)', async () => {

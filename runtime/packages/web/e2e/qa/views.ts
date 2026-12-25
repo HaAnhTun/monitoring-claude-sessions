@@ -12,6 +12,7 @@ import type {
   SessionSummary,
   ToolCallItem,
 } from '@mcs/shared';
+import type { LayoutOp } from '@mcs/shared/layout';
 
 import {
   agentId,
@@ -34,10 +35,12 @@ import {
   FIXTURE_TERMINALS,
   arrangeAttention,
   arrangeAttentionWords,
+  arrangeLayout,
   finishAttention,
   fixtureId,
   type FixtureApi,
   type FixtureState,
+  type LayoutProposalScene,
   type TerminalFixtureState,
 } from './fixture-api.ts';
 import type { QaInstance } from './qa-instance.ts';
@@ -487,6 +490,59 @@ function terminalView(id: string, name: string, more: Partial<ViewSpec> = {}): V
 /** A state of the terminal side in which the pane shows a notice instead of a terminal. */
 function noticeView(id: string, terminal: TerminalFixtureState, pane: string, what = 'h1'): ViewSpec {
   return { id, path: '/', mode: 'fixture', terminal, wait: `.workspace-pane[data-pane="${pane}"] ${what}` };
+}
+
+// ---- layouts of the Workspace (CAW-132) ------------------------------------------------------------------------------------------
+
+/** Two tabs under the terminal: a tab list, and a separator of each direction. */
+const TABS_UNDER_TERMINAL: readonly LayoutOp[] = [
+  { op: 'add', use: 'caw.health', id: 'health', beside: 'terminal', side: 'bottom' },
+  { op: 'add', use: 'caw.errors', id: 'errors', into: 'health' },
+];
+
+/** A second terminal under the first, on a slot that has no session yet. */
+const TWO_TERMINALS: readonly LayoutOp[] = [
+  {
+    op: 'add',
+    use: 'caw.terminal',
+    id: 'second',
+    config: { bind: 'slot', slot: 'a' },
+    beside: 'terminal',
+    side: 'bottom',
+  },
+];
+
+const PROPOSAL: LayoutProposalScene = {
+  id: 'p-0000c132',
+  request: 'FIXTURE hide the errors panel',
+  ops: [{ op: 'hide', panel: 'errors' }],
+};
+
+/** Customization on with `ops`: the page is loaded again and waits for `drawn`, then for the screen of its terminal. */
+function layoutView(
+  id: string,
+  ops: readonly LayoutOp[],
+  drawn: string,
+  { proposal, preview = false }: { proposal?: LayoutProposalScene; preview?: boolean } = {},
+): ViewSpec {
+  const name = FIXTURE_TERMINALS.session;
+  return {
+    id,
+    path: '/',
+    mode: 'fixture',
+    terminal: 'ok',
+    query: preview && proposal !== undefined ? `${sessionQuery(name)}&preview=${proposal.id}` : sessionQuery(name),
+    // a preview draws a frame for the terminal, so nothing waits for one
+    wait: preview ? '.workspace-pane' : TERMINAL_HOST,
+    setup: async (context) => {
+      const { page, fixture } = context;
+      if (fixture === null) return;
+      arrangeLayout(fixture, ops, proposal);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator(drawn).first().waitFor({ state: 'visible', timeout: 20_000 });
+      if (!preview) await terminalDrawn(context, name);
+    },
+  };
 }
 
 export const VIEWS: readonly ViewSpec[] = [
@@ -2002,6 +2058,16 @@ export const VIEWS: readonly ViewSpec[] = [
         .waitFor({ state: 'visible', timeout: 20_000 });
     },
   },
+  // @wp-begin CAW-132
+  // Layouts of the Workspace (customization on); below 900 px each is one tab group. Measured as every other terminal view.
+  layoutView('layout-tabs', TABS_UNDER_TERMINAL, '.lhost-tabs'),
+  layoutView('layout-two-terminals', TWO_TERMINALS, '[data-instance="second"] [data-pane="unbound"], .lhost-tabs'),
+  layoutView('layout-proposal', TABS_UNDER_TERMINAL, '.lhost-proposal .btn-primary:enabled', { proposal: PROPOSAL }),
+  layoutView('layout-preview', TABS_UNDER_TERMINAL, '.lhost-proposal .btn-primary:enabled', {
+    proposal: PROPOSAL,
+    preview: true,
+  }),
+  // @wp-end CAW-132
 ];
 
 /** `/sessions/:sessionId` and `{ sessionId }` give `/sessions/<id>`; the id is encoded; a missing value is an error. */

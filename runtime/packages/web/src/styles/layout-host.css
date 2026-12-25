@@ -158,6 +158,24 @@
   padding: var(--sp-3) var(--sp-5) var(--sp-4);
 }
 
+/* A card hides what overflows it, so in a column that is too short it would shrink and cut its rows: it keeps its height
+   and the body of the panel scrolls. */
+.lhost-bare > .card,
+.lhost-frame__body > .card {
+  flex-shrink: 0;
+}
+.lhost-frame__body:focus-visible,
+.lhost-bare:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+/* A bare <code> would take the user agent's monospace family: the error of a crash card and the codes of a refused proposal
+   are in the page font. */
+.lhost-host code,
+.lhost-bar code {
+  font-family: var(--mono);
+}
+
 .lhost-frame[data-status='error'] .panel-status,
 .lhost-bare[data-status='error'] > .panel-status {
   color: var(--failed-fg);

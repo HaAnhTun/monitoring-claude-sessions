@@ -49,6 +49,10 @@ export const MQ_TERMINAL_NARROW = `(max-width: ${String(TERMINAL_FONT.narrowBelo
 
 /** Redraw: the size one row smaller, then the real size this long after, so a TUI repaints (design 04 7.3). */
 const REDRAW_GAP_MS = 60;
+/** Fits of one `fitNow` at most: a proposal that flips between two sizes ends at the last one. */
+const FIT_PASSES = 3;
+/** What xterm sends on focus and blur once the program asked for it (ConPTY always does): not something the person typed. */
+const FOCUS_REPORTS: ReadonlySet<string> = new Set(['\x1b[I', '\x1b[O']);
 /** How many sizes of our own wait for their echo; the server echoes every resize to every viewer, ours included. */
 const OWN_SIZE_MEMORY = 16;
 /** The second refused handshake of an outage is the moment to ask the session list again (design 04 8.2). */
@@ -213,6 +217,8 @@ function openSession(env: SessionEnv): Session {
   // fitting and sizes
   let fitSuspended = false;
   let applyingRemoteSize = false;
+  /** Set while `fitNow` looks for the size that holds: nothing is sent until it is found. */
+  let fitting = false;
   /** The `ready` of the current connection has arrived: before it the socket may be open, but the size of the process is unknown. */
   let readyReceived = false;
   let sizeOwner: SizeOwner = 'self';
@@ -241,7 +247,20 @@ function openSession(env: SessionEnv): Session {
     if (disposed || fitSuspended || sizeOwner !== 'self') return;
     if (document.visibilityState === 'hidden') return;
     if (host.clientWidth === 0 || host.clientHeight === 0) return;
-    fit.fit();
+    // the DOM renderer rounds the cell size from the columns of the moment, so one fit can leave a size that the next one
+    // changes: fit until the proposal holds, and only then tell the process, which gets one size
+    const before = { cols: terminal.cols, rows: terminal.rows };
+    fitting = true;
+    try {
+      for (let pass = 0; pass < FIT_PASSES; pass += 1) {
+        fit.fit();
+        const next = fit.proposeDimensions();
+        if (next === undefined || sameSize(next, terminal)) break;
+      }
+    } finally {
+      fitting = false;
+    }
+    if (!sameSize(before, terminal)) sendSize({ cols: terminal.cols, rows: terminal.rows });
   }
 
   function scheduleFit(): void {
@@ -424,8 +443,9 @@ function openSession(env: SessionEnv): Session {
 
   /** What the person typed, and the new line of Shift+Enter, go to the process; while the connection is down they are lost, not queued. */
   function typeInto(data: string): void {
-    // the process sees our size before the first key we type after another window took it
-    if (sizeOwner !== 'self') takeSize();
+    // the process sees our size before the first key we type after another window took it; a view that a layout change takes
+    // out of the page reports its blur here, and that must not give the process the size of a box that is leaving
+    if (sizeOwner !== 'self' && !FOCUS_REPORTS.has(data)) takeSize();
     if (socket.sendInput(data)) return;
     const status = socket.snapshot().status;
     // not open for an outage's sake (ended, locked and stopped are not "paused")
@@ -556,7 +576,7 @@ function openSession(env: SessionEnv): Session {
     }),
     terminal.onResize((size) => {
       ui.setSize(size);
-      if (!applyingRemoteSize) sendSize(size);
+      if (!fitting && !applyingRemoteSize) sendSize(size);
     }),
     terminal.onScroll(() => {
       const { viewportY, baseY } = terminal.buffer.active;
