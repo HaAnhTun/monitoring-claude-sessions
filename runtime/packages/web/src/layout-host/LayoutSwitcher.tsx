@@ -1,7 +1,7 @@
 // The layout menu (ADR 0127): switch to another layout, undo the last change, reset a built-in layout and turn customization on
 // or off. All of them are the person's own gestures in the browser; the command line has none. Switching or resetting never
 // starts, stops or writes to a terminal session.
-import { localize, type LayoutGetResponse } from '@mcs/shared/layout';
+import { isBuiltinLayoutId, localize, type LayoutGetResponse } from '@mcs/shared/layout';
 import { useState } from 'react';
 
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
@@ -28,7 +28,8 @@ export function LayoutSwitcher({ snapshot, onSwitch, onUndo, onReset, onEnabled 
   const layouts = (useLayoutList(enabled).data?.layouts ?? [])
     .filter((entry) => entry.state === 'ok')
     .sort((a, b) => Number(b.builtin) - Number(a.builtin));
-  const builtin = layouts.some((entry) => entry.id === document.id && entry.builtin);
+  // not from the list: a built-in whose file is broken is not in it, and reset is the way back from that
+  const builtin = isBuiltinLayoutId(document.id);
 
   return (
     <>

@@ -611,6 +611,35 @@ describe('the layout menu', () => {
     });
   });
 
+  // the file of the applied built-in was edited into something unusable: reset is the only way back in the browser
+  it.each(['invalid', 'newer'] as const)('offers the reset although the applied built-in is %s', async (broken) => {
+    const { rig } = renderPipeline({
+      handlers: (world) => ({
+        layoutList: () => ({
+          layouts: twoLayouts().layouts.map((entry) => (entry.builtin ? { ...entry, state: broken } : entry)),
+        }),
+        layoutReset: () => makeMutationResponse(world.snapshot),
+      }),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: say('switcher.menu') }));
+    // the list has answered; the unusable file is still not one to switch to
+    await screen.findByRole('menuitemradio', { name: 'FIXTURE focus' });
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('menuitem', { name: say('switcher.reset') }));
+    const dialog = screen.getByRole('dialog', { name: say('reset.title') });
+    await userEvent.click(within(dialog).getByRole('button', { name: say('reset.confirm') }));
+    await waitFor(() => {
+      expect(posts(rig).map((call) => [call.id, call.body])).toEqual([['layoutReset', { id: DEFAULT_LAYOUT.id }]]);
+    });
+  });
+
+  it('offers the reset of a built-in while the list of layouts has no answer', async () => {
+    renderPipeline({ handlers: () => ({ layoutList: () => new Promise<never>(() => undefined) }) });
+    await userEvent.click(await screen.findByRole('button', { name: say('switcher.menu') }));
+    expect(screen.getByRole('menuitem', { name: say('switcher.reset') })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio')).toBeNull();
+  });
+
   it('turns customization off', async () => {
     const { rig } = await open();
     await userEvent.click(screen.getByRole('menuitem', { name: say('switcher.disable') }));
