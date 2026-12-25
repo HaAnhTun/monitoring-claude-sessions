@@ -332,6 +332,16 @@ describe('style architecture (ADR 0071 decision 10)', () => {
     expect(EXPECTED_LAYER['layout-host.css']).toBe('pages');
   });
 
+  // the hover and focus rules of the separator outrank a plain media rule, and their accent turns into Canvas there
+  it('keeps a separator of the layout host visible in forced colours, also while hovered, dragged or focused', () => {
+    const forced = (selector: string): string | undefined =>
+      declarationsOf(sources['layout-host.css'] ?? '', selector, '@media (forced-colors: active)').get('background');
+    expect(forced('.lhost-separator')).toBe('CanvasText');
+    for (const state of ["[data-separator='hover']", "[data-separator='active']", ':focus-visible']) {
+      expect(forced(`.lhost-separator${state}`), state).toBe('Highlight');
+    }
+  });
+
   // the media rules of work.css follow the screen; a panel is as wide as its slot, whatever the screen
   it('lets the trend charts of a bare panel follow the width of the panel', () => {
     const grid = declarationsOf(sources['layout-host.css'] ?? '', '.lhost-bare .trend__grid');

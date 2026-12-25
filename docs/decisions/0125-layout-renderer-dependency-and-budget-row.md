@@ -27,7 +27,7 @@ on a budget with little room, and a library that fails later must be replaceable
    when the group is resized, a child is named by its anchor (`s.<first panel>` for a split), a minimum comes from the document or else from the type, and a group is keyed by the
    document hash and the path of its split.
 4. **A fixed child beside weights.** `320px` beside percentages that add up to 100 gives the fixed child less than 320 px (spike, the mixed child). With equal weights the weighted
-   children get no size. With unequal weights the renderer measures the group without its separators once, and sets each share from that length (`resolveSizes`). Among fixed sizes
+   children get no size. With unequal weights the renderer measures the group without its separators once, and sets each share from that length (`resolveSizes`). It measures a frame after the mount: the effects of a group run before those of the groups around it, so a nested group has not its final length before that. Among fixed sizes
    only, the last child takes what is left.
 5. **Library ids carry the path of their group** (`lhost.<path>.<anchor>`): the library writes them into the page as element ids, and a panel named `terminal` would otherwise
    take over the id of the skip link.
@@ -64,7 +64,7 @@ raises that limit in ADR 0101 to its own measured size plus 10 percent, never ab
 
 - Every change of the document hash mounts the groups and the panels inside them anew, and so does crossing 900 px: there is no keep-alive pool. A terminal attaches again from the
   server replay (design 04 D9), which never touches its process. A package that writes sizes back into the document has to decide what it passes as the document key.
-- Weighted shares beside a fixed child are set one render after the group mounts.
+- Weighted shares beside a fixed child are set a frame after the group mounts, so the first frame can show other shares.
 - A newer release of the library may exist; an update follows ADR 0041.
 
 ## Evidence
@@ -72,3 +72,5 @@ raises that limit in ADR 0101 to its own measured size plus 10 percent, never ab
 - `packages/web/src/layout-host/`: `layout-adapter.test.ts`, `flatten.test.ts`, `LayoutRenderer.test.tsx`, `TabGroup.test.tsx`, `spike-gate.test.ts`.
 - Chrome, 2026-12-25, a scratch page that imports the renderer: at 1440 and 900 px a `320px` column beside weights of 5 to 3 is 320 px, the other two are 5 to 3 and nothing
   overflows; after the window shrank to 1100 px the column was still 320 px and the ratio the same.
+- Chrome, 2026-12-25, the same kind of page, a fixed child beside weights of 5 to 3 two splits down: measured at the mount the fixed child of 200 px got 792 of
+  1077 px; measured a frame later it gets 200 px and the others are 5 to 3, also inside another weighted group.

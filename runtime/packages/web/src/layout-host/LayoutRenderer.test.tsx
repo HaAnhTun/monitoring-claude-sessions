@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithIntl } from '../test/render.tsx';
 import { scopedMsg } from '../test/scoped-msg.ts';
-import { MIXED, NESTED, WEIGHTS } from './__fixtures__/layouts.ts';
+import { DEEP_MIXED, MIXED, NESTED, WEIGHTS } from './__fixtures__/layouts.ts';
 import { messages } from './i18n.ts';
 import { toRenderTree } from './layout-adapter.ts';
 import { LayoutRenderer } from './LayoutRenderer.tsx';
@@ -20,17 +20,37 @@ import { LayoutRenderer } from './LayoutRenderer.tsx';
 /** The length of the whole layout in these tests, along either axis. */
 const LENGTH = 1000;
 const SEPARATOR = 4;
+/** What a panel is long while its group has not laid out: its content only. */
+const CONTENT = 400;
 
 /** While set, nothing has a box, as in a subtree that is not shown. */
 let hidden = false;
+/** While set, a group is as long as the panels above it make it, not `LENGTH` wherever it stands. */
+let nested = false;
+
+/** The length of a group along an axis: that of the nearest panel above it that is laid out along the same axis. */
+function groupLength(group: Element, axis: string): number {
+  const panel = nested ? group.parentElement?.closest<HTMLElement>('[data-panel]') : null;
+  const outer = panel?.parentElement;
+  if (panel === null || panel === undefined || outer === null || outer === undefined) return LENGTH;
+  if (outer.style.flexDirection !== axis) return groupLength(outer, axis);
+  const grow = Number(panel.style.flexGrow);
+  if (grow === 0) return CONTENT;
+  const siblings = [...outer.querySelectorAll<HTMLElement>(':scope > [data-panel]')];
+  const total = siblings.reduce((sum, sibling) => sum + Number(sibling.style.flexGrow), 0);
+  return (groupLength(outer, axis) * grow) / total;
+}
 
 /** The size of a child of a group: its panels share the length equally. */
 function sizeOf(element: Element): number {
   if (hidden) return 0;
-  if (element.hasAttribute('data-group')) return LENGTH;
+  if (element instanceof HTMLElement && element.hasAttribute('data-group')) {
+    return groupLength(element, element.style.flexDirection);
+  }
   if (element.hasAttribute('data-separator')) return SEPARATOR;
-  if (!element.hasAttribute('data-panel')) return 0;
-  return LENGTH / (element.parentElement?.querySelectorAll(':scope > [data-panel]').length ?? 1);
+  const group = element.parentElement;
+  if (!element.hasAttribute('data-panel') || group === null) return 0;
+  return groupLength(group, group.style.flexDirection) / group.querySelectorAll(':scope > [data-panel]').length;
 }
 
 /** Where an element starts among the children of its group, so the library can tell which panels a separator parts. */
@@ -78,8 +98,31 @@ function stubObservers(): { report: () => void } {
   };
 }
 
+/** The frames asked for and not yet drawn. */
+const frames = new Map<number, FrameRequestCallback>();
+let lastFrame = 0;
+
+/** Draws the next frame: what the renderer put off until its ancestors are laid out. */
+function paint(): void {
+  act(() => {
+    const due = [...frames.values()];
+    frames.clear();
+    for (const callback of due) callback(0);
+  });
+}
+
 beforeEach(() => {
   hidden = false;
+  nested = false;
+  frames.clear();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback): number => {
+    lastFrame += 1;
+    frames.set(lastFrame, callback);
+    return lastFrame;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number): void => {
+    frames.delete(id);
+  });
   const boxes = { offsetWidth: sizeOf, offsetHeight: sizeOf, offsetLeft: startOf, offsetTop: startOf };
   for (const [name, read] of Object.entries(boxes) as [keyof typeof boxes, (element: Element) => number][]) {
     vi.spyOn(HTMLElement.prototype, name, 'get').mockImplementation(function (this: HTMLElement) {
@@ -119,8 +162,11 @@ function Harness({ root, documentKey = 'h1' }: HarnessProps) {
   );
 }
 
-const draw = (doc: LayoutDocument, locale: 'en' | 'vi' = 'en') =>
-  renderWithIntl(<Harness root={doc.root} />, { locale });
+const draw = (doc: LayoutDocument, locale: 'en' | 'vi' = 'en') => {
+  const view = renderWithIntl(<Harness root={doc.root} />, { locale });
+  paint();
+  return view;
+};
 
 const separatorName = (first: string, second: string, locale: 'en' | 'vi' = 'en'): string =>
   scopedMsg(messages, 'separator.label', { first: `T ${first}`, second: `T ${second}` }, locale);
@@ -188,6 +234,7 @@ describe('LH-14 LayoutRenderer', () => {
         <Harness root={MIXED.root} />
       </StrictMode>,
     );
+    paint();
     expect(grows('lhost.root.agent-a')).toBeCloseTo(42.5, 1);
   });
 
@@ -196,12 +243,30 @@ describe('LH-14 LayoutRenderer', () => {
     hidden = true;
     draw(MIXED);
     hidden = false;
+    paint();
     act(() => {
       observers.report();
     });
+    paint();
     expect(grows('lhost.root.projects')).toBeCloseTo(32, 1);
     expect(grows('lhost.root.agent-a')).toBeCloseTo(42.5, 1);
     expect(grows('lhost.root.s.monitor')).toBeCloseTo(25.5, 1);
+  });
+
+  it('measures a nested weighted group once the groups around it are laid out', () => {
+    nested = true;
+    draw(DEEP_MIXED);
+    // the group has 750 of the 1000 px of the root: 200 px of it, the rest as 5 to 3
+    expect(grows('lhost.root.1.0.projects')).toBeCloseTo(26.67, 1);
+    expect(grows('lhost.root.1.0.agent-a')).toBeCloseTo(45.83, 1);
+    expect(grows('lhost.root.1.0.agent-b')).toBeCloseTo(27.5, 1);
+  });
+
+  it('drops the measurement it put off when it is unmounted first', () => {
+    const { unmount } = renderWithIntl(<Harness root={MIXED.root} />);
+    expect(frames.size).toBe(1);
+    unmount();
+    expect(frames.size).toBe(0);
   });
 
   it('keeps the size the person gave a separator when the page renders again', () => {

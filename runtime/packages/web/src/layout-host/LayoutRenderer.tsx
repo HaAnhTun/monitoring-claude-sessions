@@ -36,17 +36,25 @@ function SplitGroup({ node, host }: { node: RenderGroupNode; host: Host }) {
   const groupRef = useGroupRef();
   const element = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<Layout>();
+  const frame = useRef(0);
 
-  // once, and only when the group has a size: from then on the sizes are the person's
-  const resolve = (): void => {
+  // once, and only when the group has a size: from then on the sizes are the person's. Measured a frame later: the effects
+  // of a group run before those of the groups around it, and its length is not final until they have laid out too
+  const resolveNextFrame = (): void => {
     if (!node.weighted || sizes !== undefined) return;
-    const shares = resolveSizes(node.children, measuredLength(element.current, node.orientation === 'horizontal'));
-    if (shares === undefined) return;
-    setSizes(Object.fromEntries(node.children.map((child) => [libraryId(node, child), shares[child.id] ?? 0])));
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const shares = resolveSizes(node.children, measuredLength(element.current, node.orientation === 'horizontal'));
+      if (shares === undefined) return;
+      setSizes(Object.fromEntries(node.children.map((child) => [libraryId(node, child), shares[child.id] ?? 0])));
+    });
   };
-  const resolveOnMount = useEffectEvent(resolve);
+  const resolveOnMount = useEffectEvent(resolveNextFrame);
   useLayoutEffect(() => {
     resolveOnMount();
+    return () => {
+      cancelAnimationFrame(frame.current);
+    };
   }, []);
   // applied a render later: the library registers a group again once its panels are known, and would lose an earlier layout
   useLayoutEffect(() => {
@@ -62,7 +70,7 @@ function SplitGroup({ node, host }: { node: RenderGroupNode; host: Host }) {
       elementRef={element}
       // a group that had no size when it mounted is measured by the library later
       onLayoutChanged={(_layout, meta) => {
-        if (!meta.isUserInteraction) resolve();
+        if (!meta.isUserInteraction) resolveNextFrame();
       }}
     >
       {node.children.map((child, index) => (

@@ -71,9 +71,12 @@
   .lhost-separator {
     background: CanvasText;
   }
+  /* A separator is its background alone, and the accent of the rules above would be drawn as Canvas. */
   .lhost-separator[data-separator='hover'],
   .lhost-separator[data-separator='active'],
-  .lhost-separator:focus-visible,
+  .lhost-separator:focus-visible {
+    background: Highlight;
+  }
   .lhost-tab[aria-selected='true'] {
     border-color: Highlight;
   }

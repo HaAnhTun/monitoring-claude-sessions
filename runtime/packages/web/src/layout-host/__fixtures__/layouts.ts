@@ -100,6 +100,47 @@ export const NESTED = layout(
   },
 );
 
+/** A fixed column beside unequal weights, two splits down: the outer shares are what give this group its length. */
+export const DEEP_MIXED = layout(
+  'deep-mixed',
+  {
+    type: 'split',
+    dir: 'row',
+    children: [
+      { size: { weight: 1 }, node: panel('monitor') },
+      {
+        size: { weight: 3 },
+        node: {
+          type: 'split',
+          dir: 'column',
+          children: [
+            {
+              size: { weight: 1 },
+              node: {
+                type: 'split',
+                dir: 'row',
+                children: [
+                  { size: { px: 200 }, node: panel('projects') },
+                  { size: { weight: 5 }, node: panel('agent-a') },
+                  { size: { weight: 3 }, node: panel('agent-b') },
+                ],
+              },
+            },
+            { size: { weight: 1 }, node: panel('activity') },
+          ],
+        },
+      },
+    ],
+  },
+  {
+    monitor: 'caw.monitor',
+    projects: 'caw.projects',
+    'agent-a': 'caw.terminal',
+    'agent-b': 'caw.terminal',
+    activity: 'caw.activity',
+  },
+);
+
 /** Fixed sizes only. */
 export const ALL_FIXED = layout(
   'fixed',
