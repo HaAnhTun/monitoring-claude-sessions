@@ -80,8 +80,9 @@ export interface MainPaths {
   readonly skillDir: string;
   readonly runtimeDir: string;
   /**
-   * The name the person typed to start the launcher (the launcher says it). `mcs` is the alias: it gets the one note about the
-   * new default scope (ADR 0092). Absent means `mcs`, which is what `node dist/main.js` is.
+   * The name the person typed: the launcher says it, and the entry guard below knows the `caw` bin of a POSIX install by the name
+   * of its link. `mcs` is the alias: it gets the one note about the new default scope (ADR 0092). Absent means `mcs`, which is
+   * what `node dist/main.js` is, and also what the `caw` bin is on Windows: its .cmd shim starts main.js and cannot be told apart.
    */
   readonly program?: 'caw' | 'mcs';
 }
@@ -805,7 +806,7 @@ function reportFailure(run: RunState, error: unknown): number {
   const raw = cliErrorOf(error);
   const cli = run.scope === 'user' ? appErrorOf(raw) : raw;
   if (run.json) {
-    renderEnvelope(errorEnvelope(run.command === '' ? 'mcs' : run.command, cli), run.stream);
+    renderEnvelope(errorEnvelope(run.command === '' ? CLI_NAME : run.command, cli), run.stream);
   } else {
     renderError(cli);
     if (debugWanted() && error instanceof Error && error.stack !== undefined) {
@@ -1022,9 +1023,19 @@ function isMainModule(): boolean {
   }
 }
 
+/**
+ * The program a direct run was started as, from the path node was given. A POSIX bin is a symlink that keeps its own name there
+ * (node does not resolve it), so the `caw` bin is known; anything else names no program (see `MainPaths.program`).
+ */
+export function programOfEntry(entry: string | undefined): 'caw' | undefined {
+  return entry !== undefined && path.basename(entry, '.js') === 'caw' ? 'caw' : undefined;
+}
+
 if (isMainModule()) {
   // run directly (a checkout's dist, or a bundle entry): the layout resolver names the folders (ADR 0062 item 2)
-  main(process.argv.slice(2), mainPathsOf(import.meta.url)).then(
+  const program = programOfEntry(process.argv[1]);
+  const paths = mainPathsOf(import.meta.url);
+  main(process.argv.slice(2), program === undefined ? paths : { ...paths, program }).then(
     (code) => {
       process.exitCode = code;
     },

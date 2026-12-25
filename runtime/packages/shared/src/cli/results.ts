@@ -567,7 +567,7 @@ export const McpJsonSchema = z.strictObject({
 /** `mcs mcp --print-config`: the two ways to register the server with Claude Code. Nothing is written. */
 export const McpConfigResultSchema = z.strictObject({
   task: z.string(),
-  /** The name the server gets in the client, `mcs-<task>`. */
+  /** The name the server gets in the client, `caw-<task>`. */
   serverName: z.string(),
   /** The server returns transcript text too (`--include-text`). */
   includeText: z.boolean(),

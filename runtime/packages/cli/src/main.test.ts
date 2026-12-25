@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GLOBAL_OPTIONS,
   main,
+  programOfEntry,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
@@ -412,6 +413,14 @@ describe('main: the note for people who still type mcs', () => {
     expect(ran.lines).toEqual([`warning: ${NOTE}`]);
   });
 
+  it('knows the caw bin of a POSIX install by the name of its link, so that it is not the alias', () => {
+    expect(programOfEntry(path.join('prefix', 'bin', 'caw'))).toBe('caw');
+    // the alias, a checkout's dist and the Windows .cmd shim (which starts main.js) name no program: the alias answers
+    expect(programOfEntry(path.join('prefix', 'bin', 'mcs'))).toBeUndefined();
+    expect(programOfEntry(path.join('packages', 'cli', 'dist', 'main.js'))).toBeUndefined();
+    expect(programOfEntry(undefined)).toBeUndefined();
+  });
+
   it('is not shown for caw', async () => {
     const ran = await run(['status'], CAW);
     expect(ran.lines).toEqual([]);
@@ -638,6 +647,14 @@ describe('main: names and help', () => {
     expect(unknown.lines).toContain(`hint: run '${CLI_NAME} help' for the list of commands`);
     const usage = await run(['status', '--bogus']);
     expect(usage.lines[1]).toBe(`hint: usage: ${CLI_NAME} status [--task SLUG] (${CLI_NAME} help status)`);
+  });
+});
+
+describe('main: the error envelope of a call that names no command', () => {
+  it('says the command is CLI_NAME', async () => {
+    const ran = await run(['--json']);
+    expect(ran.code).toBe(2);
+    expect(JSON.parse(ran.out)).toMatchObject({ command: CLI_NAME, error: { code: 'USAGE' } });
   });
 });
 
