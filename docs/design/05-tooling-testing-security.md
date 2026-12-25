@@ -1111,7 +1111,7 @@ labels from first prompts are clipped (legacy behaviour, privacy note F.6.6) and
 | SEC-21 | spawned `claude` gets `disableAllHooks` + `MCS_HOOK_DISABLE` | `subprocess.test.ts` (argv builder unit) |
 | SEC-22 | logger drops non-allow-listed fields and unsafe strings; parse errors logged by code only | `security/logger-allowlist.test.ts` |
 | SEC-23 | canary matrix 4.10 holds | `security/privacy-canaries.test.ts` |
-| SEC-24 | `.key` never opened; real user settings file unchanged by the whole suite | `security/secrets-never-read.test.ts` (decoy canary + hash of `~/.claude/settings.json` if present, read-only) |
+| SEC-24 | `.key` never opened; decoy settings and key files byte for byte unchanged by the whole flow; a Claude settings file is named only by the hooks installer and its help; the layout store, which has a `settings.json` of its own, never leaves its folder | `security/secrets-never-read.test.ts` (decoy canary, file-open probe in the Node processes, static checks of the sources; no real settings file is read; ADR 0077 point 4) |
 | SEC-25 | hook handler: exit 0, empty stdout, < 1 s when server is down, honours `MCS_HOOK_DISABLE` | `resilience/hook-failsafe.test.ts` |
 | SEC-26 | exact pins, declared imports, single override, registry host | `check-deps` in `ci`; `tooling/check-deps.test.ts` |
 | SEC-27 | `npm audit` clean | `ci` gate (network) |

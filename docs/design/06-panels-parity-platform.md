@@ -1471,8 +1471,9 @@ Timing convention: thresholds in each scenario config sit far from the ages used
 ```
 node runtime/packages/testkit/dist/cli.js list
 node runtime/packages/testkit/dist/cli.js demo --out <dir> [--now <ISO|epochMs>] [--letters A,B,C] [--with-hooks] [--with-workspace] [--port 18900-18999] [--force]
-node runtime/packages/testkit/dist/cli.js scenario --id <id> --out <dir> [--now ...] [--force]
-node runtime/packages/testkit/dist/cli.js big --out <file.jsonl> [--mb 70] [--seed 1] [--huge-line-kb 1285]
+node runtime/packages/testkit/dist/cli.js scenario --id <id> --out <dir> [--now ...] [--with-hooks] [--with-workspace] [--port 18900-18999] [--force]
+                                                        [--live-pids <pid,pid>]
+node runtime/packages/testkit/dist/cli.js big --out <file.jsonl> [--mb 70] [--seed 1] [--huge-line-kb 1285] [--force]
 ```
 - `demo` calls `buildDemo` (04 contract). Arguments via `node:util` `parseArgs`. Exit 0 success, 1 failure, 2 usage.
 - Guards (exit 1, nothing written): `--out` resolves (canonical, 4.1) under the real Claude home (`CLAUDE_CONFIG_DIR` or `~/.claude`), under
@@ -1481,6 +1482,9 @@ node runtime/packages/testkit/dist/cli.js big --out <file.jsonl> [--mb 70] [--se
 - Writes the 05 `FIXTURE.md` marker at the root.
 - `--with-workspace`: writes a legacy-format task workspace `demo` (05 `buildTaskWorkspace`) under `<out>/repo/.claude/monitor/tasks/demo/`.
 - `--with-hooks`: writes `<out>/hooks/<letter>.json` raw payload lists; never installs hooks anywhere (C3).
+- `--live-pids <pid,pid>` (`scenario` only): processes the caller keeps running, for the registry entries; an id that is not a running
+  process, or is the command's own, is refused (exit 1). Without it an entry names the parent process, which ends with the command
+  under Git Bash or `npm run`. S25 needs two processes and refuses without it.
 - Prints one JSON object `{ out, claudeHome, repo, workspace, sessions: [{ letter, sessionId }], env: { CLAUDE_CONFIG_DIR }, next: [string] }`;
   `next` contains for example `CLAUDE_CONFIG_DIR=<home> node .claude/skills/monitoring-claude-sessions/scripts/mcs.mjs start --repo <out>/repo --task demo --port 18920`.
 
