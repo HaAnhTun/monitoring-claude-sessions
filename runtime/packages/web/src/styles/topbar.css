@@ -59,6 +59,13 @@
     display: none;
   }
 }
+/* The words of the chip of agent control are long (longest in Vietnamese). On a narrow bar that holds it the title gives way
+   first, cut with an ellipsis, so that the status stays on the line of the title and no page starts lower because of the chip. */
+@media (max-width: 699px) {
+  .topbar:has(.control-chip) .topbar__identity {
+    flex-basis: 6rem;
+  }
+}
 
 /* ---- the Live control: a dot and a word; the tone is the worse of the connection and the ingestion ---- */
 .live-control {

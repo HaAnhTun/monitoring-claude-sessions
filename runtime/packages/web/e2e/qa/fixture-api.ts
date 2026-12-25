@@ -32,6 +32,7 @@ import {
   makeAgent,
   makeAgentPage,
   makeConfigInspection,
+  makeControlView,
   makeEvent,
   makeEventPage,
   makeFolder,
@@ -517,6 +518,7 @@ function terminalHandlers(world: FixtureTerminal, sessions: readonly SessionSumm
       return { authenticated: false };
     },
     terminalState: () => refusal() ?? terminalState(),
+    controlState: () => refusal() ?? makeControlView(),
     listFolders: () => refusal() ?? makeFolderList(world.state === 'empty' ? [] : world.folders),
     addFolder: (_query, request) => {
       const refused = refusal();
