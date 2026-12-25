@@ -23,7 +23,34 @@
         "op": "add",
         "use": "caw.data",
         "config": {
-          "source": "agents"
+          "source": "agents",
+          "query": {
+            "state": {
+              "oneOf": [
+                "active",
+                "running",
+                "working",
+                {
+                  "0": {
+                    "oneOf": ["active", "running", "working"]
+                  },
+                  "1": {
+                    "oneOf": [null, "active", "running", "working", "waiting_tool", "waiting_agent"]
+                  },
+                  "2": {
+                    "oneOf": [null, "active", "running", "working", "waiting_tool", "waiting_agent"]
+                  },
+                  "3": {
+                    "oneOf": [null, "active", "running", "working", "waiting_tool", "waiting_agent"]
+                  },
+                  "4": {
+                    "oneOf": [null, "active", "running", "working", "waiting_tool", "waiting_agent"]
+                  },
+                  "5": null
+                }
+              ]
+            }
+          }
         }
       }
     ],

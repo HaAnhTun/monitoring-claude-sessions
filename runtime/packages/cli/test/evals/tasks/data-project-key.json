@@ -23,7 +23,18 @@
         "op": "add",
         "use": "caw.data",
         "config": {
-          "source": "agents"
+          "source": "agents",
+          "query": {
+            "oneOf": [
+              null,
+              {
+                "project": null,
+                "session": null,
+                "workItem": null,
+                "agent": null
+              }
+            ]
+          }
         }
       }
     ],

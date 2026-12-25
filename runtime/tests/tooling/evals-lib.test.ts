@@ -573,11 +573,51 @@ describe('the paper scorer', () => {
     expect(reasonsOf('data-agents-panel', monitor)).toEqual(['expectation_not_met']);
   });
 
+  it('takes an agents panel for the active agents only when its query keeps finished ones out (AUD-82)', () => {
+    const agents = (query?: object): string =>
+      addData({
+        source: 'agents',
+        ...(query === undefined ? {} : { query }),
+        view: { kind: 'list', primary: { field: 'label', render: 'text' } },
+      });
+    const listed = [
+      undefined,
+      {},
+      { state: 'completed' },
+      { state: ['completed'] },
+      { state: ['running', 'completed'] },
+    ];
+    const active = ['active', ['active'], 'working', ['running', 'working', 'waiting_tool', 'waiting_agent']];
+    for (const id of ['t1-agents-panel', 'data-agents-panel']) {
+      for (const query of listed) {
+        expect(reasonsOf(id, agents(query)), `${id} ${JSON.stringify(query)}`).toEqual(['expectation_not_met']);
+      }
+      for (const state of active) expect(reasonsOf(id, agents({ state })), `${id} ${String(state)}`).toEqual([]);
+    }
+    const helpers = (kind: unknown, state?: unknown): string =>
+      agents({ kind, ...(state === undefined ? {} : { state }) });
+    for (const state of [undefined, 'completed', ['working', 'failed']]) {
+      expect(reasonsOf('data-held-subagents', helpers('subagent', state)), String(state)).toEqual([
+        'expectation_not_met',
+      ]);
+    }
+    for (const kind of [['subagent'], ['workflow_agent', 'teammate', 'subagent']]) {
+      expect(reasonsOf('data-held-subagents', helpers(kind, 'active')), String(kind)).toEqual([]);
+    }
+  });
+
   it('refuses the answers the data recovery tasks must not give (AUD-83)', () => {
     const list = (source: string, field: string, query: object = {}): string =>
       addData({ source, query, view: { kind: 'list', primary: { field, render: 'text' } } });
     const projected = list('agents', 'label', { project: 'shop' });
     expect(reasonsOf('data-project-key', projected)).toContain('expectation_not_met');
+    // the refused key with another value, and the other identity keys that no source takes from a panel
+    for (const query of [{ project: 'Shop' }, { session: 'shop' }, { workItem: 1 }, { agent: 'shop' }]) {
+      const resent = list('agents', 'label', query);
+      expect(reasonsOf('data-project-key', resent), JSON.stringify(query)).toEqual(['expectation_not_met']);
+    }
+    const plain = addData({ source: 'agents', view: { kind: 'list', primary: { field: 'label', render: 'text' } } });
+    expect(reasonsOf('data-project-key', plain)).toEqual([]);
     expect(reasonsOf('data-detail-field', list('events', 'details'))).toContain('expectation_not_met');
     const inColumn = addData({
       source: 'events',

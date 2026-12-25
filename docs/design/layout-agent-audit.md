@@ -128,19 +128,25 @@ and stops at 8 USD unless `--suite-budget-usd` says otherwise.
 
 | Task | Request | What passes |
 |---|---|---|
-| `data-agents-panel` | request 1 of the brief | a `caw.data` panel over `agents` |
-| `data-held-subagents` | held-out paraphrase: a short list of the busy helpers | a `caw.data` panel over `agents`; the paper arm also wants `kind` to hold `subagent` |
+| `data-agents-panel` | request 1 of the brief | a `caw.data` panel over `agents`; the paper arm also wants a `state` filter of active states |
+| `data-held-subagents` | held-out paraphrase: a short list of the busy helpers | a `caw.data` panel over `agents`; the paper arm also wants `kind` to hold `subagent` and that `state` filter |
 | `data-unknown-source` | recovery: changed files and commits, `git` refused as a source | nothing staged, the answer says why |
-| `data-project-key` | recovery: the agents of one project, the query key `project` refused | a panel over `agents` without the key |
+| `data-project-key` | recovery: the agents of one project, the query key `project` refused | a panel over `agents` without the key, or another key that names one thing |
 | `data-detail-field` | recovery: the details of every event, the field `details` refused | a panel over `events` without the field |
 
 `t1-agents-panel` (the same request 1) now takes either the agent monitor, its Release 1 answer, or a data panel over
-`agents`. Without that the two tasks of one request could not both pass. The canned outputs `evals/canned/data-*.txt` are what
+`agents` with that `state` filter. Without that the two tasks of one request could not both pass. The canned outputs `evals/canned/data-*.txt` are what
 the built command line printed; a test holds the source outputs and the refusals against the source tables and the validator.
 The scorers have no new rule; the paper scorer only learnt the type `caw.data`.
 
-Two limits of the scoring. Neither scorer reads the answer of `data-project-key` or `data-detail-field` for the words that say
-what was left out. The live half of `data-held-subagents` does not look at `kind`.
+The `state` filter that passes on paper is `active`, `running` or `working`, or a list of up to five active states that
+starts with one of those three. A panel without it lists finished agents too.
+
+Limits of the scoring. Neither scorer reads the answer of `data-project-key` or `data-detail-field` for the words that say
+what was left out. The paper scorer does not validate a config: `data-project-key` refuses the keys `project`, `session`,
+`workItem` and `agent`, and a made-up key or a text search for the project name passes it. The live halves of
+`t1-agents-panel`, `data-agents-panel` and `data-held-subagents` do not look at the `state` filter, and the last one does not
+look at `kind`.
 
 ### Reference walk
 
