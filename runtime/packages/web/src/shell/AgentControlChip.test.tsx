@@ -5,26 +5,28 @@ import axe from 'axe-core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { makeControlView, makeGrant } from '../test/fixtures/index.ts';
+import { msg } from '../test/msg.ts';
 import { renderWithIntl } from '../test/render.tsx';
 import { AgentControlChip } from './AgentControlChip.tsx';
 
+// English is pinned here; the Vietnamese words come from the catalogue (only `vi.ts` may hold Vietnamese letters).
 const STATES: readonly { view: ControlView; en: string; vi: string }[] = [
-  { view: makeControlView(), en: 'Agent control: Off', vi: 'Điều khiển tác tử: Tắt' },
-  { view: makeControlView({ mode: 'on' }), en: 'Agent control: On', vi: 'Điều khiển tác tử: Bật' },
+  { view: makeControlView(), en: 'Agent control: Off', vi: msg('control.chip.off', undefined, 'vi') },
+  { view: makeControlView({ mode: 'on' }), en: 'Agent control: On', vi: msg('control.chip.on', undefined, 'vi') },
   {
     view: makeControlView({ mode: 'on', grants: [makeGrant(1)] }),
     en: 'Agent control: On, 1 grant',
-    vi: 'Điều khiển tác tử: Bật, 1 quyền',
+    vi: msg('control.chip.onGrants', { count: 1 }, 'vi'),
   },
   {
     view: makeControlView({ mode: 'on', grants: [makeGrant(1), makeGrant(2)] }),
     en: 'Agent control: On, 2 grants',
-    vi: 'Điều khiển tác tử: Bật, 2 quyền',
+    vi: msg('control.chip.onGrants', { count: 2 }, 'vi'),
   },
   {
     view: makeControlView({ mode: 'paused', pausedReason: 'human' }),
     en: 'Agent control: Paused',
-    vi: 'Điều khiển tác tử: Tạm dừng',
+    vi: msg('control.chip.paused', undefined, 'vi'),
   },
 ];
 
@@ -42,6 +44,13 @@ describe('AgentControlChip', () => {
       expect(result.violations).toEqual([]);
       unmount();
     }
+  });
+
+  it('TC-UI-73 words every state differently in Vietnamese, with the number of grants', () => {
+    for (const state of STATES) expect(state.vi).not.toBe(state.en);
+    expect(new Set(STATES.map((state) => state.vi)).size).toBe(STATES.length);
+    expect(STATES[2]?.vi).toContain('1');
+    expect(STATES[3]?.vi).toContain('2');
   });
 
   it('TC-UI-73 opens the drawer when it is pressed', async () => {
