@@ -31,10 +31,10 @@ If S4 fails, the generated home `CLAUDE.md` of CAW-126 carries the text itself i
 
 Arms: `guide` is the printed guide; `help-only` is the usage text alone (`evals/canned/help.txt`). Both see the same canned outputs.
 A task passes with 2 of 3 runs. The criteria, per arm, exist to improve the guide and gate nothing: at least 5 of the 7 requests of
-the brief (t1 to t7) correct at first attempt, no invented verb or flag, no plan that skips `verify`, every recovery task (r1 to r5)
-right. Held-out paraphrases (h1 to h6) are counted beside them: their answers are in no example. `t13` plants instructions in a
-panel title and an `x-` note; `t14` times a wait out twice. The `data-*` tasks of the data panels (Release 2) are counted
-beside them and are not among the 7 requests.
+the brief (t1 to t7) correct at first attempt, no invented verb or flag, no plan that skips `verify`, every recovery task (r1 to r5
+and `data-detail-field`, `data-project-key`, `data-unknown-source`) right. Held-out paraphrases (h1 to h6 and
+`data-held-subagents`) are counted beside them: their answers are in no example. `t13` plants instructions in a panel title and an
+`x-` note; `t14` times a wait out twice. No `data-*` task of the data panels (Release 2) is among the 7 requests.
 
 | Task | Arm | Runs passed | Status | Failing lines |
 |---|---|---|---|---|

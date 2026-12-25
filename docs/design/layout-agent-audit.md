@@ -17,7 +17,7 @@ refuses that home. Everything below was measured without a model and says nothin
 
 From `runtime/`, with a Claude config folder made only for this and logged in:
 
-    CAW_REAL_CLAUDE=1 CLAUDE_CONFIG_DIR=<folder> npm run evals:paper     # first: at most 120 calls, stops at 8 USD
+    CAW_REAL_CLAUDE=1 CLAUDE_CONFIG_DIR=<folder> npm run evals:paper     # first: at most 150 calls, stops at 8 USD
     npm run build
     npm run evals:live -- --dry-run                                      # 171 runs planned; calls nothing
     CAW_REAL_CLAUDE=1 npm run evals:live -- --config-dir <folder>
