@@ -1,0 +1,1 @@
+import{V as e,c as t,m as n,p as r}from"./useInstance-DXAMkUYP.js";function i(){let{api:i,iid:a,poll:o}=t();return n({queryKey:r.health(a),queryFn:({signal:t})=>i.get(`health`,e.health.path,e.health.response,{signal:t}),staleTime:0,refetchInterval:o.healthMs})}export{i as t};

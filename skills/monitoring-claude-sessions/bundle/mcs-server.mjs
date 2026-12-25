@@ -1,10 +1,10 @@
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, statfsSync, writeSync } from "node:fs";
-import { access, chmod, copyFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, unlink } from "node:fs/promises";
+import { access, appendFile, chmod, copyFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, unlink } from "node:fs/promises";
 import path, { dirname, join, sep } from "node:path";
 import { setImmediate as setImmediate$1, setTimeout as setTimeout$1 } from "node:timers/promises";
-import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import net, { Socket } from "node:net";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -776,7 +776,7 @@ function slugify(input) {
 	return input.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
 }
 const captureStackTrace = "captureStackTrace" in Error ? Error.captureStackTrace : (..._args) => {};
-function isObject(data) {
+function isObject$1(data) {
 	return typeof data === "object" && data !== null && !Array.isArray(data);
 }
 const allowsEval = /* @__PURE__*/ cached(() => {
@@ -790,12 +790,12 @@ const allowsEval = /* @__PURE__*/ cached(() => {
 	}
 });
 function isPlainObject$1(o) {
-	if (isObject(o) === false) return false;
+	if (isObject$1(o) === false) return false;
 	const ctor = o.constructor;
 	if (ctor === void 0) return true;
 	if (typeof ctor !== "function") return true;
 	const prot = ctor.prototype;
-	if (isObject(prot) === false) return false;
+	if (isObject$1(prot) === false) return false;
 	if (Object.prototype.hasOwnProperty.call(prot, "isPrototypeOf") === false) return false;
 	return true;
 }
@@ -1042,7 +1042,7 @@ function members(proto, table) {
 	}
 }
 /** Shadows a prototype member with an own value, so a getter that builds from the instance runs once. */
-function own$1(inst, key, value, enumerable = true) {
+function own$2(inst, key, value, enumerable = true) {
 	Object.defineProperty(inst, key, {
 		configurable: true,
 		writable: true,
@@ -1053,7 +1053,7 @@ function own$1(inst, key, value, enumerable = true) {
 }
 /** Like {@link own}, for a member that was never an own data property and has to stay out of `Object.keys`. */
 function hide(inst, key, value) {
-	return own$1(inst, key, value, false);
+	return own$2(inst, key, value, false);
 }
 /** Adds members a table derives from the instance: each builds on first read and shadows as own data, and assignment shadows the same way, as when these were own properties. */
 function derived(computes, table) {
@@ -1063,10 +1063,10 @@ function derived(computes, table) {
 			configurable: true,
 			enumerable: true,
 			get() {
-				return own$1(this, key, compute(this));
+				return own$2(this, key, compute(this));
 			},
 			set(value) {
-				own$1(this, key, value);
+				own$2(this, key, value);
 			}
 		});
 	}
@@ -1076,10 +1076,10 @@ function defineBound(proto, key, fn) {
 	Object.defineProperty(proto, key, {
 		configurable: true,
 		get() {
-			return this == null ? fn : own$1(this, key, fn.bind(this));
+			return this == null ? fn : own$2(this, key, fn.bind(this));
 		},
 		set(value) {
-			own$1(this, key, value);
+			own$2(this, key, value);
 		}
 	});
 }
@@ -2108,7 +2108,7 @@ const $ZodType = /*@__PURE__*/ $constructor("$ZodType", (inst, def) => {
 		return hide(this, "~standard", standardProps(this));
 	},
 	set "~standard"(value) {
-		own$1(this, "~standard", value);
+		own$2(this, "~standard", value);
 	}
 });
 /** The Standard Schema surface for `inst`. Shared so wrappers can extend it without forcing it. */
@@ -2685,7 +2685,7 @@ const $ZodObject = /*@__PURE__*/ $constructor("$ZodObject", (inst, def) => {
 		}
 		return propValues;
 	});
-	const isObject$2 = isObject;
+	const isObject = isObject$1;
 	const catchall = def.catchall;
 	let value;
 	const memo = globalConfig.memoizer;
@@ -2693,7 +2693,7 @@ const $ZodObject = /*@__PURE__*/ $constructor("$ZodObject", (inst, def) => {
 	inst._zod.parse = (payload, ctx) => {
 		value ?? (value = _normalized.value);
 		const input = payload.value;
-		if (!isObject$2(input)) {
+		if (!isObject(input)) {
 			payload.issues.push({
 				expected: "object",
 				code: "invalid_type",
@@ -2823,7 +2823,7 @@ const $ZodObjectJIT = /*@__PURE__*/ $constructor("$ZodObjectJIT", (inst, def) =>
 		return doc.compile();
 	};
 	let fastpass;
-	const isObject$1 = isObject;
+	const isObject = isObject$1;
 	const jit = !globalConfig.jitless;
 	const allowsEval$1 = allowsEval;
 	const fastEnabled = jit && allowsEval$1.value;
@@ -2832,7 +2832,7 @@ const $ZodObjectJIT = /*@__PURE__*/ $constructor("$ZodObjectJIT", (inst, def) =>
 	inst._zod.parse = (payload, ctx) => {
 		value ?? (value = _normalized.value);
 		const input = payload.value;
-		if (!isObject$1(input)) {
+		if (!isObject(input)) {
 			payload.issues.push({
 				expected: "object",
 				code: "invalid_type",
@@ -2943,7 +2943,7 @@ const $ZodDiscriminatedUnion = /*@__PURE__*/ $constructor("$ZodDiscriminatedUnio
 	const disc = cached(() => discriminatorMap(def));
 	inst._zod.parse = (payload, ctx) => {
 		const input = payload.value;
-		if (!isObject(input)) {
+		if (!isObject$1(input)) {
 			payload.issues.push({
 				code: "invalid_type",
 				expected: "object",
@@ -5661,7 +5661,7 @@ const ZodType = /*@__PURE__*/ $constructor("ZodType", (inst, def) => {
 		});
 	},
 	set "~standard"(value) {
-		own$1(this, "~standard", value);
+		own$2(this, "~standard", value);
 	},
 	parse: function _parse(data, params) {
 		return parse(this, data, params, { callee: _parse });
@@ -5679,7 +5679,7 @@ const ZodType = /*@__PURE__*/ $constructor("ZodType", (inst, def) => {
 		return this?.safeParseAsync;
 	},
 	set spa(value) {
-		own$1(this, "spa", value);
+		own$2(this, "spa", value);
 	},
 	validate(data, params) {
 		return validate(this, data, params);
@@ -6538,7 +6538,7 @@ const Semver = string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9
 //#region packages/shared/src/errors.ts
 /**
 * Every code that can appear in `CliEnvelope.error.code`. `USAGE` exits 2, `TERMINALS_LIVE` exits 3 (the stop was refused
-* because terminals are open, 06 3), all others exit 1.
+* because terminals are open, 06 3), the `CTL_*` codes of agent control exit 20 to 29 (ADR 0116), all others exit 1.
 */
 const CLI_ERROR_CODES = [
 	"USAGE",
@@ -6579,7 +6579,15 @@ const CLI_ERROR_CODES = [
 	"UNSUPPORTED_PLATFORM",
 	"NOT_FOUND",
 	"API_ERROR",
-	"INTERNAL"
+	"INTERNAL",
+	"CTL_BLOCKED",
+	"CTL_REPLACED",
+	"CTL_NOT_OBSERVABLE",
+	"CTL_BUSY",
+	"CTL_DENIED",
+	"CTL_SCOPE",
+	"CTL_REJECTED",
+	"CTL_STALLED"
 ];
 const CliErrorCodeSchema = _enum(CLI_ERROR_CODES);
 const KNOWN$1 = new Set(CLI_ERROR_CODES);
@@ -6620,6 +6628,12 @@ function isoSecondsZ(ms) {
 function isoMsZ(ms) {
 	return new Date(ms).toISOString();
 }
+
+//#endregion
+//#region packages/shared/src/product.ts
+const COMMAND = { cli: "mcs" };
+/** The command line name. */
+const CLI_NAME = COMMAND.cli;
 
 //#endregion
 //#region packages/shared/src/files/instance.ts
@@ -7429,9 +7443,76 @@ const R_KEY_CATALOGUE = [
 ];
 
 //#endregion
+//#region packages/shared/src/api/config-inspection.ts
+const CONFIG_SOURCES = [
+	"builtin",
+	"skill",
+	"config",
+	"runtime",
+	"env",
+	"cli"
+];
+const ConfigSourceSchema = _enum(CONFIG_SOURCES);
+const CONFIG_FILE_NAMES = [
+	"defaults.json",
+	"runtime/defaults.json",
+	"config.json",
+	"runtime.json"
+];
+const ConfigFileStatusSchema = strictObject({
+	name: _enum(CONFIG_FILE_NAMES),
+	path: string(),
+	schemaVersion: number$1().int().nullable(),
+	present: boolean(),
+	ok: boolean()
+});
+const ConfigInspectionEntrySchema = strictObject({
+	key: string(),
+	value: unknown(),
+	source: ConfigSourceSchema
+});
+const ConfigInspectionSchema = strictObject({
+	entries: array(ConfigInspectionEntrySchema),
+	files: array(ConfigFileStatusSchema),
+	effectivePort: number$1().int().min(1).max(65535),
+	/** `null` for a workspace without `instance.json` (a pre-4.0 workspace). */
+	engine: literal("node").nullable()
+});
+
+//#endregion
 //#region packages/shared/src/protocol/access.ts
 /** The alphabet and length of a one-time access code. */
 const ACCESS_CODE_RE = /^[A-Za-z0-9_-]{32,128}$/;
+
+//#endregion
+//#region packages/shared/src/protocol/control-grants.ts
+/** What a grant may allow. There is no verb that answers a dialog, sends keys or runs a command. */
+const CONTROL_VERBS = [
+	"observe",
+	"spawn",
+	"prompt",
+	"interrupt",
+	"kill",
+	"note"
+];
+/** `off` at every start; only a person in the app window turns control `on`. */
+const CONTROL_MODES = [
+	"off",
+	"on",
+	"paused"
+];
+const CONTROL_PAUSED_REASONS = ["human", "audit_failed"];
+/** A grant that a person creates in the app window. A list of one, so that the wire shape stays when another kind comes. */
+const GRANT_KINDS = ["script"];
+const GRANT_ID_RE = /^g_[0-9a-f]{12}$/;
+/** The secret of a grant: 48 characters. Shown once to the person who created the grant, stored as a hash only. */
+const CONTROL_BEARER_RE = /^cawg_[A-Za-z0-9_-]{43}$/;
+/** Names one typed prompt: a sequence number and a keyed fingerprint. It carries no text. */
+const PROMPT_TOKEN_RE = /^pt_[0-9]{1,6}_[0-9a-f]{12}$/;
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const GRANT_LABEL_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/;
+/** The routes below this prefix take the bearer of a grant and nothing else; no other route does. */
+const CONTROL_ROUTE_PREFIX = "/api/v3/control/";
 
 //#endregion
 //#region packages/shared/src/protocol/control.ts
@@ -7462,7 +7543,7 @@ const CONTROL_TERMINAL_SESSIONS_MAX = 50;
 const CONTROL_REQUEST_MAX_BYTES = 4096;
 /** The server closes a connection that stays idle this long. */
 const CONTROL_IDLE_TIMEOUT_MS = 2e3;
-/** Client timeout for `identify`, `shutdown`, `terminals` and `access`. */
+/** Client timeout of every operation but `backup` and `ingest-replay`. */
 const CONTROL_CLIENT_TIMEOUT_MS = 2e3;
 function parseObject$1(line) {
 	let value;
@@ -7561,7 +7642,7 @@ function parseControlRequest(line) {
 			force: true
 		} : null;
 	}
-	if (op === "terminals" || op === "access") return onlyKeys(o, [
+	if (op === "terminals" || op === "access" || op === "control-status" || op === "control-pause") return onlyKeys(o, [
 		"v",
 		"op",
 		"instanceId",
@@ -7693,6 +7774,33 @@ function parseControlResponse(line) {
 			segments
 		} : null;
 	}
+	if (op === "control-status") {
+		const { mode, grants } = o;
+		return onlyKeys(o, [
+			"v",
+			"ok",
+			"op",
+			"mode",
+			"grants"
+		]) && isMember(CONTROL_MODES, mode) && isCount(grants) ? {
+			v: 1,
+			ok: true,
+			op,
+			mode,
+			grants
+		} : null;
+	}
+	if (op === "control-pause") return onlyKeys(o, [
+		"v",
+		"ok",
+		"op",
+		"mode"
+	]) && o["mode"] === "paused" ? {
+		v: 1,
+		ok: true,
+		op,
+		mode: "paused"
+	} : null;
 	if (op === "terminals") {
 		const { live, max } = o;
 		const sessions = parseTerminalSessions(o["sessions"]);
@@ -8663,7 +8771,7 @@ function isAbsolutePath(path, win32) {
 	if (win32) return /^[A-Za-z]:[\\/]/.test(path) || /^[\\/]{2}[^\\/]/.test(path);
 	return path.startsWith("/");
 }
-function stripTrailingSeparators$1(path) {
+function stripTrailingSeparators$2(path) {
 	let end = path.length;
 	while (end > 1 && (path[end - 1] === "/" || path[end - 1] === "\\")) end -= 1;
 	const stripped = path.slice(0, end);
@@ -8678,19 +8786,19 @@ function stripTrailingSeparators$1(path) {
 function resolveMcsHome(env, options = {}) {
 	const win32 = options.win32 ?? hostIsWin32();
 	const explicit = env["MCS_HOME"];
-	if (explicit !== void 0 && explicit !== "" && isAbsolutePath(explicit, win32)) return stripTrailingSeparators$1(explicit);
+	if (explicit !== void 0 && explicit !== "" && isAbsolutePath(explicit, win32)) return stripTrailingSeparators$2(explicit);
 	const home = () => {
 		const found = options.homedir ?? (win32 ? env["USERPROFILE"] ?? env["HOME"] : env["HOME"]);
 		if (found === void 0 || found === "") throw new Error("resolveMcsHome: no home directory (set MCS_HOME)");
-		return stripTrailingSeparators$1(found);
+		return stripTrailingSeparators$2(found);
 	};
 	if (win32) {
 		const local = env["LOCALAPPDATA"];
-		if (local !== void 0 && local !== "" && isAbsolutePath(local, true)) return stripTrailingSeparators$1(local) + "/mcs";
+		if (local !== void 0 && local !== "" && isAbsolutePath(local, true)) return stripTrailingSeparators$2(local) + "/mcs";
 		return home() + "/AppData/Local/mcs";
 	}
 	const state = env["XDG_STATE_HOME"];
-	if (state !== void 0 && state !== "" && isAbsolutePath(state, false)) return stripTrailingSeparators$1(state) + "/mcs";
+	if (state !== void 0 && state !== "" && isAbsolutePath(state, false)) return stripTrailingSeparators$2(state) + "/mcs";
 	return home() + "/.local/state/mcs";
 }
 
@@ -10847,40 +10955,6 @@ const ExportLineSchema = discriminatedUnion("type", [
 
 //#endregion
 //#region packages/shared/src/cli/results.ts
-const CONFIG_SOURCES = [
-	"builtin",
-	"skill",
-	"config",
-	"runtime",
-	"env",
-	"cli"
-];
-const ConfigSourceSchema = _enum(CONFIG_SOURCES);
-const CONFIG_FILE_NAMES = [
-	"defaults.json",
-	"runtime/defaults.json",
-	"config.json",
-	"runtime.json"
-];
-const ConfigFileStatusSchema = strictObject({
-	name: _enum(CONFIG_FILE_NAMES),
-	path: string(),
-	schemaVersion: number$1().int().nullable(),
-	present: boolean(),
-	ok: boolean()
-});
-const ConfigInspectionEntrySchema = strictObject({
-	key: string(),
-	value: unknown(),
-	source: ConfigSourceSchema
-});
-const ConfigInspectionSchema = strictObject({
-	entries: array(ConfigInspectionEntrySchema),
-	files: array(ConfigFileStatusSchema),
-	effectivePort: number$1().int().min(1).max(65535),
-	/** `null` for a workspace without `instance.json` (a pre-4.0 workspace). */
-	engine: literal("node").nullable()
-});
 const R_TOP$1 = new Set(R_TOP_KEYS);
 function isRecord(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -11583,6 +11657,108 @@ const AutostartStatusSchema = strictObject({
 });
 
 //#endregion
+//#region packages/shared/src/attention.ts
+/**
+* Every rule id the lifecycle can answer (`ruleId` literals of `engine/src/lifecycle/derive-session.ts`) and how it is
+* classified. `attention-rules.test.ts` of the engine fails when the two id sets differ, so a new rule cannot ship
+* unclassified.
+*/
+const ATTENTION_RULES = {
+	"S-1": "by_state",
+	"S-2": "unknown",
+	"S-3a": "session_failed",
+	"S-3b": "session_done",
+	"S-4a": "session_done",
+	"S-4b": "session_failed",
+	"S-5": "unknown",
+	"S-6a": "needs_you",
+	"S-6b": "needs_you",
+	"S-6c": "needs_you",
+	"S-7a": "working",
+	"S-7b": "working",
+	"S-7c": "working",
+	"S-7d": "unknown",
+	"S-7e": "working",
+	"S-7f": "unknown",
+	"S-8a": "working",
+	"S-8b": "turn_done",
+	"S-8c": "turn_done",
+	"S-8d": "unknown",
+	"S-8e": "turn_outcome",
+	"S-8f": "first_prompt",
+	"S-9a": "working",
+	"S-9b": "working",
+	"S-9c": "working",
+	"S-10": "unknown"
+};
+const RULE_FAMILY_RE = /^(S-\d+)[a-z]$/;
+/** `S-8b` is `S-8`, `S-10` is `S-10`; an id of another shape is its own family. */
+function ruleFamily(rule) {
+	return RULE_FAMILY_RE.exec(rule)?.[1] ?? rule;
+}
+const RULE_KINDS = ATTENTION_RULES;
+function kindOfRule(rule) {
+	return Object.hasOwn(RULE_KINDS, rule) ? RULE_KINDS[rule] ?? null : null;
+}
+/** The kind of a rule the table does not know: read from the state, and a `waiting_input` stays unknown. */
+function kindOfState(state) {
+	switch (state) {
+		case "completed": return "session_done";
+		case "failed": return "session_failed";
+		case "running":
+		case "working":
+		case "waiting_tool":
+		case "waiting_agent": return "working";
+		case "turn_ended": return "turn_outcome";
+		case "waiting_input":
+		case "stale":
+		case "unknown": return "unknown";
+	}
+}
+function attentionOf(input) {
+	const family = ruleFamily(input.rule);
+	const cls = (posture, reason = null) => ({
+		posture,
+		reason,
+		family
+	});
+	if (input.state === "unknown" || input.state === "stale") return cls("unknown");
+	let kind = kindOfRule(input.rule) ?? kindOfState(input.state);
+	if (kind === "by_state") kind = input.state === "completed" ? "session_done" : input.state === "failed" ? "session_failed" : "unknown";
+	switch (kind) {
+		case "session_done": return cls("ended", "session_done");
+		case "session_failed": return cls("failed", "session_failed");
+		case "needs_you": return cls("needs_you", input.waitReason === "permission" ? "permission" : "question");
+		case "working": return cls("working");
+		case "turn_done": return cls("ready", "turn_done");
+		case "turn_outcome":
+			if (input.turnOutcome === "error") return cls("failed", "turn_failed");
+			return cls("ready", input.turnOutcome === "interrupted" ? "interrupted" : "turn_done");
+		case "first_prompt": return cls("ready", "first_prompt");
+		case "unknown": return cls("unknown");
+	}
+}
+/**
+* The class of a terminal row whose `claude` has no monitor row yet (family `link`). The 30 s of "needs a look" are the
+* server's: this reads `link.reason`, it never measures time.
+*/
+function attentionOfLink(link) {
+	const cls = (posture, reason = null) => ({
+		posture,
+		reason,
+		family: "link"
+	});
+	if (link.status === "pending") return link.reason === "no_registry" ? cls("needs_you", "not_linked") : cls("unknown");
+	if (link.status !== "linked" || link.transcript !== "none") return cls("unknown");
+	switch (link.registryStatus) {
+		case "waiting": return cls("needs_you", link.waitingFor?.includes("permission") === true ? "permission" : "question");
+		case "idle": return cls("ready", "first_prompt");
+		case "busy": return cls("working");
+		case null: return cls("unknown");
+	}
+}
+
+//#endregion
 //#region packages/shared/src/folders/activity.ts
 /** The marks of a folder row, most recent first. The single definition: the zod enum of the contracts is built from it. */
 const ACTIVITY_MARKS = [
@@ -11641,7 +11817,7 @@ const SEPARATORS$1 = /[\\/]+/;
 /** Windows device names: they open a device, never a folder, with or without an extension (the superscript digits count too). */
 const RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])$/i;
 const FORMAT_CHAR = /\p{Cf}/u;
-const refused = (issue) => ({
+const refused$1 = (issue) => ({
 	path: null,
 	issue
 });
@@ -11667,22 +11843,22 @@ function isReservedSegment(segment) {
 }
 function analyze(raw, win32) {
 	const text = unquote(raw);
-	if (DEVICE_PREFIX.test(text)) return refused("device");
-	if (UNC_PREFIX.test(text)) return refused("unc");
+	if (DEVICE_PREFIX.test(text)) return refused$1("device");
+	if (UNC_PREFIX.test(text)) return refused$1("unc");
 	const wsl = WSL_DRIVE_PATH$1.exec(text);
 	const drive = wsl === null ? DRIVE_PATH.exec(text) : null;
 	let normalized;
 	if (wsl !== null || drive !== null) {
 		const letter = (wsl?.[1] ?? drive?.[1] ?? "").toUpperCase();
 		const segments = segmentsOf(wsl?.[2] ?? drive?.[2] ?? "");
-		if (segments.some((segment) => segment.includes(":"))) return refused("stream");
-		if (segments.some(isReservedSegment)) return refused("reserved_name");
+		if (segments.some((segment) => segment.includes(":"))) return refused$1("stream");
+		if (segments.some(isReservedSegment)) return refused$1("reserved_name");
 		normalized = `${letter}:\\${segments.join("\\")}`;
 	} else if (!win32 && text.startsWith("/")) normalized = `/${segmentsOf(text).join("/")}`;
-	else return refused("relative");
-	if (FORMAT_CHAR.test(text)) return refused("format_char");
-	if (hasControlChar(text)) return refused("control");
-	if (normalized.length > 240) return refused("too_long");
+	else return refused$1("relative");
+	if (FORMAT_CHAR.test(text)) return refused$1("format_char");
+	if (hasControlChar(text)) return refused$1("control");
+	if (normalized.length > 240) return refused$1("too_long");
 	return {
 		path: normalized,
 		issue: null
@@ -11715,6 +11891,385 @@ function lastSegment(path) {
 	const segments = path.split(/[\\/]/).filter((segment) => segment !== "");
 	return segments[segments.length - 1] ?? "";
 }
+
+//#endregion
+//#region packages/shared/src/api/terminal-names.ts
+/** The session name of MTOP: it appears in URLs and in the socket path, so no dot, slash, backslash, NUL or space. */
+const TERMINAL_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const TerminalNameSchema = string().regex(TERMINAL_NAME_RE);
+/** Path parameters of the routes that name one terminal session. */
+const TerminalNameParamsSchema = strictObject({ name: TerminalNameSchema });
+const CONTROL_CHARACTER$2 = /\p{Cc}/u;
+/**
+* A folder path as a route takes or sends it: 1 to 1024 characters, no control character (NUL, a line break, DEL, C1) and
+* no UNC or device path (`\\host\share`, `//host`, `\\?\`, `\\.\`, `\??\`): Windows would try to reach another machine and
+* could leak credentials over SMB. The relative, drive and name rules are the engine's (`windowsFolderPath`), which answers
+* `folder_invalid` with a reason; the first two checks here keep the worst inputs out of every layer.
+*/
+const FolderPathSchema = string().min(1).max(1024).refine((path) => !CONTROL_CHARACTER$2.test(path), { error: "A folder path has no control characters" }).refine((path) => {
+	const issue = folderPathIssue(path);
+	return issue !== "unc" && issue !== "device";
+}, { error: "A folder on a network share or a device is not allowed" });
+
+//#endregion
+//#region packages/shared/src/api/control.ts
+/**
+* Reviewed constants, not configuration: a config key would be a way to widen grants without a person in the browser. A
+* person picks the values of one grant inside these caps.
+*/
+const CONTROL_LIMITS = {
+	/** The absolute life of a grant. */
+	scriptTtlSeconds: {
+		min: 900,
+		default: 14400,
+		max: 86400
+	},
+	/** Live grants of an instance. */
+	maxGrants: 8,
+	grantFoldersMax: 16,
+	grantNamedMax: 16,
+	/** Sessions a grant may start in its life. */
+	maxChildren: {
+		default: 3,
+		cap: 6
+	},
+	/** Of those, alive at once. */
+	maxLive: {
+		default: 3,
+		cap: 6
+	},
+	maxPrompts: {
+		default: 50,
+		cap: 200
+	},
+	promptsPerMinute: {
+		default: 6,
+		cap: 12
+	},
+	/** UTF-8 bytes of one prompt. */
+	promptMaxBytes: 16384,
+	/** The body of a route that carries a prompt: JSON escapes can double the text. */
+	promptBodyMaxBytes: 65536,
+	requestsPerSecond: 20,
+	requestsBurst: 40,
+	/** Code points of a note on a session row. */
+	noteMaxChars: 80,
+	noteTtlSeconds: {
+		default: 1800,
+		max: 14400
+	},
+	/** One `wait` call; a longer wait is a loop of the client. */
+	waitMinMs: 1e3,
+	waitDefaultMs: 12e4,
+	waitMaxMs: 24e4,
+	waitsPerGrant: 4,
+	waitsPerInstance: 16,
+	/** UTF-8 bytes of the assistant text of `result`. */
+	resultMaxBytes: 65536,
+	/** Lines of one read of the audit. */
+	auditTailMax: 200
+};
+/** The most sessions, controlled rows or notes a list carries (the largest value of `terminal.maxSessions`). */
+const MAX_LISTED$2 = 64;
+const ControlVerbSchema = _enum(CONTROL_VERBS);
+const ControlModeSchema = _enum(CONTROL_MODES);
+const GrantKindSchema = _enum(GRANT_KINDS);
+const GrantIdSchema = string().regex(GRANT_ID_RE);
+const GrantLabelSchema = string().regex(GRANT_LABEL_RE);
+const PromptTokenSchema = string().regex(PROMPT_TOKEN_RE);
+const HexSchema = string().regex(/^[0-9a-f]{12}$/);
+const VerbsSchema = array(ControlVerbSchema).min(1).max(CONTROL_VERBS.length);
+/** The last segment of a session's folder: never a path. */
+const FolderNameSchema = string().min(1).max(64).refine((name) => !/[\\/\p{Cc}]/u.test(name), { error: "A folder name is one segment" });
+/** A note: 1 to 80 code points (a code point is at most two UTF-16 units). */
+const NoteTextSchema = string().min(1).max(CONTROL_LIMITS.noteMaxChars * 2).refine((text) => Array.from(text).length <= CONTROL_LIMITS.noteMaxChars, { error: "A note is too long" });
+const PromptTextSchema = string().min(1).max(CONTROL_LIMITS.promptMaxBytes).refine((text) => utf8Length(text) <= CONTROL_LIMITS.promptMaxBytes, { error: "A prompt is too large" });
+const GrantBudgetsSchema = strictObject({
+	maxChildren: number$1().int().min(0).max(CONTROL_LIMITS.maxChildren.cap),
+	maxLive: number$1().int().min(0).max(CONTROL_LIMITS.maxLive.cap),
+	maxPrompts: number$1().int().min(0).max(CONTROL_LIMITS.maxPrompts.cap),
+	promptsPerMinute: number$1().int().min(1).max(CONTROL_LIMITS.promptsPerMinute.cap)
+});
+const GrantUsageSchema = strictObject({
+	children: CountSchema$1,
+	live: CountSchema$1,
+	prompts: CountSchema$1,
+	uses: CountSchema$1
+});
+/** A grant as a person and its holder see it: no secret and no hash of one. */
+const GrantViewSchema = strictObject({
+	id: GrantIdSchema,
+	label: GrantLabelSchema,
+	kind: GrantKindSchema,
+	/** The terminal a session grant belongs to; `null` for a script grant. */
+	subject: TerminalNameSchema.nullable(),
+	verbs: VerbsSchema,
+	folders: array(strictObject({
+		key: ProjectIdSchema,
+		path: FolderPathSchema
+	})).max(CONTROL_LIMITS.grantFoldersMax),
+	named: array(TerminalNameSchema).max(CONTROL_LIMITS.grantNamedMax),
+	allowUnpromptedChildren: boolean(),
+	budgets: GrantBudgetsSchema,
+	used: GrantUsageSchema,
+	createdAt: IsoTimeSchema,
+	expiresAt: IsoTimeSchema,
+	idleExpiresAt: NullableIsoTimeSchema,
+	lastUsedAt: NullableIsoTimeSchema
+});
+const ControlledSessionSchema = strictObject({
+	name: TerminalNameSchema,
+	grantId: GrantIdSchema,
+	role: _enum(["child", "named"]),
+	lastPromptAt: NullableIsoTimeSchema
+});
+/** Text of an agent: untrusted wherever it is shown. */
+const ControlNoteSchema = strictObject({
+	name: TerminalNameSchema,
+	text: NoteTextSchema,
+	expiresAt: IsoTimeSchema
+});
+const viewShape = {
+	mode: ControlModeSchema,
+	pausedReason: _enum(CONTROL_PAUSED_REASONS).nullable(),
+	grants: array(GrantViewSchema).max(CONTROL_LIMITS.maxGrants),
+	controlled: array(ControlledSessionSchema).max(MAX_LISTED$2),
+	/** Sessions a person took back: no grant can use them. */
+	takenOver: array(TerminalNameSchema).max(MAX_LISTED$2),
+	notes: array(ControlNoteSchema).max(MAX_LISTED$2),
+	/** New sessions would start without permission prompts. */
+	launchUnprompted: boolean(),
+	auditHealthy: boolean(),
+	/** Sign-in links made since the instance started, so that a person sees one that they did not ask for. */
+	accessCodes: strictObject({
+		lastAt: NullableIsoTimeSchema,
+		count: CountSchema$1
+	}),
+	generatedAt: IsoTimeSchema
+};
+const ControlViewSchema = strictObject(viewShape);
+/** The `control` frame of the terminal event feed: latest wins (a client keeps only the newest `version`). */
+const ControlEventSchema = strictObject({
+	version: CountSchema$1,
+	...viewShape
+});
+const CONTROL_READINESS = [
+	"ready",
+	"busy",
+	"blocked",
+	"not_observable",
+	"ended"
+];
+const CONTROL_READINESS_REASONS = [
+	"permission",
+	"dialog",
+	"elicitation",
+	"agent_input",
+	"not_linked",
+	"no_registry",
+	"no_evidence",
+	"sources_disagree",
+	"settling",
+	"stale"
+];
+/** Whether a session can take a prompt, and the evidence class it rests on. `ready` never says "completed". */
+const ControlStateBriefSchema = strictObject({
+	readiness: _enum(CONTROL_READINESS),
+	reason: _enum(CONTROL_READINESS_REASONS).nullable(),
+	lifecycle: LifecycleStateSchema.nullable(),
+	rule: string().max(32).nullable(),
+	basis: StateAssessmentSchema.shape.basis.nullable(),
+	confidence: StateAssessmentSchema.shape.confidence.nullable()
+});
+const ControlSessionViewSchema = strictObject({
+	name: TerminalNameSchema,
+	role: _enum([
+		"subject",
+		"child",
+		"named"
+	]),
+	folder: FolderNameSchema,
+	startedAt: IsoTimeSchema,
+	state: ControlStateBriefSchema,
+	note: NoteTextSchema.nullable(),
+	lastPrompt: strictObject({
+		token: PromptTokenSchema,
+		at: IsoTimeSchema
+	}).nullable()
+});
+/** What an audit line can be about: the operations of an agent first, then what a person or the app does. */
+const AUDIT_VERBS = [
+	"auth",
+	"whoami",
+	"ls",
+	"spawn",
+	"prompt",
+	"wait",
+	"result",
+	"interrupt",
+	"kill",
+	"note",
+	"mode",
+	"pause",
+	"resume",
+	"grant_create",
+	"grant_revoke",
+	"grant_expire",
+	"take_over",
+	"access_code"
+];
+/** One line of the audit: metadata only. No field can hold a prompt, a result, a note, a path or a secret. */
+const ControlAuditLineSchema = strictObject({
+	v: literal(1),
+	seq: CountSchema$1,
+	t: IsoTimeSchema,
+	grant: GrantIdSchema.nullable(),
+	label: GrantLabelSchema.nullable(),
+	subject: TerminalNameSchema.nullable(),
+	verb: _enum(AUDIT_VERBS),
+	session: TerminalNameSchema.nullable(),
+	/** `ok` or a code. */
+	outcome: string().regex(/^[a-z][a-z0-9_]{0,31}$/),
+	/** The size of a prompt. */
+	bytes: CountSchema$1.nullable(),
+	/** A keyed fingerprint of a prompt; the key lives in memory only. */
+	fp: HexSchema.nullable(),
+	/** How many calls the line stands for: read-only verbs are counted per grant and minute. */
+	count: number$1().int().min(1),
+	/** The start of the SHA-256 of the line before, so that a removed line shows; `null` on the first line of a log. */
+	prev: HexSchema.nullable()
+});
+const ControlSetModeBodySchema = strictObject({ mode: _enum(["on", "off"]) });
+const ControlCreateGrantBodySchema = strictObject({
+	label: GrantLabelSchema,
+	verbs: VerbsSchema.refine((verbs) => new Set(verbs).size === verbs.length, { error: "A verb is listed once" }),
+	/** Project keys of the folder list, never paths. */
+	folders: array(ProjectIdSchema).max(CONTROL_LIMITS.grantFoldersMax),
+	named: array(TerminalNameSchema).max(CONTROL_LIMITS.grantNamedMax),
+	ttlSeconds: number$1().int().min(CONTROL_LIMITS.scriptTtlSeconds.min).max(CONTROL_LIMITS.scriptTtlSeconds.max),
+	budgets: GrantBudgetsSchema,
+	allowUnpromptedChildren: boolean()
+});
+/** The one answer that carries the bearer. */
+const ControlCreateGrantResponseSchema = strictObject({
+	grant: GrantViewSchema,
+	bearer: string().regex(CONTROL_BEARER_RE)
+});
+const ControlGrantParamsSchema = strictObject({ id: GrantIdSchema });
+const ControlRevokeGrantResponseSchema = strictObject({ id: GrantIdSchema });
+const ControlTakeOverResponseSchema = strictObject({
+	name: TerminalNameSchema,
+	grants: CountSchema$1
+});
+const ControlAuditQuerySchema = strictObject({ limit: intString(1, CONTROL_LIMITS.auditTailMax).default(50) });
+const ControlAuditResponseSchema = strictObject({
+	lines: array(ControlAuditLineSchema).max(CONTROL_LIMITS.auditTailMax),
+	total: CountSchema$1
+});
+const ControlWhoamiResponseSchema = strictObject({
+	mode: ControlModeSchema,
+	grant: GrantViewSchema.pick({
+		id: true,
+		label: true,
+		kind: true,
+		subject: true,
+		verbs: true,
+		budgets: true,
+		used: true,
+		expiresAt: true,
+		idleExpiresAt: true
+	}),
+	launchUnprompted: boolean(),
+	/** False while this build may not type prompts. */
+	promptsEnabled: boolean()
+});
+const ControlSessionsResponseSchema = strictObject({ sessions: array(ControlSessionViewSchema).max(MAX_LISTED$2) });
+const ControlSpawnBodySchema = strictObject({
+	folder: FolderPathSchema.optional(),
+	prompt: PromptTextSchema.optional()
+});
+const ControlSpawnResponseSchema = strictObject({
+	name: TerminalNameSchema,
+	folder: FolderNameSchema,
+	state: ControlStateBriefSchema,
+	/** False when the new session was not ready in time: nothing was typed, the session stays. */
+	startedReady: boolean(),
+	prompt: strictObject({
+		token: PromptTokenSchema,
+		submittedAt: IsoTimeSchema
+	}).nullable()
+});
+const ControlPromptBodySchema = strictObject({
+	text: PromptTextSchema,
+	/** A repeated key within a short time answers the first result and types nothing. */
+	key: string().regex(IDEMPOTENCY_KEY_RE).optional()
+});
+const ControlPromptResponseSchema = strictObject({
+	token: PromptTokenSchema,
+	submittedAt: IsoTimeSchema,
+	state: ControlStateBriefSchema,
+	duplicate: boolean()
+});
+/** What a wait can be asked to end on. */
+const CONTROL_WAIT_UNTILS = [
+	"ready",
+	"blocked",
+	"ended"
+];
+const CONTROL_WAIT_OUTCOMES = [
+	"ready",
+	"blocked",
+	"ended",
+	"timeout",
+	"replaced"
+];
+const ControlWaitQuerySchema = strictObject({
+	after: PromptTokenSchema.optional(),
+	/** Absent: all of them. */
+	until: csvOf(_enum(CONTROL_WAIT_UNTILS), CONTROL_WAIT_UNTILS.length).optional(),
+	timeoutMs: intString(CONTROL_LIMITS.waitMinMs, CONTROL_LIMITS.waitMaxMs).default(CONTROL_LIMITS.waitDefaultMs)
+});
+const ControlWaitResponseSchema = strictObject({
+	outcome: _enum(CONTROL_WAIT_OUTCOMES),
+	state: ControlStateBriefSchema,
+	turn: PromptTokenSchema.nullable(),
+	/** Phrases of the monitor, never transcript text. */
+	evidence: array(string().max(500)).max(3),
+	elapsedMs: CountSchema$1
+});
+const ControlResultQuerySchema = strictObject({ turn: union([literal("last"), PromptTokenSchema]).default("last") });
+const ControlResultResponseSchema = strictObject({
+	/** A label the client keeps: the text comes from a transcript and can carry instructions of anybody. */
+	trust: literal("untrusted-transcript-text"),
+	turn: PromptTokenSchema.nullable(),
+	text: string().max(CONTROL_LIMITS.resultMaxBytes).refine((text) => utf8Length(text) <= CONTROL_LIMITS.resultMaxBytes, { error: "A result is too large" }),
+	truncated: boolean(),
+	complete: boolean(),
+	toolCalls: CountSchema$1,
+	errors: CountSchema$1,
+	tokens: strictObject({
+		delta: CountSchema$1.nullable(),
+		lowerBound: boolean()
+	}),
+	matched: _enum(["fingerprint", "time"]).nullable(),
+	startedAt: NullableIsoTimeSchema,
+	endedAt: NullableIsoTimeSchema
+});
+const ControlInterruptResponseSchema = strictObject({
+	name: TerminalNameSchema,
+	sent: boolean(),
+	/** `idle`: no turn was running, nothing was sent. */
+	reason: _enum(["sent", "idle"])
+});
+const ControlKillResponseSchema = strictObject({ name: TerminalNameSchema });
+const ControlNoteBodySchema = strictObject({
+	text: NoteTextSchema,
+	ttlSeconds: number$1().int().min(1).max(CONTROL_LIMITS.noteTtlSeconds.max).optional()
+});
+const ControlNoteResponseSchema = strictObject({
+	name: TerminalNameSchema,
+	expiresAt: IsoTimeSchema
+});
 
 //#endregion
 //#region packages/shared/src/api/errors.ts
@@ -11766,7 +12321,23 @@ const ERROR_CODES = [
 	"stream_limit",
 	"shutting_down",
 	"terminal_unavailable",
-	"claude_not_found"
+	"claude_not_found",
+	"prompt_invalid",
+	"grant_required",
+	"control_disabled",
+	"grant_scope",
+	"grant_not_found",
+	"session_busy",
+	"session_blocked",
+	"not_observable",
+	"human_active",
+	"session_replaced",
+	"taken_over",
+	"spawn_launch_unsafe",
+	"control_budget",
+	"prompt_unverified",
+	"prompt_stalled",
+	"interrupt_stalled"
 ];
 const ErrorCodeSchema = _enum(ERROR_CODES);
 /** The HTTP status of each code; the type makes a missing or extra code a compile error. */
@@ -11817,7 +12388,23 @@ const ERROR_HTTP_STATUS = {
 	stream_limit: 503,
 	shutting_down: 503,
 	terminal_unavailable: 503,
-	claude_not_found: 503
+	claude_not_found: 503,
+	prompt_invalid: 400,
+	grant_required: 401,
+	control_disabled: 403,
+	grant_scope: 403,
+	grant_not_found: 404,
+	session_busy: 409,
+	session_blocked: 409,
+	not_observable: 409,
+	human_active: 409,
+	session_replaced: 409,
+	taken_over: 409,
+	spawn_launch_unsafe: 409,
+	control_budget: 429,
+	prompt_unverified: 503,
+	prompt_stalled: 504,
+	interrupt_stalled: 504
 };
 /**
 * The vocabulary of the terminal service as the HTTP surface speaks it (02 2.2): the codes a terminal route or the
@@ -12220,24 +12807,8 @@ const LegacyHealthSchema = strictObject({
 
 //#endregion
 //#region packages/shared/src/api/terminal.ts
-/** The session name of MTOP: it appears in URLs and in the socket path, so no dot, slash, backslash, NUL or space. */
-const TERMINAL_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const TerminalNameSchema = string().regex(TERMINAL_NAME_RE);
-/** Path parameters of the routes that name one terminal session. */
-const TerminalNameParamsSchema = strictObject({ name: TerminalNameSchema });
 /** An access code: the alphabet and the length of `ACCESS_CODE_RE` (this area mints 43 characters, 32 random bytes). */
 const AccessCodeSchema = string().regex(ACCESS_CODE_RE);
-const CONTROL_CHARACTER$2 = /\p{Cc}/u;
-/**
-* A folder path as a route takes or sends it: 1 to 1024 characters, no control character (NUL, a line break, DEL, C1) and
-* no UNC or device path (`\\host\share`, `//host`, `\\?\`, `\\.\`, `\??\`): Windows would try to reach another machine and
-* could leak credentials over SMB. The relative, drive and name rules are the engine's (`windowsFolderPath`), which answers
-* `folder_invalid` with a reason; the first two checks here keep the worst inputs out of every layer.
-*/
-const FolderPathSchema = string().min(1).max(1024).refine((path) => !CONTROL_CHARACTER$2.test(path), { error: "A folder path has no control characters" }).refine((path) => {
-	const issue = folderPathIssue(path);
-	return issue !== "unc" && issue !== "device";
-}, { error: "A folder on a network share or a device is not allowed" });
 /** The body of a POST that carries no data: `{}` and nothing else (an extra key is refused). */
 const EmptyBodySchema = strictObject({});
 /** `GET /auth/session`: whether the request carries a valid session cookie. */
@@ -12699,6 +13270,7 @@ function defineRoute(spec) {
 	if (spec.successStatus === 204 && (spec.response !== null || spec.contentType !== null)) throw new Error(`route ${spec.id}: a 204 route has neither a response schema nor a content type`);
 	if (spec.successStatus === 200 && spec.contentType === "application/json" && spec.response === null) throw new Error(`route ${spec.id}: a JSON route needs a response schema`);
 	const access = spec.access ?? "open";
+	if (access === "grant" !== spec.path.startsWith("/api/v3/control/")) throw new Error(`route ${spec.id}: the access 'grant' and the path ${CONTROL_ROUTE_PREFIX} belong together`);
 	if (spec.contentType === "websocket") {
 		if (spec.method !== "GET" || spec.response !== null || spec.successStatus !== 101) throw new Error(`route ${spec.id}: a websocket route is a GET with no response schema and the status 101`);
 	} else if (spec.successStatus === 101) throw new Error(`route ${spec.id}: the status 101 belongs to a websocket route`);
@@ -13482,6 +14054,305 @@ const routes = {
 		summary: "Removes entries from the restore list; an unknown id is not an error and the answer counts what went. No process is touched.",
 		contentType: "application/json",
 		access: "session"
+	}),
+	controlState: defineRoute({
+		id: "controlState",
+		method: "GET",
+		path: "/api/v3/terminal/control/state",
+		params: null,
+		query: null,
+		body: null,
+		response: ControlViewSchema,
+		successStatus: 200,
+		errors: [],
+		summary: "The agent control view: the mode, the grants, the controlled sessions and the notes; no secret.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	controlSetMode: defineRoute({
+		id: "controlSetMode",
+		method: "POST",
+		path: "/api/v3/terminal/control/mode",
+		params: null,
+		query: null,
+		body: ControlSetModeBodySchema,
+		response: ControlViewSchema,
+		successStatus: 200,
+		errors: ["terminal_unavailable"],
+		summary: "Turns agent control on or off; it is off at every start and off revokes every grant.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	controlCreateGrant: defineRoute({
+		id: "controlCreateGrant",
+		method: "POST",
+		path: "/api/v3/terminal/control/grants",
+		params: null,
+		query: null,
+		body: ControlCreateGrantBodySchema,
+		response: ControlCreateGrantResponseSchema,
+		successStatus: 200,
+		errors: [
+			"control_disabled",
+			"grant_not_found",
+			"control_budget"
+		],
+		summary: "Creates a grant that a script or an agent can use; the answer is the only time its bearer is shown.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	controlRevokeGrant: defineRoute({
+		id: "controlRevokeGrant",
+		method: "POST",
+		path: "/api/v3/terminal/control/grants/:id/revoke",
+		params: ControlGrantParamsSchema,
+		query: null,
+		body: EmptyBodySchema,
+		response: ControlRevokeGrantResponseSchema,
+		successStatus: 200,
+		errors: ["grant_not_found"],
+		summary: "Revokes one grant; its bearer stops working at once and no session is ended.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	controlPause: defineRoute({
+		id: "controlPause",
+		method: "POST",
+		path: "/api/v3/terminal/control/pause",
+		params: null,
+		query: null,
+		body: EmptyBodySchema,
+		response: ControlViewSchema,
+		successStatus: 200,
+		errors: [],
+		summary: "Pauses agent control: every grant is revoked and every wait ends; no session is ended.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	controlResume: defineRoute({
+		id: "controlResume",
+		method: "POST",
+		path: "/api/v3/terminal/control/resume",
+		params: null,
+		query: null,
+		body: EmptyBodySchema,
+		response: ControlViewSchema,
+		successStatus: 200,
+		errors: ["control_disabled"],
+		summary: "Ends a pause; refused while the audit cannot be written.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	controlTakeOver: defineRoute({
+		id: "controlTakeOver",
+		method: "POST",
+		path: "/api/v3/terminal/control/sessions/:name/take-over",
+		params: TerminalNameParamsSchema,
+		query: null,
+		body: EmptyBodySchema,
+		response: ControlTakeOverResponseSchema,
+		successStatus: 200,
+		errors: ["terminal_not_found"],
+		summary: "Takes a session back from every grant; from then on no grant can use it.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	controlAudit: defineRoute({
+		id: "controlAudit",
+		method: "GET",
+		path: "/api/v3/terminal/control/audit",
+		params: null,
+		query: ControlAuditQuerySchema,
+		body: null,
+		response: ControlAuditResponseSchema,
+		successStatus: 200,
+		errors: [],
+		summary: "The newest lines of the control audit: metadata only, no prompt, result, path or secret.",
+		contentType: "application/json",
+		access: "session"
+	}),
+	controlWhoami: defineRoute({
+		id: "controlWhoami",
+		method: "GET",
+		path: "/api/v3/control/grant",
+		params: null,
+		query: null,
+		body: null,
+		response: ControlWhoamiResponseSchema,
+		successStatus: 200,
+		errors: [],
+		summary: "What the grant of the caller allows, what it used and when it ends.",
+		contentType: "application/json",
+		access: "grant"
+	}),
+	controlSessions: defineRoute({
+		id: "controlSessions",
+		method: "GET",
+		path: "/api/v3/control/sessions",
+		params: null,
+		query: null,
+		body: null,
+		response: ControlSessionsResponseSchema,
+		successStatus: 200,
+		errors: ["grant_scope"],
+		summary: "The sessions in the scope of the grant with their readiness; other sessions do not exist for it.",
+		contentType: "application/json",
+		access: "grant"
+	}),
+	controlSpawn: defineRoute({
+		id: "controlSpawn",
+		method: "POST",
+		path: "/api/v3/control/sessions",
+		params: null,
+		query: null,
+		body: ControlSpawnBodySchema,
+		response: ControlSpawnResponseSchema,
+		successStatus: 200,
+		errors: [
+			"folder_invalid",
+			"control_budget",
+			"spawn_launch_unsafe",
+			"prompt_invalid",
+			"prompt_unverified",
+			"prompt_stalled",
+			"session_busy",
+			"human_active",
+			"terminal_limit",
+			"terminal_unavailable",
+			"claude_not_found",
+			"grant_scope"
+		],
+		summary: "Starts a session in a folder of the grant, launched as the app launches any session, with an optional prompt.",
+		contentType: "application/json",
+		access: "grant",
+		maxBodyBytes: CONTROL_LIMITS.promptBodyMaxBytes
+	}),
+	controlPrompt: defineRoute({
+		id: "controlPrompt",
+		method: "POST",
+		path: "/api/v3/control/sessions/:name/prompt",
+		params: TerminalNameParamsSchema,
+		query: null,
+		body: ControlPromptBodySchema,
+		response: ControlPromptResponseSchema,
+		successStatus: 200,
+		errors: [
+			"terminal_not_found",
+			"grant_scope",
+			"taken_over",
+			"prompt_invalid",
+			"prompt_unverified",
+			"session_busy",
+			"session_blocked",
+			"not_observable",
+			"human_active",
+			"control_budget",
+			"prompt_stalled"
+		],
+		summary: "Types one prompt into a session that the monitor observed as ready; never into a dialog.",
+		contentType: "application/json",
+		access: "grant",
+		maxBodyBytes: CONTROL_LIMITS.promptBodyMaxBytes
+	}),
+	controlWait: defineRoute({
+		id: "controlWait",
+		method: "GET",
+		path: "/api/v3/control/sessions/:name/wait",
+		params: TerminalNameParamsSchema,
+		query: ControlWaitQuerySchema,
+		body: null,
+		response: ControlWaitResponseSchema,
+		successStatus: 200,
+		errors: [
+			"terminal_not_found",
+			"grant_scope",
+			"taken_over",
+			"control_budget",
+			"control_disabled"
+		],
+		summary: "Waits until a session is ready, blocked or ended, or until the time runs out.",
+		contentType: "application/json",
+		access: "grant"
+	}),
+	controlResult: defineRoute({
+		id: "controlResult",
+		method: "GET",
+		path: "/api/v3/control/sessions/:name/result",
+		params: TerminalNameParamsSchema,
+		query: ControlResultQuerySchema,
+		body: null,
+		response: ControlResultResponseSchema,
+		successStatus: 200,
+		errors: [
+			"terminal_not_found",
+			"grant_scope",
+			"taken_over",
+			"not_observable",
+			"session_replaced"
+		],
+		summary: "The answer of one turn read from the transcript, bounded and labelled untrusted; never terminal output.",
+		contentType: "application/json",
+		access: "grant"
+	}),
+	controlInterrupt: defineRoute({
+		id: "controlInterrupt",
+		method: "POST",
+		path: "/api/v3/control/sessions/:name/interrupt",
+		params: TerminalNameParamsSchema,
+		query: null,
+		body: EmptyBodySchema,
+		response: ControlInterruptResponseSchema,
+		successStatus: 200,
+		errors: [
+			"terminal_not_found",
+			"grant_scope",
+			"taken_over",
+			"session_blocked",
+			"not_observable",
+			"human_active",
+			"session_busy",
+			"interrupt_stalled"
+		],
+		summary: "Interrupts a running turn; sends nothing at a dialog or to an idle session.",
+		contentType: "application/json",
+		access: "grant"
+	}),
+	controlKill: defineRoute({
+		id: "controlKill",
+		method: "POST",
+		path: "/api/v3/control/sessions/:name/kill",
+		params: TerminalNameParamsSchema,
+		query: null,
+		body: EmptyBodySchema,
+		response: ControlKillResponseSchema,
+		successStatus: 200,
+		errors: [
+			"terminal_not_found",
+			"grant_scope",
+			"taken_over"
+		],
+		summary: "Ends a session that this grant started.",
+		contentType: "application/json",
+		access: "grant"
+	}),
+	controlNote: defineRoute({
+		id: "controlNote",
+		method: "POST",
+		path: "/api/v3/control/sessions/:name/note",
+		params: TerminalNameParamsSchema,
+		query: null,
+		body: ControlNoteBodySchema,
+		response: ControlNoteResponseSchema,
+		successStatus: 200,
+		errors: [
+			"terminal_not_found",
+			"grant_scope",
+			"taken_over",
+			"control_budget"
+		],
+		summary: "Puts a short note of the agent on a session row, shown as untrusted text.",
+		contentType: "application/json",
+		access: "grant"
 	}),
 	explainCompletion: defineRoute({
 		id: "explainCompletion",
@@ -14296,7 +15167,7 @@ function atomicWriteFile(file, data, opts) {
 	return real$1.atomicWriteFile(file, data, opts);
 }
 /** Opens, reads and closes at once; at most `maxBytes`; `EPERM | EACCES | EBUSY` are retried 10 x 20 ms. */
-function readSmallFile(file, maxBytes) {
+function readSmallFile$1(file, maxBytes) {
 	return real$1.readSmallFile(file, maxBytes);
 }
 /** Deletes a file, retrying sharing violations; `absent` when it was not there. */
@@ -14578,7 +15449,7 @@ const real = createProcessHelpers({
 	},
 	readCmdline: async (pid) => {
 		try {
-			return (await readSmallFile(`/proc/${String(pid)}/cmdline`, 1048576)).toString("utf8");
+			return (await readSmallFile$1(`/proc/${String(pid)}/cmdline`, 1048576)).toString("utf8");
 		} catch {
 			return null;
 		}
@@ -15742,7 +16613,7 @@ async function scanProcFs() {
 	for (const name of names) {
 		if (!PID_RE.test(name)) continue;
 		try {
-			const argv = (await readSmallFile(`/proc/${name}/cmdline`, LIST_MAX_OUTPUT_BYTES)).toString("utf8").split("\0");
+			const argv = (await readSmallFile$1(`/proc/${name}/cmdline`, LIST_MAX_OUTPUT_BYTES)).toString("utf8").split("\0");
 			if (argv[argv.length - 1] === "") argv.pop();
 			if (argv.length > 0) entries.push({
 				pid: Number(name),
@@ -16520,7 +17391,7 @@ function invalidFile(fileName, reason) {
 function normalise(text) {
 	return (text.startsWith(UTF8_BOM) ? text.slice(1) : text).replaceAll("\r\n", "\n");
 }
-function sha256$1(text) {
+function sha256$2(text) {
 	return createHash("sha256").update(text, "utf8").digest("hex");
 }
 function parseFile(folder, fileName) {
@@ -16544,7 +17415,7 @@ function parseFile(folder, fileName) {
 	return {
 		version,
 		name: headerMatch[2] ?? "",
-		checksum: sha256$1(sql),
+		checksum: sha256$2(sql),
 		sql,
 		foreignKeysOff
 	};
@@ -17099,7 +17970,7 @@ function reasonOf$1(error) {
 /** Bytes of `file`; `null` for a missing file when `optional`. Every other failure is `CONFIG_UNREADABLE`. */
 async function readBytes(file, optional) {
 	try {
-		return await readSmallFile(file, MAX_CONFIG_BYTES);
+		return await readSmallFile$1(file, MAX_CONFIG_BYTES);
 	} catch (error) {
 		if (optional && errorCode$2(error) === "ENOENT") return null;
 		throw new McsError("CONFIG_UNREADABLE", `cannot read ${file}: ${reasonOf$1(error)}`, { cause: error });
@@ -18014,7 +18885,7 @@ async function readTextTail(file, maxBytes) {
 async function readJsonFile(file) {
 	let bytes;
 	try {
-		bytes = await readSmallFile(file, MAX_TEXT_BYTES);
+		bytes = await readSmallFile$1(file, MAX_TEXT_BYTES);
 	} catch (error) {
 		throw new McsError("CONFIG_UNREADABLE", `cannot read ${file}: ${reasonOf(error)}`, { cause: error });
 	}
@@ -18044,7 +18915,7 @@ async function readJsonFile(file) {
 async function compareAndDelete(file, expected) {
 	let current;
 	try {
-		current = await readSmallFile(file, MAX_TEXT_BYTES);
+		current = await readSmallFile$1(file, MAX_TEXT_BYTES);
 	} catch (error) {
 		if (isMissingFileError(error)) return "absent";
 		throw new McsError("WORKSPACE_INVALID", `cannot read ${path.basename(file)}: ${reasonOf(error)}`, { cause: error });
@@ -18591,7 +19462,7 @@ const STATE_FILE_MAX_BYTES$2 = 65536;
 async function readStateSnapshot(ws) {
 	let bytes;
 	try {
-		bytes = await readSmallFile(workspacePath(ws, "state.json"), STATE_FILE_MAX_BYTES$2);
+		bytes = await readSmallFile$1(workspacePath(ws, "state.json"), STATE_FILE_MAX_BYTES$2);
 	} catch {
 		return {
 			stateFile: null,
@@ -21656,7 +22527,7 @@ const nodeExternalFs = {
 	},
 	readSmall: async (file, maxBytes) => {
 		try {
-			return await readSmallFile(file, maxBytes);
+			return await readSmallFile$1(file, maxBytes);
 		} catch {
 			return null;
 		}
@@ -22373,7 +23244,7 @@ function minString(a, b) {
 	return a <= b ? a : b;
 }
 /** Own-property read: a hostile key such as `__proto__` never reaches the prototype. */
-function own(record, key) {
+function own$1(record, key) {
 	return Object.hasOwn(record, key) ? record[key] : void 0;
 }
 /** Pointwise join of two records; the result has its keys in sorted order and only own properties. */
@@ -22595,14 +23466,14 @@ function applyEvent(model, event, origin) {
 * names the call and the link names the agent, and either may arrive first).
 */
 function agentFactsOf(model, agentId) {
-	const stored = own(model.agents, agentId) ?? emptyAgentFacts();
+	const stored = own$1(model.agents, agentId) ?? emptyAgentFacts();
 	let notification = stored.notification;
 	for (const [toolUseId, spawned] of Object.entries(model.spawns)) {
 		if (spawned !== agentId) continue;
-		const cited = own(model.notifications, toolUseId);
+		const cited = own$1(model.notifications, toolUseId);
 		if (cited !== void 0) notification = joinLww(notification, cited);
 	}
-	const inRun = own(model.agentRuns, agentId) !== void 0;
+	const inRun = own$1(model.agentRuns, agentId) !== void 0;
 	return mergeAgentFacts({
 		...stored,
 		notification
@@ -22613,7 +23484,7 @@ function agentFactsOf(model, agentId) {
 * and the number of agents seen for it.
 */
 function workflowFactsOf(model, runId) {
-	const stored = own(model.workflows, runId) ?? emptyWorkflowFacts();
+	const stored = own$1(model.workflows, runId) ?? emptyWorkflowFacts();
 	let activity = null;
 	let count = 0;
 	for (const [agentId, run] of Object.entries(model.agentRuns)) {
@@ -22916,7 +23787,7 @@ function ev(source, fact, at, extra = {}) {
 	};
 }
 /** The most items a view keeps (02 7.1). */
-const EVIDENCE_MAX = 8;
+const EVIDENCE_MAX$1 = 8;
 /** Turns a decision into a view: `since` is the time of the first evidence item, at most eight items are kept. */
 function viewOf(decision, now, nextCheckAt) {
 	const evidence = decision.evidence.slice(0, 8);
@@ -23942,9 +24813,9 @@ const HANDLER_LOG_MAX_AT = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
 const HOUR_MS$8 = 36e5;
 /** True for `hooks-<YYYYMMDD>T<HH>Z.ndjson` with a real calendar day and an hour from 00 to 23. */
 function isSegmentName(name) {
-	return startOf(name) !== null;
+	return startOf$1(name) !== null;
 }
-function startOf(name) {
+function startOf$1(name) {
 	const match = SPOOL_SEGMENT_RE.exec(name);
 	if (match === null) return null;
 	const day = match[1] ?? "";
@@ -23960,7 +24831,7 @@ function startOf(name) {
 }
 /** The first millisecond after the hour of the segment. Throws a `RangeError` for a name that is not a segment name. */
 function hourEndOf(segment) {
-	const start = startOf(segment);
+	const start = startOf$1(segment);
 	if (start === null) throw new RangeError("not a spool segment name");
 	return start + HOUR_MS$8;
 }
@@ -25696,7 +26567,7 @@ function failureCode$2(error) {
 	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
 	return error instanceof Error ? error.name : "unknown";
 }
-const POLL_MS = 1e3;
+const POLL_MS$2 = 1e3;
 const LIVENESS_MS = 6e4;
 const HEALTH_MS = 5e3;
 const ANNOUNCE_MS = 1e3;
@@ -25744,7 +26615,7 @@ function walBytesOf(ctx) {
 }
 function createDbSchedulerWith(ctx, seams) {
 	const { db, scope, clock } = ctx;
-	const pollMs = seams.pollMs ?? POLL_MS;
+	const pollMs = seams.pollMs ?? POLL_MS$2;
 	const meta = new MetaRepo(db);
 	const walBytes = seams.walBytes ?? (() => walBytesOf(ctx));
 	const checkpoint = seams.checkpoint ?? (() => void db.driver.pragma("wal_checkpoint(PASSIVE)"));
@@ -30657,7 +31528,7 @@ function cpLen(text) {
 	}
 	return n;
 }
-const INTERRUPT_PREFIX = "[Request interrupted by user";
+const INTERRUPT_PREFIX$1 = "[Request interrupted by user";
 const SYNTHETIC_MODEL = "<synthetic>";
 const TITLE_MAX_CP = 120;
 /** `turns.origin` CHECK (03): 32 characters. */
@@ -30686,7 +31557,7 @@ function classifyUser(rec) {
 	};
 	const text = firstText(rec);
 	if (text === null) return { kind: "other" };
-	return text.startsWith(INTERRUPT_PREFIX) ? { kind: "interrupt" } : {
+	return text.startsWith(INTERRUPT_PREFIX$1) ? { kind: "interrupt" } : {
 		kind: "prompt",
 		text
 	};
@@ -33849,7 +34720,7 @@ function viewAt(candidate, now) {
 	if (!due && !isJobSuperseded(model.session, cfg)) return stored;
 	return deriveModel(model, now, cfg, inputs).session;
 }
-function outcomeOf(view) {
+function outcomeOf$1(view) {
 	if (view.basis !== "observed") return "not_terminal";
 	if (view.state === "completed") return "completed";
 	if (view.state === "failed") return "failed";
@@ -33858,7 +34729,7 @@ function outcomeOf(view) {
 function ofSession(candidate, resolvedBy, candidates, now) {
 	const view = viewAt(candidate, now);
 	return {
-		outcome: outcomeOf(view),
+		outcome: outcomeOf$1(view),
 		state: view.state,
 		basis: view.basis,
 		confidence: view.confidence,
@@ -35904,7 +36775,7 @@ function resolvePrice(entries, model, day) {
 	}
 	return best;
 }
-function tokensOf(group) {
+function tokensOf$1(group) {
 	return group.input + group.output + group.cacheRead + group.cacheWrite5m + group.cacheWrite1h;
 }
 /** `(input x in + output x out + cache read x read + 5m x w5 + 1h x w1) / 1e6`. */
@@ -35920,7 +36791,7 @@ function priceGroups(entries, groups) {
 	const priced = /* @__PURE__ */ new Set();
 	const unpriced = /* @__PURE__ */ new Set();
 	for (const group of groups) {
-		const tokens = tokensOf(group);
+		const tokens = tokensOf$1(group);
 		if (tokens === 0) continue;
 		totalTokens += tokens;
 		const price = resolvePrice(entries, group.model, group.day);
@@ -37064,6 +37935,21 @@ function recordTimestamp(record) {
 	const stamp = record["timestamp"];
 	return typeof stamp === "string" ? stamp : "";
 }
+/**
+* A record that the client wrote on its own: a loaded skill or a caveat (`isMeta`), the summary of a compaction
+* (`isCompactSummary`). Its `user` text is shown as a `prompt` entry, but nobody asked it; the importer stores it as meta.
+*/
+function isInjectedRecord(record) {
+	return isPlain$3(record) && (record["isMeta"] === true || record["isCompactSummary"] === true);
+}
+/**
+* A `user` record whose turn something else than the person at the input box started: the notice that a background task ended,
+* a message of a channel or of another session. Its `origin.kind` names the source, as the importer reads it.
+*/
+function isRelayedRecord(record) {
+	const origin = isPlain$3(record) ? record["origin"] : void 0;
+	return isPlain$3(origin) && typeof origin["kind"] === "string" && origin["kind"] !== "human";
+}
 /** The `message.content` of a record: undefined unless `message` is an object. */
 function contentOf(record) {
 	const message = record["message"];
@@ -37571,6 +38457,8 @@ function createTranscriptWindowService(db, options) {
 					const i = first + offset;
 					if (i < start || i >= end) return;
 					if (entry.k === "think" && q.thinking !== true) return;
+					if (entry.k === "prompt" && q.skipInjected === true && isInjectedRecord(record)) return;
+					if (entry.k === "prompt" && q.skipRelayed === true && isRelayedRecord(record)) return;
 					events.push({
 						i,
 						...entry
@@ -37831,7 +38719,7 @@ function isAborted(signal) {
 	return signal.aborted;
 }
 /** True when the slice made no progress although the range is not read to its end: the file is shorter than the index says. */
-function stalled(slice, offset) {
+function stalled$1(slice, offset) {
 	return slice.nextOffset <= offset || slice.skipping;
 }
 /** Looks for the prefilter in the slices of a block. Returns the first slice when that one holds it (it is not read twice). */
@@ -37841,7 +38729,7 @@ async function probeBlock(env, block, prefilter) {
 	while (offset < block.end) {
 		if (isAborted(env.signal)) return "cancelled";
 		const slice = await readSlice(env, offset, block.end);
-		if (stalled(slice, offset)) return "short";
+		if (stalled$1(slice, offset)) return "short";
 		if (prefilter.test(textOf(slice))) return { first: offset === block.start ? slice : null };
 		offset = slice.nextOffset;
 		await breathe();
@@ -37874,7 +38762,7 @@ async function scanBlock(env, block, filter, out, room) {
 	while (offset < block.end) {
 		if (isAborted(env.signal)) return { status: "cancelled" };
 		slice ??= await readSlice(env, offset, block.end);
-		if (stalled(slice, offset)) return { status: "short" };
+		if (stalled$1(slice, offset)) return { status: "short" };
 		for (const line of slice.lines) {
 			await breathe();
 			if (isAborted(env.signal)) return { status: "cancelled" };
@@ -37928,7 +38816,7 @@ async function scanRelation(env, end, patterns, criteria, into, interrupt) {
 		const stop = interrupt();
 		if (stop !== null) return stop;
 		const slice = await readSlice(env, offset, end);
-		if (stalled(slice, offset)) return "short";
+		if (stalled$1(slice, offset)) return "short";
 		const text = textOf(slice);
 		if (patterns.some((pattern) => pattern.test(text))) for (const line of slice.lines) {
 			const lineText = line.bytes.toString("utf8");
@@ -39415,7 +40303,7 @@ function createStateWatchdog(ctx, deps) {
 		if (ours === null) return;
 		let current;
 		try {
-			current = await readSmallFile(file, STATE_FILE_MAX_BYTES$1);
+			current = await readSmallFile$1(file, STATE_FILE_MAX_BYTES$1);
 		} catch (error) {
 			if (isMissingFileError(error)) {
 				await restore(ours, "absent");
@@ -39515,6 +40403,7 @@ const EMPTY_USER_SERVICES = Object.freeze({
 	accessService: null,
 	terminal: null,
 	folders: null,
+	control: null,
 	components: Object.freeze([])
 });
 /**
@@ -44347,7 +45236,7 @@ const PROCESS_TREE_FAILURE_MEMO_MS = 5e3;
 /** A real path is reused for this long. */
 const REALPATH_MEMO_MS = 6e4;
 const REALPATH_MEMO_MAX = 256;
-async function nodeRealpath(path) {
+async function nodeRealpath$1(path) {
 	try {
 		return await realpath(path);
 	} catch {
@@ -44378,7 +45267,7 @@ function createTerminalLinker(deps) {
 	const listeners = /* @__PURE__ */ new Set();
 	const treeMemo = /* @__PURE__ */ new Map();
 	const realMemo = /* @__PURE__ */ new Map();
-	const realpathOf = deps.realpath ?? nodeRealpath;
+	const realpathOf = deps.realpath ?? nodeRealpath$1;
 	const win32 = deps.win32 ?? hostPlatform === "win32";
 	let running = null;
 	let started = false;
@@ -44788,6 +45677,11 @@ const TERMINAL_ONLY_STRIPPED = /* @__PURE__ */ new Set([
 * `terminal.envKeep` says, so it never names another terminal. It is a hint for scripts and never an authorization signal.
 */
 const MARKERS = ["CAW_ENV", "CAW_TERMINAL"];
+/**
+* Never inherited, whatever `terminal.envKeep` says: the bearer of a grant of agent control. A child starts with no control
+* (ADR 0116), also when the server itself was started from a shell that holds one.
+*/
+const NEVER_INHERITED = ["CAW_GRANT"];
 /** Set last, replacing a value of the same name (any case on win32). */
 const NO_DEFAULT_CWD = ["NoDefaultCurrentDirectoryInExePath", "1"];
 const FIXED = [
@@ -44805,14 +45699,18 @@ function envValue(env, name, platform) {
 }
 /**
 * The one loop of both builders. Removed, unless named in `keep`: the `CLAUDE_CODE_*` family, `STRIPPED_NAMES` and `extraStripped`
-* (case-insensitive on win32). The `MARKERS` are removed always. Dropped because no child can receive them: an undefined value,
-* a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins. `fixed` is set
-* last over any value of the same name.
+* (case-insensitive on win32). The `MARKERS` and `NEVER_INHERITED` are removed always. Dropped because no child can receive
+* them: an undefined value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only
+* in case wins. `fixed` is set last over any value of the same name.
 */
 function buildEnv(source, o) {
 	const fold = foldsCase(o.platform) ? (name) => name.toUpperCase() : (name) => name;
 	const keep = new Set(o.keep.map(fold));
-	const replaced = new Set([...MARKERS, ...o.fixed.map(([name]) => name)].map(fold));
+	const replaced = new Set([
+		...MARKERS,
+		...NEVER_INHERITED,
+		...o.fixed.map(([name]) => name)
+	].map(fold));
 	const seen = /* @__PURE__ */ new Set();
 	const entries = /* @__PURE__ */ new Map();
 	for (const name of Object.keys(source)) {
@@ -44832,7 +45730,8 @@ function buildEnv(source, o) {
 /**
 * The environment for a new `claude` session in the in-app terminal. Removed, unless named in `keep`: `CLAUDE_CODE_*`, `CLAUDECODE`,
 * `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `MCS_HOOK_DISABLE` and the identity of the parent terminal (`WT_SESSION`, `TMUX`
-* and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere. Set: the terminal variables,
+* and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere; `CAW_GRANT` always. Set: the
+* terminal variables,
 * `CAW_ENV=1`, and `CAW_TERMINAL` when `terminalName` is a session name. Dropped because no child can receive them: an undefined
 * value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins, because
 * node-pty builds the environment block from the keys and would pass both. Everything else passes through. The input is not
@@ -45004,6 +45903,46 @@ function quoteWindowsArg(arg) {
 function isCmdSafeArg(arg) {
 	return CMD_SAFE_ARG.test(arg);
 }
+/**
+* The permission modes in which `claude` asks before it acts, or refuses. Every other word (`bypassPermissions`, `acceptEdits`,
+* `auto`, a mode of a later version) is taken as running without a question (spike B, docs/design/spike-results.md).
+*/
+const ASKING_PERMISSION_MODES = [
+	"default",
+	"manual",
+	"plan",
+	"dontAsk"
+];
+/** Flags that skip questions whatever value they carry: the skip itself, settings from elsewhere, and allow rules. */
+const UNPROMPTED_FLAGS = /* @__PURE__ */ new Set([
+	"--dangerously-skip-permissions",
+	"--allow-dangerously-skip-permissions",
+	"--settings",
+	"--allowedTools",
+	"--allowed-tools",
+	"--permission-prompt-tool"
+]);
+const PERMISSION_MODE_FLAG$1 = "--permission-mode";
+/**
+* Reads the configured arguments (`terminal.args`) and tells whether a session started with them can act without asking. Pure;
+* it reads the arguments before any quoting of the launch. Every position is read, also after `--`: a false alarm only asks a
+* person to tick a box.
+*/
+function launchSafety(args) {
+	const flags = /* @__PURE__ */ new Set();
+	args.forEach((arg, at) => {
+		const equals = arg.indexOf("=");
+		const flag = equals < 0 ? arg : arg.slice(0, equals);
+		if (UNPROMPTED_FLAGS.has(flag)) flags.add(flag);
+		if (flag !== PERMISSION_MODE_FLAG$1) return;
+		const mode = equals < 0 ? args[at + 1] : arg.slice(equals + 1);
+		if (mode === void 0 || !ASKING_PERMISSION_MODES.includes(mode)) flags.add(flag);
+	});
+	return {
+		bypassesPermissions: flags.size > 0,
+		flags: [...flags]
+	};
+}
 function cmdExeOf(env, fs) {
 	const root = [envValue(env, "SystemRoot", "win32"), envValue(env, "windir", "win32")].find((value) => value !== void 0 && value !== "");
 	if (root === void 0 || !FULLY_QUALIFIED.test(root)) throw new TerminalError("COMMAND_UNSUPPORTED");
@@ -45108,6 +46047,22 @@ function normalizeFolder(raw, platform) {
 	const text = stripSurroundingQuotes(raw.trim()).trim();
 	if (text === "" || CONTROL_CHARACTER.test(text)) return null;
 	return platform === "win32" ? normalizeWindows(text) : normalizePosix(text);
+}
+function stripTrailingSeparators$1(text, separators) {
+	let end = text.length;
+	while (end > 0 && separators.includes(text.charAt(end - 1))) end -= 1;
+	return text.slice(0, end);
+}
+/**
+* The key that groups sessions by project (MTOP `path_key`): the normalized folder without a trailing separator, case-folded
+* where the file system ignores case. The root of a drive is `d:`, the root of a POSIX host stays `/`. A text that is no
+* folder still gets a key (trimmed, lower-cased) and never throws.
+*/
+function folderKey(folder, platform) {
+	const base = normalizeFolder(folder, platform) ?? folder.trim();
+	const trimmed = stripTrailingSeparators$1(base, platform === "win32" ? "\\/" : "/");
+	const key = trimmed === "" && base.startsWith("/") && platform !== "win32" ? "/" : trimmed;
+	return isCaseInsensitive(platform) ? key.toLowerCase() : key;
 }
 
 //#endregion
@@ -45310,7 +46265,7 @@ function createChildRegistry(options) {
 	async function sweepFile(file, match) {
 		let bytes;
 		try {
-			bytes = await readSmallFile(file, REGISTRY_FILE_MAX_BYTES);
+			bytes = await readSmallFile$1(file, REGISTRY_FILE_MAX_BYTES);
 		} catch (error) {
 			if (errnoCode(error) === "ENOENT") return {
 				kind: "vanished",
@@ -45410,9 +46365,72 @@ function createChildRegistry(options) {
 }
 
 //#endregion
+//#region packages/engine/src/terminal/paste-mode.ts
+/** A parameter list longer than this is abandoned, so the state stays small whatever a program prints. */
+const PARAMETERS_MAX = 32;
+const ESC$3 = 27;
+const BRACKET = 91;
+const QUESTION$1 = 63;
+const BANG = 33;
+const SEMICOLON$1 = 59;
+const DIGIT_0 = 48;
+const DIGIT_9 = 57;
+const LOWER_C = 99;
+const LOWER_H = 104;
+const LOWER_L = 108;
+const LOWER_P = 112;
+function createPasteModeTracker() {
+	let state = "ground";
+	let mode = "unknown";
+	let parameters = "";
+	const step = (byte) => {
+		if (byte === ESC$3) {
+			state = "escape";
+			return;
+		}
+		switch (state) {
+			case "ground": return;
+			case "escape":
+				if (byte === LOWER_C) mode = "off";
+				state = byte === BRACKET ? "csi" : "ground";
+				return;
+			case "csi":
+				parameters = "";
+				state = byte === QUESTION$1 ? "private" : byte === BANG ? "soft" : "ground";
+				return;
+			case "soft":
+				if (byte === LOWER_P) mode = "off";
+				state = "ground";
+				return;
+			case "private":
+				if ((byte >= DIGIT_0 && byte <= DIGIT_9 || byte === SEMICOLON$1) && parameters.length < PARAMETERS_MAX) {
+					parameters += String.fromCharCode(byte);
+					return;
+				}
+				if ((byte === LOWER_H || byte === LOWER_L) && parameters.split(";").some((one) => Number(one) === 2004)) mode = byte === LOWER_H ? "on" : "off";
+				state = "ground";
+				return;
+		}
+	};
+	return {
+		feed(chunk) {
+			for (let at = 0; at < chunk.length; at += 1) {
+				if (state === "ground") {
+					const next = chunk.indexOf(ESC$3, at);
+					if (next < 0) return;
+					at = next;
+				}
+				step(chunk[at] ?? 0);
+			}
+		},
+		value: () => mode
+	};
+}
+
+//#endregion
 //#region packages/engine/src/terminal/replay.ts
-const ESC = 27;
-const BEL = 7;
+const ESC$2 = 27;
+const BEL$1 = 7;
 const LF = 10;
 const LEFT_BRACKET = 91;
 const RIGHT_BRACKET = 93;
@@ -45424,7 +46442,7 @@ const MAX_CONTINUATION_BYTES = 3;
 const LINE_SEARCH_BYTES = 4096;
 /** ESC [ 0 m: a colour run that the trim cut in half must not leak into the replay. */
 const SGR_RESET = Buffer.from([
-	ESC,
+	ESC$2,
 	LEFT_BRACKET,
 	48,
 	109
@@ -45649,12 +46667,12 @@ function scanOsc(bytes, esc, out) {
 	out.query = false;
 	for (let p = start; p < n; p += 1) {
 		const byte = bytes[p];
-		if (byte === BEL) {
+		if (byte === BEL$1) {
 			out.end = p + 1;
 			out.query = isOscQuery(bytes, start, p);
 			return;
 		}
-		if (byte === ESC) {
+		if (byte === ESC$2) {
 			if (p + 1 >= n) out.end = n;
 			else if (bytes[p + 1] === BACKSLASH) {
 				out.end = p + 2;
@@ -45670,7 +46688,7 @@ function scanDcs(bytes, esc, out) {
 	const n = bytes.length;
 	const start = esc + 2;
 	out.query = false;
-	const next = bytes.indexOf(ESC, start);
+	const next = bytes.indexOf(ESC$2, start);
 	if (next === -1 || next + 1 >= n) out.end = n;
 	else if (bytes[next + 1] === BACKSLASH) {
 		out.end = next + 2;
@@ -45696,21 +46714,21 @@ function stripTerminalQueries(bytes) {
 		query: false
 	};
 	let copyFrom = 0;
-	let i = bytes.indexOf(ESC);
+	let i = bytes.indexOf(ESC$2);
 	while (i !== -1 && i + 1 < bytes.length) {
 		const introducer = bytes[i + 1];
 		if (introducer === LEFT_BRACKET) scanCsi(bytes, i, scan);
 		else if (introducer === RIGHT_BRACKET) scanOsc(bytes, i, scan);
 		else if (introducer === UPPER_P) scanDcs(bytes, i, scan);
 		else {
-			i = bytes.indexOf(ESC, i + 1);
+			i = bytes.indexOf(ESC$2, i + 1);
 			continue;
 		}
 		if (scan.query) {
 			if (i > copyFrom) parts.push(bytes.subarray(copyFrom, i));
 			copyFrom = scan.end;
 		}
-		i = bytes.indexOf(ESC, scan.end);
+		i = bytes.indexOf(ESC$2, scan.end);
 	}
 	if (parts.length === 0 && copyFrom === 0) return bytes;
 	parts.push(bytes.subarray(copyFrom));
@@ -45730,6 +46748,40 @@ function* replayFrames(bytes, maxFrame = REPLAY_FRAME_BYTES) {
 //#region packages/engine/src/terminal/session.ts
 /** After the tree kill the session waits this long for the exit event before it is declared `lost`. */
 const KILL_TREE_WAIT_MS = 2e3;
+/** An input lease ends by itself after this time, so that a stuck writer never holds back the keys of a person. */
+const LEASE_MAX_MS = 2e3;
+/** The most a person's input can wait behind a lease. */
+const LEASE_QUEUE_MAX_BYTES = 65536;
+const NODE_TIMERS = {
+	setTimeout: (callback, ms) => setTimeout(callback, ms),
+	clearTimeout: (handle) => {
+		clearTimeout(handle);
+	}
+};
+const ESC$1 = "\x1B";
+const BEL = "\x07";
+/** Longer than any report below; a paste is not looked at. */
+const REPORT_MAX_BYTES = 64;
+/**
+* The CSI reports, without their ESC: focus in and out, device attributes, cursor position, device status and mode. A cursor
+* position in row 1 reads like F3 with a modifier, which puts no text into an input box.
+*/
+const CSI_REPORT_RE = /^\[(?:[IO]|[?>][\d;]*c|\??\d+;\d+R|0n|\??\d+;\d+\$y)$/u;
+/** The answer to an OSC colour query, without its ESC and its terminator. */
+const OSC_COLOUR_RE = /^\](?:4;\d+|1[0-2]);rgb:[\da-f]{1,4}\/[\da-f]{1,4}\/[\da-f]{1,4}$/iu;
+/**
+* Whether the whole chunk is something the terminal of a viewer sends by itself, as xterm.js does for focus when the program
+* asks for it, also on every replay. The process gets it like a key, and no person typed it.
+*/
+function isTerminalReport(data) {
+	if (data.length > REPORT_MAX_BYTES) return false;
+	const text = typeof data === "string" ? data : Buffer.from(data).toString("latin1");
+	if (!text.startsWith(ESC$1)) return false;
+	const body = text.slice(1);
+	if (CSI_REPORT_RE.test(body)) return true;
+	const terminator = [BEL, `${ESC$1}\\`].find((end) => body.endsWith(end));
+	return terminator !== void 0 && OSC_COLOUR_RE.test(body.slice(0, -terminator.length));
+}
 function clamp(value, min, max) {
 	return Math.min(max, Math.max(min, Math.trunc(value)));
 }
@@ -45769,6 +46821,11 @@ var Session = class {
 	#killTimer = null;
 	#killReason = null;
 	#exit = null;
+	#timers;
+	/** Exists before the first `onData`, so that it sees the very first bytes a pty holds for its first listener. */
+	#pasteTracker = createPasteModeTracker();
+	#lease = null;
+	#lastHumanInputAt = null;
 	constructor(options) {
 		this.#name = options.name;
 		this.#cwd = options.cwd;
@@ -45781,6 +46838,7 @@ var Session = class {
 		this.#onUpdated = options.onUpdated;
 		this.#onEnded = options.onEnded;
 		this.#logger = options.logger;
+		this.#timers = options.timers ?? NODE_TIMERS;
 		this.#replay = new ReplayBuffer(options.replayBytes);
 		this.#size = clampSessionSize(options.cols, options.rows) ?? {
 			cols: 20,
@@ -45842,14 +46900,53 @@ var Session = class {
 	detach(viewer) {
 		if (this.#viewers.delete(viewer)) this.#updated();
 	}
-	write(data) {
+	write(data, owner = "human") {
 		if (this.#exit !== null) return;
-		const size = typeof data === "string" ? Buffer.byteLength(data, "utf8") : data.length;
-		if (size > this.#maxInputBytes) throw new TerminalError("MESSAGE_TOO_LARGE");
+		const size = this.#checkedSize(data);
 		if (size === 0) return;
-		try {
-			this.#pty.write(data);
-		} catch {}
+		if (owner === "human" && !isTerminalReport(data)) this.#lastHumanInputAt = this.#clock.now();
+		const lease = this.#lease;
+		if (lease === null || owner === "control") this.#toPty(data);
+		else if (lease.dropped === 0 && lease.queued + size <= 65536) {
+			lease.queue.push(typeof data === "string" ? Buffer.from(data, "utf8") : Buffer.from(data));
+			lease.queued += size;
+		} else lease.dropped += size;
+	}
+	lastHumanInputAt() {
+		return this.#lastHumanInputAt;
+	}
+	pasteMode() {
+		return this.#pasteTracker.value();
+	}
+	beginControlWrite() {
+		if (this.#exit !== null) throw new TerminalError("SESSION_ENDED");
+		if (this.#lease !== null) return null;
+		const lease = {
+			timer: null,
+			queue: [],
+			queued: 0,
+			dropped: 0
+		};
+		this.#lease = lease;
+		lease.timer = this.#timers.setTimeout(() => {
+			if (this.#lease !== lease) return;
+			this.#logger?.warn("terminal.lease_expired", {
+				pid: this.#pty.pid,
+				count: lease.queued
+			});
+			this.#releaseLease(lease);
+		}, LEASE_MAX_MS);
+		return {
+			write: (data) => {
+				if (this.#exit !== null) throw new TerminalError("SESSION_ENDED");
+				if (this.#lease !== lease) return false;
+				if (this.#checkedSize(data) > 0) this.#toPty(data);
+				return true;
+			},
+			end: () => {
+				this.#releaseLease(lease);
+			}
+		};
 	}
 	resize(cols, rows) {
 		if (this.#exit !== null) return;
@@ -45890,8 +46987,33 @@ var Session = class {
 		}
 		return this.#ended;
 	}
+	#checkedSize(data) {
+		const size = typeof data === "string" ? Buffer.byteLength(data, "utf8") : data.length;
+		if (size > this.#maxInputBytes) throw new TerminalError("MESSAGE_TOO_LARGE");
+		return size;
+	}
+	#toPty(data) {
+		try {
+			this.#pty.write(data);
+		} catch {}
+	}
+	#clearLeaseTimer(lease) {
+		if (lease.timer !== null) this.#timers.clearTimeout(lease.timer);
+	}
+	/** Ends `lease` if it is the current one, and writes what waited. */
+	#releaseLease(lease) {
+		if (this.#lease !== lease) return;
+		this.#lease = null;
+		this.#clearLeaseTimer(lease);
+		for (const chunk of lease.queue) this.#toPty(chunk);
+		if (lease.dropped > 0) this.#logger?.warn("terminal.input_dropped", {
+			pid: this.#pty.pid,
+			count: lease.dropped
+		});
+	}
 	#pump(chunk) {
 		if (this.#exit !== null || this.#replay === null) return;
+		this.#pasteTracker.feed(chunk);
 		this.#replay.append(chunk);
 		const evicted = [];
 		for (const viewer of [...this.#viewers.keys()]) {
@@ -45986,6 +47108,8 @@ var Session = class {
 		}
 		for (const stop of this.#unsubscribe) stop();
 		this.#unsubscribe.length = 0;
+		if (this.#lease !== null) this.#clearLeaseTimer(this.#lease);
+		this.#lease = null;
 		this.#replay = null;
 		const viewers = [...this.#viewers.keys()];
 		this.#viewers.clear();
@@ -47184,7 +48308,7 @@ function exitOf(end) {
 		killed: end.reason === "killed"
 	};
 }
-function isoOf(ms) {
+function isoOf$1(ms) {
 	return isoMsZ(ms);
 }
 function createTerminalHost(deps) {
@@ -47207,7 +48331,7 @@ function createTerminalHost(deps) {
 		return {
 			name: info.name,
 			path: info.cwd,
-			createdAt: isoOf(info.startedAt),
+			createdAt: isoOf$1(info.startedAt),
 			cols: info.cols,
 			rows: info.rows,
 			viewers: info.viewers,
@@ -47390,7 +48514,7 @@ function createTerminalHost(deps) {
 			count: () => service.liveCount(),
 			sessions: (limit) => service.list().slice(0, Math.max(0, limit)).map((info) => ({
 				name: info.name,
-				startedAt: isoOf(info.startedAt)
+				startedAt: isoOf$1(info.startedAt)
 			})),
 			beginDrain: (info) => {
 				restore?.freeze(info);
@@ -48393,6 +49517,2474 @@ function createRestoreService(deps) {
 }
 
 //#endregion
+//#region packages/engine/src/terminal-control/audit.ts
+const AUDIT_FILE = "control.jsonl";
+const AUDIT_MAX_BYTES = 1048576;
+/** The older files that rotation keeps beside the live one. */
+const AUDIT_KEPT_FILES = 6;
+const AGGREGATE_MS = 6e4;
+const TAIL_BYTES = 65536;
+const FILE_MODE = 384;
+const BUSY_BUDGET_MS = 1e3;
+const SALT_BYTES = 32;
+const OUTCOME_RE = /^[a-z][a-z0-9_]{0,31}$/;
+const HEX_RE = /^[0-9a-f]{12}$/;
+/** Verbs that change nothing, and failed bearers: counted, not one line each. */
+const COUNTED = /* @__PURE__ */ new Set([
+	"auth",
+	"whoami",
+	"ls",
+	"wait",
+	"result"
+]);
+const hashOf = (line) => createHash("sha256").update(line, "utf8").digest("hex").slice(0, 12);
+function parseLine(text) {
+	try {
+		const parsed = ControlAuditLineSchema.safeParse(JSON.parse(text));
+		return parsed.success ? parsed.data : null;
+	} catch {
+		return null;
+	}
+}
+/** The complete and the half written lines at the end of a file, or null when there is no file. */
+async function readEnd(file) {
+	assertNotLink(file);
+	let handle;
+	try {
+		handle = await open(file, "r");
+	} catch (error) {
+		if (isMissingFileError(error)) return null;
+		throw error;
+	}
+	try {
+		const { size } = await handle.stat();
+		const buffer = Buffer.alloc(Math.min(size, TAIL_BYTES));
+		const { bytesRead } = await handle.read(buffer, 0, buffer.length, size - buffer.length);
+		const text = buffer.toString("utf8", 0, bytesRead);
+		return {
+			lines: text.split("\n").slice(size > buffer.length ? 1 : 0).filter((line) => line !== ""),
+			size,
+			unterminated: text !== "" && !text.endsWith("\n")
+		};
+	} finally {
+		await handle.close();
+	}
+}
+const whenBusy = (op) => retryBusy(op, {
+	startedAt: performance.now(),
+	budgetMs: BUSY_BUDGET_MS,
+	now: () => performance.now(),
+	sleep: (ms) => setTimeout$1(ms)
+});
+function draftOf(event) {
+	const name = (value) => typeof value === "string" && TERMINAL_NAME_RE.test(value) ? value : null;
+	const grant = event.grant && GRANT_ID_RE.test(event.grant.id) ? event.grant : null;
+	const bytes = event.bytes ?? null;
+	return {
+		grant: grant?.id ?? null,
+		label: grant !== null && GRANT_LABEL_RE.test(grant.label) ? grant.label : null,
+		subject: name(event.subject),
+		verb: event.verb,
+		session: name(event.session),
+		outcome: OUTCOME_RE.test(event.outcome) ? event.outcome : "invalid",
+		bytes: bytes !== null && Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null,
+		fp: typeof event.fp === "string" && HEX_RE.test(event.fp) ? event.fp : null,
+		count: 1
+	};
+}
+function createControlAudit(o) {
+	const { clock } = o;
+	const maxBytes = o.maxBytes ?? 1048576;
+	const append = o.appendFile ?? ((file, data, options) => appendFile(file, data, options));
+	const salt = (o.random ?? randomBytes)(SALT_BYTES);
+	const folder = path.join(o.dir, "audit");
+	const live = path.join(folder, AUDIT_FILE);
+	const older = (index) => path.join(folder, `control.${String(index)}.jsonl`);
+	const listeners = /* @__PURE__ */ new Set();
+	const counted = /* @__PURE__ */ new Map();
+	let position = null;
+	let recent = null;
+	let healthy = true;
+	let codes = {
+		lastAt: null,
+		count: 0
+	};
+	let queue = Promise.resolve();
+	/** One file operation at a time, in the order of the calls. */
+	const serial = (op) => {
+		const run = queue.then(op);
+		queue = run.then(() => void 0, () => void 0);
+		return run;
+	};
+	/** Reads the end of the log: the live file, or the newest older one when a rotation was the last thing that happened. */
+	const load = async () => {
+		assertNotLink(folder);
+		const current = await readEnd(live);
+		let lines = current?.lines ?? [];
+		if (lines.length === 0) lines = (await readEnd(older(1)))?.lines ?? [];
+		const read = lines.map(parseLine).filter((line) => line !== null);
+		recent ??= read.slice(-CONTROL_LIMITS.auditTailMax);
+		const last = lines.at(-1);
+		return {
+			seq: read.at(-1)?.seq ?? 0,
+			prev: last === void 0 ? null : hashOf(last),
+			size: current?.size ?? 0,
+			unterminated: current?.unterminated ?? false
+		};
+	};
+	const rotate = async () => {
+		let free = 1;
+		while (free < 6 && lstatSync(older(free), { throwIfNoEntry: false }) !== void 0) free += 1;
+		await rm(older(free), { force: true });
+		for (let index = free - 1; index >= 1; index -= 1) await whenBusy(() => rename(older(index), older(index + 1)));
+		await whenBusy(() => rename(live, older(1)));
+	};
+	const appendLine = async (draft) => {
+		assertNotLink(folder);
+		await mkdir(folder, {
+			recursive: true,
+			mode: 448
+		});
+		assertNotLink(live);
+		const at = position ?? await load();
+		const line = ControlAuditLineSchema.parse({
+			...draft,
+			v: 1,
+			seq: at.seq + 1,
+			t: toIsoTime(clock.now()),
+			prev: at.prev
+		});
+		const text = JSON.stringify(line);
+		let data = `${at.unterminated ? "\n" : ""}${text}\n`;
+		let size = at.size;
+		if (size > 0 && size + Buffer.byteLength(data) > maxBytes) {
+			await rotate();
+			size = 0;
+			data = `${text}\n`;
+		}
+		await whenBusy(() => append(live, data, { mode: FILE_MODE }));
+		position = {
+			seq: line.seq,
+			prev: hashOf(text),
+			size: size + Buffer.byteLength(data),
+			unterminated: false
+		};
+		recent = [...recent ?? [], line].slice(-CONTROL_LIMITS.auditTailMax);
+	};
+	const write = (draft) => serial(async () => {
+		for (let attempt = 0; attempt < 2; attempt += 1) try {
+			await appendLine(draft);
+			healthy = true;
+			return true;
+		} catch {
+			position = null;
+		}
+		healthy = false;
+		for (const listener of listeners) listener();
+		return false;
+	});
+	const writeCounted = async (due) => {
+		const writes = [];
+		for (const [key, entry] of counted) {
+			if (!due(entry.since)) continue;
+			counted.delete(key);
+			writes.push(write(entry.draft));
+		}
+		await Promise.all(writes);
+	};
+	const sweep = () => {
+		const now = clock.now();
+		return writeCounted((since) => now - since >= AGGREGATE_MS);
+	};
+	const count = (draft) => {
+		const key = `${String(draft.grant)}|${draft.verb}|${draft.outcome}`;
+		const entry = counted.get(key);
+		if (entry === void 0) {
+			counted.set(key, {
+				since: clock.now(),
+				draft
+			});
+			return;
+		}
+		const same = (a, b) => a === b ? a : null;
+		entry.draft = {
+			...entry.draft,
+			session: same(entry.draft.session, draft.session),
+			subject: same(entry.draft.subject, draft.subject),
+			count: entry.draft.count + 1
+		};
+	};
+	const record = (event) => {
+		sweep();
+		const draft = draftOf(event);
+		if (!COUNTED.has(draft.verb)) return write(draft);
+		count(draft);
+		return Promise.resolve(true);
+	};
+	return {
+		record,
+		fingerprint: (prompt) => createHmac("sha256", salt).update(prompt.replace(/\r\n?/g, "\n").trim(), "utf8").digest("hex").slice(0, 12),
+		accessCodeMinted() {
+			codes = {
+				lastAt: clock.now(),
+				count: codes.count + 1
+			};
+			return record({
+				verb: "access_code",
+				outcome: "ok"
+			});
+		},
+		accessCodes: () => ({ ...codes }),
+		sweep,
+		async flush() {
+			await writeCounted(() => true);
+			await queue;
+		},
+		tail: (limit) => serial(async () => {
+			if (recent === null) try {
+				position = await load();
+			} catch {
+				return {
+					lines: [],
+					total: 0
+				};
+			}
+			const lines = recent ?? [];
+			return {
+				lines: lines.slice(Math.max(0, lines.length - limit)),
+				total: lines.at(-1)?.seq ?? 0
+			};
+		}),
+		healthy: () => healthy,
+		onFailure(listener) {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		}
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/errors.ts
+var ControlError = class extends Error {
+	code;
+	details;
+	constructor(code, details) {
+		super(`Agent control refused the request (${code}).`);
+		this.name = "ControlError";
+		this.code = code;
+		this.details = details;
+	}
+};
+
+//#endregion
+//#region packages/engine/src/terminal-control/budgets.ts
+const budgetError = (name) => new ControlError("control_budget", [{
+	path: "budget",
+	issue: name
+}]);
+function checkSpawn(o) {
+	if (o.childrenUsed >= o.budgets.maxChildren) return "children";
+	if (o.liveChildren >= o.budgets.maxLive) return "live";
+	return o.liveTerminals + 1 < o.maxSessions ? null : "slots";
+}
+/** The window of the rate of prompts. */
+const RATE_WINDOW_MS = 6e4;
+/** The stamps inside the window. A stamp ahead of `now` (the clock went back) counts as made now. */
+function recentStamps(stamps, now) {
+	return stamps.map((at) => Math.min(at, now)).filter((at) => now - at < RATE_WINDOW_MS);
+}
+function checkPrompt(o) {
+	if (o.bytes > CONTROL_LIMITS.promptMaxBytes) return "bytes";
+	if (o.promptsUsed >= o.budgets.maxPrompts) return "prompts";
+	return recentStamps(o.promptTimes, o.now).length >= o.budgets.promptsPerMinute ? "rate" : null;
+}
+function checkWait(o) {
+	return o.grantWaits >= CONTROL_LIMITS.waitsPerGrant || o.instanceWaits >= CONTROL_LIMITS.waitsPerInstance ? "waits" : null;
+}
+const newRequestBucket = (now) => ({
+	tokens: CONTROL_LIMITS.requestsBurst,
+	at: now
+});
+function takeRequest(bucket, now) {
+	const refill = Math.max(0, now - bucket.at) * CONTROL_LIMITS.requestsPerSecond / 1e3;
+	const tokens = Math.min(CONTROL_LIMITS.requestsBurst, bucket.tokens + refill);
+	const ok = tokens >= 1;
+	return {
+		ok,
+		bucket: {
+			tokens: ok ? tokens - 1 : tokens,
+			at: now
+		}
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/folder-scope.ts
+/** The longest folder name that a view shows, in code points. */
+const LABEL_MAX = 64;
+const nodeRealpath = async (folder) => {
+	try {
+		return await realpath(folder);
+	} catch {
+		return null;
+	}
+};
+/** Whether `folder` is `root` or lies below it. Both are compared as the terminal service spells a folder. */
+function isInsideFolder(folder, root, platform) {
+	const inner = folderKey(folder, platform);
+	const outer = folderKey(root, platform);
+	const separator = platform === "win32" ? "\\" : "/";
+	const below = outer.endsWith(separator) ? outer : `${outer}${separator}`;
+	return inner === outer || inner.startsWith(below);
+}
+/** The spelling and the real path of a working folder; null when the text or what it resolves to is no such folder. */
+async function realFolder(folder, o) {
+	const spelled = normalizeFolder(folder, o.platform);
+	if (spelled === null) return null;
+	const real = await (o.realpath ?? nodeRealpath)(spelled);
+	return real === null ? null : normalizeFolder(real, o.platform);
+}
+/**
+* The folder a new session starts in: the one asked for, or the only granted one. Throws `grant_scope` for a folder outside
+* the grant and the terminal's `FOLDER_INVALID` for a text that is no folder, or when two roots leave the choice open.
+*/
+async function resolveSpawnFolder(o) {
+	const [first] = o.roots;
+	if (first === void 0) throw new ControlError("grant_scope");
+	const wanted = o.requested ?? (o.roots.length === 1 ? first : void 0);
+	const folder = wanted === void 0 ? null : await realFolder(wanted, o);
+	if (folder === null) throw new TerminalError("FOLDER_INVALID");
+	if (!o.roots.some((root) => isInsideFolder(folder, root, o.platform))) throw new ControlError("grant_scope");
+	return folder;
+}
+/** The last segment of a folder, never a path: the drive letter for the root of a drive, `root` for `/`. */
+function folderLabel(folder) {
+	const last = folder.split(/[\\/]/).filter((segment) => segment !== "").at(-1) ?? "root";
+	return Array.from(last.replace(/\p{Cc}|:$/gu, "") || "root").slice(0, LABEL_MAX).join("");
+}
+function createFolderPort(folders) {
+	return { async find(key) {
+		return (await folders.list()).folders.find((folder) => folder.key === key)?.path ?? null;
+	} };
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/grants.ts
+const FAILURE_WINDOW_MS = 6e4;
+/** Wrong bearers inside the window after which wrong ones are `rate_limited`. A right one still works. */
+const MAX_FAILURES = 8;
+const KEY_MEMORY_MS = 6e5;
+const MAX_KEYS = 64;
+const SECRET_BYTES$1 = 32;
+const ID_BYTES$1 = 6;
+/** A longer header is not a bearer of a grant. */
+const HEADER_MAX_CHARS = 64;
+const BEARER_RE$1 = /^bearer (cawg_[A-Za-z0-9_-]{43})$/i;
+const sha256$1 = (text) => createHash("sha256").update(text, "utf8").digest();
+const within$1 = (value, min, max) => Math.min(Math.max(Math.trunc(value), min), max);
+function listen$1(set, listener) {
+	set.add(listener);
+	return () => {
+		set.delete(listener);
+	};
+}
+function createGrantStore(o) {
+	const { clock, isOn } = o;
+	const grants = /* @__PURE__ */ new Map();
+	const revokedListeners = /* @__PURE__ */ new Set();
+	const takenListeners = /* @__PURE__ */ new Set();
+	const failureListeners = /* @__PURE__ */ new Set();
+	/** Terminal names are never used twice in a service life, so both sets only grow with the sessions of the instance. */
+	const endedSessions = /* @__PURE__ */ new Set();
+	const reclaimed = /* @__PURE__ */ new Set();
+	let failures = [];
+	let lastEndedAt = null;
+	let starting = 0;
+	let waiting = 0;
+	const end = (grant, reason, at) => {
+		if (!grants.delete(grant.id)) return;
+		lastEndedAt = Math.max(lastEndedAt ?? at, at);
+		for (const listener of revokedListeners) listener({
+			id: grant.id,
+			label: grant.label
+		}, reason);
+	};
+	const sweep = () => {
+		const now = clock.now();
+		for (const grant of [...grants.values()]) if (now >= grant.expiresAt) end(grant, "expired", grant.expiresAt);
+	};
+	const find = (id) => {
+		sweep();
+		return grants.get(id);
+	};
+	/** The grant of an operation that is under way. */
+	const alive = (id) => {
+		const grant = find(id);
+		if (grant === void 0) throw new ControlError("grant_required");
+		return grant;
+	};
+	const roleIn = (grant, name) => {
+		if (grant.excluded.has(name)) return "taken_over";
+		if (grant.children.has(name)) return "child";
+		return grant.named.has(name) ? "named" : "none";
+	};
+	const liveChildren = (grant) => grant.starting + [...grant.children].filter((name) => !endedSessions.has(name)).length;
+	const viewOf = (grant) => ({
+		id: grant.id,
+		label: grant.label,
+		kind: "script",
+		subject: null,
+		verbs: [...grant.verbs],
+		folders: grant.folders.map((folder) => ({ ...folder })),
+		named: [...grant.named],
+		allowUnpromptedChildren: grant.allowUnpromptedChildren,
+		budgets: { ...grant.budgets },
+		used: {
+			children: grant.childrenUsed,
+			live: liveChildren(grant),
+			prompts: grant.prompts,
+			uses: grant.uses
+		},
+		createdAt: toIsoTime(grant.createdAt),
+		expiresAt: toIsoTime(grant.expiresAt),
+		idleExpiresAt: null,
+		lastUsedAt: grant.lastUsedAt === null ? null : toIsoTime(grant.lastUsedAt)
+	});
+	const existing = (id) => {
+		const grant = find(id);
+		if (grant === void 0) throw new ControlError("grant_not_found");
+		return grant;
+	};
+	const refuseBearer = () => {
+		const now = clock.now();
+		failures = recentStamps(failures, now);
+		for (const listener of failureListeners) listener();
+		const [oldest] = failures;
+		if (oldest !== void 0 && failures.length >= MAX_FAILURES) return {
+			ok: false,
+			reason: "rate_limited",
+			retryAfterMs: oldest + FAILURE_WINDOW_MS - now
+		};
+		failures.push(now);
+		return {
+			ok: false,
+			reason: "invalid"
+		};
+	};
+	return {
+		create(input) {
+			if (!isOn()) throw new ControlError("control_disabled");
+			sweep();
+			if (grants.size >= CONTROL_LIMITS.maxGrants) throw budgetError("grants");
+			if (!GRANT_LABEL_RE.test(input.label) || input.verbs.length === 0) throw new RangeError("createGrantStore: a grant needs a label of the allowed shape and a verb");
+			const now = clock.now();
+			const ttl = CONTROL_LIMITS.scriptTtlSeconds;
+			const bearer = `cawg_${randomBytes(SECRET_BYTES$1).toString("base64url")}`;
+			const grant = {
+				id: `g_${randomBytes(ID_BYTES$1).toString("hex")}`,
+				label: input.label,
+				verbs: new Set(input.verbs),
+				folders: input.folders.map(({ key, path }) => ({
+					key,
+					path
+				})),
+				named: new Set(input.named),
+				children: /* @__PURE__ */ new Set(),
+				excluded: /* @__PURE__ */ new Set(),
+				allowUnpromptedChildren: input.allowUnpromptedChildren,
+				budgets: {
+					maxChildren: within$1(input.budgets.maxChildren, 0, CONTROL_LIMITS.maxChildren.cap),
+					maxLive: within$1(input.budgets.maxLive, 0, CONTROL_LIMITS.maxLive.cap),
+					maxPrompts: within$1(input.budgets.maxPrompts, 0, CONTROL_LIMITS.maxPrompts.cap),
+					promptsPerMinute: within$1(input.budgets.promptsPerMinute, 1, CONTROL_LIMITS.promptsPerMinute.cap)
+				},
+				createdAt: now,
+				expiresAt: now + within$1(input.ttlSeconds, ttl.min, ttl.max) * 1e3,
+				hash: sha256$1(bearer),
+				lastUsedAt: null,
+				uses: 0,
+				childrenUsed: 0,
+				starting: 0,
+				prompts: 0,
+				promptTimes: [],
+				lastPromptAt: /* @__PURE__ */ new Map(),
+				waits: 0,
+				bucket: newRequestBucket(now),
+				keys: /* @__PURE__ */ new Map()
+			};
+			grants.set(grant.id, grant);
+			return {
+				grant: viewOf(grant),
+				bearer
+			};
+		},
+		verify(header) {
+			sweep();
+			if (header === void 0) return {
+				ok: false,
+				reason: "invalid"
+			};
+			const match = header.length <= HEADER_MAX_CHARS ? BEARER_RE$1.exec(header) : null;
+			const digest = sha256$1(match?.[1] ?? "");
+			let found;
+			for (const grant of grants.values()) if (timingSafeEqual(digest, grant.hash)) found = grant;
+			if (found === void 0) return refuseBearer();
+			const now = clock.now();
+			const taken = takeRequest(found.bucket, now);
+			found.bucket = taken.bucket;
+			if (!taken.ok) return {
+				ok: false,
+				reason: "budget"
+			};
+			found.uses += 1;
+			found.lastUsedAt = now;
+			return {
+				ok: true,
+				principal: {
+					grantId: found.id,
+					kind: "script",
+					label: found.label,
+					subject: null
+				}
+			};
+		},
+		view: (id) => viewOf(existing(id)),
+		list() {
+			sweep();
+			return [...grants.values()].map(viewOf);
+		},
+		revoke(id) {
+			end(existing(id), "revoked", clock.now());
+		},
+		revokeAll(reason) {
+			sweep();
+			for (const grant of [...grants.values()]) end(grant, reason, clock.now());
+		},
+		sweep,
+		lastLiveAt() {
+			sweep();
+			return grants.size > 0 ? clock.now() : lastEndedAt;
+		},
+		roleOf(id, name) {
+			const grant = find(id);
+			return grant === void 0 ? "none" : roleIn(grant, name);
+		},
+		authorize(id, verb, name) {
+			const grant = alive(id);
+			if (!grant.verbs.has(verb)) throw new ControlError("grant_scope");
+			if (name === void 0) return;
+			const role = roleIn(grant, name);
+			if (role === "none") throw new ControlError("terminal_not_found");
+			if (role === "taken_over") throw new ControlError("taken_over");
+			if (role === "named" && verb === "kill") throw new ControlError("grant_scope");
+		},
+		takeOver(name) {
+			sweep();
+			reclaimed.add(name);
+			let count = 0;
+			for (const grant of grants.values()) {
+				const role = roleIn(grant, name);
+				if (role === "child" || role === "named") {
+					grant.excluded.add(name);
+					count += 1;
+				}
+			}
+			if (count > 0) for (const listener of takenListeners) listener(name);
+			return count;
+		},
+		takenOver() {
+			sweep();
+			const live = [...grants.values()];
+			const held = (name) => live.some((grant) => {
+				const role = roleIn(grant, name);
+				return role === "child" || role === "named";
+			});
+			return [...new Set(live.flatMap((grant) => [...grant.excluded]))].filter((name) => !held(name));
+		},
+		controlled() {
+			sweep();
+			return [...grants.values()].flatMap((grant) => {
+				const row = (name, role) => {
+					const at = grant.lastPromptAt.get(name);
+					return {
+						name,
+						grantId: grant.id,
+						role,
+						lastPromptAt: at === void 0 ? null : toIsoTime(at)
+					};
+				};
+				const kept = (name) => !grant.excluded.has(name) && !endedSessions.has(name);
+				return [...[...grant.children].filter(kept).map((name) => row(name, "child")), ...[...grant.named].filter(kept).map((name) => row(name, "named"))];
+			});
+		},
+		sessionEnded(name) {
+			endedSessions.add(name);
+			for (const grant of grants.values()) grant.named.delete(name);
+		},
+		reserveSpawn(id, room) {
+			const grant = alive(id);
+			const full = checkSpawn({
+				budgets: grant.budgets,
+				childrenUsed: grant.childrenUsed,
+				liveChildren: liveChildren(grant),
+				liveTerminals: room.liveTerminals + starting,
+				maxSessions: room.maxSessions
+			});
+			if (full !== null) throw budgetError(full);
+			grant.childrenUsed += 1;
+			grant.starting += 1;
+			starting += 1;
+			let open = true;
+			const settle = () => {
+				if (!open) return false;
+				open = false;
+				grant.starting -= 1;
+				starting -= 1;
+				return true;
+			};
+			return {
+				commit(name) {
+					if (!settle() || grants.get(grant.id) !== grant) return false;
+					grant.children.add(name);
+					if (reclaimed.has(name)) grant.excluded.add(name);
+					return true;
+				},
+				release() {
+					if (settle()) grant.childrenUsed -= 1;
+				}
+			};
+		},
+		reservePrompt(id, name, bytes) {
+			const grant = alive(id);
+			const now = clock.now();
+			const full = checkPrompt({
+				budgets: grant.budgets,
+				promptsUsed: grant.prompts,
+				promptTimes: grant.promptTimes,
+				bytes,
+				now
+			});
+			if (full !== null) throw budgetError(full);
+			grant.prompts += 1;
+			grant.promptTimes = [...recentStamps(grant.promptTimes, now), now];
+			let open = true;
+			return {
+				commit() {
+					if (!open) return;
+					open = false;
+					grant.lastPromptAt.set(name, clock.now());
+				},
+				release() {
+					if (!open) return;
+					open = false;
+					grant.prompts -= 1;
+					const index = grant.promptTimes.indexOf(now);
+					if (index >= 0) grant.promptTimes.splice(index, 1);
+				}
+			};
+		},
+		reserveWait(id) {
+			const grant = alive(id);
+			const full = checkWait({
+				grantWaits: grant.waits,
+				instanceWaits: waiting
+			});
+			if (full !== null) throw budgetError(full);
+			grant.waits += 1;
+			waiting += 1;
+			let open = true;
+			return { release() {
+				if (!open) return;
+				open = false;
+				grant.waits -= 1;
+				waiting -= 1;
+			} };
+		},
+		recallPrompt(id, name, key) {
+			const kept = find(id)?.keys.get(`${name}\n${key}`);
+			return kept !== void 0 && clock.now() - kept.at < KEY_MEMORY_MS ? kept.answer : void 0;
+		},
+		rememberPrompt(id, name, key, answer) {
+			const keys = find(id)?.keys;
+			if (keys === void 0) return;
+			keys.delete(`${name}\n${key}`);
+			keys.set(`${name}\n${key}`, {
+				at: clock.now(),
+				answer
+			});
+			for (const oldest of keys.keys()) {
+				if (keys.size <= MAX_KEYS) break;
+				keys.delete(oldest);
+			}
+		},
+		onRevoked: (listener) => listen$1(revokedListeners, listener),
+		onTakenOver: (listener) => listen$1(takenListeners, listener),
+		onAuthFailure: (listener) => listen$1(failureListeners, listener)
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/launch-settings.ts
+/** A settings file is small; a larger one is not read. */
+const SETTINGS_MAX_BYTES = 1048576;
+const isMissing = (error) => typeof error === "object" && error !== null && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
+async function readSmallFile(file) {
+	try {
+		if (!(await stat(file)).isFile()) throw new Error("not a file");
+		const handle = await open(file, "r");
+		try {
+			const buffer = Buffer.alloc(1048577);
+			let length = 0;
+			while (length < buffer.length) {
+				const { bytesRead } = await handle.read(buffer, length, buffer.length - length, null);
+				if (bytesRead === 0) break;
+				length += bytesRead;
+			}
+			if (length > SETTINGS_MAX_BYTES) throw new Error("too large");
+			return buffer.toString("utf8", 0, length);
+		} finally {
+			await handle.close();
+		}
+	} catch (error) {
+		if (isMissing(error)) return null;
+		throw error;
+	}
+}
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const own = (value, key) => Object.hasOwn(value, key) ? Reflect.get(value, key) : void 0;
+/** The default mode a settings text names: undefined for none, null when the text cannot be understood. */
+function defaultModeOf(text) {
+	const body = text.replace(/^\ufeff/u, "");
+	if (body.trim() === "") return void 0;
+	let settings;
+	try {
+		settings = JSON.parse(body);
+	} catch {
+		return null;
+	}
+	if (!isObject(settings)) return null;
+	const permissions = own(settings, "permissions");
+	if (permissions === void 0) return void 0;
+	if (!isObject(permissions)) return null;
+	const mode = own(permissions, "defaultMode");
+	return mode === void 0 || typeof mode === "string" ? mode : null;
+}
+const permissiveName = (mode) => mode === "bypassPermissions" || mode === "acceptEdits" || mode === "auto" ? mode : "other";
+const settingsFiles = (o) => [
+	["user", path.join(o.claudeHome, "settings.json")],
+	["project", path.join(o.folder, ".claude", "settings.json")],
+	["local", path.join(o.folder, ".claude", "settings.local.json")]
+];
+async function readLaunchSettings(request) {
+	const readText = request.readText ?? readSmallFile;
+	const files = settingsFiles(request);
+	const findings = [];
+	let modeSet = false;
+	for (const [scope, file] of files) {
+		let text;
+		try {
+			text = await readText(file);
+		} catch {
+			findings.push({
+				scope,
+				issue: "unreadable"
+			});
+			continue;
+		}
+		if (text === null) continue;
+		const mode = defaultModeOf(text);
+		if (mode === null) findings.push({
+			scope,
+			issue: "invalid"
+		});
+		else if (mode !== void 0) {
+			modeSet = true;
+			if (!ASKING_PERMISSION_MODES.includes(mode)) findings.push({
+				scope,
+				issue: "permissive_mode",
+				mode: permissiveName(mode)
+			});
+		}
+	}
+	return {
+		bypassLike: findings.length > 0,
+		modeSet,
+		findings
+	};
+}
+/**
+* The fingerprint of each file of a folder: a hash of its text, `unreadable`, or null when there is no such file. It holds no
+* path and no value of a file, and two reads of the same files give the same answer.
+*/
+async function readSettingsMarks(request) {
+	const readText = request.readText ?? readSmallFile;
+	const files = [...settingsFiles(request), ["mcp", path.join(request.folder, ".mcp.json")]];
+	return Promise.all(files.map(async ([name, file]) => {
+		try {
+			const text = await readText(file);
+			return [name, text === null ? null : createHash("sha256").update(text, "utf8").digest("hex")];
+		} catch {
+			return [name, "unreadable"];
+		}
+	}));
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/lineage.ts
+function createLineage() {
+	const started = /* @__PURE__ */ new Map();
+	return {
+		record(name, { grantId, label }) {
+			started.set(name, {
+				grantId,
+				label
+			});
+		},
+		startedBy: (name) => started.get(name) ?? null,
+		forget(name) {
+			started.delete(name);
+		}
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/mode.ts
+const IDLE_OFF_MS = 288e5;
+function createControlMode(o) {
+	const { clock, audit, grants } = o;
+	let mode = "off";
+	let pausedReason = null;
+	let onSince = 0;
+	/** Counts the calls of the switch: a later call wins over one that still waits for its audit line. */
+	let calls = 0;
+	let switchingOn = 0;
+	const enter = (next, reason = null) => {
+		mode = next;
+		pausedReason = reason;
+		if (next === "on") onSince = clock.now();
+		o.onChange?.();
+	};
+	const applyIdle = () => {
+		if (mode !== "on") return;
+		const used = Math.max(onSince, grants.lastLiveAt() ?? onSince);
+		if (clock.now() - used < 288e5) return;
+		calls += 1;
+		enter("off");
+		grants.revokeAll("mode_off");
+		audit.record({
+			verb: "mode",
+			outcome: "idle"
+		});
+	};
+	const pause = (reason = "human") => {
+		applyIdle();
+		calls += 1;
+		if (mode === "paused") {
+			if (reason === "audit_failed" && pausedReason !== reason) enter("paused", reason);
+			return;
+		}
+		const line = {
+			verb: "pause",
+			outcome: reason === "human" ? "ok" : "audit_failed"
+		};
+		if (mode === "off") {
+			if (switchingOn > 0 && reason === "human") audit.record(line);
+			return;
+		}
+		enter("paused", reason);
+		grants.revokeAll(reason === "human" ? "paused" : "audit_failed");
+		audit.record(line);
+	};
+	audit.onFailure(() => {
+		pause("audit_failed");
+	});
+	return {
+		state() {
+			applyIdle();
+			return {
+				mode,
+				pausedReason
+			};
+		},
+		async setMode(target) {
+			applyIdle();
+			calls += 1;
+			const call = calls;
+			if (target === "off") {
+				if (mode === "off" && switchingOn === 0) return;
+				enter("off");
+				grants.revokeAll("mode_off");
+				await audit.record({
+					verb: "mode",
+					outcome: "off"
+				});
+				return;
+			}
+			if (mode !== "off") return;
+			switchingOn += 1;
+			try {
+				if (!await audit.record({
+					verb: "mode",
+					outcome: "on"
+				})) throw new ControlError("control_disabled");
+				if (call === calls) enter("on");
+			} finally {
+				switchingOn -= 1;
+			}
+		},
+		pause,
+		async resume() {
+			applyIdle();
+			if (mode === "on") return;
+			if (mode === "off") throw new ControlError("control_disabled");
+			calls += 1;
+			const call = calls;
+			if (!await audit.record({
+				verb: "resume",
+				outcome: "ok"
+			})) throw new ControlError("control_disabled");
+			if (call === calls) enter("on");
+		},
+		assertOn() {
+			applyIdle();
+			if (mode !== "on") throw new ControlError("control_disabled");
+		},
+		sweep: applyIdle
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/monitor-port.ts
+/** The timers of Node, unref'd: a wait alone never keeps the process alive. */
+const NODE_CONTROL_TIMERS = {
+	setTimeout: (callback, ms) => setTimeout(callback, ms).unref(),
+	clearTimeout: (handle) => {
+		clearTimeout(handle);
+	}
+};
+
+//#endregion
+//#region packages/engine/src/terminal-control/sanitize.ts
+/** Control, format (bidi and zero width among them), line and paragraph separator, lone surrogate. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu;
+/** The hidden characters that part words: they become a blank, so that the words do not run together. */
+const BREAKS = /[\t\n\v\f\r\u0085\u2028\u2029]/g;
+function sanitizeUntrusted(input, o) {
+	const unix = input.replace(/\r\n?/g, "\n");
+	const visible = o.keepLines ? unix.replace(HIDDEN, (char) => char === "\n" || char === "	" ? char : "") : unix.replace(BREAKS, " ").replace(HIDDEN, "").replace(/\s+/g, " ");
+	const points = Array.from(visible.trim());
+	const truncated = points.length > o.maxChars;
+	return {
+		text: (truncated ? points.slice(0, o.maxChars) : points).join("").trimEnd(),
+		truncated
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/notes.ts
+const NOTES_PER_MINUTE = 6;
+function sanitizeNote(text) {
+	return sanitizeUntrusted(text, {
+		keepLines: false,
+		maxChars: CONTROL_LIMITS.noteMaxChars
+	}).text;
+}
+function createNoteStore(o) {
+	const { clock } = o;
+	const notes = /* @__PURE__ */ new Map();
+	const stamps = /* @__PURE__ */ new Map();
+	const sweep = () => {
+		const now = clock.now();
+		for (const [name, note] of notes) if (note.expiresAt <= now) notes.delete(name);
+	};
+	return {
+		set(input) {
+			sweep();
+			const now = clock.now();
+			const recent = recentStamps(stamps.get(input.grantId) ?? [], now);
+			if (recent.length >= 6) throw budgetError("rate");
+			stamps.set(input.grantId, [...recent, now]);
+			const text = sanitizeNote(input.text);
+			if (text === "") {
+				notes.delete(input.name);
+				return {
+					name: input.name,
+					expiresAt: now
+				};
+			}
+			const ttl = Math.min(input.ttlSeconds ?? CONTROL_LIMITS.noteTtlSeconds.default, CONTROL_LIMITS.noteTtlSeconds.max);
+			const expiresAt = Math.min(now + ttl * 1e3, input.grantExpiresAt);
+			notes.set(input.name, {
+				text,
+				expiresAt,
+				grantId: input.grantId
+			});
+			return {
+				name: input.name,
+				expiresAt
+			};
+		},
+		list() {
+			sweep();
+			return [...notes].map(([name, note]) => ({
+				name,
+				text: note.text,
+				expiresAt: toIsoTime(note.expiresAt)
+			}));
+		},
+		textOf(name) {
+			sweep();
+			return notes.get(name)?.text ?? null;
+		},
+		removeByGrant(grantId) {
+			for (const [name, note] of notes) if (note.grantId === grantId) notes.delete(name);
+			stamps.delete(grantId);
+		},
+		clear() {
+			notes.clear();
+			stamps.clear();
+		}
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/prompt-encoder.ts
+const PASTE_START = "\x1B[200~";
+const PASTE_END = "\x1B[201~";
+/** C0 but LF and TAB, DEL, C1, the two Unicode line separators and every bidi control. */
+const FORBIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}]/u;
+/** What a person does not see at the start of a text: blanks and invisible format characters. */
+const UNSEEN_START = /^[\s\p{Default_Ignorable_Code_Point}\p{Cf}]+/u;
+const refused = (issue) => ({
+	ok: false,
+	issue
+});
+function encodePrompt(input, o) {
+	if (!input.isWellFormed()) return refused("invalid_encoding");
+	const text = input.replace(/\r\n?/g, "\n");
+	if (text.trim() === "") return refused("empty");
+	if (Buffer.byteLength(text, "utf8") > CONTROL_LIMITS.promptMaxBytes) return refused("too_large");
+	const mode = o.pasteMode === "on" && o.profile.pasteMode === "bracketed" ? "paste" : "typed";
+	if (FORBIDDEN.test(text) || mode === "typed" && text.includes("	")) return refused("control_character");
+	const visible = text.replace(UNSEEN_START, "");
+	if (o.profile.leadingModeChars.some((char) => visible.startsWith(char))) return refused("leading_mode");
+	const lineCount = text.split("\n").length;
+	if (mode === "typed" && lineCount > 1) return refused("multiline_unsupported");
+	if (text.endsWith("\\")) return refused("trailing_backslash");
+	const wire = mode === "paste" ? `${PASTE_START}${text}${PASTE_END}` : text;
+	return {
+		ok: true,
+		text,
+		lineCount,
+		bytes: Buffer.from(wire, "utf8"),
+		mode
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/prompt-profile.ts
+const VERIFIED_PROMPT_PROFILE = Object.freeze({
+	verifiedAt: "2026-12-24",
+	claudeVersion: "2.1.358",
+	pasteMode: "bracketed",
+	submitDelayMs: 300,
+	readySettleMs: 1e3,
+	readyFromRegistryOnly: true,
+	extraBoundaryKey: null,
+	leadingModeChars: Object.freeze([
+		"/",
+		"!",
+		"#",
+		"&"
+	])
+});
+
+//#endregion
+//#region packages/engine/src/terminal-control/result.ts
+/** How long a turn that ended waits for the transcript to hold its answer. */
+const RESULT_FLUSH_WAIT_MS = 3e3;
+const POLL_MS$1 = 200;
+/** The entries read from the end of the transcript; a longer turn is answered from its tail. */
+const WINDOW_ENTRIES = 400;
+/** Above the size of a prompt, so that the prompt of a turn is never cut and keeps its fingerprint. */
+const WINDOW_TEXT_CHARS = 2e4;
+/** A record can be stamped a little before the clock of the service saw the submission. */
+const PROMPT_TIME_TOLERANCE_MS = 2e3;
+/** The record a client writes when a turn is interrupted: a `user` record that is no prompt. */
+const INTERRUPT_PREFIX = "[Request interrupted by user";
+const CLIPPED = / \.\.\. \[truncated \d+ chars\]$/;
+const NOTHING = {
+	text: "",
+	truncated: false,
+	settled: false,
+	toolCalls: 0,
+	errors: 0,
+	matched: null,
+	startedAt: null,
+	lastAt: null
+};
+const epoch$2 = (stamp) => Date.parse(stamp);
+const isoOf = (entry) => {
+	const ms = entry === void 0 ? NaN : epoch$2(entry.t);
+	return Number.isFinite(ms) ? toIsoTime(ms) : null;
+};
+const isInterrupt = (entry) => entry.k === "prompt" && entry.text?.startsWith(INTERRUPT_PREFIX) === true;
+/** A `prompt` entry that somebody or something asked: not the record of an interrupt. */
+const isPrompt = (entry) => entry.k === "prompt" && !isInterrupt(entry);
+/** The earliest stamp a record of this turn can have. */
+function floorOf(turn) {
+	const before = turn.baseline.lastActivityAt;
+	const seen = before === null ? NaN : epoch$2(before);
+	return Math.max(turn.submittedAt - PROMPT_TIME_TOLERANCE_MS, Number.isFinite(seen) ? seen + 1 : 0);
+}
+/** Where the turn begins in the window: its prompt, or -1 when the window lies inside it; null when it is not there. */
+function startOf(window, turn, fingerprint) {
+	const { events, from } = window;
+	const floor = turn === null ? null : floorOf(turn);
+	const inTime = (entry) => floor === null || epoch$2(entry.t) >= floor;
+	const candidates = events.flatMap((entry, at) => isPrompt(entry) && inTime(entry) ? [{
+		entry,
+		at
+	}] : []);
+	const pick = (list) => (turn === null ? void 0 : list.find(({ entry }) => epoch$2(entry.t) >= turn.submittedAt)) ?? list.at(-1);
+	const same = turn === null ? void 0 : pick(candidates.filter(({ entry }) => fingerprint(entry.text ?? "") === turn.fingerprint));
+	if (same !== void 0) return {
+		at: same.at,
+		matched: "fingerprint"
+	};
+	const found = pick(candidates);
+	if (found !== void 0) return {
+		at: found.at,
+		matched: turn === null ? null : "time"
+	};
+	const [first] = events;
+	return from > 0 && first !== void 0 && inTime(first) && !events.some(isPrompt) ? {
+		at: -1,
+		matched: turn === null ? null : "time"
+	} : null;
+}
+/** `text` up to `maxBytes` UTF-8 bytes, cut between two characters. */
+function cut(text, maxBytes) {
+	const bytes = Buffer.from(text, "utf8");
+	if (bytes.length <= maxBytes) return text;
+	let end = Math.max(0, maxBytes);
+	while (end > 0 && ((bytes[end] ?? 0) & 192) === 128) end -= 1;
+	return bytes.subarray(0, end).toString("utf8");
+}
+function extract(window, request) {
+	const start = startOf(window, request.turn, request.fingerprint);
+	if (start === null) return NOTHING;
+	const rest = window.events.slice(start.at + 1);
+	const next = rest.findIndex(isPrompt);
+	const entries = next < 0 ? rest : rest.slice(0, next);
+	const said = entries.findLast((entry) => entry.k === "say")?.text ?? "";
+	const text = cut(said, Math.min(request.maxBytes ?? CONTROL_LIMITS.resultMaxBytes, CONTROL_LIMITS.resultMaxBytes));
+	return {
+		text,
+		truncated: start.at < 0 || text !== said || CLIPPED.test(said),
+		settled: entries.some(isInterrupt) || entries.findLast((entry) => entry.k !== "think")?.k === "say",
+		toolCalls: entries.filter((entry) => entry.k === "tool").length,
+		errors: entries.filter((entry) => entry.err === true).length,
+		matched: start.matched,
+		startedAt: start.at < 0 ? null : isoOf(window.events[start.at]),
+		lastAt: isoOf(entries.at(-1))
+	};
+}
+function tokensOf(turn, session, window) {
+	const total = session?.usageInclSubagents.total ?? null;
+	const before = turn?.baseline.usageTotal ?? null;
+	return {
+		delta: total === null || before === null ? null : Math.max(0, total - before),
+		lowerBound: (session?.usageInclSubagents.lowerBound ?? false) || window.partial
+	};
+}
+/** Until the monitor commits something or the poll time is over. Rejects with the reason of the signal. */
+function nextLook(request, timers) {
+	const { monitor, signal } = request;
+	return new Promise((resolve, reject) => {
+		const settle = () => {
+			timers.clearTimeout(timer);
+			off();
+			signal.removeEventListener("abort", settle);
+			if (!signal.aborted) resolve();
+			else reject(signal.reason instanceof Error ? signal.reason : new ControlError("control_disabled"));
+		};
+		const timer = timers.setTimeout(settle, POLL_MS$1);
+		const off = monitor.onChange(settle);
+		signal.addEventListener("abort", settle, { once: true });
+	});
+}
+/**
+* Throws `session_replaced` for a turn of another session and `not_observable` for a session whose transcript the monitor
+* cannot read.
+*/
+async function readResult(request) {
+	const { monitor, sessionId, turn, clock, signal } = request;
+	const timers = request.timers ?? NODE_CONTROL_TIMERS;
+	if (turn !== null && turn.baseline.sessionId !== null && turn.baseline.sessionId !== sessionId) throw new ControlError("session_replaced");
+	const deadline = clock.now() + RESULT_FLUSH_WAIT_MS;
+	for (;;) {
+		const ended = request.turnEnded();
+		const window = await monitor.window({
+			sessionId,
+			agent: "main",
+			after: -1,
+			limit: WINDOW_ENTRIES,
+			textChars: WINDOW_TEXT_CHARS,
+			skipInjected: true
+		}, signal);
+		const found = window === null ? NOTHING : extract(window, request);
+		if (!ended || found.settled || clock.now() >= deadline) {
+			if (window === null) throw new ControlError("not_observable");
+			const complete = ended && found.settled;
+			return {
+				trust: "untrusted-transcript-text",
+				turn: turn?.token ?? null,
+				text: found.text,
+				truncated: found.truncated,
+				complete,
+				toolCalls: found.toolCalls,
+				errors: found.errors,
+				tokens: tokensOf(turn, monitor.session(sessionId), window),
+				matched: found.matched,
+				startedAt: found.startedAt,
+				endedAt: complete ? found.lastAt : null
+			};
+		}
+		await nextLook(request, timers);
+	}
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/timing.ts
+/** A person who typed less than this long ago is typing: nothing is typed for a program. */
+const HUMAN_ACTIVE_MS = 8e3;
+/** After the CR a turn has to be seen starting within this time (spike B waited 8 s), else the prompt counts as stalled. */
+const STALL_TIMEOUT_MS = 8e3;
+/** `lastHumanInputAt` and `now` are on the same clock; a stamp ahead of `now` (the clock went back) counts as typing. */
+function humanIsActive(lastHumanInputAt, now) {
+	return lastHumanInputAt !== null && now - lastHumanInputAt < 8e3;
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/submit.ts
+/** Terminals with a sequence under way, from the first look to the start of the turn. */
+const inFlight = /* @__PURE__ */ new WeakSet();
+const pause = (ms) => new Promise((resolve) => {
+	setTimeout(resolve, ms);
+});
+/** Why a session whose registry does not say `idle` takes no text. */
+function notIdle(status) {
+	if (status === "busy") return "session_busy";
+	return status === "waiting" ? "session_blocked" : "not_observable";
+}
+const stalled = (issue) => new ControlError("prompt_stalled", [{
+	path: "text",
+	issue
+}]);
+/** The paste is the first write: when the lease ran out before it, nothing was typed and the answer must not say otherwise. */
+function paste(lease, bytes) {
+	if (!lease.write(bytes)) throw new ControlError("session_busy");
+}
+/** A write after the paste: the text already stands in the input box. */
+function send(lease, key) {
+	if (!lease.write(key)) throw stalled("lease_lost");
+}
+/**
+* Types and submits one prompt, or throws: a `ControlError` that says why, or the `TerminalError` of the session (it ended,
+* or the text is larger than `terminal.maxInputBytes`). `prompt_stalled` means the text reached the terminal and may still
+* stand in its input box; every other refusal of the plane means that nothing was typed.
+*/
+async function submitPrompt(request) {
+	const { target, profile, clock, turnStarted } = request;
+	const registryStatus = async () => {
+		try {
+			return await request.registryStatus();
+		} catch {
+			return null;
+		}
+	};
+	if (profile.verifiedAt === null) throw new ControlError("prompt_unverified");
+	const encoded = encodePrompt(request.text, {
+		pasteMode: target.pasteMode(),
+		profile
+	});
+	if (!encoded.ok) throw new ControlError("prompt_invalid", [{
+		path: "text",
+		issue: encoded.issue
+	}]);
+	if (inFlight.has(target)) throw new ControlError("session_busy");
+	inFlight.add(target);
+	try {
+		if (humanIsActive(target.lastHumanInputAt(), clock.now())) throw new ControlError("human_active");
+		const lease = target.beginControlWrite();
+		if (lease === null) throw new ControlError("session_busy");
+		try {
+			const before = await registryStatus();
+			if (before !== "idle") throw new ControlError(notIdle(before));
+			paste(lease, encoded.bytes);
+			await pause(profile.submitDelayMs);
+			if (await registryStatus() !== "idle") throw stalled("not_idle_before_submit");
+			if (profile.extraBoundaryKey !== null) send(lease, profile.extraBoundaryKey);
+			send(lease, "\r");
+		} finally {
+			lease.end();
+		}
+		for (let waited = 0;; waited += 100) {
+			const status = await registryStatus();
+			if (status === "busy" || status === "waiting" || turnStarted()) break;
+			if (waited >= 8e3) throw stalled("no_turn");
+			await pause(100);
+		}
+	} finally {
+		inFlight.delete(target);
+	}
+	return {
+		text: encoded.text,
+		bytes: Buffer.byteLength(encoded.text, "utf8"),
+		lineCount: encoded.lineCount,
+		mode: encoded.mode
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/readiness.ts
+/** The registry can say `busy` this long after the monitor saw the turn end; after it the two sources disagree. */
+const REGISTRY_LAG_MS = 2e3;
+const not = (readiness, reason = null) => ({
+	readiness,
+	reason,
+	via: null
+});
+const epoch$1 = (iso) => {
+	const ms = iso === null ? NaN : Date.parse(iso);
+	return Number.isFinite(ms) ? ms : null;
+};
+/** A turn is over for the monitor: it ended (well, interrupted or in an error) and the session is at its prompt. */
+const turnOver = (cls) => cls.reason === "turn_done" || cls.reason === "interrupted" || cls.reason === "turn_failed";
+function blockedBy(link, cls, monitor) {
+	const waitReason = monitor?.waitReason;
+	if (link.waitingFor?.includes("permission") === true || cls.reason === "permission") return "permission";
+	if (waitReason === "permission" || waitReason === "elicitation" || waitReason === "agent_input") return waitReason;
+	return "dialog";
+}
+/**
+* `ready` counts only after the settle time since the later of the link and the monitor state. The `since` of S-8b is not the
+* age of that state: it is the time the registry was last observed, which every repeat renews, so a session that rests would
+* settle again once a minute. The last record counts for that rule (a deviation from design 5.9, "monitor since").
+*/
+function settled(via, link, monitor, { nowMs, profile, lastActivityAt }) {
+	const monitorSince = monitor?.rule === "S-8b" ? lastActivityAt : monitor?.since ?? null;
+	const stamps = [epoch$1(link.since), epoch$1(monitorSince)].filter((stamp) => stamp !== null);
+	if (stamps.length === 0) return not("not_observable", "no_evidence");
+	if (nowMs - Math.max(...stamps) < profile.readySettleMs) return not("busy", "settling");
+	return {
+		readiness: "ready",
+		reason: null,
+		via
+	};
+}
+/** The first row that matches decides. */
+function decideReadiness(input) {
+	const { link, monitor } = input;
+	if (!input.live) return not("ended");
+	if (link?.status !== "linked") return not("not_observable", "not_linked");
+	const cls = monitor === null ? attentionOfLink(link) : attentionOf(monitor);
+	if (link.registryStatus === "waiting" || cls.posture === "needs_you") return not("blocked", blockedBy(link, cls, monitor));
+	if (cls.posture === "ended" || monitor?.state === "completed" || monitor?.state === "failed") return not("ended");
+	if (cls.posture === "working" || link.registryStatus === "busy") {
+		if (link.registryStatus !== "busy" || monitor === null || !turnOver(cls)) return not("busy");
+		const since = epoch$1(monitor.since);
+		return since !== null && input.nowMs - since < 2e3 ? not("busy", "settling") : not("not_observable", "sources_disagree");
+	}
+	if (link.registryStatus === null) return not("not_observable", "no_registry");
+	if (monitor !== null && (cls.posture === "ready" || cls.reason === "turn_failed")) return settled(cls.reason === "first_prompt" ? "session_start" : "turn_ended", link, monitor, input);
+	if (monitor === null && cls.reason === "first_prompt" && input.profile.readyFromRegistryOnly) return settled("registry_only", link, null, input);
+	return not("not_observable", monitor?.state === "stale" ? "stale" : "no_evidence");
+}
+/** The verdict with the evidence class of the monitor row, as the API says it. */
+function briefOf(verdict, monitor) {
+	return {
+		readiness: verdict.readiness,
+		reason: verdict.reason,
+		lifecycle: monitor?.state ?? null,
+		rule: monitor?.rule ?? null,
+		basis: monitor?.basis ?? null,
+		confidence: monitor?.confidence ?? null
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/turn-watcher.ts
+/** The commits of the importer come in bursts: they are looked at together. */
+const COALESCE_MS = 100;
+/** While a wait is open: what no listener tells, such as a settle time that is over. */
+const POLL_MS = 1e3;
+const EVIDENCE_MAX = 3;
+const EVIDENCE_CHARS = 500;
+const UNTILS = [
+	"ready",
+	"blocked",
+	"ended"
+];
+const atOrAfter = (iso, ms) => Date.parse(iso) >= ms;
+/** Something that only a turn after the prompt leaves behind. */
+function startedBy(turn, seen) {
+	const { baseline, submittedAt } = turn;
+	const { link, row } = seen;
+	if (link?.sessionId !== baseline.sessionId) return false;
+	if (link.registryStatus === "busy" || link.registryStatus === "waiting") return true;
+	if (row === null) return false;
+	if (atOrAfter(row.lastActivityAt, submittedAt) || attentionOf(row.state).posture === "working") return true;
+	if (baseline.lastActivityAt === null) return false;
+	const total = row.usageInclSubagents.total;
+	return row.toolCallCount > baseline.toolCallCount || total !== null && total > (baseline.usageTotal ?? 0);
+}
+/**
+* The monitor saw the turn of the prompt end: what it says is newer than the prompt. The `since` of S-8b does not say that:
+* it is the time the registry was last observed, which every change and every repeat renews while the importer may still
+* show the turn before. Only the records speak for that rule.
+*/
+function endedSince(turn, seen) {
+	const { row, readiness } = seen;
+	if (row === null || readiness.via !== "turn_ended") return false;
+	if (atOrAfter(row.lastActivityAt, turn.submittedAt)) return true;
+	const { rule, since } = row.state;
+	return rule !== "S-8b" && since !== null && atOrAfter(since, turn.submittedAt);
+}
+function createTurnWatcher(deps) {
+	const { clock, monitor, linker, terminals, profile } = deps;
+	const timers = deps.timers ?? NODE_CONTROL_TIMERS;
+	const waiters = /* @__PURE__ */ new Set();
+	const turns = /* @__PURE__ */ new Map();
+	let poll = null;
+	let coalesce = null;
+	let disposed = false;
+	const rowOf = (sessionId) => {
+		if (sessionId === null) return null;
+		try {
+			return monitor.session(sessionId);
+		} catch {
+			return null;
+		}
+	};
+	const look = (name) => {
+		const info = terminals.get(name)?.info();
+		const link = linker.link(name);
+		const row = rowOf(link?.sessionId ?? null);
+		const readiness = decideReadiness({
+			live: info !== void 0,
+			link,
+			monitor: row?.state ?? null,
+			lastActivityAt: row?.lastActivityAt ?? null,
+			nowMs: clock.now(),
+			profile
+		});
+		return {
+			process: info === void 0 ? null : {
+				pid: info.pid,
+				startedAt: info.startedAt
+			},
+			link,
+			row,
+			readiness,
+			brief: briefOf(readiness, row?.state ?? null)
+		};
+	};
+	const turnOf = (name, token) => turns.get(name)?.find((turn) => turn.token === token) ?? null;
+	const lastTurn = (name) => turns.get(name)?.at(-1) ?? null;
+	const judge = (waiter, seen) => {
+		if (seen.process === null) return "ended";
+		if (seen.process.pid !== waiter.process?.pid || seen.process.startedAt !== waiter.process.startedAt) return "replaced";
+		const sessionId = seen.link?.sessionId ?? null;
+		if (sessionId !== null) {
+			waiter.sessionId ??= sessionId;
+			if (sessionId !== waiter.sessionId) return "replaced";
+		}
+		const { after } = waiter;
+		if (after !== null) waiter.started ||= startedBy(after, seen);
+		const { readiness } = seen.readiness;
+		if (readiness !== "ready" && readiness !== "blocked" && readiness !== "ended") return null;
+		if (readiness === "ready" && after !== null && !(waiter.started && endedSince(after, seen))) return null;
+		return waiter.until.has(readiness) ? readiness : null;
+	};
+	const answer = (waiter, outcome, seen) => ({
+		outcome,
+		state: seen.brief,
+		turn: waiter.after?.token ?? lastTurn(waiter.name)?.token ?? null,
+		evidence: (seen.row?.state.evidence ?? []).slice(0, EVIDENCE_MAX).map((item) => item.text.slice(0, EVIDENCE_CHARS)),
+		elapsedMs: Math.max(0, clock.now() - waiter.since)
+	});
+	const check = (waiter) => {
+		const seen = look(waiter.name);
+		const outcome = judge(waiter, seen);
+		if (outcome !== null) waiter.settle(answer(waiter, outcome, seen));
+	};
+	const wake = () => {
+		for (const waiter of [...waiters]) if (waiters.has(waiter)) check(waiter);
+	};
+	const arm = () => {
+		if (poll !== null || waiters.size === 0) return;
+		poll = timers.setTimeout(() => {
+			poll = null;
+			wake();
+			arm();
+		}, POLL_MS);
+	};
+	const disarm = () => {
+		if (waiters.size > 0) return;
+		if (poll !== null) timers.clearTimeout(poll);
+		if (coalesce !== null) timers.clearTimeout(coalesce);
+		poll = null;
+		coalesce = null;
+	};
+	const unsubscribe = [
+		linker.onChange(() => {
+			wake();
+		}),
+		terminals.onChange((change) => {
+			wake();
+			if (change.type === "ended") turns.delete(change.session.name);
+		}),
+		monitor.onChange(() => {
+			if (waiters.size === 0 || coalesce !== null) return;
+			coalesce = timers.setTimeout(() => {
+				coalesce = null;
+				wake();
+			}, COALESCE_MS);
+		})
+	];
+	const cancel = (matches, error) => {
+		for (const waiter of [...waiters]) if (matches(waiter)) waiter.settle(error);
+	};
+	return {
+		evaluate(name) {
+			const { readiness, brief } = look(name);
+			return {
+				readiness,
+				brief
+			};
+		},
+		baseline(name) {
+			const sessionId = linker.link(name)?.sessionId ?? null;
+			const row = rowOf(sessionId);
+			return {
+				sessionId,
+				lastActivityAt: row?.lastActivityAt ?? null,
+				usageTotal: row?.usageInclSubagents.total ?? null,
+				toolCallCount: row?.toolCallCount ?? 0
+			};
+		},
+		noteSubmitted(name, turn) {
+			turns.set(name, [...turns.get(name) ?? [], turn].slice(-32));
+		},
+		turnStarted: (name, turn) => startedBy(turn, look(name)),
+		turn: turnOf,
+		lastTurn,
+		waitFor(spec, signal) {
+			return new Promise((resolve, reject) => {
+				const abortReason = () => signal.reason instanceof Error ? signal.reason : new ControlError("control_disabled");
+				if (disposed) {
+					reject(new ControlError("control_disabled"));
+					return;
+				}
+				if (signal.aborted) {
+					reject(abortReason());
+					return;
+				}
+				const info = terminals.get(spec.name)?.info();
+				const after = spec.after === void 0 ? null : turnOf(spec.name, spec.after);
+				if (info !== void 0 && spec.after !== void 0 && after === null) {
+					reject(new ControlError("prompt_invalid", [{
+						path: "after",
+						issue: "unknown_turn"
+					}]));
+					return;
+				}
+				const onAbort = () => {
+					waiter.settle(abortReason());
+				};
+				const waiter = {
+					name: spec.name,
+					until: new Set(spec.until ?? UNTILS),
+					after,
+					process: info === void 0 ? null : {
+						pid: info.pid,
+						startedAt: info.startedAt
+					},
+					sessionId: after?.baseline.sessionId ?? linker.link(spec.name)?.sessionId ?? null,
+					started: false,
+					since: clock.now(),
+					settle(result) {
+						if (!waiters.delete(waiter)) return;
+						timers.clearTimeout(timeout);
+						signal.removeEventListener("abort", onAbort);
+						disarm();
+						if (result instanceof Error) reject(result);
+						else resolve(result);
+					}
+				};
+				const timeout = timers.setTimeout(() => {
+					check(waiter);
+					if (waiters.has(waiter)) waiter.settle(answer(waiter, "timeout", look(waiter.name)));
+				}, spec.timeoutMs);
+				waiters.add(waiter);
+				signal.addEventListener("abort", onAbort, { once: true });
+				check(waiter);
+				arm();
+			});
+		},
+		cancelFor(name, error) {
+			cancel((waiter) => waiter.name === name, error);
+		},
+		cancelAll(error) {
+			cancel(() => true, error);
+		},
+		dispose() {
+			if (disposed) return;
+			disposed = true;
+			cancel(() => true, new ControlError("control_disabled"));
+			for (const off of unsubscribe) off();
+		}
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/view.ts
+/** The most rows the contract takes of a list of sessions or notes. */
+const MAX_LISTED$1 = 64;
+function buildControlView(o) {
+	const { mode, pausedReason } = o.mode.state();
+	const codes = o.audit.accessCodes();
+	return {
+		mode,
+		pausedReason,
+		grants: o.grants.list(),
+		controlled: o.grants.controlled().slice(0, MAX_LISTED$1),
+		takenOver: o.grants.takenOver().slice(0, MAX_LISTED$1),
+		notes: o.notes.list().slice(0, MAX_LISTED$1),
+		launchUnprompted: o.launchUnprompted,
+		auditHealthy: o.audit.healthy(),
+		accessCodes: {
+			lastAt: codes.lastAt === null ? null : toIsoTime(codes.lastAt),
+			count: codes.count
+		},
+		generatedAt: toIsoTime(o.clock.now())
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/control-service.ts
+/** How long `spawn` waits for the new session to be ready for its prompt. */
+const SPAWN_READY_MS = 6e4;
+/** At most one ESC per session in this time: two at an idle prompt may open a menu. */
+const INTERRUPT_SPACING_MS = 3e3;
+/** Expiry, the fall-back of the switch and the counted audit lines are looked at this often between requests. */
+const SWEEP_MS = 5e3;
+/** The end of a transcript that is read for the last prompt sent from the input box; a longer turn hides it. */
+const SENT_ENTRIES = 400;
+const SENT_TEXT_CHARS = 200;
+/** What a command of the client printed is recorded like a prompt, and nobody sent it. */
+const CLIENT_OUTPUT_RE = /^<(?:bash|local-command)-(?:stdout|stderr)>/;
+/** A record of the prompt that was just typed can be stamped a little after its sequence ended. */
+const RECORD_LAG_MS = 2e3;
+const MAX_LISTED = 64;
+const ESC = "\x1B";
+const PERMISSION_MODE_FLAG = "--permission-mode";
+const isKept = (value) => typeof value === "object" && value !== null && ("answer" in value || "stalled" in value);
+function outcomeOf(error) {
+	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code.toLowerCase();
+	return "failed";
+}
+/** The refusal of a session that is not ready, in the words of the API. */
+function notReady(readiness) {
+	if (readiness === "busy") return new ControlError("session_busy");
+	if (readiness === "blocked") return new ControlError("session_blocked");
+	return new ControlError(readiness === "ended" ? "terminal_not_found" : "not_observable");
+}
+const epoch = (iso) => {
+	const ms = Date.parse(iso ?? "");
+	return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+};
+/** The session as the prompt sequence writes to it: a lease writes nothing once `stopped` says so. */
+function guardedTarget(session, stopped) {
+	return {
+		pasteMode: () => session.pasteMode(),
+		lastHumanInputAt: () => session.lastHumanInputAt(),
+		beginControlWrite() {
+			const lease = session.beginControlWrite();
+			if (lease === null) return null;
+			return {
+				write: (data) => !stopped() && lease.write(data),
+				end: () => {
+					lease.end();
+				}
+			};
+		}
+	};
+}
+function createControlPlane(deps) {
+	const { clock, logger, terminals, linker, monitor, config, registryStatus } = deps;
+	const profile = deps.profile ?? VERIFIED_PROMPT_PROFILE;
+	const timers = deps.timers ?? NODE_CONTROL_TIMERS;
+	const platform = deps.platform ?? hostPlatform;
+	const audit = createControlAudit({
+		dir: deps.instanceDir,
+		clock,
+		...deps.appendAudit === void 0 ? {} : { appendFile: deps.appendAudit }
+	});
+	const grants = createGrantStore({
+		clock,
+		isOn: () => mode.state().mode === "on"
+	});
+	const notes = createNoteStore({ clock });
+	const lineage = createLineage();
+	const listeners = /* @__PURE__ */ new Set();
+	const mode = createControlMode({
+		clock,
+		audit,
+		grants,
+		onChange: () => {
+			logger.info("control.mode", { code: mode.state().mode });
+			notify();
+		}
+	});
+	const watcher = createTurnWatcher({
+		clock,
+		timers,
+		monitor,
+		linker,
+		terminals,
+		profile
+	});
+	/** Terminals with a prompt of the plane under way. */
+	const typing = /* @__PURE__ */ new Set();
+	/**
+	* Since when something of a prompt sequence may stand in the input box: the text of a stalled prompt, or keys of a person
+	* that arrived while the sequence ran.
+	*/
+	const unsentSince = /* @__PURE__ */ new Map();
+	/** When the last prompt of the plane that started a turn was submitted, per terminal. */
+	const sentAt = /* @__PURE__ */ new Map();
+	const escAt = /* @__PURE__ */ new Map();
+	/** The waits under way, with the grant they belong to. */
+	const waits = /* @__PURE__ */ new Map();
+	let sequence = 0;
+	let draining = false;
+	let stopped = false;
+	let sweeper = null;
+	/** New sessions would start without permission prompts, as far as the flags and the user settings say. */
+	let launchUnprompted = true;
+	function notify() {
+		for (const listener of [...listeners]) try {
+			listener();
+		} catch {}
+	}
+	const record = (event) => {
+		audit.record(event);
+	};
+	const endWaits = (matches) => {
+		for (const [controller, grantId] of [...waits]) if (matches(grantId)) controller.abort(new ControlError("control_disabled"));
+	};
+	/** Per grant, the fingerprints of the settings files of its folders when the person made it. */
+	const seenSettings = /* @__PURE__ */ new Map();
+	grants.onRevoked((grant, reason) => {
+		seenSettings.delete(grant.id);
+		endWaits((grantId) => grantId === grant.id);
+		notes.removeByGrant(grant.id);
+		if (reason === "expired") record({
+			verb: "grant_expire",
+			outcome: "ok",
+			grant
+		});
+		logger.info("control.grant", { phase: reason });
+		notify();
+	});
+	grants.onTakenOver((name) => {
+		watcher.cancelFor(name, new ControlError("taken_over"));
+	});
+	grants.onAuthFailure(() => {
+		record({
+			verb: "auth",
+			outcome: "grant_required"
+		});
+	});
+	audit.onFailure(notify);
+	const offTerminals = terminals.onChange((change) => {
+		if (change.type !== "ended") return;
+		const { name } = change.session;
+		grants.sessionEnded(name);
+		lineage.forget(name);
+		unsentSince.delete(name);
+		sentAt.delete(name);
+		escAt.delete(name);
+		notify();
+	});
+	const namesMode = config.args.some((arg) => arg === PERMISSION_MODE_FLAG || arg.startsWith(`${PERMISSION_MODE_FLAG}=`));
+	const settingsOf = (folder) => ({
+		claudeHome: deps.claudeHome,
+		folder,
+		...deps.readSettings === void 0 ? {} : { readText: deps.readSettings }
+	});
+	/**
+	* Whether a session started in `folder` acts without asking: a flag or a settings file says so, or nothing names a mode at
+	* all, and the measured client then starts in `auto` mode (spike B).
+	*/
+	async function unpromptedIn(folder) {
+		if (launchSafety(config.args).bypassesPermissions) return true;
+		const report = await readLaunchSettings(settingsOf(folder));
+		return report.bypassLike || !namesMode && !report.modeSet;
+	}
+	/** The fingerprints of the settings files that a session of `folder` reads; the user file is the same for every folder. */
+	async function marksOf(folder) {
+		const marks = await readSettingsMarks(settingsOf(folder));
+		const key = folderKey(folder, platform);
+		return marks.map(([file, mark]) => [file === "user" ? file : `${key}\n${file}`, mark]);
+	}
+	async function refreshLaunch() {
+		launchUnprompted = await unpromptedIn(deps.claudeHome);
+	}
+	async function assertLaunch(grantId, folder) {
+		if (grants.view(grantId).allowUnpromptedChildren) return;
+		if (await unpromptedIn(folder)) throw new ControlError("spawn_launch_unsafe");
+		const marks = await marksOf(folder);
+		const seen = seenSettings.get(grantId);
+		if (marks.some(([file, mark]) => (seen?.get(file) ?? null) !== mark)) throw new ControlError("spawn_launch_unsafe", [{
+			path: "settings",
+			issue: "changed_since_grant"
+		}]);
+	}
+	const guard = (grantId, verb, name) => {
+		mode.assertOn();
+		grants.authorize(grantId, verb, name);
+	};
+	const assertRunning = () => {
+		if (draining) throw new TerminalError("SHUTTING_DOWN");
+	};
+	const sessionOf = (name) => {
+		const session = terminals.get(name);
+		if (session === void 0) throw new ControlError("terminal_not_found");
+		return session;
+	};
+	const requireProfile = () => {
+		if (profile.verifiedAt === null) throw new ControlError("prompt_unverified");
+	};
+	function encode(text, pasteMode) {
+		const encoded = encodePrompt(text, {
+			pasteMode,
+			profile
+		});
+		if (!encoded.ok) throw new ControlError("prompt_invalid", [{
+			path: "text",
+			issue: encoded.issue
+		}]);
+		return encoded;
+	}
+	async function underGrant(grantId, signal, work) {
+		const controller = new AbortController();
+		waits.set(controller, grantId);
+		try {
+			return await work(AbortSignal.any([signal, controller.signal]));
+		} finally {
+			waits.delete(controller);
+		}
+	}
+	async function audited(principal, verb, session, work) {
+		const trace = {
+			session,
+			bytes: null,
+			fp: null
+		};
+		const line = (outcome) => {
+			record({
+				verb,
+				outcome,
+				grant: {
+					id: principal.grantId,
+					label: principal.label
+				},
+				...trace
+			});
+		};
+		try {
+			const value = await work(trace);
+			line("ok");
+			return value;
+		} catch (error) {
+			line(outcomeOf(error));
+			throw error;
+		}
+	}
+	/**
+	* Since when the input box of a terminal can hold what nobody sent: the newest prompt that was sent from it, by the plane
+	* or as far as the window of the transcript shows, or the link when that is later. Only a sent prompt shows that the box was
+	* emptied. What a running turn records, and a turn that something else started, leave typed text where it is.
+	*/
+	async function emptiedAt(name) {
+		const link = linker.link(name);
+		const known = Math.max(epoch(link?.since), sentAt.get(name) ?? Number.NEGATIVE_INFINITY);
+		const sessionId = link?.sessionId ?? null;
+		if (sessionId === null) return known;
+		try {
+			const sent = (await monitor.window({
+				sessionId,
+				agent: "main",
+				after: -1,
+				limit: SENT_ENTRIES,
+				textChars: SENT_TEXT_CHARS,
+				skipInjected: true,
+				skipRelayed: true
+			}, new AbortController().signal))?.events.findLast((entry) => isPrompt(entry) && !CLIENT_OUTPUT_RE.test(entry.text ?? ""));
+			return Math.max(known, epoch(sent?.t));
+		} catch {
+			return known;
+		}
+	}
+	/**
+	* Whether the input box may hold text that nobody sent. A prompt typed on top of it would be one with it, and after a `!`
+	* of a person it would run as a shell command (spike B). The screen is not read: keys that are newer than the last sent
+	* prompt count as unsent. So keys that only answered a dialog block too, until a prompt is sent from the box.
+	*/
+	async function unsentInput(name, session) {
+		const typed = Math.max(session.lastHumanInputAt() ?? Number.NEGATIVE_INFINITY, unsentSince.get(name) ?? Number.NEGATIVE_INFINITY);
+		return typed !== Number.NEGATIVE_INFINITY && typed > await emptiedAt(name);
+	}
+	async function typePrompt(grantId, name, text, trace) {
+		assertRunning();
+		guard(grantId, "prompt", name);
+		const session = sessionOf(name);
+		const encoded = encode(text, session.pasteMode());
+		const bytes = Buffer.byteLength(encoded.text, "utf8");
+		const fingerprint = audit.fingerprint(encoded.text);
+		trace.bytes = bytes;
+		trace.fp = fingerprint;
+		if (typing.has(name)) throw new ControlError("session_busy");
+		typing.add(name);
+		try {
+			await assertLaunch(grantId, session.info().cwd);
+			const { readiness } = watcher.evaluate(name).readiness;
+			if (readiness !== "ready") throw notReady(readiness);
+			if (humanIsActive(session.lastHumanInputAt(), clock.now())) throw new ControlError("human_active");
+			if (await unsentInput(name, session)) throw new ControlError("human_active", [{
+				path: "session",
+				issue: "unsent_input"
+			}]);
+			assertRunning();
+			guard(grantId, "prompt", name);
+			const reservation = grants.reservePrompt(grantId, name, bytes);
+			sequence = (sequence + 1) % 1e6;
+			const turn = {
+				token: `pt_${String(sequence)}_${fingerprint}`,
+				submittedAt: clock.now(),
+				fingerprint,
+				baseline: watcher.baseline(name)
+			};
+			const stop = { reason: null };
+			const target = guardedTarget(session, () => {
+				try {
+					assertRunning();
+					guard(grantId, "prompt", name);
+					return false;
+				} catch (error) {
+					stop.reason = error;
+					return true;
+				}
+			});
+			const keysBefore = session.lastHumanInputAt();
+			const keptKeys = () => {
+				if (session.lastHumanInputAt() === keysBefore) return false;
+				unsentSince.set(name, clock.now() + RECORD_LAG_MS);
+				return true;
+			};
+			try {
+				await submitPrompt({
+					target,
+					text,
+					profile,
+					clock,
+					registryStatus: () => registryStatus(name),
+					turnStarted: () => watcher.turnStarted(name, turn)
+				});
+			} catch (error) {
+				if (error instanceof ControlError && error.code === "prompt_stalled") {
+					reservation.commit();
+					if (!keptKeys()) unsentSince.set(name, turn.submittedAt);
+					if (error.details?.[0]?.issue === "no_turn") watcher.noteSubmitted(name, turn);
+					notify();
+					throw error;
+				}
+				reservation.release();
+				if (stop.reason instanceof Error) throw stop.reason;
+				if (error instanceof TerminalError && error.code === "SESSION_ENDED") throw new ControlError("terminal_not_found");
+				throw error;
+			}
+			reservation.commit();
+			sentAt.set(name, turn.submittedAt);
+			if (!keptKeys()) unsentSince.delete(name);
+			watcher.noteSubmitted(name, turn);
+			notify();
+			return {
+				token: turn.token,
+				submittedAt: toIsoTime(turn.submittedAt)
+			};
+		} finally {
+			typing.delete(name);
+		}
+	}
+	/**
+	* The first prompt of a session that `spawn` started, with its own audit line. The session lives and counts whatever
+	* becomes of the prompt, so its name must reach the caller: a refusal that typed nothing answers null, and a stalled
+	* prompt, which may have been delivered, stays an error that names the session.
+	*/
+	async function firstPrompt(principal, name, prompt) {
+		try {
+			return await audited(principal, "prompt", name, (trace) => typePrompt(principal.grantId, name, prompt, trace));
+		} catch (error) {
+			if (error instanceof ControlError && error.code === "prompt_stalled") throw new ControlError(error.code, [...error.details ?? [], {
+				path: "session",
+				issue: name
+			}]);
+			if (error instanceof ControlError || error instanceof TerminalError) return null;
+			throw error;
+		}
+	}
+	const pause = (ms) => new Promise((resolve) => {
+		timers.setTimeout(resolve, ms);
+	});
+	const probe = async (name) => {
+		try {
+			return await registryStatus(name);
+		} catch {
+			return null;
+		}
+	};
+	function agent(principal) {
+		const id = principal.grantId;
+		const ownGrant = () => {
+			try {
+				return grants.view(id);
+			} catch {
+				throw new ControlError("grant_required");
+			}
+		};
+		return {
+			whoami: () => audited(principal, "whoami", null, async () => {
+				mode.assertOn();
+				await refreshLaunch();
+				const { label, kind, subject, verbs, budgets, used, expiresAt, idleExpiresAt } = ownGrant();
+				return {
+					mode: mode.state().mode,
+					grant: {
+						id,
+						label,
+						kind,
+						subject,
+						verbs,
+						budgets,
+						used,
+						expiresAt,
+						idleExpiresAt
+					},
+					launchUnprompted,
+					promptsEnabled: profile.verifiedAt !== null
+				};
+			}),
+			ls: () => audited(principal, "ls", null, () => {
+				guard(id, "observe");
+				const sessions = grants.controlled().filter((row) => row.grantId === id).flatMap((row) => {
+					const info = terminals.get(row.name)?.info();
+					if (info === void 0) return [];
+					const turn = watcher.lastTurn(row.name);
+					return [{
+						name: row.name,
+						role: row.role,
+						folder: folderLabel(info.cwd),
+						startedAt: toIsoTime(info.startedAt),
+						state: watcher.evaluate(row.name).brief,
+						note: notes.textOf(row.name),
+						lastPrompt: turn === null ? null : {
+							token: turn.token,
+							at: toIsoTime(turn.submittedAt)
+						}
+					}];
+				});
+				return Promise.resolve({ sessions: sessions.slice(0, MAX_LISTED) });
+			}),
+			spawn: (body) => audited(principal, "spawn", null, async (trace) => {
+				const { prompt } = body;
+				guard(id, "spawn");
+				if (prompt !== void 0) guard(id, "prompt");
+				assertRunning();
+				const reservation = grants.reserveSpawn(id, {
+					liveTerminals: terminals.liveCount(),
+					maxSessions: config.maxSessions
+				});
+				let name;
+				let folder;
+				try {
+					const { folders, used, budgets } = grants.view(id);
+					folder = await resolveSpawnFolder({
+						requested: body.folder,
+						roots: folders.map((root) => root.path),
+						platform,
+						realpath: deps.realpath
+					});
+					await assertLaunch(id, folder);
+					if (prompt !== void 0) {
+						requireProfile();
+						encode(prompt, "on");
+						if (used.prompts >= budgets.maxPrompts) throw budgetError("prompts");
+					}
+					guard(id, "spawn");
+					assertRunning();
+					({name} = await terminals.create(folder));
+					trace.session = name;
+					if (!reservation.commit(name)) {
+						mode.assertOn();
+						throw new ControlError("grant_required");
+					}
+				} finally {
+					reservation.release();
+				}
+				lineage.record(name, {
+					grantId: id,
+					label: principal.label
+				});
+				notify();
+				const startedReady = (await underGrant(id, new AbortController().signal, (signal) => watcher.waitFor({
+					name,
+					timeoutMs: SPAWN_READY_MS
+				}, signal))).outcome === "ready";
+				const typed = startedReady && prompt !== void 0 ? await firstPrompt(principal, name, prompt) : null;
+				return {
+					name,
+					folder: folderLabel(folder),
+					state: watcher.evaluate(name).brief,
+					startedReady,
+					prompt: typed
+				};
+			}),
+			prompt: (name, body) => audited(principal, "prompt", name, async (trace) => {
+				guard(id, "prompt", name);
+				assertRunning();
+				requireProfile();
+				const { key, text } = body;
+				if (key !== void 0) {
+					const kept = grants.recallPrompt(id, name, key);
+					if (isKept(kept)) {
+						if ("stalled" in kept) throw kept.stalled;
+						return {
+							...kept.answer,
+							duplicate: true
+						};
+					}
+				}
+				const remember = (kept) => {
+					if (key !== void 0) grants.rememberPrompt(id, name, key, kept);
+				};
+				try {
+					const answer = {
+						...await typePrompt(id, name, text, trace),
+						state: watcher.evaluate(name).brief,
+						duplicate: false
+					};
+					remember({ answer });
+					return answer;
+				} catch (error) {
+					if (error instanceof ControlError && error.code === "prompt_stalled") remember({ stalled: error });
+					throw error;
+				}
+			}),
+			wait: (name, query, signal) => audited(principal, "wait", name, async () => {
+				guard(id, "observe", name);
+				if (draining) throw new ControlError("control_disabled");
+				const reservation = grants.reserveWait(id);
+				const { after, until, timeoutMs } = query;
+				try {
+					return await underGrant(id, signal, (inner) => watcher.waitFor({
+						name,
+						timeoutMs,
+						...after === void 0 ? {} : { after },
+						...until === void 0 ? {} : { until }
+					}, inner));
+				} finally {
+					reservation.release();
+				}
+			}),
+			result: (name, query, signal) => audited(principal, "result", name, () => {
+				guard(id, "observe", name);
+				sessionOf(name);
+				const last = query.turn === "last";
+				const turn = last ? watcher.lastTurn(name) : watcher.turn(name, query.turn);
+				if (!last && turn === null) throw new ControlError("not_observable", [{
+					path: "turn",
+					issue: "unknown_turn"
+				}]);
+				const sessionId = linker.link(name)?.sessionId ?? null;
+				if (sessionId === null) throw new ControlError("not_observable");
+				return underGrant(id, signal, (inner) => readResult({
+					monitor,
+					sessionId,
+					turn,
+					turnEnded: () => {
+						const status = linker.link(name)?.registryStatus;
+						return status !== "busy" && status !== "waiting";
+					},
+					fingerprint: (text) => audit.fingerprint(text),
+					clock,
+					timers,
+					signal: inner
+				}));
+			}),
+			interrupt: (name) => audited(principal, "interrupt", name, async () => {
+				guard(id, "interrupt", name);
+				assertRunning();
+				const session = sessionOf(name);
+				const idle = {
+					name,
+					sent: false,
+					reason: "idle"
+				};
+				const { readiness } = watcher.evaluate(name).readiness;
+				if (readiness === "ready") return idle;
+				if (readiness !== "busy") throw notReady(readiness);
+				if (humanIsActive(session.lastHumanInputAt(), clock.now())) throw new ControlError("human_active");
+				const previous = escAt.get(name);
+				if (previous !== void 0 && clock.now() - previous < 3e3) throw new ControlError("session_busy");
+				const lease = session.beginControlWrite();
+				if (lease === null) throw new ControlError("session_busy");
+				try {
+					const status = await probe(name);
+					assertRunning();
+					guard(id, "interrupt", name);
+					if (status === "idle") return idle;
+					if (status !== "busy") throw notReady(status === "waiting" ? "blocked" : "not_observable");
+					if (!lease.write(ESC)) throw new ControlError("session_busy");
+					escAt.set(name, clock.now());
+				} finally {
+					lease.end();
+				}
+				for (let waited = 0;; waited += 100) {
+					if (await probe(name) === "idle" || watcher.evaluate(name).readiness.readiness === "ready") break;
+					if (waited >= 8e3) throw new ControlError("interrupt_stalled");
+					await pause(100);
+				}
+				return {
+					name,
+					sent: true,
+					reason: "sent"
+				};
+			}),
+			kill: (name) => audited(principal, "kill", name, async () => {
+				guard(id, "kill", name);
+				if (!await terminals.kill(name)) throw new ControlError("terminal_not_found");
+				notify();
+				return { name };
+			}),
+			note: (name, body) => audited(principal, "note", name, () => {
+				guard(id, "note", name);
+				sessionOf(name);
+				const kept = notes.set({
+					name,
+					text: body.text,
+					ttlSeconds: body.ttlSeconds,
+					grantId: id,
+					grantExpiresAt: Date.parse(ownGrant().expiresAt)
+				});
+				notify();
+				return Promise.resolve({
+					name,
+					expiresAt: toIsoTime(kept.expiresAt)
+				});
+			})
+		};
+	}
+	const view = () => buildControlView({
+		clock,
+		mode,
+		grants,
+		notes,
+		audit,
+		launchUnprompted
+	});
+	async function createScriptGrant(input) {
+		mode.assertOn();
+		const folders = [];
+		for (const key of new Set(input.folders)) {
+			const listed = await deps.folders.find(key);
+			const real = listed === null ? null : await realFolder(listed, {
+				platform,
+				realpath: deps.realpath
+			});
+			if (real === null) throw new ControlError("grant_not_found", [{
+				path: "folders",
+				issue: "unknown"
+			}]);
+			folders.push({
+				key,
+				path: real
+			});
+		}
+		if (input.named.some((name) => terminals.get(name) === void 0)) throw new ControlError("grant_not_found", [{
+			path: "named",
+			issue: "not_live"
+		}]);
+		await refreshLaunch();
+		const cwds = input.named.flatMap((name) => terminals.get(name)?.info().cwd ?? []);
+		const seen = new Map((await Promise.all([...folders.map((folder) => folder.path), ...cwds].map(marksOf))).flat());
+		const created = grants.create({
+			...input,
+			folders
+		});
+		seenSettings.set(created.grant.id, seen);
+		if (!await audit.record({
+			verb: "grant_create",
+			outcome: "ok",
+			grant: created.grant
+		}) || !grants.list().some((grant) => grant.id === created.grant.id)) throw new ControlError("control_disabled");
+		logger.info("control.grant", { phase: "created" });
+		notify();
+		return created;
+	}
+	function sweep() {
+		mode.sweep();
+		grants.sweep();
+		audit.sweep();
+	}
+	function armSweeper() {
+		sweeper = timers.setTimeout(() => {
+			sweep();
+			armSweeper();
+		}, SWEEP_MS);
+	}
+	function beginDrain() {
+		draining = true;
+		endWaits(() => true);
+		watcher.cancelAll(new ControlError("control_disabled"));
+	}
+	return {
+		view,
+		subscribe(listener) {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		async setMode(target) {
+			await mode.setMode(target);
+			await refreshLaunch();
+			return view();
+		},
+		pause() {
+			mode.pause("human");
+			return view();
+		},
+		async resume() {
+			await mode.resume();
+			return view();
+		},
+		createScriptGrant,
+		revoke(id) {
+			const { label } = grants.view(id);
+			grants.revoke(id);
+			record({
+				verb: "grant_revoke",
+				outcome: "ok",
+				grant: {
+					id,
+					label
+				}
+			});
+			return { id };
+		},
+		takeOver(name) {
+			sessionOf(name);
+			const by = lineage.startedBy(name);
+			const count = grants.takeOver(name);
+			record({
+				verb: "take_over",
+				outcome: "ok",
+				session: name,
+				grant: by === null ? null : {
+					id: by.grantId,
+					label: by.label
+				}
+			});
+			notify();
+			return {
+				name,
+				grants: count
+			};
+		},
+		audit: (limit) => audit.tail(limit),
+		verify: (header) => grants.verify(header),
+		mode: () => mode.state().mode,
+		agent,
+		status: () => ({
+			mode: mode.state().mode,
+			grants: grants.list().length
+		}),
+		startedBy: (name) => lineage.startedBy(name),
+		accessCodeMinted() {
+			audit.accessCodeMinted();
+			notify();
+		},
+		beginDrain,
+		async start() {
+			await refreshLaunch();
+			if (!stopped && sweeper === null) armSweeper();
+		},
+		async stop() {
+			if (stopped) return;
+			stopped = true;
+			if (sweeper !== null) timers.clearTimeout(sweeper);
+			sweeper = null;
+			beginDrain();
+			grants.revokeAll("shutdown");
+			watcher.dispose();
+			notes.clear();
+			offTerminals();
+			await audit.flush();
+		}
+	};
+}
+
+//#endregion
+//#region packages/engine/src/terminal-control/monitor-adapter.ts
+function createMonitorAdapter(o) {
+	return {
+		session(sessionId) {
+			try {
+				return o.queries.getSession(o.scope, sessionId);
+			} catch {
+				return null;
+			}
+		},
+		async window(query, signal) {
+			try {
+				return await o.queries.window(o.scope, query, signal);
+			} catch (error) {
+				if (error instanceof TranscriptError) return null;
+				throw error;
+			}
+		},
+		onChange: o.onCommit
+	};
+}
+/** `registry` should not share a memo of its reads: the word decides whether a CR may follow. */
+function createRegistryStatusProbe(o) {
+	return async (name) => {
+		const link = o.linker.link(name);
+		if (typeof link?.claudePid !== "number") return null;
+		const { entries } = await o.registry.read();
+		const entry = entries.find((candidate) => candidate.pid === link.claudePid);
+		return entry?.alive && entry.sessionId === link.sessionId ? entry.status : null;
+	};
+}
+
+//#endregion
 //#region packages/engine/src/runtime/access-service.ts
 const ACCESS_LIMITS = {
 	ticketTtlMs: 12e4,
@@ -48700,10 +52292,59 @@ function createUserServices(ctx, services, options = {}) {
 		clock: ctx.clock,
 		restore
 	});
-	const access = createAccessService({
+	/** The plane of agent control, or none where no terminal can run. */
+	function controlPlane() {
+		if (!terminal.status().supported) return null;
+		const { maxSessions, args } = ctx.config.runtime.terminal;
+		const fresh = options.registry ?? createRegistrySnapshot({
+			claudeHome: ctx.claudeHome,
+			pidAlive: alive,
+			now: () => ctx.clock.now(),
+			memoMs: 0
+		});
+		return createControlPlane({
+			clock: ctx.clock,
+			logger: ctx.logger,
+			instanceDir: ctx.instanceDir,
+			claudeHome: ctx.claudeHome,
+			terminals: {
+				create: (folder) => host.sessions.create({ path: folder }),
+				get: (name) => terminal.get(name),
+				liveCount: () => terminal.liveCount(),
+				kill: (name) => terminal.kill(name),
+				onChange: (listener) => terminal.onChange(listener)
+			},
+			config: {
+				maxSessions,
+				args
+			},
+			linker,
+			monitor: createMonitorAdapter({
+				queries: ctx.queries,
+				scope: ctx.scope,
+				onCommit: (listener) => onCommitted(ctx.db, listener)
+			}),
+			folders: createFolderPort(folders),
+			registryStatus: createRegistryStatusProbe({
+				linker,
+				registry: fresh
+			})
+		});
+	}
+	const control = controlPlane();
+	const accessService = createAccessService({
 		clock: ctx.clock,
 		controlToken: options.controlToken ?? controlTokenOf(path.join(ctx.instanceDir, "run", "control.token"))
 	});
+	/** Every code that is made leaves a line in the control audit, whatever the switch says. */
+	const access = control === null ? accessService : {
+		...accessService,
+		mint: () => {
+			const minted = accessService.mint();
+			control.accessCodeMinted();
+			return minted;
+		}
+	};
 	/** `process.on('exit')`: no await and no spawn is possible there, only a synchronous kill of every process that may still run. */
 	const onExit = () => {
 		terminal.emergencyKillSync();
@@ -48725,51 +52366,65 @@ function createUserServices(ctx, services, options = {}) {
 			clearTimeout(timer);
 		}
 	}
+	const components = [
+		{
+			name: "folders",
+			start: () => folders.start(),
+			stop: () => folders.stop()
+		},
+		{
+			name: "terminal-link",
+			start: () => {
+				linker.start();
+			},
+			stop: () => linker.stop()
+		},
+		{
+			name: "terminal",
+			start: async () => {
+				exitHook.on("exit", onExit);
+				await sweepWithinBudget();
+				if (restore === null) return;
+				await restore.start();
+				unheard.push(terminal.onChange((change) => {
+					restore.onTerminalChange(change);
+				}), linker.onChange((name, link) => {
+					restore.onLinkChange(name, link);
+				}));
+			},
+			stop: async () => {
+				try {
+					await restore?.freeze();
+					await terminal.shutdown();
+				} finally {
+					await restore?.stop();
+					for (const off of unheard.splice(0)) off();
+					if (terminal.liveCount() === 0) exitHook.off("exit", onExit);
+					host.close();
+				}
+			}
+		},
+		...control === null ? [] : [{
+			name: "control",
+			start: () => control.start(),
+			stop: () => control.stop()
+		}]
+	];
 	return {
-		census: host.census,
+		census: control === null ? host.census : {
+			count: () => host.census.count(),
+			sessions: (limit) => host.census.sessions(limit),
+			beginDrain: (info) => {
+				host.census.beginDrain(info);
+				control.beginDrain();
+			}
+		},
 		access,
 		accessService: access,
 		terminal: host,
 		folders,
-		components: [
-			{
-				name: "folders",
-				start: () => folders.start(),
-				stop: () => folders.stop()
-			},
-			{
-				name: "terminal-link",
-				start: () => {
-					linker.start();
-				},
-				stop: () => linker.stop()
-			},
-			{
-				name: "terminal",
-				start: async () => {
-					exitHook.on("exit", onExit);
-					await sweepWithinBudget();
-					if (restore === null) return;
-					await restore.start();
-					unheard.push(terminal.onChange((change) => {
-						restore.onTerminalChange(change);
-					}), linker.onChange((name, link) => {
-						restore.onLinkChange(name, link);
-					}));
-				},
-				stop: async () => {
-					try {
-						await restore?.freeze();
-						await terminal.shutdown();
-					} finally {
-						await restore?.stop();
-						for (const off of unheard.splice(0)) off();
-						if (terminal.liveCount() === 0) exitHook.off("exit", onExit);
-						host.close();
-					}
-				}
-			}
-		]
+		control,
+		components
 	};
 }
 
@@ -49155,7 +52810,7 @@ const VERIFY_ENDPOINTS = [
 /** The `codeStamp` of `<runtimeDir>/.mcs-build.json`, or `null`. */
 async function readCodeStamp(runtimeDir) {
 	try {
-		const value = JSON.parse((await readSmallFile(path.join(runtimeDir, BUILD_STAMP_FILE$1), 1048576)).toString("utf8"));
+		const value = JSON.parse((await readSmallFile$1(path.join(runtimeDir, BUILD_STAMP_FILE$1), 1048576)).toString("utf8"));
 		if (typeof value !== "object" || value === null || !("codeStamp" in value)) return null;
 		return typeof value.codeStamp === "string" ? value.codeStamp : null;
 	} catch {
@@ -50175,6 +53830,28 @@ const README_TEXT = `# ${USER_INSTANCE_NAME}\n\nThis folder is the user-wide ins
 - Inspect: \`caw status\`, \`caw config get\`, \`caw check\`.
 - Never copy transcripts here; they are read in place.
 `;
+
+//#endregion
+//#region packages/engine/src/terminal-control/client.ts
+const GRANT_VARIABLE = "CAW_GRANT";
+const GRANT_HINT = `create a grant in the app window (Agent control) and set ${GRANT_VARIABLE} to its bearer (${CLI_NAME} help term ls)`;
+const HINTS = {
+	control_disabled: "a person turns agent control on in the app window and creates a new grant",
+	grant_required: GRANT_HINT,
+	grant_scope: `the grant does not cover this: see \`${CLI_NAME} term status\``,
+	terminal_not_found: `list the sessions of this grant with \`${CLI_NAME} term ls\``,
+	session_busy: `try again later, or wait with \`${CLI_NAME} term wait NAME --until ready\``,
+	session_blocked: "a person has to answer the dialog in the app window",
+	human_active: "a person is using the session: try again in a few seconds",
+	taken_over: "a person took the session back: no grant can use it",
+	not_observable: "the monitor cannot tell: look at the session in the app window",
+	prompt_stalled: `it may have been delivered: read the session (\`${CLI_NAME} term wait\`, \`${CLI_NAME} term result\`) before you send it again`,
+	interrupt_stalled: `look at the session (\`${CLI_NAME} term ls\`) before you try again`
+};
+
+//#endregion
+//#region packages/engine/src/ops/term.ts
+const startHint = `run \`${CLI_NAME} start\``;
 
 //#endregion
 //#region npm/ms/index.js
@@ -79073,7 +82750,7 @@ function isJsonContentType(value) {
 	if (value === void 0) return false;
 	return asciiLower(value.split(";", 1)[0] ?? "").trim() === "application/json";
 }
-const SAFE_METHODS$1 = /* @__PURE__ */ new Set(["GET", "HEAD"]);
+const SAFE_METHODS$2 = /* @__PURE__ */ new Set(["GET", "HEAD"]);
 /**
 * S-NET-5: a request from the UI that changes anything needs `Content-Type: application/json` and `X-MCS-Request: 1`;
 * a plain HTML form or a simple cross-origin request can send neither. `registerRoute` mounts it on every POST route except
@@ -79081,7 +82758,7 @@ const SAFE_METHODS$1 = /* @__PURE__ */ new Set(["GET", "HEAD"]);
 */
 function csrfGuard() {
 	return (req, res, next) => {
-		if (SAFE_METHODS$1.has(req.method)) {
+		if (SAFE_METHODS$2.has(req.method)) {
 			next();
 			return;
 		}
@@ -79251,19 +82928,38 @@ const ERROR_MESSAGES = {
 	terminal_not_found: "There is no such terminal session.",
 	terminal_limit: "Too many terminal sessions are running.",
 	resume_unavailable: "This session cannot be resumed in a terminal.",
-	picker_busy: "A folder dialog is already open."
+	picker_busy: "A folder dialog is already open.",
+	prompt_invalid: "The prompt cannot be typed as given.",
+	grant_required: "A valid control grant is required.",
+	control_disabled: "Agent control is off. Turn it on in the app window.",
+	grant_scope: "The grant does not allow this operation.",
+	grant_not_found: "There is no such grant.",
+	session_busy: "The session is working or its input is in use.",
+	session_blocked: "The session waits for a decision from a person.",
+	not_observable: "The monitor cannot tell the state of the session.",
+	human_active: "A person is typing in this session.",
+	session_replaced: "The session in this terminal was replaced.",
+	taken_over: "A person took over this session.",
+	spawn_launch_unsafe: "New sessions would start without permission prompts.",
+	control_budget: "A limit of the grant was reached.",
+	prompt_unverified: "Typed prompts are not enabled in this build.",
+	prompt_stalled: "No sign that the prompt was received. It may or may not have been delivered: check before sending it again.",
+	interrupt_stalled: "No sign that the interrupt took effect."
 };
 /** `Retry-After` in seconds (03 5.2 and 6.4). */
 const RETRY_AFTER_SECONDS = {
 	db_busy: "1",
 	search_busy: "2",
 	export_busy: "2",
+	session_busy: "2",
+	human_active: "8",
 	access_rate_limited: "60"
 };
-/** The headers a code always carries (02 2.2): the challenge of the access code and the upgrade a socket path asks for. */
+/** The headers a code always carries (02 2.2): the challenges of the access code and of a grant, the upgrade of a socket path. */
 const CODE_HEADERS = {
 	access_required: { "WWW-Authenticate": "CAW-Access" },
 	access_code_invalid: { "WWW-Authenticate": "CAW-Access" },
+	grant_required: { "WWW-Authenticate": "CAW-Grant" },
 	upgrade_required: {
 		Upgrade: "websocket",
 		Connection: "Upgrade"
@@ -79481,16 +83177,77 @@ function cookieValue(header, name) {
 }
 
 //#endregion
+//#region packages/server/src/http/grant-guard.ts
+const SAFE_METHODS$1 = /* @__PURE__ */ new Set(["GET", "HEAD"]);
+function grantGuard(verifier) {
+	return (req, res, next) => {
+		const refusal = SAFE_METHODS$1.has(req.method) ? {} : { closeConnection: true };
+		if (req.headers.origin !== void 0) {
+			sendError(res, "origin_not_allowed", refusal);
+			return;
+		}
+		if (req.headers["sec-fetch-site"] !== void 0) {
+			sendError(res, "cross_site_request", refusal);
+			return;
+		}
+		if (verifier.mode() !== "on") {
+			sendError(res, "control_disabled", refusal);
+			return;
+		}
+		const verdict = verifier.verify(headerText$1(req.headers.authorization));
+		if (!verdict.ok) {
+			if (verdict.reason === "rate_limited") sendError(res, "access_rate_limited", {
+				...refusal,
+				retryAfterSeconds: verdict.retryAfterMs / 1e3
+			});
+			else if (verdict.reason === "budget") sendError(res, "control_budget", {
+				...refusal,
+				details: [{
+					path: "budget",
+					issue: "requests"
+				}]
+			});
+			else sendError(res, "grant_required", refusal);
+			return;
+		}
+		const { grantId, kind, label, subject } = verdict.principal;
+		res.locals["access"] = {
+			via: "grant",
+			grantId,
+			kind,
+			label,
+			subject
+		};
+		next();
+	};
+}
+
+//#endregion
 //#region packages/server/src/http/access-guard.ts
 /** The verifier of one instance over the access service. A cookie of another name is never read and never reaches the service. */
-function createAccessVerifier(service, instanceId) {
+function createAccessVerifier(service, instanceId, grants) {
 	const name = cookieName(instanceId);
 	return {
+		...grants === void 0 ? {} : { grants },
 		verify: (req) => {
 			const credential = cookieValue(headerText$1(req.headers.cookie), name);
 			return credential === null ? null : service.verify(credential);
 		},
 		verifyBearer: (req) => service.verifyBearer(headerText$1(req.headers.authorization))
+	};
+}
+function grantContext(value) {
+	const grantId = Reflect.get(value, "grantId");
+	const label = Reflect.get(value, "label");
+	const kind = GRANT_KINDS.find((candidate) => candidate === Reflect.get(value, "kind"));
+	const subject = Reflect.get(value, "subject");
+	if (typeof grantId !== "string" || typeof label !== "string" || kind === void 0 || subject !== null) return;
+	return {
+		via: "grant",
+		grantId,
+		kind,
+		label,
+		subject
 	};
 }
 /** What the guard recorded for this response, or `undefined` when no access guard admitted the request. */
@@ -79499,6 +83256,7 @@ function accessOf(res) {
 	if (typeof value !== "object" || value === null) return void 0;
 	const via = Reflect.get(value, "via");
 	if (via === "bearer" || via === "ticket") return { via };
+	if (via === "grant") return grantContext(value);
 	const session = Reflect.get(value, "session");
 	if (via === "cookie" && typeof session === "object" && session !== null) {
 		const credentialId = Reflect.get(session, "credentialId");
@@ -79515,9 +83273,14 @@ function accessOf(res) {
 const SAFE_METHODS = /* @__PURE__ */ new Set(["GET", "HEAD"]);
 /** The guard of one route; see the top of this file for the rules and the order of the checks. */
 function accessGuard(verifier, options) {
+	if (options.access === "grant" && verifier.grants !== void 0) return grantGuard(verifier.grants);
 	return (req, res, next) => {
 		const safe = SAFE_METHODS.has(req.method);
 		const refusal = safe ? {} : { closeConnection: true };
+		if (options.access === "grant") {
+			sendError(res, "grant_required", refusal);
+			return;
+		}
 		if (options.requireOrigin && !isAllowedOrigin(headerText$1(req.headers.origin), portOf(options.port))) {
 			sendError(res, "origin_not_allowed", refusal);
 			return;
@@ -79745,9 +83508,9 @@ async function handle(route, handler, services, options, req, res) {
 }
 /**
 * The access guard of one route, resolved on every request from the services bound to the app: a `reader` route is open while no
-* access service is bound (a task instance); a `session` or `ticket` route then refuses everything (it cannot be mounted without
-* one, so this covers an app whose access service was taken away afterwards). `requireOrigin` holds for every write and for the
-* socket route.
+* access service is bound (a task instance); a `session`, `ticket` or `grant` route then refuses everything (it cannot be
+* mounted without one, so this covers an app whose access service was taken away afterwards). `requireOrigin` holds for every
+* write and for the socket route; the guard of a `grant` route refuses any Origin instead.
 */
 function accessChain(table, route, access) {
 	const requireOrigin = route.method !== "GET" || route.contentType === "websocket";
@@ -79759,7 +83522,7 @@ function accessChain(table, route, access) {
 				next();
 				return;
 			}
-			sendError(res, "access_required", route.method === "GET" ? {} : { closeConnection: true });
+			sendError(res, access === "grant" ? "grant_required" : "access_required", route.method === "GET" ? {} : { closeConnection: true });
 			return;
 		}
 		if (built?.binding !== binding) built = {
@@ -79780,6 +83543,7 @@ function registerRoute(app, route, handler, options = {}) {
 		if (known.method === route.method && known.path === route.path) throw new Error(`${route.method} ${route.path} is already registered as route ${known.id}`);
 	}
 	if ((route.access === "session" || route.access === "ticket") && (table.services.access === null || table.services.access === void 0)) throw new Error(`route ${route.id} has access '${route.access}' and this app has no access service bound`);
+	if (route.access === "grant" && table.services.access?.verifier.grants === void 0) throw new Error(`route ${route.id} has access 'grant' and this app has no grant verifier bound`);
 	table.routes.push(route);
 	const routeId = (_req, res, next) => {
 		res.locals["routeId"] = route.id;
@@ -80950,7 +84714,7 @@ function isAbsent(error) {
 * Any other failure (a file that stays locked by a scanner on Windows, a permission error, a folder that vanishes during the
 * walk) rejects, so that the boot code can log it instead of silently serving no web UI (ADR 0058 retries a busy file first).
 */
-async function loadStaticSite(webRoot, read = readSmallFile) {
+async function loadStaticSite(webRoot, read = readSmallFile$1) {
 	try {
 		if (!(await stat(webRoot)).isDirectory()) return null;
 	} catch (error) {
@@ -81199,6 +84963,147 @@ function createApp(deps) {
 	};
 	app.use(failure);
 	return app;
+}
+
+//#endregion
+//#region packages/server/src/routes/control.ts
+/** The `ControlError` of the engine, recognised by its name (so that source and build copies both map), as an `ApiError`. */
+function apiErrorOf(error) {
+	if (!(error instanceof Error) || error.name !== "ControlError") return error;
+	const raw = Reflect.get(error, "code");
+	const code = ERROR_CODES.find((candidate) => candidate === raw);
+	if (code === void 0) return error;
+	const details = ErrorDetailSchema.array().safeParse(Reflect.get(error, "details"));
+	return new ApiError(code, {
+		cause: error,
+		...details.success ? { details: details.data } : {}
+	});
+}
+function controlRoute(handler) {
+	return async (input) => {
+		try {
+			return await handler(input);
+		} catch (error) {
+			if (input.signal.aborted && error === input.signal.reason) throw new ApiError("control_disabled");
+			throw apiErrorOf(error);
+		}
+	};
+}
+/** Who the grant guard admitted; anything else here is a wiring fault and operates nothing. */
+function principalOf(res) {
+	const admitted = accessOf(res);
+	if (admitted?.via !== "grant") throw new ApiError("grant_required");
+	const { grantId, kind, label, subject } = admitted;
+	return {
+		grantId,
+		kind,
+		label,
+		subject
+	};
+}
+function createControlAgentRoutes(plane) {
+	return (app) => {
+		const agentOf = (res) => plane.agent(principalOf(res));
+		registerRoute(app, routes.controlWhoami, controlRoute(({ res }) => agentOf(res).whoami()));
+		registerRoute(app, routes.controlSessions, controlRoute(({ res }) => agentOf(res).ls()));
+		registerRoute(app, routes.controlSpawn, controlRoute(({ res, body }) => agentOf(res).spawn(body)));
+		registerRoute(app, routes.controlPrompt, controlRoute(({ res, params, body }) => agentOf(res).prompt(params.name, body)));
+		registerRoute(app, routes.controlWait, controlRoute(({ res, params, query, signal }) => agentOf(res).wait(params.name, query, signal)));
+		registerRoute(app, routes.controlResult, controlRoute(({ res, params, query, signal }) => agentOf(res).result(params.name, query, signal)));
+		registerRoute(app, routes.controlInterrupt, controlRoute(({ res, params }) => agentOf(res).interrupt(params.name)));
+		registerRoute(app, routes.controlKill, controlRoute(({ res, params }) => agentOf(res).kill(params.name)));
+		registerRoute(app, routes.controlNote, controlRoute(({ res, params, body }) => agentOf(res).note(params.name, body)));
+	};
+}
+
+//#endregion
+//#region packages/server/src/routes/control-human.ts
+function createControlHumanRoutes(plane) {
+	return (app) => {
+		registerRoute(app, routes.controlState, controlRoute(() => plane.view()));
+		registerRoute(app, routes.controlSetMode, controlRoute(({ body }) => plane.setMode(body.mode)));
+		registerRoute(app, routes.controlCreateGrant, controlRoute(({ body }) => plane.createScriptGrant(body)));
+		registerRoute(app, routes.controlRevokeGrant, controlRoute(({ params }) => plane.revoke(params.id)));
+		registerRoute(app, routes.controlPause, controlRoute(() => plane.pause()));
+		registerRoute(app, routes.controlResume, controlRoute(() => plane.resume()));
+		registerRoute(app, routes.controlTakeOver, controlRoute(({ params }) => plane.takeOver(params.name)));
+		registerRoute(app, routes.controlAudit, controlRoute(({ query }) => plane.audit(query.limit)));
+	};
+}
+
+//#endregion
+//#region packages/server/src/control/index.ts
+/** The plane of an instance where no terminal can run: off, and nothing turns it on. */
+function absentPlane(now) {
+	const view = () => ({
+		mode: "off",
+		pausedReason: null,
+		grants: [],
+		controlled: [],
+		takenOver: [],
+		notes: [],
+		launchUnprompted: false,
+		auditHealthy: true,
+		accessCodes: {
+			lastAt: null,
+			count: 0
+		},
+		generatedAt: new Date(now()).toISOString()
+	});
+	const refuse = (code) => {
+		throw new ApiError(code);
+	};
+	return {
+		view,
+		subscribe: () => () => void 0,
+		setMode: (mode) => Promise.resolve(mode === "off" ? view() : refuse("terminal_unavailable")),
+		pause: view,
+		resume: () => Promise.resolve(refuse("control_disabled")),
+		createScriptGrant: () => Promise.resolve(refuse("control_disabled")),
+		revoke: () => refuse("grant_not_found"),
+		takeOver: () => refuse("terminal_not_found"),
+		audit: () => Promise.resolve({
+			lines: [],
+			total: 0
+		}),
+		mode: () => "off",
+		verify: () => ({
+			ok: false,
+			reason: "invalid"
+		}),
+		agent: () => refuse("control_disabled"),
+		status: () => ({
+			mode: "off",
+			grants: 0
+		}),
+		beginDrain: () => void 0
+	};
+}
+function createControlServer(options) {
+	const plane = options.plane ?? absentPlane(options.now);
+	let closed = false;
+	return {
+		modules: [createControlHumanRoutes(plane), createControlAgentRoutes(plane)],
+		verifier: {
+			mode: () => plane.mode(),
+			verify: (header) => plane.verify(header)
+		},
+		feed: {
+			view: () => plane.view(),
+			subscribe: (listener) => plane.subscribe(listener)
+		},
+		channel: {
+			status: () => plane.status(),
+			pause: () => plane.pause()
+		},
+		close() {
+			if (!closed) {
+				closed = true;
+				plane.beginDrain();
+			}
+			return Promise.resolve();
+		}
+	};
 }
 
 //#endregion
@@ -81491,8 +85396,21 @@ var ChannelServer = class {
 				}))
 			};
 		}
+		if (request.op === "control-status" || request.op === "control-pause") return this.agentControl(request.op);
 		if (request.op === "access" && o.onAccess === void 0) return refusal("UNSUPPORTED");
 		if (o.phase() !== "ready") return refusal("NOT_READY");
+		if (request.op === "access") {
+			const minted = o.onAccess?.() ?? null;
+			if (minted === null) return refusal("UNSUPPORTED");
+			return {
+				v: 1,
+				ok: true,
+				op: "access",
+				code: minted.code,
+				expiresAt: isoMsZ(minted.expiresAtMs),
+				ttlSeconds: minted.ttlSeconds
+			};
+		}
 		if (request.op === "backup") {
 			let outcome;
 			try {
@@ -81512,26 +85430,37 @@ var ChannelServer = class {
 				dbSchemaVersion: outcome.dbSchemaVersion
 			} : refusal(outcome.error);
 		}
-		if (request.op === "ingest-replay") {
-			if (request.fromSegment !== null && !SPOOL_SEGMENT_RE.test(request.fromSegment)) return refusal("BAD_REQUEST");
-			const outcome = await o.onIngestReplay(request.fromSegment);
-			return outcome.ok ? {
-				v: 1,
-				ok: true,
-				op: "ingest-replay",
-				segments: outcome.segments
-			} : refusal(outcome.error);
-		}
-		const minted = o.onAccess?.() ?? null;
-		if (minted === null) return refusal("UNSUPPORTED");
-		return {
+		if (request.fromSegment !== null && !SPOOL_SEGMENT_RE.test(request.fromSegment)) return refusal("BAD_REQUEST");
+		const outcome = await o.onIngestReplay(request.fromSegment);
+		return outcome.ok ? {
 			v: 1,
 			ok: true,
-			op: "access",
-			code: minted.code,
-			expiresAt: isoMsZ(minted.expiresAtMs),
-			ttlSeconds: minted.ttlSeconds
-		};
+			op: "ingest-replay",
+			segments: outcome.segments
+		} : refusal(outcome.error);
+	}
+	/** The two operations of agent control, past the token check: one reads the switch, the other can only lower power. */
+	agentControl(op) {
+		const o = this.o;
+		if ((op === "control-status" ? o.onControlStatus : o.onControlPause) === void 0) return refusal("UNSUPPORTED");
+		if (o.phase() !== "ready") return refusal("NOT_READY");
+		if (op === "control-status") {
+			const status = o.onControlStatus?.() ?? null;
+			if (status === null) return refusal("UNSUPPORTED");
+			return {
+				v: 1,
+				ok: true,
+				op,
+				mode: status.mode,
+				grants: status.grants
+			};
+		}
+		return o.onControlPause?.() === true ? {
+			v: 1,
+			ok: true,
+			op,
+			mode: "paused"
+		} : refusal("UNSUPPORTED");
 	}
 };
 /**
@@ -81976,6 +85905,17 @@ const TERMINAL_EVENT_LIMITS = {
 	/** A client undrained for this long is destroyed. */
 	stallMs: 3e4
 };
+function feedOf(topic, read, subscribe) {
+	return {
+		topic,
+		read,
+		subscribe,
+		version: 0,
+		snapshot: void 0,
+		window: void 0,
+		unsubscribe: void 0
+	};
+}
 function field(name, value) {
 	return `${name}: ${value}\n`;
 }
@@ -81984,30 +85924,28 @@ function frameText(event, data) {
 	return `${field("event", event)}${field("data", JSON.stringify(data))}\n`;
 }
 function createTerminalEvents(options) {
-	const { sessions, logger } = options;
+	const { sessions, control, logger } = options;
 	const limits = {
 		...TERMINAL_EVENT_LIMITS,
 		...options.limits
 	};
 	const clients = /* @__PURE__ */ new Set();
-	let unsubscribeSessions;
 	let unsubscribeRevoked;
-	let window;
-	let version = 0;
-	/** The snapshot of the current list, built once per change; `undefined` after a change until someone needs it. */
-	let snapshot;
-	function snapshotFrame() {
-		if (snapshot !== void 0) return snapshot;
-		version += 1;
-		const data = {
+	/** In the order of the opening frames. */
+	const feeds = [feedOf("sessions", () => ({ sessions: [...sessions.list()] }), (listener) => sessions.subscribe(listener)), ...control === void 0 ? [] : [feedOf("control", () => control.view(), (listener) => control.subscribe(listener))]];
+	function snapshotFrame(feed) {
+		if (feed.snapshot !== void 0) return feed.snapshot;
+		feed.version += 1;
+		const { topic, version } = feed;
+		feed.snapshot = {
+			topic,
 			version,
-			sessions: [...sessions.list()]
+			text: frameText(topic, {
+				version,
+				...feed.read()
+			})
 		};
-		snapshot = {
-			version,
-			text: frameText("sessions", data)
-		};
-		return snapshot;
+		return feed.snapshot;
 	}
 	function helloFrame() {
 		return frameText("hello", {
@@ -82019,13 +85957,15 @@ function createTerminalEvents(options) {
 	}
 	function release() {
 		if (clients.size > 0) return;
-		unsubscribeSessions?.();
-		unsubscribeSessions = void 0;
 		unsubscribeRevoked?.();
 		unsubscribeRevoked = void 0;
-		clearTimeout(window);
-		window = void 0;
-		snapshot = void 0;
+		for (const feed of feeds) {
+			feed.unsubscribe?.();
+			feed.unsubscribe = void 0;
+			clearTimeout(feed.window);
+			feed.window = void 0;
+			feed.snapshot = void 0;
+		}
 	}
 	function remove(client) {
 		if (client.closed) return false;
@@ -82034,7 +85974,7 @@ function createTerminalEvents(options) {
 		clearTimeout(client.stall);
 		client.heartbeat = void 0;
 		client.stall = void 0;
-		client.pending = void 0;
+		client.pending.clear();
 		clients.delete(client);
 		release();
 		return true;
@@ -82067,35 +86007,32 @@ function createTerminalEvents(options) {
 			client.waiting = false;
 			clearTimeout(client.stall);
 			client.stall = void 0;
-			const pending = client.pending;
-			client.pending = void 0;
-			if (pending !== void 0 && pending.version > client.version) {
-				client.version = pending.version;
-				send(client, pending.text);
-			}
+			const pending = [...client.pending.values()];
+			client.pending.clear();
+			for (const frame of pending) deliver(client, frame);
 		});
 	}
-	/** Latest wins: a client that is waiting keeps only the newest snapshot; any other gets it now. */
+	/** Latest wins: a client that is waiting keeps only the newest snapshot of each kind; any other gets it now. */
 	function deliver(client, frame) {
-		if (client.closed || client.version >= frame.version) return;
+		if (client.closed || (client.versions.get(frame.topic) ?? 0) >= frame.version) return;
 		if (client.waiting) {
-			client.pending = frame;
+			client.pending.set(frame.topic, frame);
 			return;
 		}
-		client.version = frame.version;
+		client.versions.set(frame.topic, frame.version);
 		send(client, frame.text);
 	}
 	function heartbeat(client) {
 		if (client.closed || client.waiting) return;
 		send(client, frameText("heartbeat", { serverTime: isoMsZ(options.now()) }));
 	}
-	function changed() {
-		snapshot = void 0;
-		if (window !== void 0 || clients.size === 0) return;
-		window = setTimeout(() => {
-			window = void 0;
+	function changed(feed) {
+		feed.snapshot = void 0;
+		if (feed.window !== void 0 || clients.size === 0) return;
+		feed.window = setTimeout(() => {
+			feed.window = void 0;
 			if (clients.size === 0) return;
-			const frame = snapshotFrame();
+			const frame = snapshotFrame(feed);
 			for (const client of [...clients]) deliver(client, frame);
 		}, limits.coalesceMs);
 	}
@@ -82127,21 +86064,23 @@ function createTerminalEvents(options) {
 				sink,
 				credentialId,
 				closed: false,
-				version: 0,
+				versions: /* @__PURE__ */ new Map(),
 				waiting: false,
-				pending: void 0,
+				pending: /* @__PURE__ */ new Map(),
 				heartbeat: void 0,
 				stall: void 0
 			};
 			clients.add(client);
-			unsubscribeSessions ??= sessions.subscribe(changed);
+			for (const feed of feeds) feed.unsubscribe ??= feed.subscribe(() => {
+				changed(feed);
+			});
 			unsubscribeRevoked ??= options.access.onRevoked(revoked);
 			client.heartbeat = setInterval(() => {
 				heartbeat(client);
 			}, limits.heartbeatMs);
 			send(client, `retry: ${String(STREAM_RETRY_MS)}\n\n`);
 			send(client, helloFrame());
-			deliver(client, snapshotFrame());
+			for (const feed of feeds) deliver(client, snapshotFrame(feed));
 			return { close: () => {
 				remove(client);
 			} };
@@ -82187,6 +86126,7 @@ function createTerminalEventsRoutes(options) {
 	return (app, { ctx }) => {
 		const events = createTerminalEvents({
 			sessions: sessionsOf(options.ports),
+			...options.control === void 0 ? {} : { control: options.control },
 			access: options.access,
 			instanceId: ctx.instanceId,
 			epoch: options.epoch,
@@ -86301,7 +90241,7 @@ function createUpgradeRegistry() {
 //#endregion
 //#region packages/server/src/terminal/index.ts
 function createTerminalServer(options) {
-	const { ctx, ports, access, folders = null, logger, limits } = options;
+	const { ctx, ports, access, folders = null, control, logger, limits } = options;
 	const upgrades = createUpgradeRegistry();
 	const gateway = createTerminalGateway({
 		access,
@@ -86325,6 +90265,7 @@ function createTerminalServer(options) {
 		}),
 		createTerminalEventsRoutes({
 			ports,
+			...control === void 0 ? {} : { control },
 			access,
 			epoch: ctx.db.epoch,
 			now: () => ctx.clock.now(),
@@ -86422,7 +90363,7 @@ async function readExistingState(file, deps = {}) {
 	};
 	let bytes;
 	try {
-		bytes = await readSmallFile(file, STATE_FILE_MAX_BYTES);
+		bytes = await readSmallFile$1(file, STATE_FILE_MAX_BYTES);
 	} catch (error) {
 		if (isMissingFileError(error)) return { kind: "absent" };
 		return {
@@ -86659,7 +90600,7 @@ async function readBuildStamp(runtimeDir, mode = "source") {
 	const label = `${mode === "bundle" ? "bundle" : "runtime"}/${BUILD_STAMP_FILE}`;
 	let bytes;
 	try {
-		bytes = await readSmallFile(path.join(runtimeDir, BUILD_STAMP_FILE), 65536);
+		bytes = await readSmallFile$1(path.join(runtimeDir, BUILD_STAMP_FILE), 65536);
 	} catch {
 		return {
 			ok: false,
@@ -86923,7 +90864,13 @@ async function bootServer(input) {
 			onIngestReplay: (fromSegment) => ingestReplayOutcome(res.runtime, fromSegment, lateLog("warn")),
 			...kind === "user" ? {
 				onTerminals: () => terminalsOutcome(censusOf(res.runtime, input.env), res.ctx?.config.runtime.terminal.maxSessions ?? 0),
-				onAccess: () => mintOutcome(res.runtime)
+				onAccess: () => mintOutcome(res.runtime),
+				onControlStatus: () => res.control?.channel.status() ?? null,
+				onControlPause: () => {
+					if (res.control === void 0) return false;
+					res.control.channel.pause();
+					return true;
+				}
 			} : {},
 			logger: {
 				debug: lateLog("debug"),
@@ -86938,6 +90885,7 @@ async function bootServer(input) {
 	if (channel === null) return fail(SERVER_EXIT_CODES.INSTANCE_LOCKED, "the control channel of this instance is taken: another runtime is running");
 	const openChannel = channel;
 	const closeHttp = async () => {
+		await quietly(() => res.control?.close());
 		await quietly(() => res.terminal?.close());
 		const http = res.http;
 		if (http === void 0) return;
@@ -87120,12 +91068,18 @@ async function bootServer(input) {
 		if (ctx.kind === "user") {
 			const accessService = user?.accessService ?? null;
 			if (user === null || accessService === null) return await abort(fail(SERVER_EXIT_CODES.INTERNAL, "the user instance has no access service"));
-			verifier = createAccessVerifier(withControlToken(accessService, token), ctx.instanceId);
+			const control = createControlServer({
+				plane: user.control ?? null,
+				now: () => ctx.clock.now()
+			});
+			res.control = control;
+			verifier = createAccessVerifier(withControlToken(accessService, token), ctx.instanceId, control.verifier);
 			terminal = createTerminalServer({
 				ctx,
 				ports: user.terminal ?? null,
 				access: accessService,
 				folders: user.folders ?? null,
+				control: control.feed,
 				logger: ctx.logger
 			});
 			res.terminal = terminal;
@@ -87141,7 +91095,7 @@ async function bootServer(input) {
 			site,
 			...terminal === null || verifier === null ? {} : {
 				access: verifier,
-				extraModules: terminal.modules
+				extraModules: [...terminal.modules, ...res.control?.modules ?? []]
 			}
 		});
 		const http = createHttpServer(app, ctx.config.runtime.server.requestTimeoutMs);
