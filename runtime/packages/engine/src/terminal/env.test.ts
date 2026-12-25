@@ -410,7 +410,13 @@ describe('TC-SPN-02 the session marker is a hint, never an authorization (ADR 01
       .filter((file) => /\bCAW_(?:ENV|TERMINAL)\b/.test(readFileSync(file, 'utf8')))
       .map((file) => relative(packages, file).split(sep).join('/'));
 
-    // the list of documented variables, and the builder of the child environment: nothing reads the value
-    expect(naming).toEqual(['shared/src/env.ts', 'engine/src/terminal/env.ts']);
+    // the list of documented variables, the builder of the child environment, and the one reader ADR 0119 (decision 8) added:
+    // the cosmetic guard of the command line. The server never reads either name.
+    expect(naming).toEqual(['shared/src/env.ts', 'engine/src/terminal/env.ts', 'cli/src/main.ts']);
+
+    // the command line reads the session name once, for that guard, and never the other marker
+    const cli = readFileSync(join(packages, 'cli', 'src', 'main.ts'), 'utf8');
+    expect(cli.match(/process\.env\[[^\]]*CAW_[^\]]*\]/g)).toEqual(["process.env['CAW_TERMINAL']"]);
+    expect(cli).not.toMatch(/\bCAW_ENV\b/);
   });
 });
