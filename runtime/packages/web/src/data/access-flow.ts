@@ -23,7 +23,8 @@ export interface AccessFlow {
    * Sends the code once. A second call with the same code while the first is in flight (StrictMode runs an effect twice)
    * gets the same promise: one request per code value at a time. It never rejects; the outcome says what happened.
    */
-  submit(code: string): Promise<AccessOutcome>;
+  /** `spent` runs once the exchange has succeeded, before the session is read again. */
+  submit(code: string, spent?: () => void): Promise<AccessOutcome>;
   /** The same object until the outcome changes (the contract of `useSyncExternalStore`). */
   snapshot(): AccessOutcome;
   subscribe(listener: () => void): () => void;
@@ -81,11 +82,13 @@ export function createAccessFlow(deps: AccessFlowDeps): AccessFlow {
     for (const listener of [...listeners]) listener();
   }
 
-  async function run(code: string): Promise<AccessOutcome> {
+  async function run(code: string, spent?: () => void): Promise<AccessOutcome> {
     set(EXCHANGING);
     let outcome: AccessOutcome;
     try {
       await deps.exchange(code);
+      // before the session is read again: a signed-in page renders from that read, and no code may stand beside it
+      spent?.();
       outcome = (await deps.readAuthenticated()) ? GRANTED : COOKIE_NOT_KEPT;
     } catch (error) {
       outcome = failureOutcome(error);
@@ -96,10 +99,10 @@ export function createAccessFlow(deps: AccessFlowDeps): AccessFlow {
   }
 
   return {
-    submit(code) {
+    submit(code, spent) {
       const running = inFlight.get(code);
       if (running !== undefined) return running;
-      const started = run(code).finally(() => {
+      const started = run(code, spent).finally(() => {
         inFlight.delete(code);
       });
       inFlight.set(code, started);
@@ -157,8 +160,8 @@ export function stripAccessFragment(page: AccessPage = window): void {
 }
 
 /**
- * Redeems the code of the address bar once and removes the fragment after the request has settled, whatever the outcome (the
- * code is spent or dead by then). `null` when there is no well-formed code (a malformed one is only removed): no request.
+ * Redeems the code of the address bar once and removes the fragment as soon as the exchange request has settled, whatever the
+ * outcome (the code is spent or dead by then), and after a success before the signed-in page can render. `null` when there is no well-formed code (a malformed one is only removed): no request.
  * Safe to call twice (StrictMode): both calls share one request and the fragment is read again until it is gone.
  */
 export async function redeemFragment(flow: AccessFlow, page: AccessPage = window): Promise<AccessOutcome | null> {
@@ -168,7 +171,9 @@ export async function redeemFragment(flow: AccessFlow, page: AccessPage = window
     return null;
   }
   try {
-    return await flow.submit(code);
+    return await flow.submit(code, () => {
+      stripAccessFragment(page);
+    });
   } finally {
     stripAccessFragment(page);
   }

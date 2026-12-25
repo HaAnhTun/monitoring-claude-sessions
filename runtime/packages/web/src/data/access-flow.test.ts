@@ -416,6 +416,21 @@ describe('redeemFragment (TC-UI-15)', () => {
     expect(replaceState).toHaveBeenCalledTimes(1);
   });
 
+  it('has removed the fragment before it reads the session of a successful exchange: the signed-in page renders from that read', async () => {
+    const { page, location } = fakePage(accessHash(CODE));
+    const seen: string[] = [];
+    const flow = createAccessFlow(
+      makeDeps({
+        readAuthenticated: () => {
+          seen.push(location.hash);
+          return Promise.resolve(true);
+        },
+      }).deps,
+    );
+    await redeemFragment(flow, page);
+    expect(seen).toEqual(['']);
+  });
+
   it.each<[string, Partial<AccessFlowDeps>, AccessOutcome['kind']]>([
     ['granted', {}, 'granted'],
     ['cookie-not-kept', { readAuthenticated: () => Promise.resolve(false) }, 'cookie-not-kept'],
