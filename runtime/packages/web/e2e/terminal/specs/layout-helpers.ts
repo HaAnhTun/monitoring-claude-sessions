@@ -211,6 +211,7 @@ export async function proposeAsAgent(
   id: string,
   ops: readonly LayoutOp[],
   request: string,
+  assumptions: readonly string[] = ['FIXTURE an assumption'],
 ): Promise<void> {
   const { document, hash } = await served(app);
   const doc = changed(document, ops);
@@ -227,7 +228,7 @@ export async function proposeAsAgent(
     doc,
     candidateHash: hashOf(doc),
     request,
-    assumptions: ['FIXTURE an assumption'],
+    assumptions,
     changes: diffLayouts(document, doc),
     permissions: [],
     findings: [],

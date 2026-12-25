@@ -602,6 +602,25 @@ describe('LH-18 a project list that cannot be used', () => {
     expect(toggle()).toBeNull();
   });
 
+  it('has the New session control while the list shows a crash card that can still be retried', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    crash.list = true;
+    const user = userEvent.setup();
+    const { rig } = renderHost();
+    await live(rig);
+    expect(await screen.findByRole('button', { name: scopedMsg(messages, 'crash.retry') })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(newSession()).not.toBeNull();
+    });
+    crash.list = false;
+    await user.click(screen.getByRole('button', { name: scopedMsg(messages, 'crash.retry') }));
+    await drawnList();
+    await waitFor(() => {
+      expect(newSession()).toBeNull();
+    });
+    expect(openSockets(rig)).toHaveLength(1);
+  });
+
   it('adds the New session control at the crash that switches the list off', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     crash.list = true;

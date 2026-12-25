@@ -366,6 +366,9 @@ export function LayoutHost({
   // drawer nor a column beside that terminal has no such button, so it is never folded away.
   const column = !overlay && header && !plain && listId !== undefined && hasSlot(tree, listId);
   const hasList = listShown && (drawer || column);
+  // A list that shows its crash card holds no strip and starts no session. It keeps its place and its drawer, so Retry
+  // stays in reach.
+  const listUsable = listShown && facts.get(listId)?.crashed !== true;
   const { attached, headingRef, placeholderRef } = useHeadingHandover(session.pane.headingRef);
   const provided = {
     ...session,
@@ -473,8 +476,8 @@ export function LayoutHost({
         <ListDrawerContext value={drawer}>
           <HostChrome
             bar={bar}
-            strip={!listShown}
-            onNewSession={!listShown && columnPresent && !inert ? session.projects.onOtherFolder : undefined}
+            strip={!listUsable}
+            onNewSession={!listUsable && columnPresent && !inert ? session.projects.onOtherFolder : undefined}
           />
           {note === null ? null : <p className="lhost-note">{note}</p>}
           {owner !== undefined && attached ? null : (
