@@ -404,7 +404,13 @@ describe('the reference of the skill and its twin in docs/', () => {
   });
 
   it('calls the launcher $CAW or caw.mjs in every hand-written page', () => {
-    for (const name of ['configuration.md', 'troubleshooting.md', 'events-and-wait.md', 'transcript-format.md', 'delegate.md']) {
+    for (const name of [
+      'configuration.md',
+      'troubleshooting.md',
+      'events-and-wait.md',
+      'transcript-format.md',
+      'delegate.md',
+    ]) {
       const text = readFileSync(reference(name), 'utf8');
       expect(text, name).not.toContain('$MCS');
       expect(text, name).not.toContain('mcs.mjs');
