@@ -29,8 +29,14 @@ const WORDS = [
   ['XMLHttp', 'Request'],
   ['send', 'Beacon'],
   ['use', 'Mutation'],
+  // the three ways to the API client of `data/hooks/useInstance.ts`
+  ['use', 'Api'],
+  ['use', 'Data', 'Env'],
+  ['Api', 'Context'],
 ].map((parts) => parts.join(''));
 const FETCH_CALL = new RegExp(['\\bfet', 'ch\\s*\\('].join(''));
+/** A call of the write method of the API client, with or without a type argument. */
+const POST_CALL = new RegExp(['\\.po', 'st\\s*[(<]'].join(''));
 
 const slashes = (path: string): string => path.split(sep).join('/');
 
@@ -90,6 +96,7 @@ function offences(path: string, source: string): string[] {
     if (source.includes(word)) out.push(`${path}: names ${word}`);
   }
   if (FETCH_CALL.test(source)) out.push(`${path}: calls the network`);
+  if (POST_CALL.test(source)) out.push(`${path}: calls a write route`);
   return out;
 }
 
@@ -119,6 +126,11 @@ describe('the boundary of a panel folder', () => {
     `export const hook = ${WORDS[0] ?? ''};`,
     `export const socket = new ${WORDS[2] ?? ''}('x');`,
     `export const answer = globalThis.${['fet', 'ch'].join('')}('x');`,
+    `import { ${['use', 'Api'].join('')} } from '../../data/hooks/useInstance.ts';`,
+    `import { ${['use', 'Data', 'Env'].join('')} } from '../../data/hooks/useInstance.ts';`,
+    `import { ${['Api', 'Context'].join('')} } from '../../data/hooks/useInstance.ts';`,
+    `export const pause = () => client.${['po', 'st'].join('')}('controlPause', '/x', {}, schema);`,
+    `export const resume = () => env.api.${['po', 'st'].join('')}<Answer>('controlResume', '/x', {}, schema);`,
   ])('sees the offence in: %s', (source) => {
     expect(offences('panels-registry/probe/Panel.tsx', source)).not.toEqual([]);
   });

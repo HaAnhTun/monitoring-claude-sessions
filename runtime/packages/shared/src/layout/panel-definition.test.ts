@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BOOTSTRAP_PANEL_FACTS } from './builtin-facts.ts';
-import { createStaticCatalogue } from './catalogue.ts';
+import { createStaticCatalogue, type PanelBinding } from './catalogue.ts';
 import { PANEL_FIELD_TYPES, type PanelField } from './fields.ts';
 import type { JsonValue } from './json.ts';
 import { TERMINAL_MIN_WIDTH_PX } from './limits.ts';
@@ -440,5 +440,50 @@ describe('catalogueFromDefinitions', () => {
     expect(plain).toMatchObject({ single: true, minWidthPx: null, sessionClass: false });
     expect(plain?.bindingOf({})).toBeNull();
     expect(plain?.defaultConfig()).toEqual({});
+  });
+
+  it('keeps the default of a conditional field out of the default config, so a config can switch the controlling field', () => {
+    const definition = parsed({
+      ...minimal,
+      fields: [
+        { key: 'mode', type: 'enum', label: text('Mode'), options: [{ value: 'a' }, { value: 'b' }], default: 'a' },
+        { key: 'rows', type: 'int', label: text('Rows'), default: 8, showWhen: { key: 'mode', equals: 'a' } },
+      ],
+    });
+    const sample = catalogueFromDefinitions([definition]).get('caw.sample');
+
+    expect(sample?.defaultConfig()).toEqual({ mode: 'a' });
+    const switched = { ...sample?.defaultConfig(), mode: 'b' };
+    expect(sample?.checkConfig?.(switched)).toEqual([]);
+    expect(validatePanelConfig(definition, { ...sample?.defaultConfig() }).config).toEqual({ mode: 'a', rows: 8 });
+  });
+
+  describe('the binding of a session field', () => {
+    const viewer = (fallback?: { source: 'context' }) =>
+      catalogueFromDefinitions([
+        parsed({
+          ...minimal,
+          sessionClass: true,
+          fields: [
+            { key: 'shows', type: 'session', label: text('Session'), ...(fallback ? { default: fallback } : {}) },
+          ],
+        }),
+      ]).get('caw.sample');
+    const cases: [Record<string, JsonValue>, PanelBinding | null][] = [
+      [{ shows: { source: 'slot', slot: 'a' } }, { kind: 'slot', slot: 'a' }],
+      [{ shows: { source: 'slot', slot: 'b' } }, { kind: 'slot', slot: 'b' }],
+      [{ shows: { source: 'context' } }, { kind: 'selected' }],
+      [{ shows: { source: 'newest', folder: 'p-1' } }, null],
+      [{ shows: { source: 'slot' } }, null],
+      [{}, null],
+    ];
+
+    it.each(cases)('of %j is %j', (config, binding) => {
+      expect(viewer()?.bindingOf(config)).toEqual(binding);
+    });
+
+    it('is read from the default of the field when the config says nothing', () => {
+      expect(viewer({ source: 'context' })?.bindingOf({})).toEqual({ kind: 'selected' });
+    });
   });
 });

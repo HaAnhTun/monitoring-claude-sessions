@@ -637,6 +637,27 @@ const PROBES: readonly Probe[] = [
     ],
   },
   {
+    file: 'packages/web/src/panels-registry/health/Panel.tsx',
+    lines: [
+      "import { useApi, useDataEnv } from '../../data/hooks/useInstance.ts';",
+      "import { ApiContext } from '../../data/hooks/useInstance.ts';",
+      "export * as instance from '../../data/hooks/useInstance.ts';",
+      "export const lazy = () => import('../../data/hooks/useInstance.ts');",
+      "export const pause = (client) => client.post('controlPause');",
+      "export const resume = (env) => env.api.post('controlResume');",
+      'export const all = [useApi, useDataEnv, ApiContext];',
+    ],
+    expect: [
+      [1, IMPORTS, 'ADR 0124'],
+      [1, IMPORTS, 'ADR 0124'],
+      [2, IMPORTS, 'ADR 0124'],
+      [3, IMPORTS, 'ADR 0124'],
+      [4, SYNTAX, 'ADR 0124'],
+      [5, SYNTAX, 'ADR 0124'],
+      [6, SYNTAX, 'ADR 0124'],
+    ],
+  },
+  {
     file: 'packages/web/src/panels-registry/terminal/Panel.tsx',
     lines: [
       "import { useTerminalActions } from '../../data/hooks/useTerminalActions.ts';",

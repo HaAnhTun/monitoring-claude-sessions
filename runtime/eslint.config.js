@@ -203,6 +203,10 @@ const PANEL_NETWORK_SYNTAX = {
   selector: 'MemberExpression[property.name=/^(fetch|WebSocket|EventSource|XMLHttpRequest|sendBeacon)$/]',
   message: PANEL_GLOBAL_MESSAGE,
 };
+/** The module of the data hooks also hands out the API client, whose write method a panel never calls. */
+const API_CLIENT_HOLDER = 'useInstance';
+const API_CLIENT_NAMES = ['useApi', 'useDataEnv', 'ApiContext'];
+const PANEL_WRITE_SYNTAX = { selector: "MemberExpression[property.name='post']", message: PANEL_MESSAGE };
 
 /** Web import rule; flags lift single exceptions owned by one file (04-ui.md section 8). */
 function webImports({ lucide = false, xterm = false, extra = [] } = {}) {
@@ -518,6 +522,7 @@ export default defineConfig(
           { regex: `(^|/)(${PANEL_BANNED_MODULES})(\\.tsx?)?$`, message: PANEL_MESSAGE },
           { regex: '(^|/)pages/workspace/', message: PANEL_MESSAGE },
           { group: ['@tanstack/react-query'], importNames: ['useMutation'], message: PANEL_MESSAGE },
+          { regex: `(^|/)${API_CLIENT_HOLDER}(\\.tsx?)?$`, importNames: API_CLIENT_NAMES, message: PANEL_MESSAGE },
         ],
       }),
       'no-restricted-globals': [...webGlobals(), { name: 'XMLHttpRequest', message: PANEL_GLOBAL_MESSAGE }],
@@ -526,8 +531,9 @@ export default defineConfig(
         ...UNSAFE_HTML_SYNTAX,
         ...WEB_SYNTAX,
         ...XTERM_IMPORT_SYNTAX,
-        lazyImportOf(PANEL_BANNED_MODULES, PANEL_MESSAGE),
+        lazyImportOf(`${PANEL_BANNED_MODULES}|${API_CLIENT_HOLDER}`, PANEL_MESSAGE),
         PANEL_NETWORK_SYNTAX,
+        PANEL_WRITE_SYNTAX,
       ],
     },
   },

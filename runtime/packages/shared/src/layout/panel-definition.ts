@@ -2,8 +2,15 @@
 // validator reads through the catalogue port of ADR 0120. Nothing here throws on input.
 import { z } from 'zod';
 
-import { createStaticCatalogue, type PanelCatalogue, type PanelTypeFacts } from './catalogue.ts';
-import { PanelFieldSchema, copyJson, fieldValueIssue, type FieldIssue, type PanelField } from './fields.ts';
+import { createStaticCatalogue, type PanelBinding, type PanelCatalogue, type PanelTypeFacts } from './catalogue.ts';
+import {
+  PanelFieldSchema,
+  SessionBindingSchema,
+  copyJson,
+  fieldValueIssue,
+  type FieldIssue,
+  type PanelField,
+} from './fields.ts';
 import { jsonPointer, makeFinding, safePointer, sortFindings, type Finding, type FindingCode } from './findings.ts';
 import type { JsonValue } from './json.ts';
 import { FINDINGS_MAX, MAX_PX, MIN_PX } from './limits.ts';
@@ -244,6 +251,34 @@ function unavailable(definition: PanelDefinition, env: PanelEnvironment): 'kind_
   return requires.every((requirement) => met[requirement]) ? null : 'requires';
 }
 
+/**
+ * The session a valid config shows. A `session` field says it itself: a slot, the selected session (`context`) or, for
+ * `newest` and for no value, none that a second panel could collide with. A definition without one says it with `bind` and `slot`.
+ */
+function bindingIn(definition: PanelDefinition, config: PanelConfigResult['config']): PanelBinding | null {
+  const sessionKeys = definition.fields.filter((field) => field.type === 'session').map((field) => field.key);
+  if (sessionKeys.length === 0) {
+    const slot = config['slot'];
+    return typeof slot === 'string' ? { kind: 'slot', slot } : { kind: 'selected' };
+  }
+  const key = sessionKeys.find((candidate) => Object.hasOwn(config, candidate));
+  const shown = SessionBindingSchema.safeParse(key === undefined ? undefined : config[key]).data;
+  if (shown?.source === 'slot') return { kind: 'slot', slot: shown.slot };
+  return shown?.source === 'context' ? { kind: 'selected' } : null;
+}
+
+/**
+ * What a new instance starts with. A field with `showWhen` is left out: `validatePanelConfig` fills it while it applies, and
+ * written beside a config that switches the controlling field it would be refused.
+ */
+function startConfig(definition: PanelDefinition): Record<string, JsonValue> {
+  return Object.fromEntries(
+    definition.fields.flatMap((field) =>
+      field.showWhen === undefined && field.default !== undefined ? [[field.key, copyJson(field.default)]] : [],
+    ),
+  );
+}
+
 /** Without `env` every type is available: the caller that knows the instance passes it. */
 function factsOf(definition: PanelDefinition, env: PanelEnvironment | undefined): PanelTypeFacts {
   const reason = env === undefined ? null : unavailable(definition, env);
@@ -259,12 +294,10 @@ function factsOf(definition: PanelDefinition, env: PanelEnvironment | undefined)
     bindingOf: (given) => {
       if (!definition.sessionClass) return null;
       const { config, findings } = validatePanelConfig(definition, given);
-      if (findings.length > 0) return null;
-      const slot = config['slot'];
-      return typeof slot === 'string' ? { kind: 'slot', slot } : { kind: 'selected' };
+      return findings.length > 0 ? null : bindingIn(definition, config);
     },
     checkConfig: (given) => validatePanelConfig(definition, given).findings,
-    defaultConfig: () => validatePanelConfig(definition, {}).config,
+    defaultConfig: () => startConfig(definition),
   };
 }
 
