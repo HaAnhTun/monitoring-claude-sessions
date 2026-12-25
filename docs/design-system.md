@@ -185,6 +185,19 @@ The coverage figures were measured from the font files of one Windows 11 machine
   sheet), 600 (smallest supported width).
 - A terminal pane marks focus with an inset 1 px accent line, which covers no column.
 
+## Layout host
+
+The styles of the layout host are one file, `src/styles/layout-host.css`, and every selector in it starts with `.lhost`
+(`--lh-*` already names line heights). It uses tokens and system colours only, no colour of its own.
+
+- A separator is `var(--border)`, drawn as a bar between the panels of a row or a column; its keyboard focus is the focus ring.
+- A `frame` panel is a card with the status line of the other panels; a `bare` panel is a plain box that scrolls itself. A body
+  that holds more than it shows is a named stop of Tab.
+- A chosen tab has an accent bar, and a mark that stays in forced colours (AUD-63, `e2e/terminal/specs/layout-a11y.spec.ts`).
+- Reduced motion leaves no endless animation; the splitter library ships no style sheet and sets sizes through the CSSOM.
+
+How the host decides what is drawn: [layout-host.md](layout-host.md).
+
 ## Visual QA harness
 
 The harness is in `e2e/qa/`. It opens views of the app in the installed Chrome, takes a picture of each and measures the page, so

@@ -68,6 +68,7 @@ No answer carries a CORS header.
 | Sign-in (user instance)            | `/api/v3/auth/session`, `POST /api/v3/auth/exchange`, `POST /api/v3/auth/logout`                                                                                                                                                                                     |
 | Folders and resume (user instance) | `/api/v3/folders`, `POST /api/v3/folders`, `POST /api/v3/folders/:key/remove`, `/api/v3/sessions/:sessionId/resume`                                                                                                                                                  |
 | Terminal (user instance)           | `/api/v3/terminal/state`, `/api/v3/terminal/events`, `/api/v3/terminal/restorable`; `POST /api/v3/terminal/sessions`, `.../sessions/:name/kill`, `.../pick-folder`, `.../resume`, `.../open-native`, `.../restorable/forget`; the socket `.../sessions/:name/socket` |
+| Layout (user instance)             | `/api/v3/layout` and below it ("Layout routes")                                                                                                                                                                                                                      |
 | Agent control (user instance)      | below `/api/v3/terminal/control/` (a person) and `/api/v3/control/` (a grant)                                                                                                                                                                                        |
 
 One example per group, against a task instance on port 8765. The answers are shortened; `<sessionId>` stands for a real id.
@@ -317,6 +318,15 @@ A route of an agent is refused in this order: any `Origin` (`403 origin_not_allo
 `session_replaced`, `taken_over`, `spawn_launch_unsafe` (409), `control_budget` (429), `prompt_unverified` (503), `prompt_stalled`, `interrupt_stalled` (504). The
 terminal event stream also carries a `control` frame (the latest view). The control channel has `control-status` and `control-pause`; nothing on it turns control
 on. The exit codes of the `term` commands are in [agent-control.md](agent-control.md).
+
+## Layout routes
+
+Sixteen `GET` and `POST` routes below `/api/v3/layout` serve the layout of the Workspace page, on the user instance only
+([ADR 0123](decisions/0123-layout-routes.md); the shapes are in [api/reference.md](api/reference.md), the files behind them in
+[customization/store.md](customization/store.md)). The reads are `reader` (the slot table, which names sessions, is `session`),
+every write is `session`, and a grant of agent control opens none. While customization is off every write but the switch of
+customization answers `layout_disabled`. `GET /api/v3/layout` has a weak `ETag`. No route starts, writes to, resizes or ends
+a process.
 
 ## Live updates
 

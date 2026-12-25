@@ -69,8 +69,31 @@ No package imports the terminal addon `@lydell/node-pty` except as a type; the e
 `testkit` depends on `shared` and is a test dependency of the others. Dependencies are exact pins, checked by
 `npm run check:deps` (ADR 0041).
 
-`shared/src/layout` and `engine/src/customize` hold a layout document and its store (ADR 0120 to 0122). In this tree no route,
-command or page uses them.
+`@mcs/shared` has subpaths that the root entry does not re-export: `./layout` (the layout document, its seven ops, findings,
+the wire schemas and the built-in panel catalogue), `./runtime` (the jitless schema setting that the web entry imports first) and
+`./customize` (what the binary prints about customizing). `@mcs/engine/customize` is the store of the layouts.
+
+## The layout system
+
+The Workspace page draws a **layout**, a JSON document of panels (ADR 0120, 0126; the words are in ADR 0133,
+[customization.md](customization.md), [layout-host.md](layout-host.md)).
+
+```
+panels-registry/ (web)  -- npm run panels -->  shared/src/layout (catalogue, ops, validation)
+caw layout propose / a file edit ---> <CAW_HOME>/instances/user/customize/  <--- engine/src/customize (store, drift, tamper)
+                                              |  /api/v3/layout*  (server/src/routes/layout.ts, user instance only)
+                                              v
+                                      web/src/layout-host  --> render report --> `caw layout verify`
+```
+
+- **Store.** Applied state is a revision log and one pointer (`active.json`); the files and the rules are in
+  [customization/store.md](customization/store.md). The command line reads and stages with no server running (ADR 0129).
+- **Routes.** Sixteen, in their own table `layoutRoutes` (`shared/src/api/layout-routes.ts`): reads are `reader`, writes are
+  `session`; none starts, writes to, resizes or ends a process (ADR 0123).
+- **Host.** One visibility policy, no pool of views; a terminal that is mounted anew attaches again from the server replay
+  (ADR 0126, 0127).
+- **For an agent.** `caw customize` prints the guide, the catalogue and the schemas from the running version (ADR 0128);
+  the examples are in the skill folder (ADR 0130). No command applies a change.
 
 ## The two runtime layouts and the bundle
 
@@ -263,6 +286,9 @@ The full threat model, with the test or file behind each claim, is [security.md]
 | New command                                            | `cli/src/commands`, `npm run docs:gen`, the `CLI_COMMANDS` list of `tests/tooling/plugin-layout.test.ts` when `SKILL.md` teaches it                                                                                      |
 | New control operation or verb                          | `shared/src/api/control.ts` and `protocol/control-grants.ts`, `engine/src/terminal-control`, the route in `server/src`, an exit code in `shared/src/cli/term-results.ts`, the adversarial cases, `docs/agent-control.md` |
 | What the restore list keeps                            | `engine/src/terminal/restore-recorder.ts` and its tests, `shared/src/api/restore.ts`                                                                                                                                     |
+| New panel of the Workspace page                        | a folder in `web/src/panels-registry/` (copy `_template/`), `npm run panels`, `npm run customize`; no shared file                                                                                                        |
+| New layout op                                          | `shared/src/layout/ops.ts`, `apply-ops.ts`, `ops-catalogue.ts`, its fixture in `shared/test/fixtures/layout/ops`, `npm run schemas`, `npm run customize`                                                                 |
+| New layout route                                       | `shared/src/api/layout-routes.ts` (with its access), `server/src/routes/layout.ts`, `npm run schemas`, `docs/api.md`                                                                                                     |
 | Web UI                                                 | `packages/web/src`, `docs/ui-guide.md`                                                                                                                                                                                   |
 
 ## Invariants

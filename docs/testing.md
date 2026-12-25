@@ -126,6 +126,18 @@ A test that proves a requirement carries an id in its title: `TC-<FAMILY>-<nn>`.
 | `AUDUX`  | checks of the UX audit ([ux-accessibility-audit.md](ux-accessibility-audit.md))   |
 | `AUDREQ` | proofs of the requirements audit ([requirements-audit.md](requirements-audit.md)) |
 
+The layout system has its own families, without the `TC-` prefix, so the matrix below does not hold them:
+
+| Family | What                                                                                                |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| `LAY`  | the layout contracts (`LAY-L1a` to `L1d`), the store and the routes (`LAY-L2a` to `L2e`)            |
+| `LH`   | the layout host and the panels of the web app                                                       |
+| `DP`   | data panels                                                                                         |
+| `AUD`  | probes of the audits of the layout system; a number repeats between files, so name the file with it |
+
+Their requirement rows are in [customization-requirements.md](customization-requirements.md), checked by
+`tests/tooling/customization-docs.test.ts`.
+
 `tests/tooling/terminal-test-ids.test.ts` (TC-GATE-13) checks the matrix below against the titles: every listed file exists,
 every id of a row is in a title of one of the files of that row, every id in a title is in the matrix, and the quarantine
 table is empty. It reads the titles of `it`, `test`, `describe`, `test.step` and `describePtyTests`; a declaration inside

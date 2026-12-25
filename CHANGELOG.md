@@ -9,6 +9,12 @@ Work after the 4.0.0 tag. The version number is still 4.0.0. The session monitor
 
 ### Added
 
+- **Layouts of the Workspace page.** The page draws a layout document of panels; the two columns are the built-in layout
+  `default`. Customization is off until a person turns it on; then they can resize, switch, undo and reset, and apply or
+  reject a proposal of an agent or of an edited file after a preview. A layout can never start, stop or type into a terminal
+  ([docs/customization.md](docs/customization.md), ADRs 0120 to 0127, 0133).
+- **`caw customize` and `caw layout`.** The binary prints the guide, the panel types and the schemas of its own version; an
+  agent stages a change and waits for the person, and no command applies, undoes, resets or switches (ADRs 0128 to 0130).
 - **The app instance.** `caw start` without `--task` starts it (a workspace of kind `user`, first port 7690). It reads every
   project folder of the Claude home and lists the projects and their sessions. `start.bat`, `stop.bat` and `install-skill.bat` at
   the root of a checkout start it, stop it and install the skill (ADR 0089, 0091, 0095).

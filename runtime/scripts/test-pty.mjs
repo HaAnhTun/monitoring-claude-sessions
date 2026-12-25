@@ -15,11 +15,10 @@ export const SKIP_EXIT = 77;
 
 /**
  * The ratchet: the fewest distinct test ids the pty project must run. It only ever goes up: every package that adds a `*.pty.test.ts`
- * file raises it in the same commit, so a deleted or silently excluded file turns the gate red. It starts at 0 so the gate is green
- * before the first pty file exists; the final gate sets it to the count of the first complete run, never below the count of the
- * pty-marked ids of the matrix in docs/testing.md.
+ * file raises it in the same commit, so a deleted or silently excluded file turns the gate red. A gate sets it to the count of a
+ * complete run on Windows x64, never below the count of the pty-marked ids of the matrix in docs/testing.md.
  */
-export const MIN_PTY_TESTS = 0;
+export const MIN_PTY_TESTS = 70;
 
 const E2E_CONFIG = 'packages/web/e2e/terminal/playwright.config.ts';
 const TEST_ID = /\bTC-[A-Z]+-\d+\b/;

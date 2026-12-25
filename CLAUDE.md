@@ -47,6 +47,8 @@ npx vitest run --project tooling tests/tooling/bundle.test.ts -t "bundles no nat
 - **Generated contracts.** `schemas/**` and `docs/api/reference.md` come from the zod contracts in `packages/shared`: run `npm run schemas` after a contract change (`schemas:check` verifies).
 - **A new dependency needs an ADR** (`docs/decisions/0041`): exact pins, one shared version, and every import declared in the importing package (`npm run check:deps`). The terminal added `@lydell/node-pty` (engine, the one native addon, ADR 0080) and `ws` (server, terminal code only, ADR 0081).
 - **Config keys, API routes, commands, state rules:** the "Where to change what" table in `docs/architecture.md` lists the files; a command taught by `SKILL.md` also goes into `CLI_COMMANDS` of `tests/tooling/plugin-layout.test.ts`.
+- **A new panel of the Workspace page** is a folder in `runtime/packages/web/src/panels-registry/` (copy `_template/`, its `README.md` has the rules), then `npm run panels` (`panels:check` verifies) and `npm run customize` (`customize:check` verifies). No shared file is edited (ADR 0124).
+- **A new layout op** (ADR 0120) changes `shared/src/layout/ops.ts`, `apply-ops.ts` and `ops-catalogue.ts` (the text and the example the guide prints), the fixture of the op in `shared/test/fixtures/layout/ops/`, then `npm run schemas` and `npm run customize`. No op may name a process, a session or a path. Reference: `docs/customization.md`, `docs/layout-host.md`.
 - **Lifecycle rules and the attention table:** every `ruleId` of `engine/src/lifecycle/derive-session.ts` has a row in
   `ATTENTION_RULES` of `shared/src/attention.ts`; `engine/src/lifecycle/attention-rules.test.ts` fails when the two differ
   (ADR 0107). The web UI and the CLI read that one table.

@@ -3,6 +3,7 @@
 Status: Accepted (CAW, 2026-11-15). Owner: server area (srv), design 02 (sections 3, 4.1 to 4.3 and 12, amendments A1 to A3). Amends 0026 (every route is a read-only
 `GET` apart from the nudge), 0031 (read-only UI and server state) and 0045 (`csrf_rejected` reserved, the 64 KiB JSON body, the plain `Origin` rule) for the write surface
 only. Related: 0079 (the stance), 0085 (access ticket and session cookie), 0087 (socket protocol).
+Extended by 0123 (CAW, 2026-12-25): ten more write routes, of the layout system, under the same session guard.
 
 ## Context
 0079 says the terminal part is active and that every route that starts, writes to or kills a terminal needs the access code. 0045 built the request checks (`Host`, `Origin`,

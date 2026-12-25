@@ -3,6 +3,7 @@
 Status: Accepted (CAW, 2026-11-14). Owner: foundation area (fnd), by decision of the repository owner (spec section 1 and Q2). Amends the "read-only, never starts
 or stops a session" principle of 0026, 0031 and 0045 for the terminal part only. The Status lines of those ADRs are updated by the documentation package of the program.
 Partly amended by 0116 (item 3, CAW, 2026-12-25): the command line and a skill may drive terminals under a grant that a person created.
+Amended by 0123 (CAW, 2026-12-25): a layout of the Workspace page is a write that touches no process.
 
 ## Context
 Until now the product was "a local, read-only monitor": it reads transcripts in place, never starts, stops or signals a session, and every route is a read-only

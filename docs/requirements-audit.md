@@ -164,6 +164,39 @@ Restore and agent control, built after the first release under the owner's gates
 | control-terminal-ops      | An agent starts, prompts and waits for sessions under a grant                                     | proven | TC-CTL-100, TC-SEC-75, TC-SEC-99, TC-PTY-70                | `packages/cli/test/term-control.int.test.ts`, `packages/server/test/terminal/control-prompt.int.test.ts`, `packages/engine/test/terminal/control-prompt.pty.test.ts`                                                                                                                     |                                                           |
 | control-adversarial-suite | The adversarial tests of the control surface, the residual included                               | proven | TC-SEC-70, TC-SEC-79, TC-SEC-83, TC-SEC-88                 | `packages/server/test/terminal/control-security.int.test.ts`, `packages/engine/test/control-canary.int.test.ts`                                                                                                                                                                          | no test claims protection from an agent inside a terminal |
 
+## Layout system, release 1
+
+The rows of [customization-requirements.md](customization-requirements.md), with their proofs and open parts there. Their proofs
+are test ids of the layout families (`LAY-`, `LH-`, `DP-`, `AUD-`), which the audit of the tables above does not read;
+`runtime/tests/tooling/customization-docs.test.ts` holds them, and holds this table against that document.
+
+| Item          | Requirement                                                                                                                    | Status  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| M0 LAY-00     | The Workspace view is split into a session hook and parts that a host can place                                                | partial |
+| M0 LAY-01     | The splitter library passed the spikes, and the words for an agent had a paper trial                                           | partial |
+| M1 LAY-02     | The contracts: the document, seven operations, findings with fixes, wireframes and a canonical hash                            | proven  |
+| M1 LAY-03     | The store and the proposals: atomic commit, last good wins, drift and tamper, staging with the app stopped, the routes         | proven  |
+| M2 LAY-04     | Panels are folders with a generated catalogue, and the first eight draw twice with their own settings                          | proven  |
+| M2 LAY-05     | The default layout is drawn through the host, and a move keeps the program and its socket                                      | proven  |
+| M2 LAY-06     | A proposal is previewed, applied and undone, a resize is saved, and all of it works by keyboard in both languages              | proven  |
+| M3 LAY-07     | The binary prints the guide, the catalogue and the schemas within their budgets, and the skill routes to them                  | proven  |
+| M3 LAY-08     | The layout commands stage and report; none applies, undoes, resets or switches                                                 | proven  |
+| M4 LAY-09     | Data panels: a closed list of read-only sources, and a proposal says what a panel reads                                        | partial |
+| M5 LAY-10     | The agent acceptance suite scores a run, and every shipped example validates                                                   | partial |
+| M5 LAY-11     | Security, lifecycle, browser and accessibility audits with recorded probes                                                     | partial |
+| I1            | Applying, undoing, switching or resetting a layout creates, resumes, kills and signals no process, and the server resizes none | proven  |
+| I2            | A layout document holds no session name, id or filesystem path                                                                 | proven  |
+| I3            | An invalid document never replaces the applied one                                                                             | proven  |
+| I4            | A move, a hide, a tab switch or a layout switch keeps a slot binding; only the end of the session drops it                     | proven  |
+| I5            | An unknown or unavailable panel type draws a placeholder and keeps its config                                                  | proven  |
+| I6            | One socket for each visible terminal and no second process: a panel that is mounted anew attaches again                        | proven  |
+| I7            | A monitor failure or a panel that throws never unmounts a terminal                                                             | proven  |
+| I8            | A layout that no browser can render is rolled back once, and a forged report changes nothing                                   | proven  |
+| Request 1     | A panel of all active agents is a data panel that a proposal adds                                                              | partial |
+| Requests 2, 5 | A panel is moved, resized and hidden through propose and wait                                                                  | partial |
+| Requests 3, 6 | A review workspace and a multi-agent workspace are new layouts, at most two terminals visible                                  | partial |
+| Requests 4, 7 | A git panel and a minimal dark style are refused with the reason                                                               | partial |
+
 ## Gaps found and closed
 
 No behaviour of a proven requirement was found missing. Five requirements had no test that would have noticed their loss, and each

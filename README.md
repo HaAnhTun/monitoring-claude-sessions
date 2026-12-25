@@ -54,6 +54,12 @@ and ends only the processes it started itself. The terminals work on Windows (x6
   wait for other sessions with `term`, inside budgets and with an audit. It does not protect a session from a
   prompt-injected agent that runs inside a terminal of the app ([docs/agent-control.md](docs/agent-control.md)).
 
+### Layouts
+
+The Workspace page draws a layout: which panels stand where and with which settings. Customization is off until you turn it
+on in the **Layouts** menu; then your resizes are kept, you can switch and undo, and an agent can propose a change that you
+preview, apply or reject. No layout can start, stop or type into a terminal ([docs/customization.md](docs/customization.md)).
+
 ### Monitor
 
 - **Sessions.** Interactive sessions, `claude -p` runs, subagents and workflows, labelled by `session_rules`, each with its
@@ -205,6 +211,8 @@ other command acts on a task, or on the app with `--user`. Every command takes `
 | `caw config set`        | change a setting of the app                                                     |
 | `caw events`            | print the changes of the sessions as lines                                      |
 | `caw wait`              | wait until a session reaches a condition                                        |
+| `caw customize`         | print the guide, the panel types and the schemas for changing the layout        |
+| `caw layout`            | look at the layout and stage a change that you apply in the browser             |
 | `caw term`              | agent control: start, prompt, wait for and read sessions under a grant          |
 | `caw discover`          | show the transcripts, recent sessions, log candidates and tasks of a repository |
 | `caw init`              | create a task workspace, or reuse the existing one                              |
@@ -318,6 +326,7 @@ The environment variables that change how the product runs. When both names are 
 | run it for the first time         | [docs/quickstart.md](docs/quickstart.md), [docs/ui-guide.md](docs/ui-guide.md)                                                                                                   |
 | change the settings               | [docs/configuration.md](docs/configuration.md), [docs/cli.md](docs/cli.md)                                                                                                       |
 | run it every day and repair it    | [docs/operations.md](docs/operations.md), [docs/troubleshooting.md](docs/troubleshooting.md)                                                                                     |
+| arrange the panels of the page    | [docs/customization.md](docs/customization.md), [docs/customization/store.md](docs/customization/store.md)                                                                       |
 | use the terminals and the signals | [docs/attention.md](docs/attention.md), [docs/session-restore.md](docs/session-restore.md), [docs/watching.md](docs/watching.md), [docs/agent-control.md](docs/agent-control.md) |
 | arrange the page, add panels      | [docs/customization.md](docs/customization.md), [docs/data-panels.md](docs/data-panels.md)                                                                                       |
 | connect Claude Code               | [docs/mcp.md](docs/mcp.md), [docs/hooks.md](docs/hooks.md)                                                                                                                       |

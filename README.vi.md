@@ -56,6 +56,13 @@ chưa được kiểm thử).
   trước một tác tử bị chèn prompt đang chạy trong terminal của ứng dụng
   ([docs/agent-control.md](docs/agent-control.md), tiếng Anh).
 
+### Bố cục
+
+Trang Workspace vẽ theo một bố cục (layout): panel nào đứng ở đâu và với cài đặt nào. Tùy chỉnh bố cục mặc định tắt cho đến
+khi bạn bật trong menu **Bố cục**; khi đó kích thước bạn chỉnh được lưu lại, bạn có thể chuyển bố cục và hoàn tác, còn một
+agent có thể đề xuất thay đổi để bạn xem trước, áp dụng hoặc từ chối. Không bố cục nào khởi động, dừng hay gõ vào terminal được
+([docs/customization.md](docs/customization.md), tiếng Anh).
+
 ### Monitor
 
 - **Phiên.** Phiên tương tác, lệnh `claude -p`, subagent và workflow, được đặt nhãn bằng `session_rules`, mỗi phiên có trạng
@@ -210,6 +217,8 @@ lệnh khác tác động lên một task, hoặc lên ứng dụng khi thêm `-
 | `caw config set`        | đổi một thiết lập của ứng dụng                                            |
 | `caw events`            | in các thay đổi của phiên thành từng dòng                                 |
 | `caw wait`              | chờ một phiên đạt tới một điều kiện                                       |
+| `caw customize`         | in hướng dẫn, các loại panel và schema để đổi bố cục                      |
+| `caw layout`            | xem bố cục và xếp một thay đổi để bạn áp dụng trong trình duyệt           |
 | `caw term`              | điều khiển bằng tác tử: mở, gửi prompt, chờ, đọc phiên khi có grant       |
 | `caw discover`          | xem transcript, các phiên gần đây, file log và task của một repository    |
 | `caw init`              | tạo task workspace, hoặc dùng lại cái đã có                               |
@@ -324,6 +333,7 @@ Các biến môi trường làm thay đổi cách sản phẩm chạy. Khi đặ
 | chạy lần đầu                    | [docs/quickstart.md](docs/quickstart.md), [docs/ui-guide.md](docs/ui-guide.md)                                                                                                   |
 | đổi cấu hình                    | [docs/configuration.md](docs/configuration.md), [docs/cli.md](docs/cli.md)                                                                                                       |
 | vận hành hằng ngày và sửa sự cố | [docs/operations.md](docs/operations.md), [docs/troubleshooting.md](docs/troubleshooting.md)                                                                                     |
+| sắp xếp các panel trên trang    | [docs/customization.md](docs/customization.md), [docs/customization/store.md](docs/customization/store.md)                                                                       |
 | dùng terminal và các tín hiệu   | [docs/attention.md](docs/attention.md), [docs/session-restore.md](docs/session-restore.md), [docs/watching.md](docs/watching.md), [docs/agent-control.md](docs/agent-control.md) |
 | sắp xếp trang, thêm panel       | [docs/customization.md](docs/customization.md), [docs/data-panels.md](docs/data-panels.md)                                                                                       |
 | nối với Claude Code             | [docs/mcp.md](docs/mcp.md), [docs/hooks.md](docs/hooks.md)                                                                                                                       |

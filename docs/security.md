@@ -99,6 +99,31 @@ routes answer, which for some of them includes labels and summaries with prompt 
 | C26 | The MCP server is read-only: it offers no write tool, no terminal and, without `--include-text`, no transcript text | SEC-29 and SEC-32, `runtime/tests/security/mcp-readonly.test.ts` |
 | C27 | The skill never creates, types into or ends a terminal session except through `term` under a grant that a person created; it starts the app without a login code and asks for the link only when you do. It is an instruction to an agent, not an enforcement | `skills/claude-agent-workspace/SKILL.md`; `runtime/tests/tooling/plugin-layout.test.ts` |
 
+### The layout of the Workspace page
+
+A layout places panels. It can be changed by a person in the browser, and proposed by an agent or by an edit of a file
+([customization.md](customization.md)).
+
+| Id | Claim | Evidence |
+|---|---|---|
+| C30 | A layout never starts, resumes, kills or types into a terminal, and holds no grant and no cookie: the document has no field that names a process, session or path. A terminal panel follows the size of its box, as it follows the window | I1 and I2 in [customization-requirements.md](customization-requirements.md); ADR `docs/decisions/0123-layout-routes.md` |
+| C31 | No command applies, undoes, resets or switches: the command line has no such verb, and every write route of a layout needs the session cookie of a browser | `runtime/tests/tooling/layout-boundary.test.ts`; `runtime/packages/server/test/layout-routes.int.test.ts` |
+| C32 | A data panel reads only what the browser may read without a sign-in: its data comes from a closed list of `GET` routes of the open tier | `runtime/packages/shared/src/layout/data/sources-drift.test.ts`; ADR `docs/decisions/0131-data-panels-in-the-layout.md` |
+| C33 | A file that was changed outside the app while it runs is restored or becomes a proposal, never served | AUD-09, `runtime/packages/engine/src/customize/adversarial.test.ts`; ADR `docs/decisions/0121-customization-store.md` |
+
+- **Approval is consent, not a boundary.** The click on Apply covers what the host draws from that document. It does not stop a
+  program of your user: such a program can sign itself in (see below) and click Apply over HTTP, or write the files. The
+  Content Security Policy and the access code authenticate the browser, not a script.
+- **The boundary is what a layout can do at all.** It has no field for a process, a session or a path, the panel types are
+  code of the product, and a data panel draws only data that is open to the browser anyway. That ceiling holds however the
+  layout got applied.
+- **Honest limit: a cold start trusts the files.** The tamper rule restores what a running app remembers. After a restart it
+  remembers nothing, so a file written while the app was stopped is served. A flipped `enabled` in `settings.json` is not
+  restored either: it only lets the browser change the layout.
+- **Never offered:** code in a panel, a panel with files, processes or network, a layout route that applies for the command
+  line, and a layout route a grant of agent control opens. The audit of the surface, with its open findings, is in
+  [customization-requirements.md](customization-requirements.md).
+
 ## What stays open to any local client
 
 A program on this machine that can connect to the port needs no sign-in for these, including a program of another account:

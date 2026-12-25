@@ -6,6 +6,8 @@ landing page). The rest of ADR 0073 stays: the Overview is still a page of the n
 listed only when its component is registered, the compact session switcher stays on the session page (decision 4 of 0073), 600 px is supported.
 Related: 0100 (the visual system and the `--list-w` token), 0097 (the terminal in the web bundle), 0098 (the browser side of the terminal
 protocol), 0099 (mutating requests and the access flow). The Status lines of the amended ADRs are updated by the documentation package of the program.
+Amended by 0126 (CAW, 2026-12-25): the page draws a layout document; the two columns are the built-in layout `default`.
+Related: 0133 (the words "layout" and "Workspace").
 
 ## Context
 CAW merges the terminal-panel product MTOP into this application. The owner decided (spec Q8) that `/` becomes the MTOP layout, with projects
