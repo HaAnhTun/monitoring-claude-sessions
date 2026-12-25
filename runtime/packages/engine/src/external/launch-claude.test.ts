@@ -11,8 +11,8 @@ describe('claudeArgsWithoutHooks (T-HK-15)', () => {
     expect(JSON.parse(args[1] ?? '')).toEqual({ disableAllHooks: true });
   });
 
-  it('returns MCS_HOOK_DISABLE=1 as the environment to merge over the child environment', () => {
-    expect(claudeArgsWithoutHooks([]).env).toEqual({ MCS_HOOK_DISABLE: '1' });
+  it('returns both spellings of the hook switch as the environment to merge over the child environment', () => {
+    expect(claudeArgsWithoutHooks([]).env).toEqual({ CAW_HOOK_DISABLE: '1', MCS_HOOK_DISABLE: '1' });
   });
 
   it('does not change the input and returns fresh arrays and objects', () => {
@@ -22,8 +22,9 @@ describe('claudeArgsWithoutHooks (T-HK-15)', () => {
     expect([...input]).toEqual(['-p', 'x']);
     expect(first.args).not.toBe(second.args);
     expect(first.env).not.toBe(second.env);
+    first.env['CAW_HOOK_DISABLE'] = '0';
     first.env['MCS_HOOK_DISABLE'] = '0';
-    expect(claudeArgsWithoutHooks([]).env['MCS_HOOK_DISABLE']).toBe('1');
+    expect(claudeArgsWithoutHooks([]).env).toEqual({ CAW_HOOK_DISABLE: '1', MCS_HOOK_DISABLE: '1' });
   });
 
   it('is idempotent: arguments that already carry the setting are not prefixed twice', () => {

@@ -61,6 +61,7 @@ export const USER_INSTANCE_PORTS: PortRange = [18000, 18999];
 export const PRODUCT_DEFAULT_PORT = 7690;
 /** The variables that decide where the CLI and the server read and write: each must be an absolute path below the temp root. */
 export const HERMETIC_PATH_VARIABLES = [
+  'CAW_HOME',
   'MCS_HOME',
   'CLAUDE_CONFIG_DIR',
   'HOME',
@@ -106,13 +107,15 @@ function isWithin(child: string, parent: string): boolean {
 
 /**
  * The per-user folders of the person who runs the tests, as the product would resolve them from the environment of this process
- * (`MCS_HOME`, `%LOCALAPPDATA%\mcs`, the profile, the XDG state folder). A harness instance must never live in one of them.
+ * (`CAW_HOME` and `MCS_HOME`, `%LOCALAPPDATA%\mcs`, the profile, the XDG state folder). A harness instance must never live
+ * in one of them.
  */
 export function realPerUserFolders(env: Readonly<Record<string, string | undefined>> = process.env): string[] {
   const found: string[] = [];
   const add = (base: string | undefined, ...parts: string[]): void => {
     if (base !== undefined && base !== '' && path.isAbsolute(base)) found.push(path.join(base, ...parts));
   };
+  add(env['CAW_HOME']);
   add(env['MCS_HOME']);
   add(env['LOCALAPPDATA'], 'mcs');
   add(env['USERPROFILE'], 'AppData', 'Local', 'mcs');
@@ -185,8 +188,9 @@ export function assertTempRoot(root: string, real: readonly string[] = realPerUs
 
 /**
  * Throws unless `env` keeps every process inside `root`: each of {@link HERMETIC_PATH_VARIABLES} is an absolute path below the
- * root, test mode is on (`MCS_TEST=1`, which also keeps the browser closed), hooks are off (`MCS_HOOK_DISABLE=1`) and the user
- * instance that this environment resolves (`<MCS_HOME>/instances/user`) is below the root and in no real per-user folder.
+ * root, test mode is on (`MCS_TEST=1`, which also keeps the browser closed), hooks are off (`CAW_HOOK_DISABLE=1` and
+ * `MCS_HOOK_DISABLE=1`) and the user instance that this environment resolves (`<CAW_HOME>/instances/user`) is below the root
+ * and in no real per-user folder.
  * Returns that instance folder.
  */
 export function assertHermeticEnv(
@@ -203,12 +207,14 @@ export function assertHermeticEnv(
   }
   if (env['MCS_TEST'] !== '1')
     refuse('MCS_TEST is not 1 (test mode keeps the browser closed and the hooks installer out of real settings)');
-  if (env['MCS_HOOK_DISABLE'] !== '1') refuse('MCS_HOOK_DISABLE is not 1');
+  for (const name of ['CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE']) {
+    if (env[name] !== '1') refuse(`${name} is not 1`);
+  }
   const recorder = env['MCS_TEST_OPEN_FILE'];
   if (recorder === undefined || !path.isAbsolute(recorder) || !isWithin(recorder, root)) {
     refuse('MCS_TEST_OPEN_FILE is not a file below the temp root (a login URL could open a real browser)');
   }
-  const instanceDir = path.join(env['MCS_HOME'] ?? '', 'instances', 'user');
+  const instanceDir = path.join(env['CAW_HOME'] ?? '', 'instances', 'user');
   if (!isWithin(instanceDir, root)) refuse('the instance folder is not below the temp root');
   for (const folder of real) {
     if (isWithin(instanceDir, folder)) refuse('the instance folder lies in a real per-user folder');

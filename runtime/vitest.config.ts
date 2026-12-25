@@ -14,7 +14,8 @@ export default defineConfig({
     unstubGlobals: true,
     testTimeout: 10_000,
     hookTimeout: 20_000,
-    env: { TZ: 'UTC', MCS_HOOK_DISABLE: '1' },
+    // both spellings of the hook switch (ADR 0105): no test child of a test is observed by the hooks of the developer
+    env: { TZ: 'UTC', CAW_HOOK_DISABLE: '1', MCS_HOOK_DISABLE: '1' },
     projects: [
       {
         extends: true,

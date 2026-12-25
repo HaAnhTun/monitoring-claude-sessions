@@ -108,7 +108,7 @@ export function targetOf(ctx: Pick<OpContext, 'repo' | 'env'>, input: HooksTarge
   return { scope: scope === 'user' ? 'user' : 'project-local', settingsPath };
 }
 
-/** The guard of ADR 0070 item 6, first of all: in test mode neither the settings file nor `MCS_HOME` may be outside the temporary folder. */
+/** The guard of ADR 0070 item 6, first of all: in test mode neither the settings file nor `CAW_HOME` may be outside the temporary folder. */
 function guard(env: OpContext['env'], targets: readonly GuardTarget[], deps: HooksOpDeps): void {
   const tmpdir = deps.seams?.tmpdir ?? deps.statusSeams?.tmpdir ?? deps.verifySeams?.tmpdir;
   assertNotRealInTest({ env, targets, ...(tmpdir === undefined ? {} : { tmpdir }) });
@@ -122,7 +122,7 @@ function guardedTarget(ctx: OpContext, input: HooksTargetInput, deps: HooksOpDep
       ctx.env,
       [
         { label: 'settings file', path: path.resolve(target.settingsPath) },
-        { label: 'MCS_HOME', path: mcsHome },
+        { label: 'CAW_HOME', path: mcsHome },
       ],
       deps,
     );
@@ -462,8 +462,8 @@ export async function setEnabled(
   deps: HooksOpDeps = {},
 ): Promise<HooksToggleResult> {
   const mcsHome = resolveMcsHome(ctx.env);
-  // the route file lives in MCS_HOME: in test mode that folder must be a temporary one
-  guard(ctx.env, [{ label: 'MCS_HOME', path: mcsHome }], deps);
+  // the route file lives in CAW_HOME: in test mode that folder must be a temporary one
+  guard(ctx.env, [{ label: 'CAW_HOME', path: mcsHome }], deps);
   const ws = await openWorkspace(ctx, input.task);
   return withTaskMutex(ws, async () => {
     const instance = await requireInstance(ws);

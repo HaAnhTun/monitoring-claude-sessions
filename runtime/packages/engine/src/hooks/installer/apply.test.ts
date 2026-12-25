@@ -467,11 +467,11 @@ describe('T-IN-07 the test guard', () => {
     }
   }
 
-  it('refuses a MCS_HOME outside the temporary folder', async () => {
+  it('refuses a CAW_HOME outside the temporary folder', async () => {
     const h = makeHarness(makeTemp);
     const error = await refusal(h.install({ mcsHome: path.join(outsideRoot, 'mcs-home'), seams: untouchable(h) }));
     expect(reasonOf(error)).toBe('REAL_SETTINGS_IN_TEST');
-    expect(error.message).toContain('MCS_HOME');
+    expect(error.message).toContain('CAW_HOME');
   });
 
   it('acts on VITEST alone, and does nothing when neither variable is set', async () => {

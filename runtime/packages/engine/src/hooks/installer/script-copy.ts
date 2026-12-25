@@ -114,7 +114,7 @@ async function inspectCopy(file: string): Promise<HookScriptCopy> {
       'something that is not a file is where the stable copy of the hook script goes',
       {
         details: { path: normalizePath(file) },
-        hint: 'remove it, or point MCS_HOME elsewhere',
+        hint: 'remove it, or point CAW_HOME elsewhere',
       },
     );
   }
@@ -150,7 +150,7 @@ function guard(
   if (input.env === undefined) return;
   assertNotRealInTest({
     env: input.env,
-    targets: [{ label: 'MCS_HOME', path: input.mcsHome }],
+    targets: [{ label: 'CAW_HOME', path: input.mcsHome }],
     ...(input.tmpdir === undefined ? {} : { tmpdir: input.tmpdir }),
   });
 }

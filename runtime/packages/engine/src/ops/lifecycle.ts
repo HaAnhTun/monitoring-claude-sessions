@@ -28,7 +28,7 @@ import {
   type LegacyState,
   type StateFile,
 } from '@mcs/shared';
-import { resolveMcsHome, type ControlRequest } from '@mcs/shared/protocol';
+import { legacyEnvName, resolveMcsHome, setEnvBoth, type ControlRequest } from '@mcs/shared/protocol';
 import type { z } from 'zod';
 
 import { resolveConfig, type ResolvedConfig } from '../config/resolve.ts';
@@ -332,15 +332,17 @@ function secondsText(ms: number): string {
 }
 
 /**
- * The environment of the server process. A task instance runs with `MCS_HOOK_DISABLE=1` (its own hooks must not feed back
- * into it); a user instance runs without it, whatever the caller has set, because the `claude` processes of its terminal
+ * The environment of the server process. A task instance runs with `CAW_HOOK_DISABLE=1`, under both its spellings (its own
+ * hooks must not feed back into it); a user instance runs without either, whatever the caller has set, because the `claude` processes of its terminal
  * descend from the server and their hooks are the person's (06 1.7).
  */
 function childEnv(env: Readonly<Record<string, string | undefined>>, kind: InstanceKind): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [name, value] of Object.entries(env)) if (value !== undefined) out[name] = value;
-  if (kind === 'user') delete out['MCS_HOOK_DISABLE'];
-  else out['MCS_HOOK_DISABLE'] = '1';
+  const dropped = kind === 'user' ? ['CAW_HOOK_DISABLE', legacyEnvName('CAW_HOOK_DISABLE')] : [];
+  for (const [name, value] of Object.entries(env)) {
+    if (value !== undefined && !dropped.includes(name)) out[name] = value;
+  }
+  if (kind !== 'user') setEnvBoth(out, 'CAW_HOOK_DISABLE', '1');
   return out;
 }
 

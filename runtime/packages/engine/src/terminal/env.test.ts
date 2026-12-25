@@ -19,6 +19,7 @@ describe('TC-UNIT-03 buildTerminalEnv: names that are stripped', () => {
     'CLAUDE_SESSION_ID',
     'NO_COLOR',
     'FORCE_COLOR',
+    'CAW_HOOK_DISABLE',
     'MCS_HOOK_DISABLE',
   ];
 
@@ -220,12 +221,15 @@ describe('CAW-145 buildNativeEnv: the environment of a window of a native termin
   const native = (source: EnvSource, platform: HostPlatform = 'win32', keep: readonly string[] = []) =>
     buildNativeEnv(source, { keep, platform });
 
-  it.each(['CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CLAUDE_SESSION_ID', 'MCS_HOOK_DISABLE'])('drops %s', (name) => {
-    expect(native({ [name]: '1', KEEP_ME: 'yes' })).not.toHaveProperty(name);
-    expect(native({ [name]: '1', KEEP_ME: 'yes' }, 'linux')).not.toHaveProperty(name);
-    expect(native({ [name.toLowerCase()]: '1' }, 'win32')).not.toHaveProperty(name.toLowerCase());
-    expect(native({ [name]: '1' }, 'win32', [name])).toHaveProperty(name, '1');
-  });
+  it.each(['CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CLAUDE_SESSION_ID', 'CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE'])(
+    'drops %s',
+    (name) => {
+      expect(native({ [name]: '1', KEEP_ME: 'yes' })).not.toHaveProperty(name);
+      expect(native({ [name]: '1', KEEP_ME: 'yes' }, 'linux')).not.toHaveProperty(name);
+      expect(native({ [name.toLowerCase()]: '1' }, 'win32')).not.toHaveProperty(name.toLowerCase());
+      expect(native({ [name]: '1' }, 'win32', [name])).toHaveProperty(name, '1');
+    },
+  );
 
   it('keeps NO_COLOR and FORCE_COLOR as the person set them, unlike the in-app terminal', () => {
     const out = native({ NO_COLOR: '1', FORCE_COLOR: '3' });
@@ -372,6 +376,7 @@ describe('CAW-80 buildTerminalEnv: the session marker', () => {
       'CLAUDE_SESSION_ID',
       'NO_COLOR',
       'FORCE_COLOR',
+      'CAW_HOOK_DISABLE',
       'MCS_HOOK_DISABLE',
     ];
     const replaced = [

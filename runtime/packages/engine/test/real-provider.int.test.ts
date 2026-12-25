@@ -6,7 +6,7 @@
 // What is real: the `claude` program, its authentication (it keeps the real HOME, the one allowed access to the real `~/.claude`;
 // `--setting-sources local` and `--no-session-persistence` make it read no settings file of the user and write no transcript).
 // What is temporary: the settings file (built by the installer), `MCS_HOME`, the working folder and the instance workspace. The
-// environment of the child has `MCS_HOOK_DISABLE` removed (the Vitest setup sets it for every test) and carries
+// environment of the child has both hook switches removed (the Vitest setup sets it for every test) and carries
 // `DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -120,11 +120,14 @@ describe.skipIf(!ENABLED)(
 
         const env: NodeJS.ProcessEnv = {
           ...process.env,
+          // both names: CAW_HOME wins, so a home that the developer set must be replaced too
+          CAW_HOME: mcsHome,
           MCS_HOME: mcsHome,
           DISABLE_AUTOUPDATER: '1',
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
         };
         // the Vitest setup disables the handler for every test; this one needs it on
+        delete env['CAW_HOOK_DISABLE'];
         delete env['MCS_HOOK_DISABLE'];
         const run = await runClaude(
           [

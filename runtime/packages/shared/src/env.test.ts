@@ -11,8 +11,8 @@ import { CLI_ALIAS, CLI_NAME, PRODUCT_NAME } from './product.ts';
 /** The complete list of 01 section 2.10, in the order of that section. */
 const EXPECTED: readonly (readonly [string, 'runtime' | 'test' | 'dev'])[] = [
   ['MCS_LOG_LEVEL', 'runtime'],
-  ['MCS_HOOK_DISABLE', 'runtime'],
-  ['MCS_HOME', 'runtime'],
+  ['CAW_HOOK_DISABLE', 'runtime'],
+  ['CAW_HOME', 'runtime'],
   ['CLAUDE_CONFIG_DIR', 'runtime'],
   ['MCS_FS_WATCH', 'runtime'],
   ['MCS_LAUNCHER_MODE', 'runtime'],
@@ -58,14 +58,7 @@ const EXPECTED: readonly (readonly [string, 'runtime' | 'test' | 'dev'])[] = [
  * Runtime variables that still carry their historical `MCS_*` name. The flip work package renames them to `CAW_*` with a
  * `legacyName` and empties this list; until then no other runtime entry may keep the old prefix.
  */
-const UNFLIPPED_RUNTIME: readonly string[] = [
-  'MCS_LOG_LEVEL',
-  'MCS_HOOK_DISABLE',
-  'MCS_HOME',
-  'MCS_FS_WATCH',
-  'MCS_LAUNCHER_MODE',
-  'MCS_DEBUG',
-];
+const UNFLIPPED_RUNTIME: readonly string[] = ['MCS_LOG_LEVEL', 'MCS_FS_WATCH', 'MCS_LAUNCHER_MODE', 'MCS_DEBUG'];
 
 /** The registry rules of 07 section 4.1, as a function so that the rules themselves are tested on samples. */
 function registryProblems(vars: readonly DocumentedEnvVar[], unflipped: readonly string[] = []): string[] {
@@ -98,6 +91,15 @@ describe('registry rules (07 section 4.1)', () => {
       expect(entry?.scope, name).toBe('runtime');
       expect(entry?.legacyName, name).toBeUndefined();
     }
+  });
+
+  it('has flipped the home and the hook switch, each with its MCS_ spelling as legacyName (ADR 0105)', () => {
+    expect(
+      DOCUMENTED_ENV_VARS.filter((v) => v.legacyName !== undefined).map((v) => [v.name, v.legacyName, v.scope]),
+    ).toEqual([
+      ['CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE', 'runtime'],
+      ['CAW_HOME', 'MCS_HOME', 'runtime'],
+    ]);
   });
 
   it('pairs every legacyName with its canonical name', () => {
@@ -305,6 +307,7 @@ describe('DOCUMENTED_ENV_VARS', () => {
     // variables of the runtime and of the tests, under either prefix (the opt-in probe of the real claude is `CAW_REAL_CLAUDE*`).
     const batchOnly = (v: DocumentedEnvVar): boolean => v.readers.every((reader) => reader.endsWith('.bat'));
     const settable = DOCUMENTED_ENV_VARS.filter((v) => !v.name.startsWith('CAW_LNK_') && !batchOnly(v));
-    expect([...names].sort()).toEqual(settable.map((v) => v.name).sort());
+    // the historical registry spells a flipped variable with its MCS_ name
+    expect([...names].sort()).toEqual(settable.map((v) => v.legacyName ?? v.name).sort());
   });
 });

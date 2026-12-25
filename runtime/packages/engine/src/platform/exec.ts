@@ -11,6 +11,7 @@ import { access } from 'node:fs/promises';
 import path from 'node:path';
 
 import { ChildKindSchema, type ChildKind, type ChildKindStats } from '@mcs/shared';
+import { setEnvBoth } from '@mcs/shared/protocol';
 
 import { hostPlatform, type HostPlatform } from './host.ts';
 
@@ -126,9 +127,10 @@ function specRefusal(spec: ChildSpec): string | null {
 type EnvSource = Readonly<Record<string, string | undefined>>;
 
 /**
- * The environment of a child (security rule 3): the allow-list, `MCS_HOOK_DISABLE=1` (recursion guard), the extras of the
+ * The environment of a child (security rule 3): the allow-list, the recursion guard `CAW_HOOK_DISABLE=1` under both its
+ * spellings (ADR 0105), the extras of the
  * kind (git: no prompts, no optional locks; docker: the engine selectors), `LC_ALL=C` off Windows, then `extraEnv`.
- * Nothing else of the parent leaks: not `GIT_DIR`, not tokens, not `MCS_*`.
+ * Nothing else of the parent leaks: not `GIT_DIR`, not tokens, not `CAW_*` or `MCS_*`.
  */
 export function buildChildEnv(
   kind: ChildKind,
@@ -141,7 +143,7 @@ export function buildChildEnv(
     const value = source[name];
     if (value !== undefined) env[name] = value;
   }
-  env['MCS_HOOK_DISABLE'] = '1';
+  setEnvBoth(env, 'CAW_HOOK_DISABLE', '1');
   if (kind === 'git') {
     env['GIT_TERMINAL_PROMPT'] = '0';
     env['GIT_OPTIONAL_LOCKS'] = '0';

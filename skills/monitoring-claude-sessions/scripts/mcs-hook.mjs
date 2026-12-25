@@ -1,8 +1,9 @@
 // Stable entry of the Claude Code hook (02 2.1, ADR 0010). Committed, zero dependencies, never a build output: the path in
-// the user's settings must keep working while the runtime is being built or upgraded. It checks MCS_HOOK_DISABLE, imports the
-// first existing handler of HANDLER_CANDIDATES (ADR 0062 item 6: the built dist/hook.js of a checkout, else the bundle's
-// mcs-hook.mjs) and calls it. When there is none or the import fails it drains stdin, logs HANDLER_UNAVAILABLE and exits 0:
-// a missing handler path would make every hook fail and add a `hook_non_blocking_error` line to the user's transcript per firing.
+// the user's settings must keep working while the runtime is being built or upgraded. It checks CAW_HOOK_DISABLE and its
+// legacy name MCS_HOOK_DISABLE, imports the first existing handler of HANDLER_CANDIDATES (ADR 0062 item 6: the built
+// dist/hook.js of a checkout, else the bundle's mcs-hook.mjs) and calls it. When there is none or the import fails it drains
+// stdin, logs HANDLER_UNAVAILABLE and exits 0: a missing handler path would make every hook fail and add a
+// `hook_non_blocking_error` line to the user's transcript per firing.
 //
 // Hook mode (`--mcs-hook <Event>`) never writes to stdout or stderr and always exits 0. The only mode that prints is
 // `--version` (the handler version, used by `mcs hooks verify`). Any other arguments do nothing.
@@ -34,7 +35,9 @@ const event = eventArg !== undefined && EVENT_NAME_RE.test(eventArg) ? eventArg 
 /** Same rule as `resolveMcsHome` of the protocol (02 2.6.1), repeated here because the stub must not import the runtime. */
 function mcsHome() {
   const env = process.env;
-  if (env.MCS_HOME && isAbsolute(env.MCS_HOME)) return env.MCS_HOME.replace(/[\\/]+$/, '');
+  // CAW_HOME wins whenever it is defined: a relative or empty value never falls back to the legacy MCS_HOME.
+  const explicit = env.CAW_HOME ?? env.MCS_HOME;
+  if (explicit && isAbsolute(explicit)) return explicit.replace(/[\\/]+$/, '');
   if (process.platform === 'win32') {
     const local = env.LOCALAPPDATA;
     return (local && isAbsolute(local) ? local.replace(/[\\/]+$/, '') : homedir() + '/AppData/Local') + '/mcs';
@@ -98,7 +101,7 @@ async function main() {
     }
     return;
   }
-  if (process.env.MCS_HOOK_DISABLE === '1') {
+  if (process.env.CAW_HOOK_DISABLE === '1' || process.env.MCS_HOOK_DISABLE === '1') {
     await drainStdin();
     return;
   }

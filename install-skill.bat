@@ -13,7 +13,8 @@ if not defined CAW_NODE if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "CAW_
 if not defined CAW_NODE goto :no_node
 if not exist "%~dp0install.mjs" goto :no_installer
 rem a running app maps its terminal files, so the old skill folder cannot be replaced: say so before the installer runs
-set "CAW_HOME_DIR=%MCS_HOME%"
+set "CAW_HOME_DIR=%CAW_HOME%"
+if not defined CAW_HOME_DIR set "CAW_HOME_DIR=%MCS_HOME%"
 if not defined CAW_HOME_DIR set "CAW_HOME_DIR=%LOCALAPPDATA%\mcs"
 if exist "%CAW_HOME_DIR%\instances\user\state.json" echo The app seems to be running: stop the app first (caw stop; terminals end), then run this file again.
 "%CAW_NODE%" "%~dp0install.mjs" --force %*

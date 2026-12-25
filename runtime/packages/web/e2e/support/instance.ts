@@ -97,6 +97,8 @@ export async function startE2eInstance(options: E2eOptions): Promise<E2eInstance
     const root = temp.path;
     const env = hermeticEnv(root);
     const mcsHome = options.mcsHome ?? join(root, 'mcs-home');
+    // both names: CAW_HOME wins, so an `options.mcsHome` must replace it too
+    env['CAW_HOME'] = mcsHome;
     env['MCS_HOME'] = mcsHome;
     for (const dir of [mcsHome, join(root, 'home')]) mkdirSync(dir, { recursive: true });
 

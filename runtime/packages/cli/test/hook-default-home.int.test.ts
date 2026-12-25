@@ -1,5 +1,6 @@
-// WP-87: the hook stub of a temp skill copy and the runtime agree on the default MCS_HOME (02 2.6.1). The stub runs with a
-// payload on stdin, HOME (and on win32 USERPROFILE and LOCALAPPDATA) in temp folders and no MCS_HOME; its spool line lands
+// WP-87: the hook stub of a temp skill copy and the runtime agree on the per-user folder (02 2.6.1, ADR 0105): the default
+// one and the one that CAW_HOME or its legacy name MCS_HOME sets. The stub runs with a
+// payload on stdin, HOME (and on win32 USERPROFILE and LOCALAPPDATA) in temp folders and, for the default, no home variable; its spool line lands
 // through the route stored under the folder `resolveMcsHome` returns for the same environment, with and without
 // XDG_STATE_HOME, and a stub without a handler logs HANDLER_UNAVAILABLE under that same folder. Runs on every OS.
 import { spawn } from 'node:child_process';
@@ -153,5 +154,52 @@ describe.each([
     const log = join(resolveMcsHome(env), 'logs', 'hook-handler.jsonl');
     expect(existsSync(log)).toBe(true);
     expect(readFileSync(log, 'utf8')).toContain('HANDLER_UNAVAILABLE');
+  }, 30_000);
+});
+
+/** The folder each case must use: one of the two named folders, or the default of the environment. */
+type Expected = 'caw' | 'mcs' | 'default';
+
+const HOME_CASES: readonly (readonly [string, { caw?: string; mcs?: true }, Expected])[] = [
+  ['no home variable', {}, 'default'],
+  ['MCS_HOME only', { mcs: true }, 'mcs'],
+  ['CAW_HOME only', { caw: 'folder' }, 'caw'],
+  ['both names, CAW_HOME wins', { caw: 'folder', mcs: true }, 'caw'],
+  ['a relative CAW_HOME next to MCS_HOME, no fallback', { caw: 'relative/dir', mcs: true }, 'default'],
+];
+
+describe.each(HOME_CASES)('the hook stub and the runtime with %s', (_name, vars, expected) => {
+  function envOf(root: string): { env: Record<string, string>; home: string } {
+    const env = baseEnv(root, true);
+    const named = { caw: join(root, 'caw-home'), mcs: join(root, 'mcs-home') };
+    if (vars.caw !== undefined) env['CAW_HOME'] = vars.caw === 'folder' ? named.caw : vars.caw;
+    if (vars.mcs === true) env['MCS_HOME'] = named.mcs;
+    const home = expected === 'default' ? resolveMcsHome(baseEnv(root, true)) : named[expected];
+    return { env, home };
+  }
+
+  it('spools through the route stored under that folder', async () => {
+    const root = makeTemp('hook-home-vars').path;
+    const { env, home } = envOf(root);
+    expect(resolveMcsHome(env)).toBe(home);
+    const { spoolDir, payload } = routeUnder(root, home);
+    expect(await run(skillCopy(root, true), env, payload)).toBe(0);
+    expect(spoolLineCount(spoolDir)).toBe(1);
+  }, 30_000);
+
+  it('logs HANDLER_UNAVAILABLE under that folder', async () => {
+    const root = makeTemp('hook-home-vars-nohandler').path;
+    const { env, home } = envOf(root);
+    expect(await run(skillCopy(root, false), env, '{}')).toBe(0);
+    expect(readFileSync(join(home, 'logs', 'hook-handler.jsonl'), 'utf8')).toContain('HANDLER_UNAVAILABLE');
+  }, 30_000);
+});
+
+describe.each(['CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE'])('the hook stub with %s=1', (name) => {
+  it('exits 0 and writes nothing, even without a handler', async () => {
+    const root = makeTemp('hook-home-disabled').path;
+    const env = { ...baseEnv(root, true), [name]: '1' };
+    expect(await run(skillCopy(root, false), env, '{}')).toBe(0);
+    expect(existsSync(resolveMcsHome(env))).toBe(false);
   }, 30_000);
 });

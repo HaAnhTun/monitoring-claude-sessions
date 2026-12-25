@@ -251,7 +251,12 @@ describe('verifyHooks: after a good install', () => {
       file: notification.command,
       args: notification.args,
       timeoutMs: PROBE_TIMEOUT_MS,
-      extraEnv: { MCS_HOME: w.h.mcsHome, MCS_HOOK_DISABLE: '0' },
+      extraEnv: {
+        CAW_HOME: w.h.mcsHome,
+        MCS_HOME: w.h.mcsHome,
+        CAW_HOOK_DISABLE: '0',
+        MCS_HOOK_DISABLE: '0',
+      },
     });
     // the script that runs is the stable copy of MCS_HOME, and the folder of the bundle is named nowhere
     expect(notification.args[1]).toBe(stableScriptPath(w.h.mcsHome));

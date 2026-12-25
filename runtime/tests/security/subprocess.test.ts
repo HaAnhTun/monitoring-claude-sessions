@@ -44,7 +44,7 @@ async function childEnvOf(kind: ChildKind): Promise<Record<string, string>> {
 /** The names a child may see: the allow-list, the recursion guard, and what the operating system layer adds by itself. */
 const ALLOWED = new Set(
   [
-    ...['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'LANG', 'MCS_HOOK_DISABLE'],
+    ...['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'LANG', 'CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE'],
     // libuv gives every Windows child these when the caller leaves them out
     ...(process.platform === 'win32'
       ? ['HOMEDRIVE', 'HOMEPATH', 'LOGONSERVER', 'SYSTEMDRIVE', 'USERDOMAIN', 'USERNAME', 'WINDIR']
@@ -118,6 +118,7 @@ describe('the environment of a child (SEC-19, SEC-20)', () => {
     stubForeign();
     const env = await childEnvOf('node');
     expect(Object.keys(env).filter((name) => !ALLOWED.has(name.toUpperCase()))).toEqual([]);
+    expect(env['CAW_HOOK_DISABLE']).toBe('1');
     expect(env['MCS_HOOK_DISABLE']).toBe('1');
     expect(JSON.stringify(env)).not.toContain('FIXTURE-CANARY');
   });
@@ -134,11 +135,11 @@ describe('the environment of a child (SEC-19, SEC-20)', () => {
 });
 
 describe('a claude child of the monitor (SEC-21)', () => {
-  it('is started with every hook turned off and with MCS_HOOK_DISABLE=1', () => {
+  it('is started with every hook turned off and with both hook switches set to 1', () => {
     const launch = claudeArgsWithoutHooks(['-p', 'FIXTURE prompt']);
     expect(launch.args).toEqual(['--settings', DISABLE_ALL_HOOKS_SETTINGS, '-p', 'FIXTURE prompt']);
     expect(JSON.parse(DISABLE_ALL_HOOKS_SETTINGS)).toEqual({ disableAllHooks: true });
-    expect(launch.env).toEqual({ MCS_HOOK_DISABLE: '1' });
+    expect(launch.env).toEqual({ CAW_HOOK_DISABLE: '1', MCS_HOOK_DISABLE: '1' });
   });
 });
 

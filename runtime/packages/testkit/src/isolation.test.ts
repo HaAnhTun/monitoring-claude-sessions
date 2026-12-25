@@ -36,17 +36,20 @@ describe('hermeticEnv', () => {
   it('puts every state folder under the root and disables hooks', () => {
     const root = join(tempDir('hermetic').path, 'root');
     const env = hermeticEnv(root);
+    expect(env['CAW_HOME']).toBe(join(root, 'mcs-home'));
     expect(env['MCS_HOME']).toBe(join(root, 'mcs-home'));
     expect(env['CLAUDE_CONFIG_DIR']).toBe(join(root, 'claude-home'));
     expect(env['HOME']).toBe(join(root, 'home'));
     expect(env['USERPROFILE']).toBe(join(root, 'home'));
+    expect(env['CAW_HOOK_DISABLE']).toBe('1');
     expect(env['MCS_HOOK_DISABLE']).toBe('1');
     expect(env['MCS_TEST']).toBe('1');
     expect(env['TZ']).toBe('UTC');
     expect(env['PATH']).toBeTypeOf('string');
   });
 
-  it('inherits no MCS_* or CLAUDE_* variable of the parent', () => {
+  it('inherits no CAW_*, MCS_* or CLAUDE_* variable of the parent', () => {
+    vi.stubEnv('CAW_HOME', 'C:/real/caw');
     vi.stubEnv('MCS_PORT', '1234');
     vi.stubEnv('MCS_E2E_CLAUDE', '1');
     vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'cli');
@@ -54,15 +57,27 @@ describe('hermeticEnv', () => {
     const env = hermeticEnv(join(tempDir('hermetic2').path, 'root'));
     expect(
       Object.keys(env)
-        .filter((k) => /^(MCS_|CLAUDE_)/.test(k))
+        .filter((k) => /^(CAW_|MCS_|CLAUDE_)/.test(k))
         .sort(),
-    ).toEqual(['CLAUDE_CONFIG_DIR', 'MCS_HOME', 'MCS_HOOK_DISABLE', 'MCS_TEST']);
+    ).toEqual(['CAW_HOME', 'CAW_HOOK_DISABLE', 'CLAUDE_CONFIG_DIR', 'MCS_HOME', 'MCS_HOOK_DISABLE', 'MCS_TEST']);
     expect(env['CLAUDE_CONFIG_DIR']).not.toContain('real');
+    expect(env['CAW_HOME']).not.toContain('real');
   });
 
   it('holds a minimal set of keys', () => {
     const keys = Object.keys(hermeticEnv(join(tempDir('hermetic3').path, 'root'))).sort();
-    const base = ['CLAUDE_CONFIG_DIR', 'HOME', 'MCS_HOME', 'MCS_HOOK_DISABLE', 'MCS_TEST', 'PATH', 'TZ', 'USERPROFILE'];
+    const base = [
+      'CAW_HOME',
+      'CAW_HOOK_DISABLE',
+      'CLAUDE_CONFIG_DIR',
+      'HOME',
+      'MCS_HOME',
+      'MCS_HOOK_DISABLE',
+      'MCS_TEST',
+      'PATH',
+      'TZ',
+      'USERPROFILE',
+    ];
     const win = ['SystemRoot', 'TEMP', 'TMP'];
     for (const key of base) expect(keys).toContain(key);
     if (process.platform === 'win32') for (const key of win) expect(keys).toContain(key);
@@ -81,6 +96,8 @@ describe('hermeticEnv test mode', () => {
     expect(testMode).toBe('1');
     expect(Object.keys(others).sort()).toEqual(
       expect.arrayContaining([
+        'CAW_HOME',
+        'CAW_HOOK_DISABLE',
         'CLAUDE_CONFIG_DIR',
         'HOME',
         'MCS_HOME',
@@ -92,9 +109,9 @@ describe('hermeticEnv test mode', () => {
     );
     expect(
       Object.keys(others)
-        .filter((k) => /^(MCS_|CLAUDE_)/.test(k))
+        .filter((k) => /^(CAW_|MCS_|CLAUDE_)/.test(k))
         .sort(),
-    ).toEqual(['CLAUDE_CONFIG_DIR', 'MCS_HOME', 'MCS_HOOK_DISABLE']);
+    ).toEqual(['CAW_HOME', 'CAW_HOOK_DISABLE', 'CLAUDE_CONFIG_DIR', 'MCS_HOME', 'MCS_HOOK_DISABLE']);
   });
 
   it('a test that proves a test hook inert passes MCS_TEST empty after the spread, and the key stays empty', () => {

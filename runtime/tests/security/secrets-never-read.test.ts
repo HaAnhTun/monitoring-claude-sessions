@@ -184,6 +184,7 @@ async function transcriptFlow(): Promise<void> {
   await settled(task.port, [SESSION]);
   // the handler with the environment of this root, and switched on
   const handlerEnv = { ...task.env };
+  delete handlerEnv['CAW_HOOK_DISABLE'];
   delete handlerEnv['MCS_HOOK_DISABLE'];
   await hookSource(task.env, dir, SESSION).fire('Stop', {}, handlerEnv);
   await waitFor(() => spoolEnvelopes({ dir: task.ws }).length === 1, { what: 'the hook line in the spool' });

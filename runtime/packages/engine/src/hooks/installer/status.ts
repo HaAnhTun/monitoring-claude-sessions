@@ -209,7 +209,7 @@ async function lastEnvelopes(
  */
 export async function hooksStatus(input: HooksStatusInput): Promise<HooksStatusResult> {
   const io = input.seams?.io ?? realSettingsIo;
-  const mcsHome = absolute(input.mcsHome, 'MCS_HOME');
+  const mcsHome = absolute(input.mcsHome, 'CAW_HOME');
   const scan = (input.scan ?? []).map((target) => ({
     scope: target.scope,
     settingsPath: absolute(target.settingsPath, 'settings file'),
@@ -217,7 +217,7 @@ export async function hooksStatus(input: HooksStatusInput): Promise<HooksStatusR
   assertNotRealInTest({
     env: input.env,
     targets: [
-      { label: 'MCS_HOME', path: mcsHome },
+      { label: 'CAW_HOME', path: mcsHome },
       ...scan.map((target) => ({ label: 'settings file', path: target.settingsPath })),
     ],
     ...(input.seams?.tmpdir === undefined ? {} : { tmpdir: input.seams.tmpdir }),

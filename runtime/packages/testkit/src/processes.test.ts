@@ -60,14 +60,16 @@ describe('spawnTracked', () => {
     vi.stubEnv('CLAUDE_TESTKIT_LEAK', 'parent');
     const env = await childEnv({ EXTRA: 'yes' });
     expect(env['EXTRA']).toBe('yes');
+    expect(env['CAW_HOOK_DISABLE']).toBe('1');
     expect(env['MCS_HOOK_DISABLE']).toBe('1');
     expect(env['TZ']).toBe('UTC');
     expect(env['MCS_TESTKIT_LEAK']).toBeUndefined();
     expect(env['CLAUDE_TESTKIT_LEAK']).toBeUndefined();
   });
 
-  it('lets the caller override MCS_HOOK_DISABLE', async () => {
-    const env = await childEnv({ MCS_HOOK_DISABLE: '0' });
+  it('lets the caller override the hook switch, one spelling at a time', async () => {
+    const env = await childEnv({ CAW_HOOK_DISABLE: '0', MCS_HOOK_DISABLE: '0' });
+    expect(env['CAW_HOOK_DISABLE']).toBe('0');
     expect(env['MCS_HOOK_DISABLE']).toBe('0');
   });
 });
@@ -149,6 +151,7 @@ describe('runNodeEntry', () => {
     expect(seen.env['CLAUDE_CONFIG_DIR']?.startsWith(mcsHome)).toBe(true);
     expect(seen.env['HOME']?.startsWith(mcsHome)).toBe(true);
     expect(seen.env['USERPROFILE']?.startsWith(mcsHome)).toBe(true);
+    expect(seen.env['CAW_HOOK_DISABLE']).toBe('1');
     expect(seen.env['MCS_HOOK_DISABLE']).toBe('1');
     expect(seen.env['MCS_LAUNCHER_' + 'NO_BOOTSTRAP']).toBeUndefined();
     expect(seen.env['MCS_TESTKIT_LEAK']).toBeUndefined();
@@ -161,9 +164,10 @@ describe('runNodeEntry', () => {
     const result = await runNodeEntry(script, [], {
       mcsHome,
       cwd,
-      env: { CLAUDE_CONFIG_DIR: join(cwd, 'claude'), MCS_HOOK_DISABLE: '0', X_CASE: '1' },
+      env: { CLAUDE_CONFIG_DIR: join(cwd, 'claude'), CAW_HOOK_DISABLE: '0', MCS_HOOK_DISABLE: '0', X_CASE: '1' },
     });
     const seen = JSON.parse(result.stdout) as { env: Record<string, string>; cwd: string };
+    expect(seen.env['CAW_HOOK_DISABLE']).toBe('1');
     expect(seen.env['MCS_HOOK_DISABLE']).toBe('1');
     expect(seen.env['CLAUDE_CONFIG_DIR']).toBe(join(cwd, 'claude'));
     expect(seen.env['X_CASE']).toBe('1');

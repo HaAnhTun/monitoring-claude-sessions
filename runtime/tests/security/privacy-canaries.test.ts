@@ -100,6 +100,7 @@ function transcript(dir: string): void {
 /** The hook events with a body in a field the handler must drop; the handler holds the messaging token in its environment. */
 async function fireHooks(dir: string): Promise<void> {
   const env = { ...task.env };
+  delete env['CAW_HOOK_DISABLE'];
   delete env['MCS_HOOK_DISABLE'];
   const source = hookSource(task.env, dir, SESSION);
   const tool = { tool_name: 'Bash', tool_input: { command: 'echo FIXTURE' }, tool_use_id: 'toolu_canary_hook_1' };

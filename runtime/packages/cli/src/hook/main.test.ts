@@ -421,6 +421,25 @@ describe('handleHook with injected dependencies', () => {
     expect(() => readdirSync(w.spoolDir)).toThrow();
   });
 
+  it.each([
+    ['CAW_HOOK_DISABLE alone', { CAW_HOOK_DISABLE: '1' }],
+    ['MCS_HOOK_DISABLE with CAW_HOOK_DISABLE=0', { CAW_HOOK_DISABLE: '0', MCS_HOOK_DISABLE: '1' }],
+    ['CAW_HOOK_DISABLE with MCS_HOOK_DISABLE=0', { CAW_HOOK_DISABLE: '1', MCS_HOOK_DISABLE: '0' }],
+  ])('does nothing when either guard variable is exactly 1 (%s)', async (_name, env) => {
+    const w = world();
+    await handleHook(['--mcs-hook', 'Stop'], w.deps(stopPayload(w), env));
+    expect(() => readdirSync(w.spoolDir)).toThrow();
+  });
+
+  it('still handles the event when both guard variables hold another value', async () => {
+    const w = world();
+    await handleHook(
+      ['--mcs-hook', 'Stop'],
+      w.deps(stopPayload(w), { CAW_HOOK_DISABLE: '0', MCS_HOOK_DISABLE: 'true' }),
+    );
+    expect(readdirSync(w.spoolDir)).toHaveLength(1);
+  });
+
   it('flags a stdin over the cap as truncated (the line is cut, so it logs a parse error)', async () => {
     const w = world();
     const deps = w.deps('');

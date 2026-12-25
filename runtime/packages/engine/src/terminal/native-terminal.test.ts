@@ -77,6 +77,7 @@ function rig(o: RigOptions = {}): Rig {
     CLAUDECODE: '1',
     CLAUDE_CODE_ENTRYPOINT: 'cli',
     CLAUDE_SESSION_ID: 'abc',
+    CAW_HOOK_DISABLE: '1',
     MCS_HOOK_DISABLE: '1',
     NO_COLOR: '1',
     KEEP_ME: 'yes',
@@ -296,7 +297,14 @@ describe('CAW-145 the environment of the window', () => {
     const r = rig({ entries: [] });
     await open(r);
     const env = r.spawn.mock.calls[0]?.[2]?.env ?? {};
-    for (const name of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_SESSION_ID', 'MCS_HOOK_DISABLE']) {
+    const stripped = [
+      'CLAUDECODE',
+      'CLAUDE_CODE_ENTRYPOINT',
+      'CLAUDE_SESSION_ID',
+      'CAW_HOOK_DISABLE',
+      'MCS_HOOK_DISABLE',
+    ];
+    for (const name of stripped) {
       expect(env, name).not.toHaveProperty(name);
     }
     for (const name of ['TERM', 'COLORTERM', 'TERM_PROGRAM']) expect(env, name).not.toHaveProperty(name);

@@ -7,8 +7,8 @@
 //   V4 the handler prints this version
 //
 // V4 and V6 start EXACTLY the `command` and `args` of the installed entry (V4 only adds `--version` in place of the event), with
-// `MCS_HOME` pointed at the folder under verification, so a pass proves the stable path works. Every path comes from the settings
-// file or from `MCS_HOME`; the bundled script is only compared by hash (V3) and is never run. Text that comes from a settings
+// `CAW_HOME` pointed at the folder under verification, so a pass proves the stable path works. Every path comes from the settings
+// file or from `CAW_HOME`; the bundled script is only compared by hash (V3) and is never run. Text that comes from a settings
 // file or a child (event names, paths, output) is shortened and cleaned before it is put in a detail, and the output of a child
 // is never quoted at all.
 //
@@ -29,6 +29,7 @@ import {
   matchRoute,
   normalizePath,
   routeKey,
+  setEnvBoth,
   spoolSegmentName,
   type EnvLike,
   type HookRouteV1,
@@ -138,6 +139,14 @@ function shown(value: string, max = 80): string {
 function listed(items: readonly string[], limit = 4): string {
   const head = items.slice(0, limit).map((item) => shown(item, 40));
   return items.length > limit ? `${head.join(', ')} and ${String(items.length - limit)} more` : head.join(', ');
+}
+
+/** The variables of a probe child: the folder under verification and the hook switch off, each under both spellings. */
+function probeEnv(mcsHome: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  setEnvBoth(env, 'CAW_HOME', mcsHome);
+  setEnvBoth(env, 'CAW_HOOK_DISABLE', '0');
+  return env;
 }
 
 function absolute(file: string, what: string): string {
@@ -437,8 +446,9 @@ async function checkProbe(
       timeoutMs: limit,
       maxOutputBytes: VERIFY_OUTPUT_CAP,
       encoding: 'utf8',
-      // the handler finds its routes through MCS_HOME, and the recursion guard of our own children is switched off for it
-      extraEnv: { MCS_HOME: mcsHome, MCS_HOOK_DISABLE: '0' },
+      // the handler finds its routes through CAW_HOME, and the recursion guard of our own children is switched off for it
+      // (both spellings of each, or the guard of the legacy one would still be on)
+      extraEnv: probeEnv(mcsHome),
       stdin: payload,
     });
   } catch {
@@ -555,18 +565,18 @@ async function checkRoundTrip(
 /**
  * Runs checks V1 to V7 (02 3.7) and returns all seven, in order. A check that cannot run because an earlier one found nothing to
  * work on is `ok: null` with the reason ("skipped ..."). Throws `USAGE` for a relative path and `HOOKS_FAILED`
- * `REAL_SETTINGS_IN_TEST` for a settings file or `MCS_HOME` outside the temporary folder in test mode; a check that fails is a
+ * `REAL_SETTINGS_IN_TEST` for a settings file or `CAW_HOME` outside the temporary folder in test mode; a check that fails is a
  * result, never an exception.
  */
 export async function verifyHooks(input: VerifyHooksInput): Promise<HooksVerifyResult> {
   const seams = seamsOf(input.seams);
   const settingsPath = absolute(input.settingsPath, 'settings file');
-  const mcsHome = absolute(input.mcsHome, 'MCS_HOME');
+  const mcsHome = absolute(input.mcsHome, 'CAW_HOME');
   assertNotRealInTest({
     env: input.env,
     targets: [
       { label: 'settings file', path: settingsPath },
-      { label: 'MCS_HOME', path: mcsHome },
+      { label: 'CAW_HOME', path: mcsHome },
     ],
     ...(seams.tmpdir === undefined ? {} : { tmpdir: seams.tmpdir }),
   });

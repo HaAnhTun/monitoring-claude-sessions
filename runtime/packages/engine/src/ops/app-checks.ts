@@ -490,7 +490,7 @@ export function appCheckProviders(deps: AppCheckDeps = {}): Readonly<Record<stri
       if (open.length > 0) {
         problems.push({
           detail: `${open.join(', ')} can read the run folder of the app, where the control token lives`,
-          fix: 'restrict the run folder of the app instance to your own account (icacls <folder> /inheritance:r), or move MCS_HOME to a folder in your profile',
+          fix: 'restrict the run folder of the app instance to your own account (icacls <folder> /inheritance:r), or move CAW_HOME to a folder in your profile',
         });
       }
     }

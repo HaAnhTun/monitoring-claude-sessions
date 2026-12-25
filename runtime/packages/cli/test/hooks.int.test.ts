@@ -445,7 +445,9 @@ describe('T-IN-07 at the process level: the guard looks at the location of the s
     const sibling = path.join(outside, 'canary.txt');
     writeFileSync(decoy, `${CANARY_LINE}\n`);
     writeFileSync(sibling, `${CANARY_LINE} (sibling)\n`);
-    const env = { TMPDIR: narrow, TEMP: narrow, TMP: narrow, MCS_HOME: path.join(narrow, 'mcs-home') };
+    // both home names, because these are laid over the hermetic environment and CAW_HOME wins
+    const home = path.join(narrow, 'mcs-home');
+    const env = { TMPDIR: narrow, TEMP: narrow, TMP: narrow, CAW_HOME: home, MCS_HOME: home };
     const treeBefore = snapshotTree(outside);
 
     const refused = await sb.mcs(['hooks', 'install', '--yes', '--settings-file', decoy, '--json'], { env });
@@ -469,7 +471,7 @@ describe('T-IN-07 at the process level: the guard looks at the location of the s
     // and the other commands that write below MCS_HOME refuse a MCS_HOME outside the narrow folder the same way
     const strayHome = path.join(outside, 'mcs-home');
     const enable = await sb.mcs(['hooks', 'enable', '--task', SLUG, '--json'], {
-      env: { ...env, MCS_HOME: strayHome },
+      env: { ...env, CAW_HOME: strayHome, MCS_HOME: strayHome },
     });
     expect(enable.code).toBe(1);
     expect(envelopeOf(enable).error).toMatchObject({

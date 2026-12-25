@@ -456,7 +456,7 @@ export const transcriptsParse: BuiltinCheck = async (e) => {
 
 export const mcsHomeWritable: BuiltinCheck = async (e) => {
   const id = 'mcshome.writable';
-  const fix = 'make the folder writable, or set MCS_HOME to a writable absolute folder';
+  const fix = 'make the folder writable, or set CAW_HOME to a writable absolute folder';
   let home: string;
   try {
     home = resolveMcsHome(e.ctx.env, { win32: e.seams.platform === 'win32' });
@@ -471,8 +471,8 @@ export const mcsHomeWritable: BuiltinCheck = async (e) => {
     probe = up;
   }
   return (await e.seams.writable(probe))
-    ? ok(id, probe === home ? 'MCS_HOME is writable' : 'MCS_HOME can be created')
-    : fail(id, 'error', 'MCS_HOME is not writable', fix);
+    ? ok(id, probe === home ? 'CAW_HOME is writable' : 'CAW_HOME can be created')
+    : fail(id, 'error', 'CAW_HOME is not writable', fix);
 };
 
 export const diskFree: BuiltinCheck = async (e) => {

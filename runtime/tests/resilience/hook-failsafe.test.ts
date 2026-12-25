@@ -180,6 +180,7 @@ describe('a stub that cannot import its runtime', () => {
       const stub = skillWithStub(rig, handler);
       // the hermetic environment of the rig, without the switch that would end the stub before it looks for a handler
       const env: Record<string, string> = { ...rig.env, MCS_HOME: rig.mcsHome };
+      delete env['CAW_HOOK_DISABLE'];
       delete env['MCS_HOOK_DISABLE'];
       const run = spawnSync(process.execPath, ['--no-warnings', stub, '--mcs-hook', 'Stop'], {
         cwd: rig.root,

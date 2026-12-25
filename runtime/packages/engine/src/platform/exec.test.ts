@@ -261,7 +261,7 @@ describe('execFileText: environment (security rules 3 and 4)', () => {
     DOCKER_CONFIG: '/dc',
   };
 
-  it('starts from the allow-list and adds MCS_HOOK_DISABLE=1', () => {
+  it('starts from the allow-list and adds both spellings of the hook switch', () => {
     const env = buildChildEnv('node', undefined, source, 'win32');
     expect(env).toEqual({
       PATH: '/bin',
@@ -271,13 +271,14 @@ describe('execFileText: environment (security rules 3 and 4)', () => {
       HOME: '/home/x',
       USERPROFILE: 'C:\\Users\\x',
       LANG: 'en_US.UTF-8',
+      CAW_HOOK_DISABLE: '1',
       MCS_HOOK_DISABLE: '1',
     });
   });
 
   it('omits allow-listed names that are not set instead of passing undefined', () => {
     const env = buildChildEnv('node', undefined, { PATH: '/bin' }, 'linux');
-    expect(Object.keys(env).sort()).toEqual(['LC_ALL', 'MCS_HOOK_DISABLE', 'PATH']);
+    expect(Object.keys(env).sort()).toEqual(['CAW_HOOK_DISABLE', 'LC_ALL', 'MCS_HOOK_DISABLE', 'PATH']);
   });
 
   it('never passes GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE, and git adds its two switches', () => {
@@ -287,6 +288,7 @@ describe('execFileText: environment (security rules 3 and 4)', () => {
       expect(env).not.toHaveProperty('GIT_WORK_TREE');
       expect(env).not.toHaveProperty('GIT_INDEX_FILE');
       expect(env).not.toHaveProperty('SECRET_TOKEN');
+      expect(env['CAW_HOOK_DISABLE']).toBe('1');
       expect(env['MCS_HOOK_DISABLE']).toBe('1');
       if (kind === 'git') {
         expect(env['GIT_TERMINAL_PROMPT']).toBe('0');
@@ -328,10 +330,12 @@ describe('execFileText: environment (security rules 3 and 4)', () => {
     vi.stubEnv('GIT_DIR', 'D:\\somewhere\\.git');
     vi.stubEnv('MCS_SECRET_PROBE', 'must-not-leak');
     vi.stubEnv('MCS_HOOK_DISABLE', '0');
+    vi.stubEnv('CAW_HOOK_DISABLE', '0');
     const result = await execFileText(
       node('process.stdout.write(JSON.stringify(process.env))', { extraEnv: { FROM_EXTRA: 'yes' } }),
     );
     const env = JSON.parse(result.stdout) as Record<string, string>;
+    expect(env['CAW_HOOK_DISABLE']).toBe('1');
     expect(env['MCS_HOOK_DISABLE']).toBe('1');
     expect(env['FROM_EXTRA']).toBe('yes');
     expect(Object.keys(env).map((key) => key.toLowerCase())).not.toContain('git_dir');

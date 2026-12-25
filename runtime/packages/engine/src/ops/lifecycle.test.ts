@@ -406,6 +406,7 @@ describe('start: a stopped instance (01 4.7)', () => {
       '--log-level=debug',
     ]);
     expect(spawn?.cwd).toBe(w.ws.dir);
+    expect(spawn?.env['CAW_HOOK_DISABLE']).toBe('1');
     expect(spawn?.env['MCS_HOOK_DISABLE']).toBe('1');
     expect(spawn?.env['MCS_HOME']).toBe(w.ctx.env['MCS_HOME']);
     expect(spawn?.child.unrefCalls).toBeGreaterThan(0);
@@ -1759,6 +1760,7 @@ describe('serveForeground (01 4.10)', () => {
       '--log-level=info',
     ]);
     expect(call?.cwd).toBe(w.ws.dir);
+    expect(call?.env['CAW_HOOK_DISABLE']).toBe('1');
     expect(call?.env['MCS_HOOK_DISABLE']).toBe('1');
     call?.child.emit('exit', 0, null);
     expect(await running$).toMatchObject({ exitCode: 0, interrupted: false });
@@ -2268,25 +2270,43 @@ describe('stop: a task instance is never asked about terminals (06 3.1 rule 4)',
 });
 
 describe('the environment of the server process (06 1.7)', () => {
-  const withHookDisable = (w: World): OpContext => ({ ...w.ctx, env: { ...w.ctx.env, MCS_HOOK_DISABLE: '1' } });
+  const SWITCHES = ['CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE'] as const;
+  /** A caller that has one of the two spellings, or both, set. */
+  const withHookDisable = (w: World, names: readonly string[] = SWITCHES): OpContext => ({
+    ...w.ctx,
+    env: { ...w.ctx.env, ...Object.fromEntries(names.map((name) => [name, '1'])) },
+  });
+  const switchesOf = (env: Readonly<Record<string, string>> | undefined): string[] =>
+    SWITCHES.filter((name) => Object.hasOwn(env ?? {}, name));
 
-  it('a user instance is started without MCS_HOOK_DISABLE, even when the caller has it', async () => {
+  it.each([[SWITCHES], [['CAW_HOOK_DISABLE']], [['MCS_HOOK_DISABLE']]])(
+    'a user instance is started without either hook switch, even when the caller has %s',
+    async (names) => {
+      const w = userWorld();
+      bootsOk(w);
+      await start(withHookDisable(w, names), { task: 'demo' }, w.deps);
+      expect(w.spawns).toHaveLength(1);
+      expect(switchesOf(w.spawns[0]?.env)).toEqual([]);
+    },
+  );
+
+  it('a user instance keeps the home of the caller', async () => {
     const w = userWorld();
     bootsOk(w);
     await start(withHookDisable(w), { task: 'demo' }, w.deps);
-    expect(w.spawns).toHaveLength(1);
-    expect(Object.hasOwn(w.spawns[0]?.env ?? {}, 'MCS_HOOK_DISABLE')).toBe(false);
     expect(w.spawns[0]?.env['MCS_HOME']).toBe(w.ctx.env['MCS_HOME']);
   });
 
-  it('a task instance still gets MCS_HOOK_DISABLE=1, whatever the caller has', async () => {
+  it('a task instance still gets both hook switches, whatever the caller has', async () => {
     const w = world();
     bootsOk(w);
     await start(withHookDisable(w), { task: 'demo' }, w.deps);
+    expect(w.spawns[0]?.env['CAW_HOOK_DISABLE']).toBe('1');
     expect(w.spawns[0]?.env['MCS_HOOK_DISABLE']).toBe('1');
     const x = world();
     bootsOk(x);
     await start(x.ctx, { task: 'demo' }, x.deps);
+    expect(x.spawns[0]?.env['CAW_HOOK_DISABLE']).toBe('1');
     expect(x.spawns[0]?.env['MCS_HOOK_DISABLE']).toBe('1');
   });
 
@@ -2295,7 +2315,7 @@ describe('the environment of the server process (06 1.7)', () => {
     w.probes = [stopped()];
     const done = serveForeground(withHookDisable(w), { task: 'demo' }, w.deps);
     const child = await waitFor(() => w.foreground[0]?.child ?? null, { what: 'the foreground server' });
-    expect(Object.hasOwn(w.foreground[0]?.env ?? {}, 'MCS_HOOK_DISABLE')).toBe(false);
+    expect(switchesOf(w.foreground[0]?.env)).toEqual([]);
     child.emit('exit', 0, null);
     await done;
 
@@ -2303,7 +2323,8 @@ describe('the environment of the server process (06 1.7)', () => {
     task.probes = [stopped()];
     const taskDone = serveForeground(withHookDisable(task), { task: 'demo' }, task.deps);
     const taskChild = await waitFor(() => task.foreground[0]?.child ?? null, { what: 'the foreground server' });
-    expect(task.foreground[0]?.env['MCS_HOOK_DISABLE']).toBe('1');
+    expect(switchesOf(task.foreground[0]?.env)).toEqual([...SWITCHES]);
+    expect(task.foreground[0]?.env['CAW_HOOK_DISABLE']).toBe('1');
     taskChild.emit('exit', 0, null);
     await taskDone;
   });

@@ -4,6 +4,8 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { setEnvBoth } from '@mcs/shared/protocol';
+
 export interface TrackedProcess {
   readonly pid: number;
   /** Exit code, or `null` when the process was killed by a signal. */
@@ -75,13 +77,15 @@ export function killPidTree(pid: number): void {
 
 export interface SpawnTrackedOptions {
   cwd?: string;
-  /** Added over `baseEnv()` plus `MCS_HOOK_DISABLE=1`. */
+  /** Added over `baseEnv()` plus both spellings of the hook switch, `CAW_HOOK_DISABLE=1` and `MCS_HOOK_DISABLE=1`. */
   env?: Record<string, string>;
 }
 
 /** Starts a process without a shell, without a console window and without inheriting stdio. */
 export function spawnTracked(file: string, args: readonly string[], opts: SpawnTrackedOptions = {}): TrackedProcess {
-  const env = { ...baseEnv(), MCS_HOOK_DISABLE: '1', ...opts.env };
+  const env = baseEnv();
+  setEnvBoth(env, 'CAW_HOOK_DISABLE', '1');
+  Object.assign(env, opts.env);
   const child = spawn(file, [...args], {
     ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
     env,
@@ -225,7 +229,7 @@ export interface RunCliOptions {
   mcsHome: string;
   /** Working directory; default `mcsHome` (never a folder of the real repository). */
   cwd?: string;
-  /** Merged over the minimal environment; `MCS_HOOK_DISABLE=1` is applied last, always. */
+  /** Merged over the minimal environment; both spellings of the hook switch are applied last, always. */
   env?: Record<string, string>;
 }
 
@@ -239,8 +243,8 @@ export async function runNodeEntry(entry: string, args: readonly string[], opts:
     HOME: join(opts.mcsHome, 'home'),
     USERPROFILE: join(opts.mcsHome, 'home'),
     ...opts.env,
-    MCS_HOOK_DISABLE: '1',
   };
+  setEnvBoth(env, 'CAW_HOOK_DISABLE', '1');
   const { code, stdout, stderr } = await runProcess(process.execPath, [entry, ...args], {
     cwd: opts.cwd ?? opts.mcsHome,
     env,

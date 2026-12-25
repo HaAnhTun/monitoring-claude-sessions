@@ -2,6 +2,7 @@
 // server may itself have been started from inside a Claude Code session or another terminal, and their markers must not leak into
 // new ones.
 import { TERMINAL_NAME_RE } from '@mcs/shared';
+import { legacyEnvName } from '@mcs/shared/protocol';
 
 import type { HostPlatform } from '../platform/host.ts';
 import { TERM_PROGRAM } from './limits.ts';
@@ -18,7 +19,8 @@ const STRIPPED_NAMES: ReadonlySet<string> = new Set([
   'CLAUDECODE',
   'CLAUDE_SESSION_ID',
   // A terminal session is a user session that the hooks must see. `claudeArgsWithoutHooks` is for children the monitor launches.
-  'MCS_HOOK_DISABLE',
+  'CAW_HOOK_DISABLE',
+  legacyEnvName('CAW_HOOK_DISABLE'),
 ]);
 /**
  * Removed from the in-app terminal only; a native window keeps them. The colour switches (MTOP: it is xterm.js, colour must be on
@@ -109,9 +111,9 @@ function buildEnv(
 
 /**
  * The environment for a new `claude` session in the in-app terminal. Removed, unless named in `keep`: `CLAUDE_CODE_*`, `CLAUDECODE`,
- * `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `MCS_HOOK_DISABLE` and the identity of the parent terminal (`WT_SESSION`, `TMUX`
- * and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere; `CAW_GRANT` always. Set: the
- * terminal variables,
+ * `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `CAW_HOOK_DISABLE` and `MCS_HOOK_DISABLE`, and the identity of the parent
+ * terminal (`WT_SESSION`, `TMUX` and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere;
+ * `CAW_GRANT` always. Set: the terminal variables,
  * `CAW_ENV=1`, and `CAW_TERMINAL` when `terminalName` is a session name. Dropped because no child can receive them: an undefined
  * value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins, because
  * node-pty builds the environment block from the keys and would pass both. Everything else passes through. The input is not
@@ -130,7 +132,7 @@ export function buildTerminalEnv(
 
 /**
  * The environment of a window of the person's own terminal (CAW-145, ADR 0136): the same strip of the Claude markers as the
- * terminal (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, `MCS_HOOK_DISABLE`, unless named in `keep`), but the colour
+ * terminal (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_SESSION_ID`, both hook switches, unless named in `keep`), but the colour
  * variables stay as the person set them and `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set (the terminal of the person sets
  * its own). Everything else, `PATH` first, passes through. `NoDefaultCurrentDirectoryInExePath` is set like in the terminal. An
  * inherited session marker is removed: the window is not a terminal of the app.

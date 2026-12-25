@@ -458,13 +458,18 @@ describe('T-HK-03 hostile nesting', () => {
 });
 
 describe('T-HK-02 recursion guard', () => {
-  it.each([[false], [true]])('MCS_HOOK_DISABLE=1 (direct=%s): exit 0, nothing is created', async (direct) => {
+  it.each([
+    ['CAW_HOOK_DISABLE', false],
+    ['CAW_HOOK_DISABLE', true],
+    ['MCS_HOOK_DISABLE', false],
+    ['MCS_HOOK_DISABLE', true],
+  ])('%s=1 (direct=%s): exit 0, nothing is created', async (name, direct) => {
     const s = setup();
     const before = snapshotTree(s.root);
     const result = await runHookHandler(hookPayload('Stop', s.base), {
       mcsHome: s.mcsHome,
       direct,
-      env: { MCS_HOOK_DISABLE: '1' },
+      env: { [name]: '1' },
     });
     expectSilentSuccess(result);
     expect(snapshotTree(s.root)).toBe(before);

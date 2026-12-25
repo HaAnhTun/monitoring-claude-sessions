@@ -2,6 +2,8 @@
 import { readFileSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { setEnvBoth } from '@mcs/shared/protocol';
+
 import { httpRequest } from './http.ts';
 import { assertPortClosed } from './ports.ts';
 import { baseEnv, killPidTree, onKillAll, runCli, spawnTracked, type TrackedProcess } from './processes.ts';
@@ -9,24 +11,27 @@ import { waitFor } from './wait.ts';
 
 /**
  * Minimal environment of a test process: PATH and the Windows system variables, `HOME`/`USERPROFILE` in `<root>/home`,
- * `MCS_HOME=<root>/mcs-home`, `CLAUDE_CONFIG_DIR=<root>/claude-home`, `MCS_HOOK_DISABLE=1`, `MCS_TEST=1`, `TZ=UTC`. Nothing
- * named `MCS_*` or `CLAUDE_*` of the parent is inherited. Pure: it creates nothing.
+ * `CAW_HOME` and `MCS_HOME` both `<root>/mcs-home`, `CLAUDE_CONFIG_DIR=<root>/claude-home`, `CAW_HOOK_DISABLE` and
+ * `MCS_HOOK_DISABLE` both `1`, `MCS_TEST=1`, `TZ=UTC`. Nothing named `CAW_*`, `MCS_*` or `CLAUDE_*` of the parent is
+ * inherited, so a developer's real home can never reach a test. A caller that replaces one of the two home names must
+ * replace both: `CAW_HOME` wins. Pure: it creates nothing.
  *
- * `MCS_TEST=1` is test mode: the hooks installer then refuses every settings file and `MCS_HOME` that is not below the
+ * `MCS_TEST=1` is test mode: the hooks installer then refuses every settings file and `CAW_HOME` that is not below the
  * temporary folder (`REAL_SETTINGS_IN_TEST`), so no child process of a test can write real settings. It also makes the
  * `MCS_TEST_*` hooks of the runtime act, but only when a test sets one. A test that proves such a hook inert without test
  * mode passes `MCS_TEST: ''` after the spread of this environment.
  */
 export function hermeticEnv(root: string): Record<string, string> {
-  return {
+  const env: Record<string, string> = {
     ...baseEnv(),
     HOME: join(root, 'home'),
     USERPROFILE: join(root, 'home'),
-    MCS_HOME: join(root, 'mcs-home'),
     CLAUDE_CONFIG_DIR: join(root, 'claude-home'),
-    MCS_HOOK_DISABLE: '1',
     MCS_TEST: '1',
   };
+  setEnvBoth(env, 'CAW_HOME', join(root, 'mcs-home'));
+  setEnvBoth(env, 'CAW_HOOK_DISABLE', '1');
+  return env;
 }
 
 export interface StartedInstance {

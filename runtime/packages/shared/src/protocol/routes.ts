@@ -1,9 +1,10 @@
 /**
- * Routing of hook events to instances and the per-user `MCS_HOME` folder (02 2.6; ADR 0011).
+ * Routing of hook events to instances and the per-user `CAW_HOME` folder (02 2.6; ADR 0011, 0105).
  *
  * Zod-free so the handler and the engine share it (98 1.7, N8). The zod mirror of `HookRouteV1` is
  * `HookRouteV1Schema` in `schemas/ingest.ts`.
  */
+import { readEnv } from './env-names.ts';
 import { hostIsWin32, normalizePath, routeKey } from './sanitize.ts';
 
 /** `$MCS_HOME/routes/<instanceId>.json`, written by the server and the CLI, read by the handler (02 2.6.2). */
@@ -113,7 +114,7 @@ export function matchRoutes(
   return routes.filter((route) => matchRoute(route, ids, now, options) !== null);
 }
 
-// ---- MCS_HOME ----------------------------------------------------------------------------------------------------
+// ---- CAW_HOME ----------------------------------------------------------------------------------------------------
 
 export type EnvLike = Readonly<Record<string, string | undefined>>;
 
@@ -137,20 +138,21 @@ function stripTrailingSeparators(path: string): string {
 }
 
 /**
- * The per-user monitor folder (02 2.6.1): `MCS_HOME` if it is absolute; else on Windows `%LOCALAPPDATA%/mcs`
- * (fallback `<home>/AppData/Local/mcs`); else `${XDG_STATE_HOME:-<home>/.local/state}/mcs`. A relative value of any of
- * the variables is ignored (the handler must never write below its working directory). Throws when no home can be
- * found.
+ * The per-user monitor folder (02 2.6.1): `CAW_HOME` (or its legacy name `MCS_HOME`, when `CAW_HOME` is not defined) if
+ * it is absolute; else on Windows `%LOCALAPPDATA%/mcs` (fallback `<home>/AppData/Local/mcs`); else
+ * `${XDG_STATE_HOME:-<home>/.local/state}/mcs`. The default folder keeps the name `mcs` (ADR 0105). A relative value of any
+ * of the variables is ignored (the handler must never write below its working directory); a relative or empty `CAW_HOME`
+ * does not fall back to `MCS_HOME`. Throws when no home can be found.
  */
 export function resolveMcsHome(env: EnvLike, options: ResolveMcsHomeOptions = {}): string {
   const win32 = options.win32 ?? hostIsWin32();
-  const explicit = env['MCS_HOME'];
+  const explicit = readEnv(env, 'CAW_HOME');
   if (explicit !== undefined && explicit !== '' && isAbsolutePath(explicit, win32)) {
     return stripTrailingSeparators(explicit);
   }
   const home = (): string => {
     const found = options.homedir ?? (win32 ? (env['USERPROFILE'] ?? env['HOME']) : env['HOME']);
-    if (found === undefined || found === '') throw new Error('resolveMcsHome: no home directory (set MCS_HOME)');
+    if (found === undefined || found === '') throw new Error('resolveMcsHome: no home directory (set CAW_HOME)');
     return stripTrailingSeparators(found);
   };
   if (win32) {

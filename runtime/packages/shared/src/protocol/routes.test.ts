@@ -273,6 +273,32 @@ describe('matchRoutes: malformed spoolDir and stateFile are rejected, never trus
   });
 });
 
+describe('resolveMcsHome: CAW_HOME and its legacy name MCS_HOME (ADR 0105)', () => {
+  const defaults = { LOCALAPPDATA: 'C:/L', XDG_STATE_HOME: '/state' };
+
+  it('lets CAW_HOME win over MCS_HOME', () => {
+    expect(resolveMcsHome({ CAW_HOME: '/tmp/caw', MCS_HOME: '/tmp/mcs' }, POSIX)).toBe('/tmp/caw');
+    expect(resolveMcsHome({ CAW_HOME: 'C:/tmp/caw/', MCS_HOME: 'C:/tmp/mcs' }, WIN)).toBe('C:/tmp/caw');
+  });
+
+  it('reads either name alone', () => {
+    expect(resolveMcsHome({ CAW_HOME: '/tmp/caw' }, POSIX)).toBe('/tmp/caw');
+    expect(resolveMcsHome({ MCS_HOME: '/tmp/mcs' }, POSIX)).toBe('/tmp/mcs');
+  });
+
+  it('ignores a relative or empty CAW_HOME and does not fall back to MCS_HOME', () => {
+    for (const bad of ['relative/dir', '', '.']) {
+      expect(resolveMcsHome({ ...defaults, CAW_HOME: bad, MCS_HOME: '/tmp/mcs' }, POSIX), bad).toBe('/state/mcs');
+      expect(resolveMcsHome({ ...defaults, CAW_HOME: bad, MCS_HOME: 'C:/tmp/mcs' }, WIN), bad).toBe('C:/L/mcs');
+    }
+  });
+
+  it('keeps the default folder name mcs', () => {
+    expect(resolveMcsHome(defaults, POSIX)).toBe('/state/mcs');
+    expect(resolveMcsHome(defaults, WIN)).toBe('C:/L/mcs');
+  });
+});
+
 describe('resolveMcsHome (2.6.1, N8)', () => {
   it('uses MCS_HOME when it is absolute (drive, UNC, POSIX)', () => {
     expect(resolveMcsHome({ MCS_HOME: 'C:' + BS + 'tmp' + BS + 'mcs' }, { win32: true })).toBe(

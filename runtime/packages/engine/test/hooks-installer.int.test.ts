@@ -118,7 +118,13 @@ describe('the stable copy of a real hook bundle', () => {
     expect((text.match(/--mcs-hook/g) ?? []).length).toBe(INSTALLED_HOOK_EVENTS.length);
 
     // the copy is the whole handler: no sibling file is needed
-    const env = { ...hermeticEnv(h.root), MCS_HOME: h.mcsHome, MCS_HOOK_DISABLE: '0' };
+    const env = {
+      ...hermeticEnv(h.root),
+      CAW_HOME: h.mcsHome,
+      MCS_HOME: h.mcsHome,
+      CAW_HOOK_DISABLE: '0',
+      MCS_HOOK_DISABLE: '0',
+    };
     const version = spawnSync(process.execPath, ['--no-warnings', copy, '--version'], { env, encoding: 'utf8' });
     expect(version.status).toBe(0);
     expect(version.stdout).toBe(`${HANDLER_VERSION}\n`);
@@ -270,6 +276,7 @@ describe('T-IN-07 in a real process: the guard compares with the temporary folde
       TMPDIR: narrow,
       TEMP: narrow,
       TMP: narrow,
+      CAW_HOME: path.join(narrow, 'mcs-home'),
       MCS_HOME: path.join(narrow, 'mcs-home'),
     };
     const startAt = Date.now();

@@ -6,7 +6,7 @@
 //     the command line of a process. The same holds for the session cookie it is exchanged for.
 //   - TC-SEC-30: the process of a session gets the environment of the server without the names that would make a claude think
 //     it runs inside another one (`CLAUDECODE`, `CLAUDE_CODE_*`, `CLAUDE_SESSION_ID`, in any case), without the colour switches
-//     and without `MCS_HOOK_DISABLE`; the provider settings (`ANTHROPIC_*`) stay, the terminal names are set, and neither the
+//     and without `CAW_HOOK_DISABLE` and `MCS_HOOK_DISABLE`; the provider settings (`ANTHROPIC_*`) stay, the terminal names are set, and neither the
 //     environment nor the arguments hold an access code or a cookie.
 // No assertion here can print a code or a cookie: every check is a boolean or a list of file names.
 // A missing terminal addon FAILS the run under `QA_PTY_REQUIRED=1`.
@@ -57,6 +57,7 @@ const DROPPED = [
   /^CLAUDE_SESSION_ID$/i,
   /^NO_COLOR$/i,
   /^FORCE_COLOR$/i,
+  /^CAW_HOOK_DISABLE$/i,
   /^MCS_HOOK_DISABLE$/i,
 ];
 
@@ -200,11 +201,11 @@ describePtyTests('the access code and the environment of the server', () => {
   );
 
   it(
-    'TC-SEC-30: the child gets the environment of the server without the claude markers, the colour switches and MCS_HOOK_DISABLE; neither its environment nor its arguments hold a code',
+    'TC-SEC-30: the child gets the environment of the server without the claude markers, the colour switches and the hook switches; neither its environment nor its arguments hold a code',
     async () => {
       const app = await startUserInstance({ purpose: 'env-pty', env: INHERITED });
       // the server really has the names the child must not get
-      expect(app.env).toMatchObject({ CLAUDECODE: '1', MCS_HOOK_DISABLE: '1', no_color: '1' });
+      expect(app.env).toMatchObject({ CLAUDECODE: '1', CAW_HOOK_DISABLE: '1', MCS_HOOK_DISABLE: '1', no_color: '1' });
       const unspent = codeOf(await app.accessUrl());
       const cookie = await app.cookie();
       const credential = cookie.slice(cookie.indexOf('=') + 1);
@@ -246,10 +247,11 @@ describePtyTests('the access code and the environment of the server', () => {
       expect(valueOf(env, 'COLORTERM')).toBe('truecolor');
       expect(valueOf(env, 'TERM')).toBe('xterm-256color');
       const others = await terminal.run(
-        '/env MCS_HOOK_DISABLE CLAUDE_CODE_FIXTURE_FLAG claude_code_fixture_lower ANTHROPIC_API_KEY ANTHROPIC_BASE_URL TERM_PROGRAM',
+        '/env CAW_HOOK_DISABLE MCS_HOOK_DISABLE CLAUDE_CODE_FIXTURE_FLAG claude_code_fixture_lower ANTHROPIC_API_KEY ANTHROPIC_BASE_URL TERM_PROGRAM',
         new RegExp(`^${TAG.env}TERM_PROGRAM=`, 'm'),
       );
-      for (const name of ['MCS_HOOK_DISABLE', 'CLAUDE_CODE_FIXTURE_FLAG', 'claude_code_fixture_lower']) {
+      const dropped = ['CAW_HOOK_DISABLE', 'MCS_HOOK_DISABLE', 'CLAUDE_CODE_FIXTURE_FLAG', 'claude_code_fixture_lower'];
+      for (const name of dropped) {
         expect(valueOf(others, name), name).toBe('UNSET');
       }
       for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'TERM_PROGRAM']) {

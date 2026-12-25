@@ -244,6 +244,7 @@ describe('assertHermeticEnv', () => {
     const env = sandboxEnv(root);
     expect(() => assertHermeticEnv({ ...env, MCS_TEST: '' }, root)).toThrow(/MCS_TEST is not 1/);
     expect(() => assertHermeticEnv({ ...env, MCS_TEST: undefined }, root)).toThrow(/MCS_TEST is not 1/);
+    expect(() => assertHermeticEnv({ ...env, CAW_HOOK_DISABLE: '0' }, root)).toThrow(/CAW_HOOK_DISABLE is not 1/);
     expect(() => assertHermeticEnv({ ...env, MCS_HOOK_DISABLE: '0' }, root)).toThrow(/MCS_HOOK_DISABLE is not 1/);
     expect(() => assertHermeticEnv({ ...env, MCS_TEST_OPEN_FILE: undefined }, root)).toThrow(/MCS_TEST_OPEN_FILE/);
     expect(() => assertHermeticEnv({ ...env, MCS_TEST_OPEN_FILE: path.join(tmpdir(), 'x.txt') }, root)).toThrow(
@@ -260,6 +261,7 @@ describe('realPerUserFolders', () => {
     expect(realPerUserFolders({ USERPROFILE: base })).toContain(path.join(base, 'AppData', 'Local', 'mcs'));
     expect(realPerUserFolders({ HOME: base })).toContain(path.join(base, '.local', 'state', 'mcs'));
     expect(realPerUserFolders({ XDG_STATE_HOME: base })).toContain(path.join(base, 'mcs'));
+    expect(realPerUserFolders({ CAW_HOME: base })).toContain(base);
     expect(realPerUserFolders({ MCS_HOME: base })).toContain(base);
     expect(realPerUserFolders({ LOCALAPPDATA: 'relative' })).not.toContain(path.join('relative', 'mcs'));
   });

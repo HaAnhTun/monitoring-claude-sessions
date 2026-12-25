@@ -191,14 +191,14 @@ export async function runHooksChange(
 ): Promise<HooksOutcome> {
   const seams = seamsOf(input.seams);
   const settingsPath = absolute(input.settingsPath, 'settings file');
-  const mcsHome = absolute(input.mcsHome, 'MCS_HOME');
-  // First, before anything is opened or written: a test must never reach a real settings file or a real MCS_HOME.
+  const mcsHome = absolute(input.mcsHome, 'CAW_HOME');
+  // First, before anything is opened or written: a test must never reach a real settings file or a real CAW_HOME.
   assertNotRealInTest({
     env: input.env,
     tmpdir: seams.tmpdir,
     targets: [
       { label: 'settings file', path: settingsPath },
-      { label: 'MCS_HOME', path: mcsHome },
+      { label: 'CAW_HOME', path: mcsHome },
     ],
   });
   assertScopeAllowed(input.scope, settingsPath, input.env);

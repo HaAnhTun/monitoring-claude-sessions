@@ -24,6 +24,7 @@ import {
   canonicalJsonHash,
   clip,
   isInstalledHookEvent,
+  legacyEnvName,
   matchRoute,
   normalizePath,
   redactDetailed,
@@ -519,7 +520,8 @@ export async function handleHook(argv: readonly string[], deps: HookDeps): Promi
   const t0 = deps.now();
   const args = parseArgv(argv);
   if (!args.hookMode) return;
-  if (deps.env['MCS_HOOK_DISABLE'] === '1') {
+  // Either spelling switches the handler off (ADR 0105): a parent of an older version sets only the legacy one.
+  if (deps.env['CAW_HOOK_DISABLE'] === '1' || deps.env[legacyEnvName('CAW_HOOK_DISABLE')] === '1') {
     if (!deps.stdinIsTty) await deps.readStdin(0);
     return;
   }

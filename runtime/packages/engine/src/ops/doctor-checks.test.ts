@@ -217,8 +217,8 @@ describe('machine-wide checks', () => {
   it('mcshome.writable passes for a folder that can be created and fails when nothing is writable', async () => {
     const f = fixture();
     const created = await checks.mcsHomeWritable(envOf(f, { exists: (p) => Promise.resolve(p === f.root) }));
-    expect(created).toMatchObject({ ok: true, detail: 'MCS_HOME can be created' });
-    expectFail(await checks.mcsHomeWritable(envOf(f, { writable: () => Promise.resolve(false) })), 'error', /MCS_HOME/);
+    expect(created).toMatchObject({ ok: true, detail: 'CAW_HOME can be created' });
+    expectFail(await checks.mcsHomeWritable(envOf(f, { writable: () => Promise.resolve(false) })), 'error', /CAW_HOME/);
   });
 
   it('disk.free warns below 1 GiB', async () => {

@@ -270,7 +270,7 @@ describe('scripts/gen-schemas.mjs CLI (from the sources, on throw-away copies)',
     const result = spawnSync(process.execPath, ['--conditions=@mcs/source', GENERATOR_SCRIPT, ...args], {
       cwd: RUNTIME,
       encoding: 'utf8',
-      env: { ...process.env, MCS_HOME: home, CLAUDE_CONFIG_DIR: home, MCS_HOOK_DISABLE: '1' },
+      env: { ...process.env, CAW_HOME: home, MCS_HOME: home, CLAUDE_CONFIG_DIR: home, MCS_HOOK_DISABLE: '1' },
     });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   }

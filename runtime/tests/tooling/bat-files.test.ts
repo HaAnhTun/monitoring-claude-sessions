@@ -196,8 +196,10 @@ describe('TC-GATE-09 batch files: the shape', () => {
     expect(check).toBeDefined();
     expect(check).toContain('\\instances\\user\\state.json');
     expect(check).toContain('stop the app first (caw stop; terminals end)');
-    // the home of the instance follows MCS_HOME like the runtime does, and defaults to %LOCALAPPDATA%\mcs
+    // the home of the instance follows CAW_HOME, then MCS_HOME, like the runtime does, and defaults to %LOCALAPPDATA%\mcs
     const text = lines.join(LF);
+    expect(text).toContain('set "CAW_HOME_DIR=%CAW_HOME%"');
+    expect(text.indexOf('%CAW_HOME%')).toBeLessThan(text.indexOf('%MCS_HOME%'));
     expect(text).toContain('set "CAW_HOME_DIR=%MCS_HOME%"');
     expect(text).toContain('set "CAW_HOME_DIR=%LOCALAPPDATA%\\mcs"');
     // the warning comes before the installer runs
@@ -451,6 +453,16 @@ describe.runIf(IS_WINDOWS)('batch files: run in a copy next to a fake launcher',
     expect(ran.stdout).toContain('stop the app first (caw stop; terminals end)');
     expect(ran.calls).toEqual(['--force']);
     expect(ran.status).toBe(0);
+  });
+
+  it('install-skill.bat looks under CAW_HOME when it is set, before MCS_HOME', () => {
+    const copy = copyOf('bat-install-caw-home');
+    const named = join(copy.dir, '..', 'caw-home');
+    const instance = join(named, 'instances', 'user');
+    mkdirSync(instance, { recursive: true });
+    writeFileSync(join(instance, 'state.json'), '{}');
+    const ran = runBat(copy, 'install-skill.bat', [], { CAW_HOME: named });
+    expect(ran.stdout).toContain('stop the app first');
   });
 
   it('install-skill.bat follows %LOCALAPPDATA%\\mcs when MCS_HOME is not set', () => {

@@ -173,18 +173,18 @@ describe('T-IN-07 the test guard: real settings paths are refused in test mode, 
     }
   }
 
-  it('refuses a MCS_HOME outside the temporary folder, and names it', () => {
+  it('refuses a CAW_HOME outside the temporary folder, and names it', () => {
     const inside = path.join(makeTemp('guard').path, 'settings.json');
     const error = failure(() =>
       guard({
         env: { MCS_TEST: '1' },
         targets: [
           { label: 'settings file', path: inside },
-          { label: 'MCS_HOME', path: path.join(outsideRoot, 'mcs') },
+          { label: 'CAW_HOME', path: path.join(outsideRoot, 'mcs') },
         ],
       }),
     );
-    expect(error.message).toContain('MCS_HOME');
+    expect(error.message).toContain('CAW_HOME');
     expect(reasonOf(error)).toBe('REAL_SETTINGS_IN_TEST');
   });
 
@@ -195,7 +195,7 @@ describe('T-IN-07 the test guard: real settings paths are refused in test mode, 
         env: { MCS_TEST: '1' },
         targets: [
           { label: 'settings file', path: path.join(root, 'a', 'b', 'settings.json') },
-          { label: 'MCS_HOME', path: path.join(root, 'mcs-home') },
+          { label: 'CAW_HOME', path: path.join(root, 'mcs-home') },
         ],
       }),
     ).not.toThrow();

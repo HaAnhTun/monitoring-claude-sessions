@@ -38,12 +38,26 @@ const CLI_KERNEL = 'runtime/packages/cli/src/main.ts';
 
 export const DOCUMENTED_ENV_VARS: readonly DocumentedEnvVar[] = [
   { name: 'MCS_LOG_LEVEL', scope: 'runtime', readers: ['runtime/packages/engine/src/config/resolve.ts'] },
+  // exactly `1` under either name: the hook handler exits 0 without work (ADR 0105); every child gets both spellings
   {
-    name: 'MCS_HOOK_DISABLE',
+    name: 'CAW_HOOK_DISABLE',
+    legacyName: 'MCS_HOOK_DISABLE',
     scope: 'runtime',
-    readers: ['runtime/packages/cli/src/hook.ts', 'runtime/packages/engine/src/external/launch-claude.ts'],
+    readers: [
+      'runtime/packages/cli/src/hook/main.ts',
+      'runtime/packages/engine/src/external/launch-claude.ts',
+      'skills/monitoring-claude-sessions/scripts/mcs-hook.mjs',
+    ],
   },
-  { name: 'MCS_HOME', scope: 'runtime', readers: ['runtime/packages/shared/src/protocol/routes.ts'] },
+  {
+    name: 'CAW_HOME',
+    legacyName: 'MCS_HOME',
+    scope: 'runtime',
+    readers: [
+      'runtime/packages/shared/src/protocol/routes.ts',
+      'skills/monitoring-claude-sessions/scripts/mcs-hook.mjs',
+    ],
+  },
   {
     name: 'CLAUDE_CONFIG_DIR',
     scope: 'runtime',
