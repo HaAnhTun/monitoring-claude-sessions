@@ -118,7 +118,9 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
     '../api/time.ts',
     '../ids.ts',
   ],
-  // the guide of `customize` (ADR 0128), which the layout writer of the engine imports
+  // the guide of `customize` (ADR 0128), which the layout writer of the engine imports. Its `../layout/` modules are sources
+  // of the folder above, which the entry above scans: the data panels (ADR 0131) and the verdict of `layout verify` (0129)
+  // among them
   'packages/shared/src/customize': [
     'zod',
     '../product.ts',
@@ -130,9 +132,15 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
     '../layout/builtin.ts',
     '../layout/builtin-panels.generated.ts',
     '../layout/catalogue.ts',
+    '../layout/data/describe.ts',
+    '../layout/data/examples.ts',
+    '../layout/data/limits.ts',
+    '../layout/data/source-types.ts',
+    '../layout/data/sources/index.ts',
     '../layout/document.ts',
     '../layout/fields.ts',
     '../layout/findings.ts',
+    '../layout/ids.ts',
     '../layout/json.ts',
     '../layout/json-schema.ts',
     '../layout/limits.ts',
@@ -141,6 +149,7 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
     '../layout/ops-catalogue.ts',
     '../layout/panel-definition.ts',
     '../layout/parse.ts',
+    '../layout/report.ts',
   ],
 };
 // `from` not after a quote or a dot: the query keys 'from' and 'window.from' in quotes are not the keyword. Only `from`:
