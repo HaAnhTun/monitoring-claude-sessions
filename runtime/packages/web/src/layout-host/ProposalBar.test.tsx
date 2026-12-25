@@ -1,21 +1,25 @@
 // DP-12 (ADR 0127, 0131): the consent line of the proposal bar. A proposal that adds or changes a `caw.data` panel says what
 // that panel reads, how sensitive it is and how often it asks, before the person applies. The other states of the bar are
 // tested on the Workspace page in `layout-pipeline.test.tsx`.
+// CAW-221: Apply waits until the detail of exactly that proposal is loaded, since the lines above it come from the detail.
 import {
   DATA_SOURCES,
   DEFAULT_LAYOUT,
   EXAMPLE_DATA_PANELS,
   type LayoutChange,
   type LayoutDocument,
+  PENDING_CHANGES_MAX,
+  type PendingSummary,
   type Proposal,
 } from '@mcs/shared/layout';
 import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Locale } from '../i18n/types.ts';
-import { createFakeApi } from '../test/fake-api.ts';
+import { createFakeApi, errorResponse, type FakeHandlers } from '../test/fake-api.ts';
 import { makeAuthSession, makeInstance } from '../test/fixtures/index.ts';
-import { makePendingSummary, makeProposal, proposalId } from '../test/fixtures/layout.ts';
+import { layoutHash, makePendingSummary, makeProposal, proposalId } from '../test/fixtures/layout.ts';
 import { renderWithIntl } from '../test/render.tsx';
 import { scopedMsg } from '../test/scoped-msg.ts';
 import { messages } from './i18n.ts';
@@ -48,7 +52,10 @@ function renderBar(proposal: Partial<Proposal>, locale: Locale = 'en') {
   });
   renderWithIntl(
     <ProposalBar
-      pending={makePendingSummary({ id: proposalId(1), changes: (proposal.changes ?? []).slice(0, 12) })}
+      pending={makePendingSummary({
+        id: proposalId(1),
+        changes: (proposal.changes ?? []).slice(0, PENDING_CHANGES_MAX),
+      })}
       busy={null}
       claimFocus={() => false}
       onPreview={vi.fn()}
@@ -200,5 +207,132 @@ describe('DP-12 the consent line of a data panel', () => {
     });
     await loaded();
     expect(noReads()).toBeNull();
+  });
+});
+
+describe('CAW-221 Apply waits for the detail of the proposal', () => {
+  const doc = withPanels({ agents: { use: 'caw.data', config: configOf('agents-table') } });
+  const detail = (overrides: Partial<Proposal> = {}) => makeProposal({ doc, changes: added('agents'), ...overrides });
+  const summary = (overrides: Partial<PendingSummary> = {}) =>
+    makePendingSummary({ id: proposalId(1), changes: added('agents'), ...overrides });
+
+  function renderWaiting(
+    answer: NonNullable<FakeHandlers['layoutProposalGet']>,
+    { pending = summary(), locale = 'en' }: { pending?: PendingSummary; locale?: Locale } = {},
+  ) {
+    const instance = makeInstance({ kind: 'user' });
+    const api = createFakeApi({
+      instance: () => instance,
+      authSession: () => makeAuthSession(true),
+      layoutProposalGet: answer,
+    });
+    const onApply = vi.fn();
+    const bar = (shown: PendingSummary) => (
+      <ProposalBar
+        pending={shown}
+        busy={null}
+        claimFocus={() => false}
+        onPreview={vi.fn()}
+        onApply={onApply}
+        onReject={vi.fn()}
+      />
+    );
+    const view = renderWithIntl(bar(pending), { api, instance, locale });
+    const show = (next: PendingSummary) => {
+      view.rerender(bar(next));
+    };
+    return { api, onApply, show };
+  }
+
+  const control = (key: 'proposal.apply' | 'proposal.preview' | 'proposal.reject', locale: Locale = 'en') =>
+    screen.getByRole('button', { name: say(key, undefined, locale) });
+  const retry = () => screen.queryByRole('button', { name: say('proposal.retry') });
+  const notLoaded = () => screen.findByText(say('proposal.notLoaded'));
+
+  async function applyIsOffered(): Promise<void> {
+    await waitFor(() => {
+      expect(control('proposal.apply')).toBeEnabled();
+    });
+  }
+
+  it.each(['en', 'vi'] as const)('offers no Apply while the detail loads, and says why (%s)', async (locale) => {
+    const { onApply } = renderWaiting(() => new Promise<never>(() => undefined), { locale });
+    const why = say('proposal.loading', undefined, locale);
+    expect(await screen.findByText(why)).toBeVisible();
+    expect(control('proposal.apply', locale)).toBeDisabled();
+    expect(control('proposal.apply', locale)).toHaveAccessibleDescription(why);
+    expect(control('proposal.preview', locale)).toBeEnabled();
+    expect(control('proposal.reject', locale)).toBeEnabled();
+    expect(screen.queryByRole('button', { name: say('proposal.retry', undefined, locale) })).toBeNull();
+    await userEvent.click(control('proposal.apply', locale));
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('offers no Apply when the detail fails to load, and a retry reads it again', async () => {
+    let tries = 0;
+    const { api, onApply } = renderWaiting(() => {
+      tries += 1;
+      return tries === 1 ? errorResponse('internal_error') : { proposal: detail() };
+    });
+    expect(await notLoaded()).toBeVisible();
+    expect(control('proposal.apply')).toBeDisabled();
+    expect(control('proposal.apply')).toHaveAccessibleDescription(say('proposal.notLoaded'));
+    expect(noReads()).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: say('proposal.retry') }));
+    expect(await reads()).toBeInTheDocument();
+    await applyIsOffered();
+    expect(retry()).toBeNull();
+    expect(screen.queryByText(say('proposal.notLoaded'))).toBeNull();
+    await userEvent.click(control('proposal.apply'));
+    expect(onApply.mock.calls).toEqual([[layoutHash(2)]]);
+    expect(api.callsTo('layoutProposalGet')).toHaveLength(2);
+  });
+
+  it('offers no Apply on the detail of another candidate than the one Apply would send', async () => {
+    renderWaiting(() => ({ proposal: detail({ candidateHash: layoutHash(3) }) }));
+    await notLoaded();
+    expect(control('proposal.apply')).toBeDisabled();
+    expect(noReads()).toBeNull();
+    expect(retry()).toBeEnabled();
+  });
+
+  // the changes are told against the served layout: a detail read before that changed may leave a data panel out
+  it.each([
+    ['fewer changes', []],
+    ['another kind', [{ kind: 'moved', panel: 'agents' }]],
+    ['another panel', added('figures')],
+  ] as const)(
+    'offers no Apply on a detail with %s than the summary, until it is read again',
+    async (_name, changes) => {
+      let current = detail({ changes: [...changes] });
+      renderWaiting(() => ({ proposal: current }));
+      await notLoaded();
+      expect(control('proposal.apply')).toBeDisabled();
+      current = detail();
+      await userEvent.click(screen.getByRole('button', { name: say('proposal.retry') }));
+      expect(await reads()).toBeInTheDocument();
+      await applyIsOffered();
+    },
+  );
+
+  it('reads the detail again by itself when the summary changes under the same id', async () => {
+    let current = detail();
+    const { api, onApply, show } = renderWaiting(() => ({ proposal: current }));
+    await applyIsOffered();
+    current = detail({ candidateHash: layoutHash(3) });
+    show(summary({ candidateHash: layoutHash(3) }));
+    expect(control('proposal.apply')).toBeDisabled();
+    await applyIsOffered();
+    await userEvent.click(control('proposal.apply'));
+    expect(onApply.mock.calls).toEqual([[layoutHash(3)]]);
+    expect(api.callsTo('layoutProposalGet')).toHaveLength(2);
+  });
+
+  it('compares as many changes as the summary carries', async () => {
+    const many = added(...Array.from({ length: PENDING_CHANGES_MAX + 2 }, (_, index) => `gone-${String(index)}`));
+    renderWaiting(() => ({ proposal: detail({ changes: many }) }), {
+      pending: summary({ changes: many.slice(0, PENDING_CHANGES_MAX) }),
+    });
+    await applyIsOffered();
   });
 });

@@ -1,8 +1,10 @@
 // The change that waits for the person (ADR 0127), in the layout bar: who proposed it, the request as text, what it changes and
 // what the proposer assumed, with Preview, Apply and Reject. Only the person applies, and what is applied is the candidate that
 // was shown (its hash). The request, the assumptions and the permissions are text of another program: drawn as text only.
-// Apply is also the consent to what a new or changed data panel reads (ADR 0131), so the bar says it for each of them.
+// Apply is also the consent to what a new or changed data panel reads (ADR 0131), so the bar says it for each of them. Those
+// lines come from the detail of the proposal, so Apply waits until the detail of this candidate has loaded.
 import {
+  PENDING_CHANGES_MAX,
   describeDataPanel,
   validateDataPanelConfig,
   type DataPanelDescription,
@@ -11,7 +13,7 @@ import {
   type PendingSummary,
   type Proposal,
 } from '@mcs/shared/layout';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 import { Button } from '../components/Button.tsx';
 import { ClampedText } from '../components/ClampedText.tsx';
@@ -36,6 +38,40 @@ export function blockedOf(
 ): 'stale' | 'invalid' | null {
   if (status !== undefined && status !== 'pending') return 'stale';
   return candidate.errors > 0 || candidate.candidateHash === null ? 'invalid' : null;
+}
+
+/**
+ * Whether a detail is the one of the waiting proposal: the candidate Apply sends, and the changes as the summary lists them.
+ * The changes are told against the served layout, so a detail read before that changed may leave a data panel out.
+ */
+function describes(proposal: Proposal, pending: PendingSummary): boolean {
+  const changes = proposal.changes.slice(0, PENDING_CHANGES_MAX);
+  return (
+    proposal.candidateHash === pending.candidateHash &&
+    changes.length === pending.changes.length &&
+    changes.every((change, index) => {
+      const listed = pending.changes[index];
+      return change.kind === listed?.kind && change.panel === listed.panel;
+    })
+  );
+}
+
+/**
+ * The detail of the waiting proposal, which holds the lines a person reads before Apply. `proposal` is undefined while there is
+ * none that may be read out, and `wait` says why; an outdated one is read again.
+ */
+function useProposalDetail(pending: PendingSummary) {
+  const { data, isError, isFetching, refetch } = usePreviewProposal(pending.id);
+  // one that is no longer pending blocks Apply by its status, whatever it lists
+  const outdated = data?.status === 'pending' && !describes(data, pending);
+  const { candidateHash, changes } = pending;
+  useEffect(() => {
+    if (outdated) void refetch();
+  }, [outdated, candidateHash, changes, refetch]);
+  const proposal = outdated ? undefined : data;
+  let wait: 'loading' | 'notLoaded' | null = null;
+  if (proposal === undefined) wait = isFetching || (data === undefined && !isError) ? 'loading' : 'notLoaded';
+  return { proposal, status: data?.status, wait, retry: () => void refetch() };
 }
 
 function Problem({ finding }: { finding: Finding }) {
@@ -124,14 +160,15 @@ export interface ProposalBarProps {
 
 export function ProposalBar({ pending, busy, claimFocus, onPreview, onApply, onReject }: ProposalBarProps) {
   const t = useScopedT(messages);
-  const proposal = usePreviewProposal(pending.id).data;
+  const { proposal, status, wait, retry } = useProposalDetail(pending);
+  const waitId = useId();
   const previewButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (claimFocus()) previewButton.current?.focus();
   }, [claimFocus]);
 
   const { candidateHash, request, source } = pending;
-  const blocked = blockedOf({ errors: pending.findings.errors, candidateHash }, proposal?.status);
+  const blocked = blockedOf({ errors: pending.findings.errors, candidateHash }, status);
   const assumptions = proposal?.assumptions ?? [];
   const permissions = proposal?.permissions ?? [];
   const readings = dataReadings(proposal);
@@ -173,7 +210,17 @@ export function ProposalBar({ pending, busy, claimFocus, onPreview, onApply, onR
       {readings.length === 0 ? null : <DataReadings readings={readings} />}
       {blocked === 'stale' ? <p className="lhost-proposal__warning">{t('proposal.stale')}</p> : null}
       {blocked === 'invalid' ? <Problems count={pending.findings.errors} findings={proposal?.findings ?? []} /> : null}
+      {wait === null ? null : (
+        <p id={waitId} className={wait === 'loading' ? 'muted' : 'lhost-proposal__warning'}>
+          {t(`proposal.${wait}`)}
+        </p>
+      )}
       <div className="lhost-actions">
+        {wait === 'notLoaded' ? (
+          <Button icon="refresh" onClick={retry}>
+            {t('proposal.retry')}
+          </Button>
+        ) : null}
         <Button
           ref={previewButton}
           disabled={busy !== null || candidateHash === null}
@@ -186,7 +233,8 @@ export function ProposalBar({ pending, busy, claimFocus, onPreview, onApply, onR
         <Button
           variant="primary"
           loading={busy === 'apply'}
-          disabled={busy !== null || blocked !== null}
+          disabled={busy !== null || blocked !== null || wait !== null}
+          aria-describedby={wait === null ? undefined : waitId}
           onClick={() => {
             if (candidateHash !== null) onApply(candidateHash);
           }}

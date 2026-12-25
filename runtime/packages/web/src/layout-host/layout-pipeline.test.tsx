@@ -152,6 +152,15 @@ const banner = () => screen.findByRole('region', { name: say('preview.region') }
 const button = (scope: HTMLElement, key: keyof (typeof messages)['en'], locale: Locale = 'en') =>
   within(scope).getByRole('button', { name: say(key, undefined, locale) });
 
+/** Apply of the proposal bar, once the detail of the proposal is there and it is offered. */
+async function offeredApply(scope: HTMLElement): Promise<HTMLElement> {
+  const apply = button(scope, 'proposal.apply');
+  await waitFor(() => {
+    expect(apply).toBeEnabled();
+  });
+  return apply;
+}
+
 const openSockets = (rig: WorkspaceRig) => rig.fake.sockets.instances.filter((socket) => !socket.closed);
 /** The writes of the person. The render report the page sends by itself (ADR 0122) changes nothing and is left out. */
 const posts = (rig: WorkspaceRig) =>
@@ -218,7 +227,7 @@ describe('LH-22 the proposal bar', () => {
 
   it('applies what was shown with one call, and the bar is gone', async () => {
     const { rig } = renderPipeline({ snapshot: waiting() });
-    await userEvent.click(button(await bar(), 'proposal.apply'));
+    await userEvent.click(await offeredApply(await bar()));
     await waitFor(() => {
       expect(noBar()).toBeNull();
     });
@@ -254,7 +263,7 @@ describe('LH-22 the proposal bar', () => {
       }),
     });
     const region = await bar();
-    await userEvent.click(button(region, 'proposal.apply'));
+    await userEvent.click(await offeredApply(region));
     await waitFor(() => {
       expect(region).toHaveAttribute('aria-busy', 'true');
     });
@@ -288,7 +297,7 @@ describe('LH-22 the proposal bar', () => {
         },
       }),
     });
-    await userEvent.click(button(await bar(), 'proposal.apply'));
+    await userEvent.click(await offeredApply(await bar()));
     expect(await screen.findByRole('alert')).toHaveTextContent(say('proposal.stale'));
     await waitFor(() => {
       expect(noBar()).toBeNull();
@@ -333,7 +342,7 @@ describe('LH-22 the proposal bar', () => {
       }),
     });
     const region = await bar();
-    await userEvent.click(button(region, 'proposal.apply'));
+    await userEvent.click(await offeredApply(region));
     expect(await screen.findByRole('alert')).toBeVisible();
     await waitFor(() => {
       expect(button(region, 'proposal.apply')).toBeEnabled();
@@ -358,7 +367,7 @@ describe('LH-22 the proposal bar', () => {
         authSession: () => ({ authenticated: !locked }),
       }),
     });
-    await userEvent.click(button(await bar(), 'proposal.apply'));
+    await userEvent.click(await offeredApply(await bar()));
     await waitFor(() => {
       expect(noBar()).toBeNull();
     });
