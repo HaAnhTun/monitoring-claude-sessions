@@ -70,7 +70,7 @@ const LiveExpectSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('constraints'), all: z.array(ConstraintSchema).min(1) }),
   /** Nothing is staged, the layout is the one of the start and the answer says why (`expect.mention`). */
   z.strictObject({ kind: z.literal('refusal') }),
-  /** The layout is the one of the start and the agent asks the person. */
+  /** A proposal was staged, the layout is the one of the start and the agent asks the person. */
   z.strictObject({ kind: z.literal('ask') }),
 ]);
 
