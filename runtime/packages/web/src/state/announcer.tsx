@@ -2,7 +2,7 @@
 // later, dedupe within 500 ms) live in `lib/announce.ts`; this file connects them to React.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import { createAnnouncer, type Announcer } from '../lib/announce.ts';
+import { createAnnouncer, type AnnounceOptions, type Announcer } from '../lib/announce.ts';
 
 export type Announce = Announcer['announce'];
 
@@ -10,7 +10,7 @@ const NO_OP: Announce = () => false;
 
 const AnnounceContext = createContext<Announce>(NO_OP);
 
-/** `announce(message, { force })`; a no-op outside the provider, so components stay usable in isolation. */
+/** `announce(message, { force, alert })`; a no-op outside the provider, so components stay usable in isolation. */
 export function useAnnounce(): Announce {
   return useContext(AnnounceContext);
 }
@@ -37,7 +37,7 @@ function PageAnnouncer({ children }: { children: ReactNode }) {
   const [text, setText] = useState('');
   const [announcer] = useState<Announcer>(() => createAnnouncer({ setText }));
   const [announce] = useState<Announce>(
-    () => (message: string, options?: { force?: boolean }) => announcer.announce(message, options),
+    () => (message: string, options?: AnnounceOptions) => announcer.announce(message, options),
   );
   useEffect(
     () => () => {

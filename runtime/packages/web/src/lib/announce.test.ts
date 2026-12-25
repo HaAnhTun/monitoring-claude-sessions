@@ -60,6 +60,67 @@ describe('announcer', () => {
     expect(texts).toEqual(['', '', 'Two']);
   });
 
+  const ALERT = { alert: true } as const;
+
+  it('a later message does not replace a pending alert; it follows once the alert has been shown', () => {
+    const { texts, announcer } = make();
+    announcer.announce('Alert: idle', ALERT);
+    expect(announcer.announce('Ingestion degraded')).toBe(true);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual(['', 'Alert: idle']);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS - 1);
+    expect(texts).toEqual(['', 'Alert: idle']);
+    vi.advanceTimersByTime(1 + ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual(['', 'Alert: idle', '', 'Ingestion degraded']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not clear an alert the region was just given', () => {
+    const { texts, announcer } = make();
+    announcer.announce('Alert: idle', ALERT);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS + 1);
+    announcer.announce('Copied');
+    expect(texts).toEqual(['', 'Alert: idle']);
+    vi.advanceTimersByTime(2 * ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual(['', 'Alert: idle', '', 'Copied']);
+  });
+
+  it('an alert never waits, and only the newest of the waiting messages follows it', () => {
+    const { texts, announcer } = make();
+    announcer.announce('Alert: first', ALERT);
+    announcer.announce('One');
+    announcer.announce('Two');
+    announcer.announce('Alert: first; second', ALERT);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual(['', '', 'Alert: first; second']);
+    vi.advanceTimersByTime(2 * ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual(['', '', 'Alert: first; second', '', 'Two']);
+  });
+
+  it('holds nothing back once an alert has had its time', () => {
+    const { texts, announcer } = make();
+    announcer.announce('Alert: idle', ALERT);
+    vi.advanceTimersByTime(2 * ANNOUNCE_DELAY_MS);
+    announcer.announce('Copied');
+    expect(texts).toEqual(['', 'Alert: idle', '']);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual(['', 'Alert: idle', '', 'Copied']);
+  });
+
+  // React Strict Mode disposes and then keeps using the same announcer.
+  it('dispose drops the waiting message, and the announcer still speaks afterwards', () => {
+    const { texts, announcer } = make();
+    announcer.announce('Alert: idle', ALERT);
+    announcer.announce('Waiting');
+    announcer.dispose();
+    vi.advanceTimersByTime(100);
+    expect(texts).toEqual(['']);
+    announcer.announce('Later');
+    vi.advanceTimersByTime(2 * ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual(['', '', 'Later']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('ignores empty messages and dispose cancels the pending update', () => {
     const { texts, announcer } = make();
     expect(announcer.announce('')).toBe(false);

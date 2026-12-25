@@ -57,8 +57,12 @@ function RootCrashFallback() {
 /** The one realtime stream of the app, speaking its alerts into the page's live region. */
 function AppStream({ children }: { children: ReactNode }) {
   const announce = useAnnounce();
+  // Forced: the reconciler says each alert once, and two alerts may carry the same title.
+  const speakAlert = (message: string): void => {
+    announce(message, { alert: true, force: true });
+  };
   return (
-    <StreamProvider listAtTop={viewIsAtTop} announce={announce}>
+    <StreamProvider listAtTop={viewIsAtTop} announce={speakAlert}>
       {children}
     </StreamProvider>
   );

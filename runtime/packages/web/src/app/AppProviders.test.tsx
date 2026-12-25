@@ -408,7 +408,7 @@ describe('AppProviders with the realtime stream', () => {
     await expectRow('FIXTURE after reset');
   });
 
-  function criticalAlert(seq: number, title: string): StreamChange {
+  function criticalAlert(seq: number, title: string, id = 5): StreamChange {
     return {
       seq,
       at: iso(0),
@@ -417,7 +417,7 @@ describe('AppProviders with the realtime stream', () => {
       op: 'upsert',
       sessionId: null,
       data: {
-        id: 5,
+        id,
         seq,
         ruleId: 'inactivity',
         rule: 'inactivity',
@@ -448,6 +448,69 @@ describe('AppProviders with the realtime stream', () => {
     const regions = document.querySelectorAll('#live-region');
     expect(regions).toHaveLength(1);
     expect(regions[0]).toHaveTextContent(msg('live.stream.alert', { title: 'FIXTURE critical alert' }));
+  });
+
+  /** Every text the live region of the page is given from here on, oldest first. */
+  function listen(): string[] {
+    const region = document.getElementById('live-region');
+    if (region === null) throw new Error('no live region');
+    const texts: string[] = [];
+    new MutationObserver(() => {
+      if (region.textContent !== '') texts.push(region.textContent);
+    }).observe(region, { childList: true, characterData: true, subtree: true });
+    return texts;
+  }
+
+  /** The clock in small steps: React renders at the end of each, so no text of the region is skipped. */
+  async function step(ms: number): Promise<void> {
+    for (let done = 0; done < ms; done += 10) await flush(10);
+  }
+
+  const alertText = (title: string): string => msg('live.stream.alert', { title });
+
+  // CAW-210: the freshness message of the same batch must not replace the alert.
+  it('keeps a critical alert in the live region when the same batch degrades ingestion', async () => {
+    await mount();
+    await expectRow('FIXTURE first session');
+    await openStream();
+    const texts = listen();
+    healthMode = 'degraded';
+    act(() => {
+      sources.last().emit('change', criticalAlert(11, 'FIXTURE critical alert'));
+      sources.last().emit('change', {
+        seq: 12,
+        at: iso(0),
+        instanceId: instance.instanceId,
+        kind: 'health',
+        op: 'upsert',
+        sessionId: null,
+        data: makeHealth('degraded', {
+          checkedAt: iso(60),
+          ingestion: { ...makeHealth('degraded').ingestion, status: 'degraded', reasons: ['FIXTURE reason'] },
+        }),
+      } satisfies StreamChange);
+    });
+    await step(300);
+    expect(texts).toEqual([
+      alertText('FIXTURE critical alert'),
+      msg('freshness.announce.degraded', { reason: 'FIXTURE reason' }),
+    ]);
+  });
+
+  it('says two critical alerts with the same title that arrive 100 ms apart', async () => {
+    await mount();
+    await expectRow('FIXTURE first session');
+    await openStream();
+    const texts = listen();
+    act(() => {
+      sources.last().emit('change', criticalAlert(11, 'FIXTURE same title', 5));
+    });
+    await step(100);
+    act(() => {
+      sources.last().emit('change', criticalAlert(12, 'FIXTURE same title', 6));
+    });
+    await step(100);
+    expect(texts).toEqual([alertText('FIXTURE same title'), alertText('FIXTURE same title')]);
   });
 
   it('closes the source when the app unmounts', async () => {
