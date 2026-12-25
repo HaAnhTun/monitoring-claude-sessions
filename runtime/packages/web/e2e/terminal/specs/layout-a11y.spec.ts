@@ -269,6 +269,12 @@ for (const [locale, pid] of LOCALES_AND_PROPOSALS) {
       const name = (await separatorNames(page))[0] ?? '';
       expect(await tabThrough(page, [name])).toContain(name);
       expect(await look('.lhost-separator:focus-visible', 'outline-style')).not.toBe('none');
+      // forced colours can leave a frame in between: read once no transition of the separator runs any more
+      await expect
+        .poll(() =>
+          page.evaluate<number>(`document.querySelector('.lhost-separator:focus-visible').getAnimations().length`),
+        )
+        .toBe(0);
       await expect.poll(() => look('.lhost-separator:focus-visible', 'background-color')).not.toBe(resting);
       expect(await look('.lhost-separator:focus-visible', 'background-color')).not.toBe(canvas);
     });
