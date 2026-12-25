@@ -7,6 +7,7 @@ export * from './control.ts';
 export * from './events.ts';
 export * from './health.ts';
 export * from './ids.ts';
+export * from './layout.ts';
 export * from './overview.ts';
 export * from './pages.ts';
 export * from './panels.ts';

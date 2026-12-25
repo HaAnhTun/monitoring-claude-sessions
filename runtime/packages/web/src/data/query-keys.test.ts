@@ -1,6 +1,7 @@
 import {
   AnalyticsToolsQuerySchema,
   EventListQuerySchema,
+  LAYOUT_WRITE_ROUTE_IDS,
   PANEL_KEYS,
   ROUTE_IDS,
   SeriesQuerySchema,
@@ -8,6 +9,7 @@ import {
   UsageQuerySchema,
   WRITE_ROUTE_IDS,
   fromQuery,
+  layoutRoutes,
   routes,
   toQuery,
 } from '@mcs/shared';
@@ -41,6 +43,9 @@ import { qk } from './query-keys.ts';
 const IID_A = '11111111-1111-4111-8111-111111111111';
 const IID_B = '22222222-2222-4222-8222-222222222222';
 const SID = '33333333-3333-4333-8333-333333333333';
+/** The registry and the layout table (ADR 0123): the two tables an endpoint name may point into. */
+const ALL_ROUTES = { ...routes, ...layoutRoutes };
+const ALL_WRITE_IDS: readonly string[] = [...WRITE_ROUTE_IDS, ...LAYOUT_WRITE_ROUTE_IDS];
 
 function defaultSessionsState(): SessionsUrlState {
   const spec = sessionsSpec(24);
@@ -80,6 +85,9 @@ describe('qk: query keys', () => {
       qk.analytics(IID_A, 'usage', {}),
       qk.config(IID_A),
       qk.panel(IID_A, 'git'),
+      qk.layout(IID_A),
+      qk.layoutList(IID_A),
+      qk.layoutProposal(IID_A, 'p-00000001'),
     ];
     for (const key of keys) expect(key.slice(0, 2)).toEqual(['mcs', IID_A]);
     expect(qk.instance()).toEqual(['mcs', 'boot', 'instance']);
@@ -117,6 +125,20 @@ describe('qk: query keys', () => {
     expect(hashKey(qk.instanceSearch(IID_A, { q: 'ab' }))).not.toBe(hashKey(qk.instanceSearch(IID_B, { q: 'ab' })));
   });
 
+  it('keeps the layout list and each proposal under the layout key, apart from each other (ADR 0127)', () => {
+    const layout = qk.layout(IID_A);
+    expect(qk.layoutList(IID_A).slice(0, layout.length)).toEqual([...layout]);
+    expect(qk.layoutProposal(IID_A, 'p-00000001').slice(0, layout.length)).toEqual([...layout]);
+    const keys = [
+      layout,
+      qk.layoutList(IID_A),
+      qk.layoutProposal(IID_A, 'p-00000001'),
+      qk.layoutProposal(IID_A, 'p-00000002'),
+      qk.layout(IID_B),
+    ];
+    expect(new Set(keys.map((key) => hashKey(key))).size).toBe(keys.length);
+  });
+
   it('separates the three analytics kinds and the six panels', () => {
     const kinds = (['usage', 'series', 'tools'] as const).map((kind) => hashKey(qk.analytics(IID_A, kind, {})));
     expect(new Set(kinds).size).toBe(3);
@@ -126,8 +148,26 @@ describe('qk: query keys', () => {
 });
 
 describe('endpoints: names and routes', () => {
-  it('maps every endpoint name to a route id of the shared registry', () => {
-    for (const name of ENDPOINT_NAMES) expect(ROUTE_IDS, name).toContain(ENDPOINT_ROUTE[name]);
+  it('maps every endpoint name to a route id of the shared registry or of the layout table', () => {
+    const ids: readonly string[] = [...ROUTE_IDS, ...Object.keys(layoutRoutes)];
+    for (const name of ENDPOINT_NAMES) expect(ids, name).toContain(ENDPOINT_ROUTE[name]);
+  });
+
+  it('maps the layout endpoints a page calls to the layout table, under the same names (ADR 0127)', () => {
+    const names = [
+      'layoutGet',
+      'layoutList',
+      'layoutProposalGet',
+      'layoutProposalApply',
+      'layoutProposalReject',
+      'layoutOps',
+      'layoutSwitch',
+      'layoutUndo',
+      'layoutReset',
+      'layoutSettings',
+    ];
+    expect(ENDPOINT_NAMES.filter((name) => name.startsWith('layout'))).toEqual(names);
+    for (const name of names) expect(ENDPOINT_ROUTE).toHaveProperty(name, name);
   });
 
   it('follows the table of 04 5.1', () => {
@@ -182,7 +222,7 @@ describe('endpoints: names and routes', () => {
       controlTakeOver: 'controlTakeOver',
       controlAudit: 'controlAudit',
     });
-    for (const name of ENDPOINT_NAMES) expect(routes[ENDPOINT_ROUTE[name]].access, name).not.toBe('grant');
+    for (const name of ENDPOINT_NAMES) expect(ALL_ROUTES[ENDPOINT_ROUTE[name]].access, name).not.toBe('grant');
   });
 
   it('maps the two endpoints of the restore list (ADR 0113)', () => {
@@ -195,13 +235,14 @@ describe('endpoints: names and routes', () => {
   it('uses routes that exist; a route is a POST exactly when the registry lists it as a write', () => {
     for (const name of ENDPOINT_NAMES) {
       const id = ENDPOINT_ROUTE[name];
-      expect(routes[id].method, name).toBe(WRITE_ROUTE_IDS.includes(id) ? 'POST' : 'GET');
+      expect(ALL_ROUTES[id].method, name).toBe(ALL_WRITE_IDS.includes(id) ? 'POST' : 'GET');
     }
   });
 
-  // nine since ADR 0113 (the forget of rows of the restore list), fifteen since ADR 0116 (the writes of agent control)
-  it('calls exactly the fifteen write routes of the UI with a POST and keeps the rest GET', () => {
-    const posts = ENDPOINT_NAMES.filter((name) => routes[ENDPOINT_ROUTE[name]].method === 'POST');
+  // nine since ADR 0113 (the forget of rows of the restore list), fifteen since ADR 0116 (the writes of agent control),
+  // twenty-two since ADR 0127 (the changes of the layout a person makes)
+  it('calls exactly the twenty-two write routes of the UI with a POST and keeps the rest GET', () => {
+    const posts = ENDPOINT_NAMES.filter((name) => ALL_ROUTES[ENDPOINT_ROUTE[name]].method === 'POST');
     expect([...posts].sort()).toEqual(
       [
         'authExchange',
@@ -219,6 +260,13 @@ describe('endpoints: names and routes', () => {
         'controlPause',
         'controlResume',
         'controlTakeOver',
+        'layoutProposalApply',
+        'layoutProposalReject',
+        'layoutOps',
+        'layoutSwitch',
+        'layoutUndo',
+        'layoutReset',
+        'layoutSettings',
       ].sort(),
     );
   });

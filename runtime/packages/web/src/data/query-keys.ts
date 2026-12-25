@@ -41,4 +41,9 @@ export const qk = {
   folderSessions: (iid: string, folderKey: string) =>
     ['mcs', iid, 'sessions', { recent: true, folder: folderKey }] as const,
   resumeEligibility: (iid: string, sid: string) => ['mcs', iid, 'resume', sid] as const,
+  // ---- the layout of the Workspace page (ADR 0127). The list and the proposals sit under the layout key, so what drops or
+  // refreshes the layout does the same to them; the layout entry itself is addressed exactly.
+  layout: (iid: string) => ['mcs', iid, 'layout'] as const,
+  layoutList: (iid: string) => ['mcs', iid, 'layout', 'list'] as const,
+  layoutProposal: (iid: string, pid: string) => ['mcs', iid, 'layout', 'proposal', pid] as const,
 };

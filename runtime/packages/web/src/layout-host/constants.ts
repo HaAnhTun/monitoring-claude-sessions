@@ -6,6 +6,8 @@ import { MQ_SHEET } from '../state/use-media-query.ts';
 export { MAX_VISIBLE_TERMINALS };
 
 export const LAYOUT_POLL_MS = 2000;
+/** How often a page asks whether customization was turned on again. */
+export const LAYOUT_OFF_RECHECK_MS = 60_000;
 /** Crashes of one panel within the window after which it stays off until the page is loaded again. */
 export const CRASH_LIMIT = 3;
 export const CRASH_WINDOW_MS = 60_000;

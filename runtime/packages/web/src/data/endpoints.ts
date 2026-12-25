@@ -3,6 +3,7 @@
 import {
   buildPath,
   type EventListQuery,
+  type LayoutRouteId,
   type PanelKey,
   type RouteId,
   type SeriesQuery,
@@ -70,11 +71,22 @@ export const ENDPOINT_NAMES = [
   'controlResume',
   'controlTakeOver',
   'controlAudit',
+  // the layout of the Workspace page (ADR 0123, 0127); these names point into `layoutRoutes`
+  'layoutGet',
+  'layoutList',
+  'layoutProposalGet',
+  'layoutProposalApply',
+  'layoutProposalReject',
+  'layoutOps',
+  'layoutSwitch',
+  'layoutUndo',
+  'layoutReset',
+  'layoutSettings',
 ] as const;
 
 export type EndpointName = (typeof ENDPOINT_NAMES)[number];
 
-/** EndpointName -> route id of the shared registry (04 5.1). */
+/** EndpointName -> route id of the shared registry (04 5.1) or of the layout table (ADR 0123). */
 export const ENDPOINT_ROUTE = {
   instance: 'instance',
   health: 'health',
@@ -122,7 +134,17 @@ export const ENDPOINT_ROUTE = {
   controlResume: 'controlResume',
   controlTakeOver: 'controlTakeOver',
   controlAudit: 'controlAudit',
-} as const satisfies Record<EndpointName, RouteId>;
+  layoutGet: 'layoutGet',
+  layoutList: 'layoutList',
+  layoutProposalGet: 'layoutProposalGet',
+  layoutProposalApply: 'layoutProposalApply',
+  layoutProposalReject: 'layoutProposalReject',
+  layoutOps: 'layoutOps',
+  layoutSwitch: 'layoutSwitch',
+  layoutUndo: 'layoutUndo',
+  layoutReset: 'layoutReset',
+  layoutSettings: 'layoutSettings',
+} as const satisfies Record<EndpointName, RouteId | LayoutRouteId>;
 
 export function panelEndpoint(key: PanelKey): EndpointName {
   return `panel.${key}`;
