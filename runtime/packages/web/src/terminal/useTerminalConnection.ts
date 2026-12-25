@@ -9,7 +9,7 @@
 //  frames are written to the terminal as they come;  6. `live`: fit, send our size when it differs from the process, focus once when
 //  the page asked;  7. `size`: another window resized, mirror it; typing here (or the button) takes the size back;  8. `exit`: the
 //  view is over;  9. typed text and xterm's binary channel go to the socket, lost (and said so) while the connection is down;
-//  10. fit after a 100 ms trailing debounce, send a size only when it changed, send nothing from a hidden tab;  11. a lost
+//  10. fit after a 100 ms trailing debounce, send a size only when it changed, send nothing from a hidden tab or before `ready`;  11. a lost
 //  connection reconnects by itself and asks the session list whether the session is gone;  12. cleanup disposes everything, so
 //  StrictMode's mount, cleanup, mount leaves one terminal and one socket.
 //
@@ -213,6 +213,8 @@ function openSession(env: SessionEnv): Session {
   // fitting and sizes
   let fitSuspended = false;
   let applyingRemoteSize = false;
+  /** The `ready` of the current connection has arrived: before it the socket may be open, but the size of the process is unknown. */
+  let readyReceived = false;
   let sizeOwner: SizeOwner = 'self';
   /** The size the process has, as far as we know: its `ready`, its `size` frames and what we sent. */
   let processSize: TerminalSize | null = null;
@@ -275,7 +277,7 @@ function openSession(env: SessionEnv): Session {
   }
 
   function sendSize(size: TerminalSize): void {
-    if (fitSuspended || sizeOwner !== 'self') return;
+    if (!readyReceived || fitSuspended || sizeOwner !== 'self') return;
     if (document.visibilityState === 'hidden') return;
     const clamped = clampTerminalSize(size.cols, size.rows);
     if (processSize !== null && sameSize(processSize, clamped)) return;
@@ -309,6 +311,7 @@ function openSession(env: SessionEnv): Session {
   // ---- the frames of the server --------------------------------------------------------------------------------------------
 
   function onReady(frame: Extract<TerminalServerMessage, { type: 'ready' }>): void {
+    readyReceived = true;
     fitSuspended = true;
     ownSizes.length = 0;
     terminal.reset();
@@ -379,6 +382,8 @@ function openSession(env: SessionEnv): Session {
         }
         break;
       case 'connecting':
+        // a size sent now would be forgotten by the `ready` to come, and sent a second time at `live`
+        readyReceived = false;
         // the first connection is `connecting` from `start()`; a later one is a reconnect
         if (snapshot.reconnects > 0) {
           ui.setStatus({ kind: 'reconnecting', attempt: snapshot.attempt, nextRetryAt: null });
