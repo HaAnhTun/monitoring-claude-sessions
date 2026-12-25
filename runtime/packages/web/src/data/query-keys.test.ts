@@ -233,6 +233,21 @@ describe('endpoints: names and routes', () => {
     for (const name of ENDPOINT_NAMES) expect(ALL_ROUTES[ENDPOINT_ROUTE[name]].access, name).not.toBe('grant');
   });
 
+  it('DP-09 maps the two list routes that only the data panels read (ADR 0132)', () => {
+    expect(ENDPOINT_ROUTE).toMatchObject({ instanceAgents: 'listAgents', alerts: 'listAlerts' });
+  });
+
+  it('DP-08 keys a data source by instance, route and query text', () => {
+    expect(qk.dataSource(IID_A, 'listAgents', 'limit=5')).toEqual(['mcs', IID_A, 'data', 'listAgents', 'limit=5']);
+    const hashes = [
+      hashKey(qk.dataSource(IID_A, 'listAgents', 'limit=5')),
+      hashKey(qk.dataSource(IID_B, 'listAgents', 'limit=5')),
+      hashKey(qk.dataSource(IID_A, 'listSessions', 'limit=5')),
+      hashKey(qk.dataSource(IID_A, 'listAgents', '')),
+    ];
+    expect(new Set(hashes).size).toBe(hashes.length);
+  });
+
   it('maps the two endpoints of the restore list (ADR 0113)', () => {
     expect(ENDPOINT_ROUTE).toMatchObject({
       terminalRestorable: 'terminalRestorable',

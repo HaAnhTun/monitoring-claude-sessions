@@ -24,6 +24,8 @@ export const qk = {
   analytics: (iid: string, kind: 'usage' | 'series' | 'tools', q: ApiQuery) =>
     ['mcs', iid, 'analytics', kind, q] as const,
   config: (iid: string) => ['mcs', iid, 'config'] as const,
+  /** One source of the data panels (ADR 0132): the route and the query text as sent, so equal panels share one entry. */
+  dataSource: (iid: string, routeId: string, queryText: string) => ['mcs', iid, 'data', routeId, queryText] as const,
   panel: (iid: string, key: PanelKey) => ['mcs', iid, 'panel', key] as const,
   // ---- access, terminal, folders and resume (ADR 0099, design 04 4.2) ---------------------------------------------------
   /** `GET /auth/session`: whether this browser holds the session cookie. Set to `false` by `markLocked`. */

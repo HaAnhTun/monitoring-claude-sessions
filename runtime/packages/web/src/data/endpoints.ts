@@ -86,6 +86,9 @@ export const ENDPOINT_NAMES = [
   'layoutSlotBind',
   'layoutSlotClear',
   'layoutReportPost',
+  // the two list routes that only the data panels read (ADR 0132)
+  'instanceAgents',
+  'alerts',
 ] as const;
 
 export type EndpointName = (typeof ENDPOINT_NAMES)[number];
@@ -152,6 +155,8 @@ export const ENDPOINT_ROUTE = {
   layoutSlotBind: 'layoutSlotBind',
   layoutSlotClear: 'layoutSlotClear',
   layoutReportPost: 'layoutReportPost',
+  instanceAgents: 'listAgents',
+  alerts: 'listAlerts',
 } as const satisfies Record<EndpointName, RouteId | LayoutRouteId>;
 
 export function panelEndpoint(key: PanelKey): EndpointName {
