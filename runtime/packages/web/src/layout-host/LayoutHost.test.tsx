@@ -411,6 +411,28 @@ describe('LH-15 a narrow window', () => {
     expect(within(dialog).getByRole('navigation')).toBeInTheDocument();
   });
 
+  it('selects the tab that was clicked where the document has a tab group beside the list', async () => {
+    const tabbed = row(
+      { projects: PROJECTS, terminal: terminalPanel(), health: HEALTH },
+      {
+        type: 'split',
+        dir: 'row',
+        children: [
+          { size: { px: 320 }, node: { type: 'panel', id: 'projects' } },
+          { size: { weight: 1 }, node: { type: 'tabs', active: 'terminal', items: ['terminal', 'health'] } },
+        ],
+      },
+    );
+    const narrow = workspaceRig();
+    media([MQ_LIST_OVERLAY, MQ_SHEET]);
+    const { rig, view } = renderHost({ source: embedded(tabbed) }, narrow);
+    await live(rig);
+    fireEvent.click(screen.getByRole('tab', { name: /health/i }));
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Terminal', 'Monitor health']);
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Monitor health');
+    expect(view.container.querySelector('.lhost-drawer [data-instance="projects"]')).not.toBeNull();
+  });
+
   it('keeps the default page as it is: one pane, no tabs, and the drawer', async () => {
     const narrow = workspaceRig();
     media([MQ_LIST_OVERLAY, MQ_SHEET]);
@@ -503,6 +525,31 @@ describe('the folded project column', () => {
     await drawnList();
     expect(await terminalRegion()).toBeInTheDocument();
     expect(toggle()).toBeNull();
+  });
+});
+
+describe('LH-18 a drawer that no terminal header could open', () => {
+  const slot = (name: string) => terminalPanel({ bind: 'slot', slot: name });
+  const refused = row({ one: slot('a'), two: slot('b'), projects: PROJECTS, terminal: terminalPanel() });
+  const cases: readonly [string, readonly string[], LayoutDocument, boolean][] = [
+    ['the breaker switched the terminal off, 900 to 1023 px', [MQ_LIST_OVERLAY], DEFAULT_LAYOUT, true],
+    ['the breaker switched the terminal off, below 900 px', [MQ_LIST_OVERLAY, MQ_SHEET], DEFAULT_LAYOUT, true],
+    ['the cap refuses the terminal, 900 to 1023 px', [MQ_LIST_OVERLAY], refused, false],
+  ];
+
+  it.each(cases)('keeps the list in the layout: %s', async (_name, queries, doc, off) => {
+    const ledger = createCrashLedger();
+    for (let crashes = 0; off && crashes < 3; crashes += 1) ledger.record('terminal');
+    const rig = workspaceRig();
+    media(queries);
+    const { view } = renderHost({ source: embedded(doc), ledger }, rig);
+    const nav = await drawnList();
+    expect(nav.closest('.workspace-sidebar')).toHaveAttribute('data-overlay', 'false');
+    expect(nav.closest('.workspace-sidebar')).not.toHaveAttribute('hidden');
+    expect(foldedList(view)).toBeNull();
+    expect(view.container.querySelector('.lhost-drawer')).toBeNull();
+    expect(toggle()).toBeNull();
+    expect(newSession()).toBeNull();
   });
 });
 

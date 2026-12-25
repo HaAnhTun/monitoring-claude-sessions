@@ -247,8 +247,15 @@ export function LayoutHost({
     const facts = factsOf(id);
     return facts.terminal && facts.binding?.kind === 'selected';
   };
-  const unfolded = shownPanels(toRenderTree(doc.root, adapter), picks);
-  const drawer = overlay && listId !== undefined && unfolded.includes(listId) && unfolded.some(followsSelection);
+  // What a person can bring on screen: a narrow window gives each placed panel its own tab, whatever the document's groups
+  // show, so no pick there decides the drawer; a wide one shows what its tree and the picks show.
+  const reachable = narrow ? placedIds(doc.root) : shownPanels(toRenderTree(doc.root, adapter), picks);
+  // the drawer opens from a terminal header: not one that the breaker switched off or the cap refuses (no cap among tabs)
+  const hasHeader = (id: string): boolean => {
+    const verdict = visibilityOf(narrow ? [id] : reachable, factsOf, ledger.isOff).get(id);
+    return followsSelection(id) && (verdict === 'mounted' || verdict === 'inert');
+  };
+  const drawer = overlay && listId !== undefined && reachable.includes(listId) && reachable.some(hasHeader);
   // the drawer of a narrow window is no tab: it is drawn beside the layout
   const beside = drawer && narrow ? listId : undefined;
   const root = beside === undefined ? doc.root : (withoutPanel(doc.root, beside) ?? doc.root);

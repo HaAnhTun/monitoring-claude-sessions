@@ -21,7 +21,7 @@ process, so the pool buys only scrollback at the price of a second lifetime for 
    views. At most two terminals are shown; a third, and a second terminal of the same session, show a card in words. A panel that keeps crashing stays off until the page is
    loaded again. A preview draws the panels that may act as frames and mounts nothing of them.
 4. **The project list.** Below 1024 px, beside a terminal that follows the selection, it is the overlay it was (the button of the terminal header opens it) and takes no room in
-   the layout. Folded by the person, or absent because terminals cannot run, its slot takes no room. The stored fold applies only while the list has a slot of its own beside
+   the layout. A terminal that the breaker switched off, or that the cap refuses, has no header: beside it the list stays in the layout. Folded by the person, or absent because terminals cannot run, its slot takes no room. The stored fold applies only while the list has a slot of its own beside
    the shown terminal of the selection, whose header holds the button that unfolds it; elsewhere (no such terminal, a list in a tab) the list is shown. In a layout without such a terminal it is an ordinary panel. Below 900 px
    the other panels are one tab group in document order (ADR 0125), so the default page stays one pane.
 5. **What no layout can take away.** The "Needs you" strip and a way to start a session: the project list has both; while no list can be used, the host draws the strip and a
