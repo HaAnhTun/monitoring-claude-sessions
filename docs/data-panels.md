@@ -28,8 +28,13 @@ caw layout propose ...             stages the change; nothing is drawn yet
 ```
 
 You see the proposal in the app window, with a line for each data panel it adds or changes: its source, its data class, how
-often it asks, the fields it shows and the query it sends. Nothing of a proposal is drawn until you press Apply. An edit
-by hand of the file of the applied layout, made while the app runs, also ends as a proposal
+often it asks, the fields it shows and the query it sends.
+
+The applied layout does not change until you press Apply. Preview draws the proposed layout, and a data panel in it is
+live: it asks its source and shows the data, also the words of a D2 source. Only the panels that can act are drawn as
+labelled frames that load nothing. So a preview already puts the data of a proposed panel on the screen.
+
+An edit by hand of the file of the applied layout, made while the app runs, also ends as a proposal
 ([customization/store.md](customization/store.md)). A saved layout that is not applied gets no proposal when its file is
 edited: switching to it applies its file as it is, within the allow-list, with no consent line. There is no editor for a
 data panel in the page.

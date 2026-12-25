@@ -19,7 +19,7 @@ undo and reset a layout.
 ## The way of a change
 
 1. An agent asks the installed program what there is: `caw customize` prints the guide, `caw customize catalog` the panel
-   types and data sources.
+   types, `caw customize catalog sources` the data sources.
 2. It stages a proposal with `caw layout propose`. Nothing on the page changes.
 3. You see the proposal in the app window, preview it, and apply or reject it.
 4. `caw layout verify` says what the browser drew. An applied change can be undone.
