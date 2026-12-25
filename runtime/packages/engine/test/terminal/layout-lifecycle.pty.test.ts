@@ -107,6 +107,9 @@ function registryOf(h: RealHarness): string {
     .join('\n');
 }
 
+const processIds = async (h: RealHarness): Promise<number[]> =>
+  (await findProcesses(h.marker)).map((found) => found.pid).sort((a, b) => a - b);
+
 async function factsOf({ h, s }: Rig): Promise<Facts> {
   const replay = await settledReplay(s);
   const startTimes = await processStartTimes([s.pid, s.fakePid]);
@@ -116,10 +119,20 @@ async function factsOf({ h, s }: Rig): Promise<Facts> {
     startTimes,
     replay,
     seen: s.output.raw().length,
-    processes: (await findProcesses(h.marker)).map((found) => found.pid).sort((a, b) => a - b),
+    processes: await processIds(h),
     registry: registryOf(h),
     logged: readFakeLog(path.join(h.root, 'fake-claude.log')).entries.length,
   };
+}
+
+function expectSameFacts(before: Facts, after: Facts): void {
+  expect(after.row).toEqual(before.row);
+  expect(after.startTimes).toEqual(before.startTimes);
+  expect(after.replay.equals(before.replay)).toBe(true);
+  expect(after.seen).toBe(before.seen);
+  expect(after.processes).toEqual(before.processes);
+  expect(after.registry).toBe(before.registry);
+  expect(after.logged).toBe(before.logged);
 }
 
 /**
@@ -131,14 +144,7 @@ async function untouched(rig: Rig, scenario: () => Promise<void>): Promise<void>
   const changes = rig.h.changes.length;
   await scenario();
   expect(rig.h.changes.slice(changes)).toEqual([]);
-  const after = await factsOf(rig);
-  expect(after.row).toEqual(before.row);
-  expect(after.startTimes).toEqual(before.startTimes);
-  expect(after.replay.equals(before.replay)).toBe(true);
-  expect(after.seen).toBe(before.seen);
-  expect(after.processes).toEqual(before.processes);
-  expect(after.registry).toBe(before.registry);
-  expect(after.logged).toBe(before.logged);
+  expectSameFacts(before, await factsOf(rig));
 }
 
 /** The process that was there still answers. Typing changes the replay, so this comes after the comparisons. */
@@ -395,7 +401,11 @@ describePtyTests('the terminal beside the customization store, on a real pseudo 
     'AUD-09 a slot is rebound without a word to either session, and only the session that ended is swept from it',
     async () => {
       const rig = await rigOf();
+      const alone = await factsOf(rig);
+      // a log of its own for the other fake claude: the log of the session that stays holds only what reached that one
+      rig.h.env['FAKE_CLAUDE_LOG'] = path.join(rig.h.root, 'fake-claude-other.log');
       const other = await rig.h.open();
+      expect((await processIds(rig.h)).length).toBeGreaterThan(alone.processes.length);
       const names = (): string[] => rig.h.service.list().map((session) => session.name);
       await untouched(rig, () => {
         expect(rig.store.slots.bind('b', other.name)).toEqual({ movedFrom: null });
@@ -405,10 +415,18 @@ describePtyTests('the terminal beside the customization store, on a real pseudo 
         return Promise.resolve();
       });
 
+      const changes = rig.h.changes.length;
       other.line('/exit');
       await other.waitEnd();
       expect(rig.store.slots.sweep(names())).toEqual(['a']);
       expect(Object.keys(rig.store.slots.snapshot())).toEqual(['b']);
+      expect(rig.h.changes.slice(changes).map((change) => change.session.name)).not.toContain(rig.s.name);
+      await waitFor(
+        async () => (await processIds(rig.h)).join() === alone.processes.join() && registryOf(rig.h) === alone.registry,
+        { what: 'the processes of the ended session to be gone', timeoutMs: outputWaitMs(), intervalMs: 250 },
+      );
+      // nothing was typed into the session that stays since the first facts, so they are what it has to be still
+      expectSameFacts(alone, await factsOf(rig));
       await stillAnswers(rig);
       await rig.h.close();
     },

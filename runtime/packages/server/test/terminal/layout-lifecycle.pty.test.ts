@@ -73,6 +73,8 @@ interface Facts {
   readonly frames: number;
   /** What the fake claude logged: its start, and every byte and resize it was given. */
   readonly logged: number;
+  /** The lines of that log that are bytes typed into a fake claude or a resize it was given. */
+  readonly reached: number;
   readonly processes: readonly number[];
 }
 
@@ -127,40 +129,22 @@ async function remount(): Promise<void> {
   await viewersBack(1);
 }
 
+const processIds = async (): Promise<number[]> =>
+  (await running.app.processes()).map((found) => found.pid).sort((a, b) => a - b);
+
 async function factsOf(): Promise<Facts> {
   const replay = await settledReplay();
   const { viewer, app, name } = running;
+  const log = app.fakeLog();
   return {
     row: await rowOf(name),
     replay,
     output: viewer.client.collected().length,
     frames: viewer.client.texts().length,
-    logged: app.fakeLog().entries.length,
-    processes: (await app.processes()).map((found) => found.pid).sort((a, b) => a - b),
+    logged: log.entries.length,
+    reached: log.count('stdin') + log.count('resize'),
+    processes: await processIds(),
   };
-}
-
-/** Runs `scenario` and proves that the terminal did not notice it. */
-async function untouched(scenario: () => Promise<void>): Promise<void> {
-  const before = await factsOf();
-  expect(before.replay.length).toBeGreaterThan(0);
-  await scenario();
-  const after = await factsOf();
-  // the link to a transcript and the folder key come from the monitor, not from the terminal
-  const terminalOf = ({ name, createdAt, cols, rows, viewers }: TerminalSessionInfo) => ({
-    name,
-    createdAt,
-    cols,
-    rows,
-    viewers,
-  });
-  expect(terminalOf(after.row)).toEqual(terminalOf(before.row));
-  expect(pidAlive(running.pid)).toBe(true);
-  expect(after.replay.equals(before.replay)).toBe(true);
-  expect(after.output).toBe(before.output);
-  expect(after.frames).toBe(before.frames);
-  expect(after.logged).toBe(before.logged);
-  expect(after.processes).toEqual(before.processes);
 }
 
 /** Types a line for the viewer that stayed and waits for `answer` in the output that follows. It changes the replay. */
@@ -177,6 +161,36 @@ async function typed(line: string, answer: RegExp): Promise<RegExpExecArray> {
 
 /** Types `/pid` and reads the answer: the process that was there still answers. */
 const askPid = async (): Promise<number> => Number((await typed('/pid', new RegExp(`${TAG.pid}(\\d+)`)))[1]);
+
+/** What of the session and its viewers has to be as it was; the log and the processes of the run are the caller's. */
+function expectSameSession(before: Facts, after: Facts): void {
+  // the link to a transcript and the folder key come from the monitor, not from the terminal
+  const terminalOf = ({ name, createdAt, cols, rows, viewers }: TerminalSessionInfo) => ({
+    name,
+    createdAt,
+    cols,
+    rows,
+    viewers,
+  });
+  expect(terminalOf(after.row)).toEqual(terminalOf(before.row));
+  expect(pidAlive(running.pid)).toBe(true);
+  expect(after.replay.equals(before.replay)).toBe(true);
+  expect(after.output).toBe(before.output);
+  expect(after.frames).toBe(before.frames);
+}
+
+/** Runs `scenario` and proves that the terminal did not notice it. */
+async function untouched(scenario: () => Promise<void>): Promise<void> {
+  const before = await factsOf();
+  expect(before.replay.length).toBeGreaterThan(0);
+  await scenario();
+  const after = await factsOf();
+  expectSameSession(before, after);
+  expect(after.logged).toBe(before.logged);
+  expect(after.processes).toEqual(before.processes);
+  // this types into the session, so it comes after the comparisons; the next scenario takes fresh facts
+  expect(await askPid()).toBe(running.pid);
+}
 
 /** What the last ingestion report of the monitor says about the transcripts it reads. */
 async function transcriptsHealth() {
@@ -434,12 +448,14 @@ describePtyTests('the terminal beside the layout routes of a running app', () =>
     'AUD-27 a slot is rebound without a word to the session, and is swept when its session ends',
     async () => {
       const { app, api, name } = running;
+      const alone = await processIds();
       const other = (await app.createSession(app.project('other'))).name;
       // both fake claudes write one log: the new one has to have started before its lines are counted
       await waitFor(() => app.fakeLog().count('start') === 2, {
         what: 'the second fake claude to start',
         timeoutMs: OUTPUT_WAIT_MS,
       });
+      expect((await processIds()).length).toBeGreaterThan(alone.length);
       const bind = async (slot: string, session: string): Promise<void> => {
         const reply = await api.post(buildPath(layoutRoutes.layoutSlotBind, { slot }), { session });
         expect(reply.status, reply.body).toBe(200);
@@ -450,6 +466,8 @@ describePtyTests('the terminal beside the layout routes of a running app', () =>
         await bind('b', name);
       });
 
+      // the end of a session is what the layout routes act on: the session that stays is compared from before it to after
+      const before = await factsOf();
       await app.killSession(other);
       // the snapshot sweeps nothing itself: the end of the session did
       await waitFor(async () => (await layoutNow()).slots['a'] === undefined, {
@@ -461,6 +479,17 @@ describePtyTests('the terminal beside the layout routes of a running app', () =>
       const slots = layoutRoutes.layoutSlots.response.parse((await api.get(layoutRoutes.layoutSlots.path)).json);
       expect(slots.slots['b']?.session).toBe(name);
       expect((await sessionsOf(api)).map((session) => session.name)).toEqual([name]);
+      await waitFor(async () => (await processIds()).join() === alone.join(), {
+        what: 'the processes of the ended session to be gone',
+        timeoutMs: OUTPUT_WAIT_MS,
+        intervalMs: 250,
+      });
+      const after = await factsOf();
+      expectSameSession(before, after);
+      // both fake claudes write one log: the end of the other one may be in it, but nothing typed and no resize
+      expect(after.reached).toBe(before.reached);
+      expect(after.processes).toEqual(alone);
+      expect(await askPid()).toBe(running.pid);
     },
     STEP_TIMEOUT_MS,
   );
@@ -494,7 +523,6 @@ describePtyTests('the terminal beside the layout routes of a running app', () =>
         await changed(ops(resize(420)));
         await remount();
       });
-      expect(await askPid()).toBe(running.pid);
     },
     LONG_TIMEOUT_MS,
   );

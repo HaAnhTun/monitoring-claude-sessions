@@ -23,6 +23,12 @@ Around each scenario the suites compare:
 - the processes of the run are the same ones (engine: the child registry of the service too);
 - engine only: the terminal service reported no change.
 
+A session that ends is the one scenario with an event of the terminal in it. The session that stays is compared from before
+the other one ends to after the sweep, and the processes of the ended one are gone (server: the processes of the run are
+those from before it was created). Server: both fake claudes write one log, so that log has no new typed byte and no new
+resize. Engine: each writes its own log, the log of the session that stays has no new line, and the service reported no
+change of that session.
+
 ## Scenarios and results
 
 | Scenario                                                | Engine | Server |
