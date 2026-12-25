@@ -6,15 +6,15 @@ have no part in it.
 
 ## What it protects against, and what it does not
 
-| Who | Can it reach agent control or a terminal? | What stops it | Verdict |
-|---|---|---|---|
-| A web page on another origin | no: a route of a grant refuses any `Origin` and `Sec-Fetch-Site`, needs an `Authorization` header, and there is no CORS | the grant guard, the `Host` check | holds |
-| DNS rebinding | no | the `Host` check on every request | holds |
-| Another user of the machine, or another host | loopback only; a route of a grant needs a 256-bit secret, a route of a person the session cookie | secret, cookie | holds for control; the default access list of the control pipe on Windows is **not verified** |
-| A browser extension with access to the page of the app | yes in a tab of the default browser: it acts as the page, can read terminal output, use the routes of a person and read a secret while it is shown | the app window (`mcs open --window`) runs in its own browser profile, without the extensions of the default one | holds for the app window; **open** for a tab |
-| Another process that runs under your account | yes: it can read the control token, ask for a sign-in link and use it | nothing | accepted; every link made is recorded in the audit |
-| **A prompt-injected agent inside a terminal of the app** | **yes**: it can ask for a sign-in link, sign in, switch control on, create grants and type into any session | nothing | **NOT stopped** |
-| A cooperating or runaway agent that holds a grant (a loop, too many sessions, the wrong target) | it uses the grant | budgets, scope, readiness refusals, the pause while a person types, the audit, Pause, take over | holds |
+| Who                                                                                             | Can it reach agent control or a terminal?                                                                                                          | What stops it                                                                                                   | Verdict                                                                                       |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| A web page on another origin                                                                    | no: a route of a grant refuses any `Origin` and `Sec-Fetch-Site`, needs an `Authorization` header, and there is no CORS                            | the grant guard, the `Host` check                                                                               | holds                                                                                         |
+| DNS rebinding                                                                                   | no                                                                                                                                                 | the `Host` check on every request                                                                               | holds                                                                                         |
+| Another user of the machine, or another host                                                    | loopback only; a route of a grant needs a 256-bit secret, a route of a person the session cookie                                                   | secret, cookie                                                                                                  | holds for control; the default access list of the control pipe on Windows is **not verified** |
+| A browser extension with access to the page of the app                                          | yes in a tab of the default browser: it acts as the page, can read terminal output, use the routes of a person and read a secret while it is shown | the app window (`caw open --window`) runs in its own browser profile, without the extensions of the default one | holds for the app window; **open** for a tab                                                  |
+| Another process that runs under your account                                                    | yes: it can read the control token, ask for a sign-in link and use it                                                                              | nothing                                                                                                         | accepted; every link made is recorded in the audit                                            |
+| **A prompt-injected agent inside a terminal of the app**                                        | **yes**: it can ask for a sign-in link, sign in, switch control on, create grants and type into any session                                        | nothing                                                                                                         | **NOT stopped**                                                                               |
+| A cooperating or runaway agent that holds a grant (a loop, too many sessions, the wrong target) | it uses the grant                                                                                                                                  | budgets, scope, readiness refusals, the pause while a person types, the audit, Pause, take over                 | holds                                                                                         |
 
 **What this is.** It limits accidents, runaway loops and outside actors. It gives a visible switch, typed operations instead of raw keys, budgets and an audit.
 **It does not protect a session from a prompt-injected agent that runs inside a terminal of the app.** Such an agent runs as you, with the files and the
@@ -27,40 +27,40 @@ control channel you have. The decision and its alternatives: [ADR 0116](decision
    back to off after 8 hours without a live grant, and at every start of the app it is off.
 3. Press "Create script grant" and choose:
 
-| Field | Meaning | Start value | Most |
-|---|---|---|---|
-| Name of the grant | letters, digits, spaces, dots, `-` and `_` | | 40 characters |
-| May | watch sessions, start sessions, type prompts, interrupt turns, end sessions, write notes | watch sessions only | |
-| Folders | where the grant may start a session (a folder below counts) | none | 16 |
-| Running sessions | live sessions the grant may also use; it can never end one of these | none | 16 |
-| Lasts | 15 minutes, 1, 4, 8 or 24 hours | 4 hours | 24 hours |
-| Sessions it may start | over the life of the grant | 3 | 6 |
-| Sessions alive at once | of those | 3 | 6 |
-| Prompts | over the life of the grant | 50 | 200 |
-| Prompts per minute | | 6 | 12 |
-| Let it start sessions that skip permission prompts | offered only when `terminal.args` or your user settings already make a new session start without them, or turn hooks off; project settings files do not count | off | |
+| Field                                              | Meaning                                                                                                                                                       | Start value         | Most          |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------- |
+| Name of the grant                                  | letters, digits, spaces, dots, `-` and `_`                                                                                                                    |                     | 40 characters |
+| May                                                | watch sessions, start sessions, type prompts, interrupt turns, end sessions, write notes                                                                      | watch sessions only |               |
+| Folders                                            | where the grant may start a session (a folder below counts)                                                                                                   | none                | 16            |
+| Running sessions                                   | live sessions the grant may also use; it can never end one of these                                                                                           | none                | 16            |
+| Lasts                                              | 15 minutes, 1, 4, 8 or 24 hours                                                                                                                               | 4 hours             | 24 hours      |
+| Sessions it may start                              | over the life of the grant                                                                                                                                    | 3                   | 6             |
+| Sessions alive at once                             | of those                                                                                                                                                      | 3                   | 6             |
+| Prompts                                            | over the life of the grant                                                                                                                                    | 50                  | 200           |
+| Prompts per minute                                 |                                                                                                                                                               | 6                   | 12            |
+| Let it start sessions that skip permission prompts | offered only when `terminal.args` or your user settings already make a new session start without them, or turn hooks off; project settings files do not count | off                 |               |
 
 At most 8 grants live at once. The secret of the grant (`cawg_` and 43 characters) is **shown once**. Put it in the environment of the script as `CAW_GRANT`.
 Never paste it into a prompt, a file or a chat. Grants live in memory: every one ends when the app stops, and nothing can widen one after it was created.
 
 ## The commands
 
-All of them act on the app, never on a task (`mcs` also answers to `caw`). Output is the `mcs.cli/1` envelope with `--json` or when it is not a terminal.
+All of them act on the app, never on a task (`mcs`, the old name of `caw`, works too). Output is the `mcs.cli/1` envelope with `--json` or when it is not a terminal.
 None of them starts the app.
 
-| Command | Does | Needs `CAW_GRANT` |
-|---|---|---|
-| `mcs term status` | whether control is on and, with a grant, what it allows | no |
-| `mcs term ls` | the sessions the grant may use, with whether each takes a prompt | yes |
-| `mcs term new [FOLDER] [--prompt TEXT\|- \| --prompt-file FILE] [--wait] [--timeout DURATION]` | start a session in a folder of the grant, with an optional first prompt | yes |
-| `mcs term prompt NAME TEXT\|- [--key KEY] [--wait] [--timeout DURATION]` | type one prompt into a session that is ready | yes |
-| `mcs term wait NAME [--until ready,blocked,ended] [--after TOKEN] [--timeout DURATION]` | wait for a session | yes |
-| `mcs term result NAME [--turn TOKEN\|last]` | the answer of one turn, read from the transcript | yes |
-| `mcs term interrupt NAME` | interrupt a running turn (writes one ESC) | yes |
-| `mcs term kill NAME` | end a session this grant started | yes |
-| `mcs term note TEXT --name NAME [--ttl DURATION]` | a short note on the session row, shown as untrusted text | yes |
-| `mcs term audit [--last N]` | the newest audit lines; works while the app is stopped | no |
-| `mcs term pause` | stop control at once; every grant is revoked and no session is ended | no |
+| Command                                                                                        | Does                                                                    | Needs `CAW_GRANT` |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------- |
+| `caw term status`                                                                              | whether control is on and, with a grant, what it allows                 | no                |
+| `caw term ls`                                                                                  | the sessions the grant may use, with whether each takes a prompt        | yes               |
+| `caw term new [FOLDER] [--prompt TEXT\|- \| --prompt-file FILE] [--wait] [--timeout DURATION]` | start a session in a folder of the grant, with an optional first prompt | yes               |
+| `caw term prompt NAME TEXT\|- [--key KEY] [--wait] [--timeout DURATION]`                       | type one prompt into a session that is ready                            | yes               |
+| `caw term wait NAME [--until ready,blocked,ended] [--after TOKEN] [--timeout DURATION]`        | wait for a session                                                      | yes               |
+| `caw term result NAME [--turn TOKEN\|last]`                                                    | the answer of one turn, read from the transcript                        | yes               |
+| `caw term interrupt NAME`                                                                      | interrupt a running turn (writes one ESC)                               | yes               |
+| `caw term kill NAME`                                                                           | end a session this grant started                                        | yes               |
+| `caw term note TEXT --name NAME [--ttl DURATION]`                                              | a short note on the session row, shown as untrusted text                | yes               |
+| `caw term audit [--last N]`                                                                    | the newest audit lines; works while the app is stopped                  | no                |
+| `caw term pause`                                                                               | stop control at once; every grant is revoked and no session is ended    | no                |
 
 Exit codes: 0 done (a wait: ready), 1 a failure, 2 a usage error, 4 the wait ran out of time, 5 the session ended, 20 it waits for a person, 23 another session
 took its place, 24 its state cannot be told (or typed prompts are not enabled), 25 busy or a person is using it, 26 control is off or the grant is gone or the
@@ -122,7 +122,7 @@ The decision: [ADR 0137](decisions/0137-settings-written-after-a-grant.md).
   written. A note that a grant left on the row is removed, and a result
   that was being read is answered `taken_over`.
 - **Revoke** (in the grant table) ends one grant.
-- **Pause all** (in the drawer), or `mcs term pause` from a plain shell, revokes every grant and ends every wait. No session is ended. Resume restores no
+- **Pause all** (in the drawer), or `caw term pause` from a plain shell, revokes every grant and ends every wait. No session is ended. Resume restores no
   grant. Control also pauses by itself when an audit line cannot be written.
 - Switching control off revokes every grant too.
 
@@ -133,7 +133,7 @@ While control is not off, the drawer says when a sign-in link was last made ("A 
 `audit/control.jsonl` in the folder of the app, one line of metadata per request: number, time, grant id and name, verb, session name, outcome, and for a
 prompt its size and a keyed fingerprint. No line holds a prompt, a result, a note, a path, a cookie or a secret. Read-only calls, and refused calls that did nothing, are counted per grant,
 verb and outcome per minute; every other call is its own line. Each line carries the hash of the one before it, the file rotates at 1 MiB and six older files are kept
-([ADR 0118](decisions/0118-control-audit-and-pause.md)). Read it with the "Activity" part of the drawer or `mcs term audit`. Every sign-in link is recorded,
+([ADR 0118](decisions/0118-control-audit-and-pause.md)). Read it with the "Activity" part of the drawer or `caw term audit`. Every sign-in link is recorded,
 also while control is off.
 
 ## Notifications and the marker

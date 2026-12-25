@@ -16,7 +16,7 @@ The decision: [ADR 0113](decisions/0113-restore-by-resume.md).
 Each restore is the ordinary resume of the app: the folder comes from the database, the arguments from `terminal.args`, and your click in the signed-in page is
 the only trigger. There is no restore command for the CLI, the MCP server or the skill.
 
-`mcs status` has a `restore:` line with the number of conversations and how the last run ended, and `mcs doctor` has the check `app.restore`.
+`caw status` has a `restore:` line with the number of conversations and how the last run ended, and `caw doctor` has the check `app.restore`.
 
 ## What is stored
 
@@ -25,14 +25,14 @@ times. Never output, a prompt, a title, a token, an argument or the environment.
 
 - At most 64 entries, each kept for 14 days after it was last seen.
 - A clean end of a session (`/exit`, exit code 0) or stopping it in the app removes its entry; a crash or another exit code keeps it.
-- A damaged file is kept once as `.bad` and replaced. A file written by a newer version is never overwritten: restore is then unavailable and `mcs doctor`
+- A damaged file is kept once as `.bad` and replaced. A file written by a newer version is never overwritten: restore is then unavailable and `caw doctor`
   warns.
 - The file is requested with mode 0600, which does nothing on Windows, where the access list of your profile applies.
 - Any process of your account can write the file. It can add a row; it cannot choose a folder or a command, and each resume needs your click.
 
 ## Turning it off
 
-`mcs configure --user --set 'terminal.restore="off"' --reason "<why>"`, then restart the app. With `off` nothing is recorded or offered, and the file is left
+`caw configure --user --set 'terminal.restore="off"' --reason "<why>"`, then restart the app. With `off` nothing is recorded or offered, and the file is left
 as it is. See [configuration.md](configuration.md).
 
 ## Not measured
