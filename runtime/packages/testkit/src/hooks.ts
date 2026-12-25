@@ -1,5 +1,5 @@
 // Hook payloads as Claude Code sends them on stdin, and the runner that feeds them to the real handler (05 4.4).
-// Payload shapes: docs/research/claude-code-hooks.md sections 2 and 11. The event list and the async set are 02's
+// The payload fields the handler reads: ADR 0010. The event list and the async set are those of ADR 0013
 // (`@mcs/shared/protocol`); the testkit never lists the events itself.
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -31,7 +31,7 @@ the surface that browsers can reach (DNS rebinding, CSRF).
 - SQLite `locking_mode=EXCLUSIVE` as the lock: blocks every other reader including backups and diagnostics.
 
 ## Evidence (2026-10-11, Windows 11, Node v24.14.1)
-- `D:/mvp/private/scratch/mcs-v3/instances-ops/e3/run.mjs`: SIGTERM -> gone at once, no handler; `taskkill` without `/F` -> exit 1
+- `<scratch>/instances-ops/e3/run.mjs`: SIGTERM -> gone at once, no handler; `taskkill` without `/F` -> exit 1
   "can only be terminated forcefully"; second listener on the same pipe -> `EADDRINUSE`; `identify` 69 ms; wrong token -> FORBIDDEN;
   `shutdown` 52 ms + exit 10 ms later with handlers run; pipe and port reusable immediately after `taskkill /F`; absent pipe -> `ENOENT`.
 - `e3/mutex.mjs` x5: never more than one holder.

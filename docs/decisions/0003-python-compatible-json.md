@@ -27,6 +27,6 @@ Byte compatibility of shared files is a requirement (INV-02).
   Python's load/dump cycle.
 
 ## Evidence
-- `D:/mvp/private/scratch/mcs-v3/instances-ops/e6/gen.py` + `check.mjs`, 2026-10-11, Python 3.14.3 / Node 24.14.1: 26,016 number
+- `<scratch>/instances-ops/e6/gen.py` + `check.mjs`, 2026-10-11, Python 3.14.3 / Node 24.14.1: 26,016 number
   lexemes (fixed list, 20,000 random bit-pattern doubles, 3,000 floats, big integers): emulation 0 mismatches, plain JS 3,340 mismatches;
   compact separators confirmed (`{"a": 1, "b": [1, 2.0]}` vs `{"a":1,"b":[1,2]}`).

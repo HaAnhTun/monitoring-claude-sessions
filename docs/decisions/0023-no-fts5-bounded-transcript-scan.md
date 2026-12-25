@@ -27,7 +27,7 @@ search, pagination, limits, cancellation, and never claiming "entire transcript"
 - Worker thread for the scan: per-chunk CPU is already at most 7 ms on 1 MiB reads, so async chunks keep the event loop responsive.
 
 ## Evidence
-- 2026-10-11, `D:/mvp/private/scratch/mcs-v3/data-api/search-bench.mjs`, SQLite 3.53.4 (FTS5 compiled in), Node 24.14.1, synthetic
+- 2026-10-11, `<scratch>/data-api/search-bench.mjs`, SQLite 3.53.4 (FTS5 compiled in), Node 24.14.1, synthetic
   text: 29 MB in 40,000 rows -> `unicode61` 44.6 MB, build 1.2 s (24 MB/s), queries 0.02-1.2 ms; `trigram` 124.4 MB, build 5.5 s
   (5.3 MB/s), queries <= 0.1 ms. Scan of 120 MB synthetic JSONL, warm cache: 950-1065 MB/s without matches, 521 MB/s with matches in
   70% of lines, max 4.5-7 ms per 1 MiB chunk; U+0110/U+0111 matched case-insensitively; raw byte `indexOf` 3170 MB/s.

@@ -30,7 +30,7 @@ from what Node resolves at runtime. Tests in four packages, the cross-package su
 - No testkit package (duplicated builders or relative imports across packages): drift or broken project boundaries.
 
 ## Evidence
-- 2026-10-11, TypeScript 6.0.3, Vitest 5.0.3, Vite 8.3.4, Node 24.14.1/22.23.3/26.11.1, `D:/mvp/private/scratch/mcs-v3/scaffold-check`:
+- 2026-10-11, TypeScript 6.0.3, Vitest 5.0.3, Vite 8.3.4, Node 24.14.1/22.23.3/26.11.1, `<scratch>/scaffold-check`:
   `tsc -p packages/server --listFilesOnly` lists `packages/shared/src/*.ts` with no `dist`; Vitest without `ssr.resolve.conditions`
   fails `Failed to resolve entry for package "@mcs/testkit"`; `node --conditions=@mcs/source packages/server/src/main.ts` served
   health 200 with no warning; full `npm run ci` passed in a clean copy (design 05 section 9, E4, E5, E9, E14-E16).

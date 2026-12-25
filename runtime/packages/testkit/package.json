@@ -1,6 +1,7 @@
 {
   "name": "@mcs/testkit",
   "version": "4.0.0",
+  "license": "MIT",
   "private": true,
   "description": "Test-only fixture builders and helpers. Every artefact it writes is a labelled synthetic fixture.",
   "type": "module",

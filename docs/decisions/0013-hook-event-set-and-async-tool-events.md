@@ -37,7 +37,7 @@ PostToolUseFailure) and PostToolBatch. Async hooks do not delay the agent but ar
 
 - `docs/research/claude-code-hooks.md` sections 1, 3.2-3.3, 4, 10 (docs fetched 2026-10-11; lab runs on Claude Code 2.1.289;
   async Stop observed `cancelled` in run4).
-- E1 `D:/mvp/private/scratch/mcs-v3/ingestion/e1/bench.mjs`, 2026-10-11, Node 24.14.1: 65-72 ms median per synchronous handler.
+- E1 `<scratch>/ingestion/e1/bench.mjs`, 2026-10-11, Node 24.14.1: 65-72 ms median per synchronous handler.
 
 ## Requirements covered
 

@@ -50,7 +50,7 @@ export interface RouteMatchOptions {
 
 /**
  * Project folder name Claude Code derives from a launch directory: every character outside `[A-Za-z0-9]` becomes `-`
- * (TS:1, `docs/research/transcript-survey.md`). Counted per UTF-16 unit, as the JavaScript original does.
+ * (TS:1, ADR 0089). Counted per UTF-16 unit, as the JavaScript original does.
  */
 export function sanitizeProjectName(directory: string): string {
   return directory.replace(/[^A-Za-z0-9]/g, '-');

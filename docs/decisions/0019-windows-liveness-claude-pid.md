@@ -35,7 +35,7 @@ sessions only (unattended `-p` runs are not known to be listed). The hook proces
 
 ## Evidence
 
-- E7 `D:/mvp/private/scratch/mcs-v3/ingestion/e7/probe.mjs` with `settings.probe.json`, one `claude -p` (Claude Code 2.1.289,
+- E7 `<scratch>/ingestion/e7/probe.mjs` with `settings.probe.json`, one `claude -p` (Claude Code 2.1.289,
   haiku, temp `--settings`, 0.014 USD), 2026-10-11: on SessionStart, UserPromptSubmit, Stop, SessionEnd, `CLAUDE_PID` ==
   `process.ppid` == the `claude.exe` pid (tasklist), `CLAUDE_CODE_SESSION_ID` == payload `session_id`; after exit
   `process.kill(pid, 0)` threw ESRCH; 1000 probes of a dead pid took 3.9 ms (Node 24.14.1).

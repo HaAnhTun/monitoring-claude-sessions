@@ -48,9 +48,9 @@ stdout, exit 0, spool first, best-effort POST.
 
 - `docs/research/claude-code-hooks.md` sections 2-4, 8 (Claude Code 2.1.289, docs fetched 2026-10-11 from
   https://code.claude.com/docs/en/hooks.md).
-- E1 `D:/mvp/private/scratch/mcs-v3/ingestion/e1/bench.mjs`, 2026-10-11, Node 24.14.1, Windows 11: median 65-72 ms per run.
+- E1 `<scratch>/ingestion/e1/bench.mjs`, 2026-10-11, Node 24.14.1, Windows 11: median 65-72 ms per run.
 - E9 `keys-attach.mjs` on the hook-lab run3 transcript, 2026-10-11: `hook_non_blocking_error.command` includes the args.
-- Redaction rules executed on sample inputs, `D:/mvp/private/scratch/mcs-v3/ingestion/e10/t.mjs`, 2026-10-11.
+- Redaction rules executed on sample inputs, `<scratch>/ingestion/e10/t.mjs`, 2026-10-11.
 
 ## Requirements covered
 

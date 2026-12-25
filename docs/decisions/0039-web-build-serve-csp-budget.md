@@ -31,7 +31,7 @@ development the Vite dev server proxies `/api` to a real instance whose Host/Ori
 - `@axe-core/playwright`: one more package for what `addScriptTag` does.
 
 ## Evidence
-- Build probe 2026-10-11 (`D:/mvp/private/scratch/mcs-v3/ui/app`, Vite 8.3.4, Rolldown): no inline script in `dist/index.html`;
+- Build probe 2026-10-11 (`<scratch>/ui/app`, Vite 8.3.4, Rolldown): no inline script in `dist/index.html`;
   `theme-init.js` copied unchanged; React + router + query + 37 icons = 95.0 kB gzip; React + zod = 91.9 kB; React alone 68.3 kB.
 - CSP probe 2026-10-11 (`cspserve.mjs` + `csp/csp.spec.mjs`, Chrome 155): app rendered under the policy above, style props applied, no
   violation (one favicon 404, handled by `<link rel="icon" href="data:,">`).

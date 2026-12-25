@@ -9,11 +9,13 @@
       "name": "agent-workspace",
       "source": "./skills/claude-agent-workspace",
       "version": "4.0.0",
+      "license": "MIT",
       "description": "Optional Claude Code integration for Claude Agent Workspace: a skill that lets an agent start, check and monitor the local app and its monitor tasks."
     },
     {
       "name": "session-monitor",
       "source": "./skills/claude-agent-workspace",
+      "license": "MIT",
       "description": "Deprecated: the plugin is now agent-workspace. This entry keeps an installed session-monitor plugin loading through the 5.x releases."
     }
   ]

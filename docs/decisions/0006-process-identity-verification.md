@@ -36,7 +36,7 @@ machine `wmic` no longer exists; the remaining command-line sources cost a Power
   graceful shutdown.
 
 ## Evidence (2026-10-11, Windows 11 Pro 10.0.26200)
-- `D:/mvp/private/scratch/mcs-v3/instances-ops/e2/cmdline-cost.mjs`: `wmic` absent; `Get-CimInstance` (PowerShell 5.1)
+- `<scratch>/instances-ops/e2/cmdline-cost.mjs`: `wmic` absent; `Get-CimInstance` (PowerShell 5.1)
   539/358/308/314/269 ms; `Get-WmiObject` 305-1027 ms; pwsh 7 `Get-Process .CommandLine` 364-406 ms, `Get-CimInstance` 322-524 ms;
   `tasklist` 74-114 ms (image only); the `--mcs-instance=<uuid>` marker was found by all command-line methods.
 - Legacy rule `src/backend/cli.py:58-66, 282-305` read 2026-10-11.

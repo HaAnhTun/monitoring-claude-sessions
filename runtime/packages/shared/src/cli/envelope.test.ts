@@ -37,28 +37,15 @@ import { CLI_NAME } from '../product.ts';
 const ID = '0b9f3f3e-6f0e-4c1e-9a53-0f4f2f1c9d11';
 const TOKEN = 'f'.repeat(64);
 
-function registrySection(heading: string, next: string): string {
-  const text = readFileSync(
-    fileURLToPath(new URL('../../../../../docs/design/98-contract-registry.md', import.meta.url)),
-    'utf8',
-  );
-  const start = text.indexOf(heading);
-  const end = text.indexOf(next, start);
-  expect(start, heading).toBeGreaterThan(-1);
-  return text.slice(start, end);
-}
+/** The code list of the registry table 7.2, committed beside the tests: the snapshot is the registry. */
+const REGISTRY_CODES = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../test/fixtures/registry-cli-errors.json', import.meta.url)), 'utf8'),
+) as string[];
 
 describe('CliErrorCode (98 7.2, C19)', () => {
   it('is exactly the registry catalogue', () => {
-    const section = registrySection('### 7.2 CLI error codes', '### 7.3');
-    const codes: string[] = [];
-    for (const line of section.split('\n')) {
-      if (!line.startsWith('| `')) continue;
-      const firstCell = line.split('|')[1] ?? '';
-      for (const m of firstCell.matchAll(/`([A-Z_]+)`/g)) if (m[1] !== undefined) codes.push(m[1]);
-    }
-    expect(codes.length).toBeGreaterThan(30);
-    expect([...CLI_ERROR_CODES].sort()).toEqual([...codes].sort());
+    expect(REGISTRY_CODES.length).toBeGreaterThan(30);
+    expect([...CLI_ERROR_CODES].sort()).toEqual([...REGISTRY_CODES].sort());
     expect(new Set(CLI_ERROR_CODES).size).toBe(CLI_ERROR_CODES.length);
   });
 

@@ -561,7 +561,8 @@ describe('TC-AUDREQ-06 public documents', () => {
 
 describe('TC-GATE-07 skill folder', () => {
   it('holds no symlink and only its documented top-level entries', () => {
-    for (const entry of readdirSync(SKILLDIR)) expect(SKILLDIR_ENTRIES, entry).toContain(entry);
+    // LICENSE.txt is the copy of the root licence (ADR 0075 decision 5); license-files.test.ts compares the bytes
+    for (const entry of readdirSync(SKILLDIR)) expect([...SKILLDIR_ENTRIES, 'LICENSE.txt'], entry).toContain(entry);
     const walk = (dir: string): void => {
       for (const entry of readdirSync(dir)) {
         const full = join(dir, entry);

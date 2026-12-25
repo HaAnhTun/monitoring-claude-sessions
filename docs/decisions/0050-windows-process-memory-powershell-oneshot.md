@@ -31,7 +31,7 @@ reason, and there is no C/C++ compiler on the machine (`stack-versions.md`). The
 - Native addon / FFI package: new native dependency, build toolchain, supply-chain surface.
 
 ## Evidence
-2026-10-11, Windows 11 Pro 10.0.26200, Node 24.14.1, Windows PowerShell 5.1, scripts in `D:/mvp/private/scratch/mcs-v3/panels-parity/`:
+2026-10-11, Windows 11 Pro 10.0.26200, Node 24.14.1, Windows PowerShell 5.1, scripts in `<scratch>/panels-parity/`:
 `measure-child.ps1` (E1), `spawn-cost2.mjs` (E2), `persistent-ps.mjs` (E3), `proclist-final.mjs` + `measure-enc.ps1` (E4: 187.5 ms median,
 250 ms max child CPU; `WorkingSet64` of the measuring process 53.6 MB = its `rss` 53.7 MB), `memcmp.py` (E5), `cpu-node.mjs`/`cpu-py.py` (E6: 13% vs 13%).
 

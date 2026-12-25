@@ -33,7 +33,7 @@ of a DB newer than the runtime. CCAM's ad-hoc `ALTER TABLE` migrations at import
 - `user_version` alone: no checksums, no history.
 
 ## Evidence
-- 2026-10-11, better-sqlite3 13.0.3 / SQLite 3.53.4 (`D:/mvp/private/scratch/mcs-v3/data-api/`): `ddl2-check.mjs` applied the bootstrap
+- 2026-10-11, better-sqlite3 13.0.3 / SQLite 3.53.4 (`<scratch>/data-api/`): `ddl2-check.mjs` applied the bootstrap
   table and the final `0001_initial.sql` in one transaction in 9.4 ms with an empty `foreign_key_check`; `ddl-bench.mjs` online backup of
   a 196 MB DB 581 ms, `quick_check` 988 ms.
 - `PRAGMA foreign_keys = OFF` inside `BEGIN ... COMMIT` was ignored (value stayed 1) and took effect outside a transaction (value 0):

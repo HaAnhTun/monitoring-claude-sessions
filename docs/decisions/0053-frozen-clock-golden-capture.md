@@ -31,7 +31,7 @@ boundary behaviour (`active_seconds`, grace) that parity must prove.
 - Capturing from real transcripts: private data.
 
 ## Evidence
-2026-10-11, Python 3.14.3, legacy 2.0.2: `D:/mvp/private/scratch/mcs-v3/panels-parity/capture_golden_dry.py` run twice, outputs
+2026-10-11, Python 3.14.3, legacy 2.0.2: `<scratch>/panels-parity/capture_golden_dry.py` run twice, outputs
 byte-identical after fixing untouched mtimes, absolute paths in `demo.config.json`, short/long temp names and `config_hash` (E12);
 `git status --short` of the skill clean before and after; `TZ=UTC` honoured by Python on Windows (E13).
 

@@ -78,5 +78,5 @@ fight the terminal's (ADR 0098).
   `src/lib/prefs.test.ts` (the four validators and the limit of 300), the catalogue tests `i18n/messages/en.test.ts`, `vi.test.ts` and
   `i18n/catalogue.test.ts`.
 - Design `.dev/caw/design/04-web-terminal-page.md` sections 2, 5 and 9; MTOP `web/index.html` (the column, the live mark, the default of open),
-  read-only reference `D:\mtop-main`.
+  read-only reference `<mtop-main>`.
 - ADR 0073 (amended decisions), ADR 0100 (`--list-w`), ADR 0098 (keyboard ownership and the release chord).

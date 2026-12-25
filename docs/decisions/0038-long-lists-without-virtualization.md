@@ -24,7 +24,7 @@ Session lists hold tens to hundreds of rows; transcripts and activity feeds can 
 - Unbounded lists: memory and layout cost grow without limit.
 
 ## Evidence
-- Experiment 2026-10-11, Chrome 155 (`D:/mvp/private/scratch/mcs-v3/ui/cv/cv.spec.mjs`): first layout 152 -> 41 ms (3,000 rows) and
+- Experiment 2026-10-11, Chrome 155 (`<scratch>/ui/cv/cv.spec.mjs`): first layout 152 -> 41 ms (3,000 rows) and
   424 -> 138 ms (10,000 rows) with `content-visibility`; `scrollIntoView({block:'center'})` exact; prepend 50 rows with manual anchor
   restore: 0 px drift, 26.5 -> 2.1 ms (3,000) and 70.7 -> 9.8 ms (10,000).
 - Experiment 2026-10-11 (`sc/sc.spec.mjs`): 5,000-row table, `content-visibility` on `<tr>` 275 -> 212 ms only, column widths stable.

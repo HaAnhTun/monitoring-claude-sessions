@@ -21,7 +21,7 @@ text, and the set should stay small and consistent.
 - `@tabler/icons-react`: not pinned in D7; no advantage.
 
 ## Evidence
-- Probe 2026-10-11 (`D:/mvp/private/scratch/mcs-v3/ui/exports.mjs` and a follow-up one-liner, lucide-react 1.55.0): all mapped names exist,
+- Probe 2026-10-11 (`<scratch>/ui/exports.mjs` and a follow-up one-liner, lucide-react 1.55.0): all mapped names exist,
   including `Activity`, `CirclePause`, `CircleCheck`, `CircleX`, `CircleHelp`, `MessageCircleQuestion`, `Hourglass`, `Rows3`, `SunMoon`,
   `SquareKanban`, `ChartColumn`, `Wifi`, `WifiOff`.
 - Bundle 2026-10-11 (Vite 8.3.4): React + react-router + TanStack Query + 37 icons = 95.0 kB gzip vs React alone 68.3 kB gzip.

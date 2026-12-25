@@ -32,7 +32,7 @@ measured, not assumed.
 - WebSocket: rejected by D11/stack-versions (one-way updates, Express middleware applies to SSE).
 
 ## Evidence
-- Experiment 2026-10-11, Chrome 155 headless via Playwright 1.64 (`D:/mvp/private/scratch/mcs-v3/ui/sse/`): comment lines never reached
+- Experiment 2026-10-11, Chrome 155 headless via Playwright 1.64 (`<scratch>/ui/sse/`): comment lines never reached
   listeners; named `heartbeat` events did; events without `id` kept the previous `lastEventId`; after the server ended the response the
   browser reconnected to `/stream?since=0` (stale) with header `Last-Event-ID: 12`; a `503` response left `readyState === 2` with no
   further attempts.

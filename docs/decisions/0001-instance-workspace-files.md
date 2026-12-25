@@ -34,5 +34,5 @@ D2/D3 make the existing task workspace `<repo>/.claude/monitor/tasks/<slug>/` th
 
 ## Evidence
 - `src/backend/config.py:92-119`, `tasks.py:79-96, 205-233`, `cli.py:216-224` read 2026-10-11 (engine 2.0.2).
-- Structure of the live workspaces (key names and types only), script `D:/mvp/private/scratch/mcs-v3/instances-ops/struct.mjs`,
+- Structure of the live workspaces (key names and types only), script `<scratch>/instances-ops/struct.mjs`,
   2026-10-11: `state.json` keys `pid,url,port,started,version,task,config`; `task.json` keys `schema_version,id,name,description,created,repo,links`.

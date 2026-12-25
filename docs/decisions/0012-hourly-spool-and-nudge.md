@@ -45,7 +45,7 @@ handler must not wait for a slow server.
 
 ## Evidence
 
-- E2 `D:/mvp/private/scratch/mcs-v3/ingestion/e2/append-race.mjs`, 2026-10-11, NTFS, Node 24.14.1: 16 concurrent processes,
+- E2 `<scratch>/ingestion/e2/append-race.mjs`, 2026-10-11, NTFS, Node 24.14.1: 16 concurrent processes,
   lines of 1 KB to 4 MB, 0 torn, 0 lost.
 - E1b `e1/bench2.mjs`: exit-on-flush 92 ms median against a hanging server, 15 of 15 nudges received; waiting for the response
   costs 377 ms.

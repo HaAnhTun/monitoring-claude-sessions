@@ -35,7 +35,7 @@ constraint costs on this machine.
 - ISO text timestamps in the DB: larger, slower comparisons; D10 fixes epoch ms.
 
 ## Evidence
-- better-sqlite3 13.0.3 / SQLite 3.53.4, Node 24.14.1, 2026-10-11, `D:/mvp/private/scratch/mcs-v3/data-api/`:
+- better-sqlite3 13.0.3 / SQLite 3.53.4, Node 24.14.1, 2026-10-11, `<scratch>/data-api/`:
   `ddl-bench.mjs` (11 constraint probes rejected: CHECK, FOREIGNKEY, DATATYPE, UNIQUE), `insert-profile.mjs` (file DB with all event
   indexes about 30k rows/s, without secondary indexes 162k rows/s, without CHECK constraints 30.7k rows/s: CHECKs cost nothing
   measurable; `cache_size` 64 MiB no gain), `final-ddl-check.mjs` (`auto_vacuum = 2`; 21 MB freed by 3 `incremental_vacuum(2000)` steps

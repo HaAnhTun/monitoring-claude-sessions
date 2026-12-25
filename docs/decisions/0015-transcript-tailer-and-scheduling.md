@@ -38,7 +38,7 @@ loop would stall HTTP and SSE (current-state F.6). CCAM loses a torn last line a
 
 ## Evidence
 
-- E3 `D:/mvp/private/scratch/mcs-v3/ingestion/e3/{gen,tailer}.mjs`, 2026-10-11, Node 24.14.1: synthetic 100 MB, 315-404 MB/s,
+- E3 `<scratch>/ingestion/e3/{gen,tailer}.mjs`, 2026-10-11, Node 24.14.1: synthetic 100 MB, 315-404 MB/s,
   JSON.parse 555 MB/s, partial tail of 88 bytes kept, event-loop delay max 3.0 / 4.9 / 12.1 ms for 256 KiB / 1 MiB / 4 MiB chunks.
 - E4 same script on the three largest real transcripts (66.8, 31, 22.7 MB): 243-371 MB/s, delay max 4.4-13.3 ms, 0 invalid lines.
 - E5 `e5/identity.mjs`, NTFS: append and truncate keep the inode; replace-by-rename, copy, delete-recreate change it.

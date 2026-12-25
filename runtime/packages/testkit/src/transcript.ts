@@ -1,5 +1,5 @@
-// Transcript builder (05 4.4): synthetic Claude Code session files whose record shapes follow the survey of real transcripts
-// (docs/research/transcript-survey.md section 8, 25 shapes). Every string that stands for user content starts with FIXTURE;
+// Transcript builder (05 4.4): synthetic Claude Code session files whose record shapes follow real transcripts
+// (ADR 0016, ADR 0017). Every string that stands for user content starts with FIXTURE;
 // ids come from a seeded counter, never from a random source. Builders are pure until `write`/`appendTo` is called.
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';

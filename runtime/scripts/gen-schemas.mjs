@@ -165,7 +165,7 @@ export function generateAll(shared) {
         io,
         file,
         `${route.id} ${part}`,
-        `${route.method} ${route.path}: ${route.summary} (${part}; generated from the route registry of @mcs/shared, docs/design/03-data-api-realtime.md section 13).`,
+        `${route.method} ${route.path}: ${route.summary} (${part}; generated from the route registry of @mcs/shared, docs/api.md, ADR 0026).`,
       );
       files.set(`schemas/${file}`, text(json));
       doc.parts[part] = { file, json };
@@ -188,7 +188,7 @@ export function generateAll(shared) {
       $comment: GENERATED_MARKER,
       title: 'GET /api/v3/stream events',
       description:
-        'The data of each server-sent event name: hello, change, heartbeat and reset (docs/design/03-data-api-realtime.md section 9).',
+        'The data of each server-sent event name: hello, change, heartbeat and reset (docs/api.md, ADR 0025).',
       oneOf: streamEvents.map((name) => ({ $ref: `#/$defs/${name}` })),
       $defs: defs,
     };
@@ -262,7 +262,7 @@ export function generateAll(shared) {
             'output',
             file,
             `mcs.export/1 line "${type}"`,
-            `One line of type "${type}" of the JSONL export (docs/design/03-data-api-realtime.md section 11.1).`,
+            `One line of type "${type}" of the JSONL export (ADR 0028).`,
           ),
         ),
       );

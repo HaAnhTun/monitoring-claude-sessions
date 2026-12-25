@@ -36,7 +36,7 @@ agents may invoke it at once; on Windows `.cmd` shims cannot be spawned without 
 ## Evidence (2026-10-11, Windows 11, Node v24.14.1, npm 11.11.0)
 - `npm view react-router@8.4.0 engines` -> `{"node": ">=22.22.0"}` (design 05 C-1, checked 2026-10-11).
 - `spawn('npm.cmd', ['--version'])` -> `EINVAL`; `node <node dir>/node_modules/npm/bin/npm-cli.js --version` -> 11.11.0 in 246 ms.
-- `staleness()` on the scaffold (`D:/mvp/private/scratch/mcs-v3/scaffold-check/runtime`, 57 source files): 8-13 ms.
-- `D:/mvp/private/scratch/mcs-v3/instances-ops/e11/run2`: loaded `better_sqlite3` addon -> unlink `EPERM`, package removal `EPERM`;
+- `staleness()` on the scaffold (`<scratch>/scaffold-check/runtime`, 57 source files): 8-13 ms.
+- `<scratch>/instances-ops/e11/run2`: loaded `better_sqlite3` addon -> unlink `EPERM`, package removal `EPERM`;
   an imported `.mjs` can be deleted while its importer runs.
 - `e3/mutex.mjs`: five contenders, one holder at a time.

@@ -381,23 +381,10 @@ interface RegistryRow {
   readonly owner: string;
 }
 
+/** The rows of the registry table 6.2, committed beside the tests: the snapshot is the registry. */
 function registryRows(): RegistryRow[] {
-  const text = readText('docs/design/98-contract-registry.md');
-  const start = text.indexOf('### 6.2 Runtime R keys');
-  const end = text.indexOf('\n### 6.3', start);
-  expect(start).toBeGreaterThan(-1);
-  const rows: RegistryRow[] = [];
-  for (const line of text.slice(start, end).split('\n')) {
-    if (!line.startsWith('| `')) continue;
-    const cells = line
-      .split('|')
-      .slice(1, -1)
-      .map((c) => c.trim());
-    const [keyCell, , defaultCell, range, owner] = cells;
-    if (keyCell === undefined || defaultCell === undefined || range === undefined || owner === undefined) continue;
-    rows.push({ key: keyCell.replace(/`/g, '').replace(/\[\]$/, ''), defaultCell, range, owner });
-  }
-  return rows;
+  const file = new URL('../../../test/fixtures/registry-r-keys.json', import.meta.url);
+  return JSON.parse(readFileSync(fileURLToPath(file), 'utf8')) as RegistryRow[];
 }
 
 const UNITS: Readonly<Record<string, number>> = { '': 1, KiB: 1024, MiB: 1_048_576, GiB: 1_073_741_824 };

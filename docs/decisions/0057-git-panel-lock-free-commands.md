@@ -23,7 +23,7 @@ Three spawns per refresh also cost CPU.
 - Reading `.git` files directly: re-implements git (packed refs, worktrees, index format).
 
 ## Evidence
-2026-10-11, Git for Windows (`mingw64/bin/git.exe`), repo `D:/mvp` with 1,184 tracked files: `measure-git.ps1` (E16): branch 15.6 ms /
+2026-10-11, Git for Windows (`mingw64/bin/git.exe`), repo `<workspace>` with 1,184 tracked files: `measure-git.ps1` (E16): branch 15.6 ms /
 136 ms wall, log 15.6 / 129, `status --short` 46.9 / 159, `status -uno` 31.2 / 112; through the `cmd/git.exe` shim the real git's CPU is
 not attributed. Git documentation of `--no-optional-locks` / `GIT_OPTIONAL_LOCKS` (git(1)).
 

@@ -32,6 +32,6 @@ mix instances (a port can be reused by another instance after a restart), and av
 
 ## Evidence
 - `docs/research/stack-versions.md` section 5: TanStack smoke test (`useInfiniteQuery` + `invalidateQueries` -> exactly one refetch).
-- Scratch 2026-10-11 (`D:/mvp/private/scratch/mcs-v3/ui`): query-core 5.104.1 declares `maxPages?: number`; `keepPreviousData` exported.
+- Scratch 2026-10-11 (`<scratch>/ui`): query-core 5.104.1 declares `maxPages?: number`; `keepPreviousData` exported.
 - Bundle measurement 2026-10-11 (Vite 8.3.4): React only 68.3 kB gzip, React + zod 4.6.5 91.9 kB gzip.
 - Legacy reducer logic: `src/frontend/modules/timeline-model.js`, `src/frontend/app.js` (generation guard).

@@ -38,9 +38,9 @@ session rules or detect transcript folders.
 
 ## Evidence
 
-- E1 `D:/mvp/private/scratch/mcs-v3/ingestion/e1/bench.mjs`, 2026-10-11, Node 24.14.1: 10 route files, no match, 65 ms wall
+- E1 `<scratch>/ingestion/e1/bench.mjs`, 2026-10-11, Node 24.14.1: 10 route files, no match, 65 ms wall
   median, 5.1 ms in-script.
-- E7 `D:/mvp/private/scratch/mcs-v3/ingestion/e7/probe.mjs`, Claude Code 2.1.289, 2026-10-11: `CLAUDE_PROJECT_DIR` equals payload
+- E7 `<scratch>/ingestion/e7/probe.mjs`, Claude Code 2.1.289, 2026-10-11: `CLAUDE_PROJECT_DIR` equals payload
   `cwd`; `transcript_path` ends with `<session_id>.jsonl` (also `docs/research/claude-code-hooks.md` verification log).
 - Project folder naming rule: `docs/research/transcript-survey.md` section 1 (2026-10-11).
 

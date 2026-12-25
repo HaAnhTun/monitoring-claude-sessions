@@ -30,7 +30,7 @@ terminators, `\A`/`\Z`, Unicode `\w`/`\d`/`\s`/`\b`, case folding, captures insi
 - A third-party regex engine (re2/oniguruma bindings): native dependency, different semantics again.
 
 ## Evidence (2026-10-11, Node v24.14.1 / V8 13.6.233.17, ICU Unicode 17.0; Python 3.14.3, Unicode 16.0.0)
-- `D:/mvp/private/scratch/mcs-v3/instances-ops/e7/py_sets.py` + `js_sets.mjs`: `\w` 0 Python-only code points (4,657 JS-only, new in
+- `<scratch>/instances-ops/e7/py_sets.py` + `js_sets.mjs`: `\w` 0 Python-only code points (4,657 JS-only, new in
   Unicode 17); `\d` 0/10; `\s` explicit class identical; `(?i)[a-z]` differs only by U+0130/U+0131; capture in repetition Python `'a'`,
   JS `undefined`; V8 accepts `v`-mode nested classes and `(?i:)` modifiers.
 - `e8/diff.mjs` (prototype translator `e8/pyre.mjs`): live V9 patterns + example config, 31,500 comparisons, 0 differences;

@@ -24,5 +24,5 @@ output, so it must also stay machine-parseable.
 
 ## Evidence
 - 2026-10-11, Node 24.14.1: `JSON.stringify('a\u001bb\u009bc\u202ed\u2028e')` escaped only U+001B; U+009B, U+202E, U+2028 stayed raw
-  (`D:/mvp/private/scratch/mcs-v3/security-probe/probe.mjs`, design 05 E12). Scaffold `sanitizeForTerminal` unit test passed for
+  (`<scratch>/security-probe/probe.mjs`, design 05 E12). Scaffold `sanitizeForTerminal` unit test passed for
   ESC/OSC/BEL/CSI input (E14).

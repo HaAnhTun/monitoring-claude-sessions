@@ -41,12 +41,12 @@ writer calls a `ChangeSink` inside its transaction. CCAM broadcast inside open t
   break "every observable change is in the log".
 
 ## Evidence
-- 2026-10-11, Express 5.3.0, Node 24.14.1, `D:/mvp/private/scratch/mcs-v3/data-api/sse-proto.mjs` on 127.0.0.1:18431 (stopped): 13/13
+- 2026-10-11, Express 5.3.0, Node 24.14.1, `<scratch>/data-api/sse-proto.mjs` on 127.0.0.1:18431 (stopped): 13/13
   checks (hello first, live ids 1-3, named heartbeat, `Last-Event-ID: 1` replays 2 and 3, resets for foreign epoch, pruned, ahead and
   garbage cursors, `Host: evil.example` 403, six aborted clients removed, slow client evicted with 16,722 bytes buffered while a fast
   client received all 400 frames).
 - `seq-flow.mjs`: reserved seqs 1 and 2 in one transaction; a rolled-back reservation left the head at 2; the next seq was 3; invalid
   kind/op pairs refused; hydration by rowid range 0.018 ms. The final schema keeps the same `changes` design with two more kinds
   (`ddl2-check.mjs`: invalid kind/op pair refused).
-- 2026-10-11, revision 2, `D:/mvp/private/scratch/mcs-v3/data-api/rev2/ddl3-check.mjs` (better-sqlite3 13.0.3, SQLite 3.53.4):
+- 2026-10-11, revision 2, `<scratch>/data-api/rev2/ddl3-check.mjs` (better-sqlite3 13.0.3, SQLite 3.53.4):
   `attempt/upsert` accepted, `attempt/delete` refused by the kind/op CHECK.

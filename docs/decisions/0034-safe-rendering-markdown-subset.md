@@ -31,7 +31,7 @@ source-grep test. `stack-versions.md` tested react-markdown + rehype-sanitize as
 - Legacy parser and tests: `src/frontend/modules/markdown.js`, `tests/frontend/markdown-safety.test.mjs` (5 tests, all passing per
   `current-state-frontend.md`, run 2026-10-11).
 - `docs/research/stack-versions.md` section 7: react-markdown escapes raw HTML, `npm ls --all` 225 lines, 15 MB.
-- Vite build probe 2026-10-11 (`D:/mvp/private/scratch/mcs-v3/ui/app/dist`): grep finds 5 `innerHTML` occurrences inside the bundled
+- Vite build probe 2026-10-11 (`<scratch>/ui/app/dist`): grep finds 5 `innerHTML` occurrences inside the bundled
   react-dom, none in app source.
 - ESLint `no-restricted-syntax` selector for `dangerouslySetInnerHTML` proven with a negative probe in the stack smoke test
   (`stack-versions.md` section 6).

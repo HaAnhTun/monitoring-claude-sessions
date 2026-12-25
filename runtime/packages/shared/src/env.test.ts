@@ -293,18 +293,11 @@ describe('DOCUMENTED_ENV_VARS', () => {
   });
 
   it('agrees with the MCS_* rows of the registry (98 section 6.3)', () => {
-    const registry = readFileSync(
-      fileURLToPath(new URL('../../../../docs/design/98-contract-registry.md', import.meta.url)),
-      'utf8',
-    );
-    const start = registry.indexOf('### 6.3 Environment variables');
-    const end = registry.indexOf('\n## 7.', start);
-    expect(start).toBeGreaterThan(-1);
-    const names = new Set<string>();
-    for (const line of registry.slice(start, end).split('\n')) {
-      const m = /^\| `([A-Z][A-Z0-9_]*)` \| (runtime|test|dev)\b/.exec(line);
-      if (m?.[1] !== undefined && (/^(?:MCS|CAW)_/.test(m[1]) || m[1] === 'CLAUDE_CONFIG_DIR')) names.add(m[1]);
-    }
+    // the rows of the table of 6.3 that the snapshot keeps: the MCS_* and CAW_* names and CLAUDE_CONFIG_DIR
+    const registry = JSON.parse(
+      readFileSync(fileURLToPath(new URL('../test/fixtures/registry-env.json', import.meta.url)), 'utf8'),
+    ) as { name: string; scope: string }[];
+    const names = new Set(registry.map((row) => row.name));
     // the LNK_* names are set by the runtime for one child process (autostart, 06 2.7): nobody sets them, so the registry of
     // variables a person can set does not list them. The two names of the batch files at the repository root (CAW_NODE_PATH,
     // CAW_NO_PROMPT, 06 4) are read by `.bat` files only and are documented in docs/configuration.md; the registry lists the
@@ -313,5 +306,7 @@ describe('DOCUMENTED_ENV_VARS', () => {
     const settable = DOCUMENTED_ENV_VARS.filter((v) => !v.name.startsWith('CAW_LNK_') && !batchOnly(v));
     // the historical registry spells a flipped variable with its MCS_ name
     expect([...names].sort()).toEqual(settable.map((v) => v.legacyName ?? v.name).sort());
+    const scopes = new Map(registry.map((row) => [row.name, row.scope]));
+    for (const v of settable) expect(scopes.get(v.legacyName ?? v.name), v.name).toBe(v.scope);
   });
 });

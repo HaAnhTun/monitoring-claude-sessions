@@ -27,7 +27,7 @@ may be stale". The legacy page derived health from per-endpoint poll success and
 - Keep opacity 0.6 dimming: fails WCAG 1.4.3.
 
 ## Evidence
-- Contrast calculation 2026-10-11 (`D:/mvp/private/scratch/mcs-v3/ui/contrast.mjs`, WCAG 2 luminance): legacy muted text at opacity 0.6
+- Contrast calculation 2026-10-11 (`<scratch>/ui/contrast.mjs`, WCAG 2 luminance): legacy muted text at opacity 0.6
   over surface = 2.83:1 (light), 3.35:1 (dark); at 0.55 = 2.54:1 (light).
 - Legacy behaviour: `src/frontend/modules/health.js` (`computeHealth`), `styles.css` dim rule (opacity 0.6), research
   `current-state-frontend.md` section 1.6; stale default mismatch 15000 vs 20000 (`config/defaults.json:23`, `app.js:25`).

@@ -178,7 +178,7 @@ terminal widget takes colours is as an object, while the tokens are `light-dark(
 ## Evidence
 - `.dev/caw/design/contrast-check.mjs` (`--grouped`, `--tokens`): 270 checks, 0 failures; every ratio quoted here comes from it or from the
   same formula in `lib/tokens-contrast.test.ts`. `.dev/caw/design/font-coverage.mjs`: the font table of decision 4.
-- MTOP `web/index.html` (token block, font stack, 13 px, 4 px radii), read-only reference `D:\mtop-main`.
+- MTOP `web/index.html` (token block, font stack, 13 px, 4 px radii), read-only reference `<mtop-main>`.
 - `packages/web/src/lib/tokens-contrast.test.ts`, `src/styles/tokens-usage.test.ts`, `src/lib/term-theme.test.ts`,
   `src/state/color-scheme.test.ts`, `src/test/setup.test.ts` (the theme-color table and the favicon).
 - ADR 0071 (superseded decisions), ADR 0033 and 0074 (stale outline, kept), ADR 0097 (terminal renderer and CSP), ADR 0096 (workspace layout).

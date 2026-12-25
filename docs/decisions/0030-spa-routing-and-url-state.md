@@ -29,6 +29,6 @@ declarative mode with TanStack Query owning data.
 ## Evidence
 - `docs/research/stack-versions.md` section 5 (reactrouter.com/start/modes, fetched 2026-10-11; declarative mode "can work for SPAs with
   existing data layers").
-- Scratch probe 2026-10-11 (`D:/mvp/private/scratch/mcs-v3/ui/exports.mjs`, react-router 8.4.0): `BrowserRouter`, `Routes`, `Route`,
+- Scratch probe 2026-10-11 (`<scratch>/ui/exports.mjs`, react-router 8.4.0): `BrowserRouter`, `Routes`, `Route`,
   `NavLink`, `Navigate`, `Outlet`, `useSearchParams`, `createSearchParams` exported.
 - Legacy hash behaviour: `src/frontend/modules/prefs.js` `parseHash`/`buildHash`; must-preserve item 1 in `current-state-frontend.md`.

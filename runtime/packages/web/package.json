@@ -1,6 +1,7 @@
 {
   "name": "@mcs/web",
   "version": "4.0.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "exports": {

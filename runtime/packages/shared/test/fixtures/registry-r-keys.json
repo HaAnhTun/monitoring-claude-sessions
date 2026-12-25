@@ -1,0 +1,157 @@
+[
+  { "key": "logLevel", "defaultCell": "`info`", "range": "`error warn info debug`", "owner": "01, 05" },
+  { "key": "server.port", "defaultCell": "null", "range": "1..65535", "owner": "01" },
+  { "key": "server.portScan", "defaultCell": "19", "range": "0..99", "owner": "01" },
+  {
+    "key": "server.requestTimeoutMs",
+    "defaultCell": "30000",
+    "range": "1000..600000",
+    "owner": "01 (used by 03 5.1, 05 S-NET-6)"
+  },
+  { "key": "server.shutdownGraceMs", "defaultCell": "5000", "range": "100..60000", "owner": "01 4.5" },
+  { "key": "process.startTimeoutMs", "defaultCell": "20000", "range": "1000..300000", "owner": "01 4.7" },
+  { "key": "process.stopTimeoutMs", "defaultCell": "10000", "range": "1000..300000", "owner": "01 4.9" },
+  { "key": "process.stateWatchdogMs", "defaultCell": "15000", "range": "1000..600000", "owner": "01 4.6" },
+  { "key": "backup.keep", "defaultCell": "5", "range": "1..100", "owner": "01 5.5" },
+  {
+    "key": "lifecycle.activeSeconds",
+    "defaultCell": "derived `active_seconds`",
+    "range": "> 0, <= 86400",
+    "owner": "02 7.8"
+  },
+  {
+    "key": "lifecycle.pendingToolGraceSeconds",
+    "defaultCell": "derived `pending_tool_grace_seconds`",
+    "range": "> 0, <= 86400",
+    "owner": "02 7.8"
+  },
+  { "key": "lifecycle.subagentActiveSeconds", "defaultCell": "60", "range": "1..86400", "owner": "02 7.8" },
+  { "key": "lifecycle.staleAfterSeconds", "defaultCell": "1800", "range": "60..604800", "owner": "02 7.8" },
+  { "key": "lifecycle.abandonedAfterSeconds", "defaultCell": "86400", "range": "600..2592000", "owner": "02 7.8" },
+  { "key": "lifecycle.processGoneGraceSeconds", "defaultCell": "30", "range": "0..3600", "owner": "02 7.8" },
+  { "key": "lifecycle.crossSourceToleranceMs", "defaultCell": "2000", "range": "0..60000", "owner": "02 7.8" },
+  { "key": "lifecycle.reopenToleranceMs", "defaultCell": "2000", "range": "0..60000", "owner": "02 7.8" },
+  { "key": "lifecycle.sweepIntervalMs", "defaultCell": "5000", "range": "500..60000", "owner": "02 7.8" },
+  { "key": "lifecycle.pidCheckIntervalMs", "defaultCell": "10000", "range": "1000..600000", "owner": "02 7.8" },
+  { "key": "lifecycle.registryPollMs", "defaultCell": "5000", "range": "1000..600000", "owner": "02 7.8" },
+  { "key": "lifecycle.jobsPollMs", "defaultCell": "15000", "range": "1000..600000", "owner": "02 7.8" },
+  {
+    "key": "hooks.spoolWhileStoppedHours",
+    "defaultCell": "72",
+    "range": "0..720 (0 = stop spooling at once)",
+    "owner": "02 2.6.2"
+  },
+  { "key": "ingest.queueMaxItems", "defaultCell": "5000", "range": "100..100000", "owner": "02 4.7" },
+  { "key": "ingest.queueMaxBytes", "defaultCell": "33554432", "range": "1 MiB..512 MiB", "owner": "02 4.7" },
+  { "key": "spool.pollMs", "defaultCell": "500", "range": "100..10000", "owner": "02 2.7" },
+  { "key": "spool.sealGraceMs", "defaultCell": "120000", "range": "10000..3600000", "owner": "02 2.7" },
+  { "key": "spool.retainHours", "defaultCell": "24", "range": "1..720", "owner": "02 2.7" },
+  { "key": "import.lookbackHours", "defaultCell": "derived `window_hours`", "range": "1..8760", "owner": "02 5.1.2" },
+  {
+    "key": "import.tailWindowBytes",
+    "defaultCell": "derived `limits.event_window_mb` x 1 MiB",
+    "range": "1 MiB..4 GiB",
+    "owner": "02 5.5"
+  },
+  {
+    "key": "import.backfillMaxBytes",
+    "defaultCell": "derived `limits.usage_max_mb` x 1 MiB",
+    "range": "0..64 GiB",
+    "owner": "02 5.5"
+  },
+  {
+    "key": "import.headMaxBytes",
+    "defaultCell": "16777216",
+    "range": "1 MiB..256 MiB",
+    "owner": "02 5.2, section 5.5"
+  },
+  { "key": "import.untrackAfterHours", "defaultCell": "48", "range": "1..8760", "owner": "02 5.1.2" },
+  {
+    "key": "import.discoveryIntervalMs",
+    "defaultCell": "5000",
+    "range": "1000..600000",
+    "owner": "02 5.1.2, section 5.4"
+  },
+  { "key": "import.scanIntervalMs", "defaultCell": "1000", "range": "250..60000", "owner": "02 5.4" },
+  { "key": "import.sliceMs", "defaultCell": "20", "range": "5..200", "owner": "02 5.4" },
+  { "key": "import.backfillShare", "defaultCell": "0.25", "range": "0.05..1", "owner": "02 5.4" },
+  { "key": "health.importLagWarnMs", "defaultCell": "30000", "range": "1000..3600000", "owner": "02 8.2" },
+  { "key": "health.backlogWarnMs", "defaultCell": "10000", "range": "1000..3600000", "owner": "02 8.2" },
+  { "key": "analytics.usageTrend", "defaultCell": "true", "range": "-", "owner": "03 6.2, 04 4.4.6" },
+  { "key": "board.items", "defaultCell": "`[]`", "range": "owner schema", "owner": "02 7.11" },
+  {
+    "key": "panelOptions.attemptsWindowHours",
+    "defaultCell": "24",
+    "range": "1..8760",
+    "owner": "06 3.5 (key table), 3.10.3"
+  },
+  {
+    "key": "panelOptions.machineProcessIntervalMs",
+    "defaultCell": "20000",
+    "range": "10000..300000",
+    "owner": "06 3.5"
+  },
+  { "key": "retention.changesMaxAgeHours", "defaultCell": "24", "range": "1..720", "owner": "03 3.8" },
+  { "key": "retention.changesMaxRows", "defaultCell": "20000", "range": "2000..1000000", "owner": "03 3.8" },
+  { "key": "retention.ingestErrorsMaxRows", "defaultCell": "1000", "range": "100..100000", "owner": "03 3.8" },
+  { "key": "retention.resolvedAlertsDays", "defaultCell": "30", "range": "1..3650", "owner": "03 3.8" },
+  { "key": "retention.instanceReconciliationsDays", "defaultCell": "90", "range": "1..3650", "owner": "03 3.8" },
+  { "key": "retention.sessionsDays", "defaultCell": "null", "range": "1..3650", "owner": "03 3.8" },
+  { "key": "retention.eventsDays", "defaultCell": "null", "range": "1..3650", "owner": "03 3.8" },
+  { "key": "alerts.enabled", "defaultCell": "true", "range": "-", "owner": "03 10.1" },
+  { "key": "alerts.sweepSeconds", "defaultCell": "60", "range": "15..600", "owner": "03 10.1" },
+  { "key": "alerts.rules.inactivity", "defaultCell": "`true, 30, 10`", "range": "", "owner": "03 10.1" },
+  { "key": "alerts.rules.ingest_errors", "defaultCell": "`true, 10, 10, 50, 10`", "range": "", "owner": "03 10.1" },
+  { "key": "alerts.rules.runtime_unavailable", "defaultCell": "`true, 24`", "range": "", "owner": "03 10.1" },
+  { "key": "alerts.rules.token_threshold", "defaultCell": "`false, null, 'total'`", "range": "", "owner": "03 10.1" },
+  { "key": "alerts.rules.import_lag", "defaultCell": "`true, 10`", "range": "", "owner": "03 10.1" },
+  { "key": "alerts.rules.db_disk", "defaultCell": "`true, 500, 2048, 30`", "range": "", "owner": "03 10.1" },
+  { "key": "alerts.rules.hook_gap", "defaultCell": "`true, 30`", "range": "", "owner": "03 10.1" },
+  { "key": "alerts.rules.hook_failing", "defaultCell": "`true, 10`", "range": "", "owner": "03 10.1" },
+  { "key": "pricing.currency", "defaultCell": "`USD`", "range": "", "owner": "03 8.3" },
+  { "key": "pricing.models", "defaultCell": "`[]` (no prices ship, D15)", "range": "", "owner": "03 8.3" },
+  {
+    "key": "terminal.command",
+    "defaultCell": "`claude`",
+    "range": "1..260 characters, no quote, no control character",
+    "owner": "01 1.6"
+  },
+  {
+    "key": "terminal.args",
+    "defaultCell": "`[]`",
+    "range": "at most 32 entries of at most 500 characters",
+    "owner": "01 1.6"
+  },
+  { "key": "terminal.envKeep", "defaultCell": "`[]`", "range": "at most 32 variable names", "owner": "01 1.6" },
+  { "key": "terminal.maxSessions", "defaultCell": "`8`", "range": "1..64", "owner": "01 1.6" },
+  { "key": "terminal.replayBytes", "defaultCell": "`1048576`", "range": "64 KiB..16 MiB", "owner": "01 1.6" },
+  { "key": "terminal.maxInputBytes", "defaultCell": "`262144`", "range": "1 KiB..256 KiB", "owner": "01 1.6" },
+  { "key": "terminal.startTimeoutMs", "defaultCell": "`10000`", "range": "1000..60000", "owner": "01 1.6" },
+  { "key": "terminal.killTimeoutMs", "defaultCell": "`3000`", "range": "500..30000", "owner": "01 1.6" },
+  { "key": "terminal.conptyDll", "defaultCell": "`false`", "range": "-", "owner": "01 1.6" },
+  { "key": "terminal.restore", "defaultCell": "`ask`", "range": "ask, off", "owner": "01 1.6" },
+  { "key": "terminal.restoreSpacingMs", "defaultCell": "`400`", "range": "0..5000", "owner": "01 1.6" },
+  {
+    "key": "app.name",
+    "defaultCell": "`Claude Agent Workspace`",
+    "range": "1..80 characters, no control character",
+    "owner": "01 1.6"
+  },
+  { "key": "app.openAppWindow", "defaultCell": "`false`", "range": "-", "owner": "01 1.6" },
+  { "key": "projects.scope", "defaultCell": "`auto`", "range": "auto, repo, all", "owner": "02 2.1" },
+  { "key": "projects.fullSweepIntervalMs", "defaultCell": "`60000`", "range": "5000..3600000", "owner": "02 2.1" },
+  { "key": "projects.coldStatIntervalMs", "defaultCell": "`10000`", "range": "1000..600000", "owner": "02 2.1" },
+  { "key": "projects.catalogIntervalMs", "defaultCell": "`30000`", "range": "5000..600000", "owner": "03 2.1" },
+  {
+    "key": "projects.daMemoryDir",
+    "defaultCell": "`null`",
+    "range": "a non-empty string of at most 1024 characters, or null",
+    "owner": "03 2.1"
+  },
+  { "key": "projects.daCacheMs", "defaultCell": "`3000`", "range": "500..60000", "owner": "03 2.1" },
+  { "key": "projects.userFoldersMax", "defaultCell": "`200`", "range": "1..1000", "owner": "03 2.1" },
+  { "key": "projects.linkPollMs", "defaultCell": "`250`", "range": "100..5000", "owner": "06 2.1" },
+  { "key": "projects.linkSlowPollMs", "defaultCell": "`2000`", "range": "500..60000", "owner": "06 2.1" },
+  { "key": "projects.linkFastWindowMs", "defaultCell": "`30000`", "range": "5000..600000", "owner": "06 2.1" },
+  { "key": "projects.linkStartToleranceMs", "defaultCell": "`2000`", "range": "0..30000", "owner": "06 2.1" }
+]

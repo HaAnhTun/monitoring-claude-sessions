@@ -28,7 +28,7 @@ assigns non-detached children to a kill-on-close job object.
 - A native helper to set `CREATE_NO_WINDOW` directly: new native dependency for no measured benefit.
 
 ## Evidence (2026-10-11, Windows 11 Pro 10.0.26200, Node v24.14.1)
-- `D:/mvp/private/scratch/mcs-v3/instances-ops/e1/launch.mjs` variants: A (detached, file stdio) and C (detached, ignore) survived the
+- `<scratch>/instances-ops/e1/launch.mjs` variants: A (detached, file stdio) and C (detached, ignore) survived the
   launching shell; B (non-detached) died before its first heartbeat. `e1/probe-proc.ps1`: detached process `AttachConsole` error 6 (no
   console), `MainWindowHandle` 0; its `windowsHide:true` PowerShell child: `GetConsoleWindow()` 0, not visible.
 - `e1/injob.ps1`: a Node process is in a job only after spawning a non-detached child; `e1/launch-after-helper.mjs` (A2): a launcher in

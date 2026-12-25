@@ -26,7 +26,7 @@ lifecycle model (D9) adds a "waiting for input" state with no legacy colour.
 - `light-dark()` instead of the duplicated `auto` block: possible, but keeping the legacy mechanism avoids behaviour drift; revisit later.
 
 ## Evidence
-- Contrast run 2026-10-11 (`D:/mvp/private/scratch/mcs-v3/ui/contrast.mjs`, `contrast2.mjs`): legacy `--border-strong` on surface 2.32:1
+- Contrast run 2026-10-11 (`<scratch>/ui/contrast.mjs`, `contrast2.mjs`): legacy `--border-strong` on surface 2.32:1
   (light) and 2.57:1 (dark); `--control-border` 3.63/3.14 (surface/surface-2, light) and 3.86/3.42 (dark); waiting pair 6.63:1 (light)
   and 8.34:1 (dark); all legacy state pairs >= 5.57:1.
 - CSP probe 2026-10-11 (`csp/csp.spec.mjs`, Chrome 155): React `style={{width:'40%'}}` applied under `style-src 'self'`, no violation.

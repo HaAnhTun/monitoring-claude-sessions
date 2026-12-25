@@ -34,5 +34,5 @@ owner hands off long unattended runs and needs predictable recovery.
 
 ## Evidence
 - Foundations D10, D13 (`docs/design/00-foundations.md`), legacy schema gate `src/backend/config.py:122-127`, read 2026-10-11.
-- `D:/mvp/private/scratch/mcs-v3/instances-ops/e5`: replace-by-rename needs retries on Windows (EPERM while a reader holds the file),
+- `<scratch>/instances-ops/e5`: replace-by-rename needs retries on Windows (EPERM while a reader holds the file),
   applied to the DB swap in restore.
