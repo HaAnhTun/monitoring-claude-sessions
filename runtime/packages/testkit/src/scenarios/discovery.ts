@@ -43,13 +43,13 @@ function session(
 /** Above the largest process id of Linux and macOS, and far above what Windows hands out. */
 const DEAD_PID = 2_000_000_000;
 /** A process that lives as long as the machine does: `System` on Windows, `init` elsewhere. */
-const SYSTEM_PID = process.platform === 'win32' ? 4 : 1;
+export const SYSTEM_PID = process.platform === 'win32' ? 4 : 1;
 
 /**
  * The distinct processes a live registry row may name, the caller's first: `pid` (default this process), `morePids`, the
  * system process and, only when the caller gave no `morePids`, the parent of this process. A caller that does not outlive
- * the files (the command line) gives `morePids`, so that no row names a parent that may be as short-lived as itself. The
- * builder probes none of them.
+ * the files (the command line) gives `pid` and `morePids`, so that no row names itself or a parent that may be as
+ * short-lived. The builder probes none of them.
  */
 export function livePidsOf({ pid, morePids }: { pid?: number; morePids?: readonly number[] }): number[] {
   return [

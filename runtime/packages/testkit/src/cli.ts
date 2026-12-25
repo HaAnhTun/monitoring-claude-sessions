@@ -11,6 +11,7 @@ import { parseArgs, type ParseArgsConfig } from 'node:util';
 
 import { buildDemo, DEMO_LETTERS, type DemoLetter } from './demo.ts';
 import { skillRoot } from './processes.ts';
+import { SYSTEM_PID } from './scenarios/discovery.ts';
 import { buildScenario, listScenarios, SCENARIO_IDS, type ScenarioId } from './scenarios/index.ts';
 import { writeFixtureMarker } from './temp.ts';
 import { bigTranscript, detUuid } from './transcript.ts';
@@ -267,10 +268,10 @@ async function scenario(values: Values, env: TestkitCliIo['env']): Promise<Recor
   if (id === undefined) throw new Refusal(`--id: '${wanted}' is not one of ${SCENARIO_IDS.join(', ')}`);
   const [first, ...morePids] = livePidsOf(values);
   const out = outFolder(values, env);
-  // This process is gone when somebody looks at the files. Without --live-pids an entry names the parent, which is the
-  // shell in PowerShell, cmd and a POSIX shell, but not under Git Bash or `npm run`, where it ends with the command. A
-  // row that needs several processes (S25) does not rely on it: it refuses without --live-pids.
-  const result = await buildScenario(id, out, { nowMs, pid: first ?? process.ppid, morePids });
+  // This process is gone when somebody looks at the files, and so may its parent be (Git Bash, `npm run`, `cmd /c`).
+  // Without --live-pids a live entry names the system process, which outlives any caller; a row that needs several
+  // processes (S25) refuses.
+  const result = await buildScenario(id, out, { nowMs, pid: first ?? SYSTEM_PID, morePids });
   if (values['with-hooks'] === true) {
     writeHooks(
       out,

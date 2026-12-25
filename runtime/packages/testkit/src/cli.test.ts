@@ -301,15 +301,50 @@ describe('scenario', () => {
   });
 });
 
+/** The registry entries the command wrote below `out`. */
+function entriesOf(out: string): { pid: number; status: string }[] {
+  const dir = join(out, 'claude-home', 'sessions');
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as { pid: number; status: string });
+}
+
+/** True when the process runs, by the probe a reader of the registry uses: one of another user counts. */
+function runs(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'EPERM';
+  }
+}
+
+describe('scenario S02: the live row outlives the command', () => {
+  const s02 = (out: string, ...rest: string[]): string[] => ['scenario', '--id', 'S02', '--out', out, ...rest];
+
+  // The caller of the command may end with it (Git Bash, `npm run`, `cmd /c`), so neither it nor the command is named.
+  it('names the system process without --live-pids', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const result = await s.run(s02(out));
+    expect(result.code, result.stderr).toBe(0);
+    const system = process.platform === 'win32' ? 4 : 1;
+    expect(entriesOf(out).map((entry) => entry.pid)).toEqual([system]);
+    expect(runs(system)).toBe(true);
+  });
+
+  it('names the process of --live-pids instead', async () => {
+    const s = sandbox();
+    const out = join(s.root, 'out');
+    const pid = runningPid();
+    const result = await s.run(s02(out, '--live-pids', String(pid)));
+    expect(result.code, result.stderr).toBe(0);
+    expect(entriesOf(out).map((entry) => entry.pid)).toEqual([pid]);
+  });
+});
+
 describe('scenario S25: the live rows need processes that outlive the command', () => {
   const s25 = (out: string, ...rest: string[]): string[] => ['scenario', '--id', 'S25', '--out', out, ...rest];
-
-  const entriesOf = (out: string): { pid: number; status: string }[] => {
-    const dir = join(out, 'claude-home', 'sessions');
-    return readdirSync(dir)
-      .filter((name) => name.endsWith('.json'))
-      .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as { pid: number; status: string });
-  };
 
   it('names the two processes of --live-pids, neither itself nor its parent', async () => {
     const s = sandbox();
