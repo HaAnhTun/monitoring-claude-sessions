@@ -74,21 +74,33 @@ export type ViewModel = ViewFacts &
 
 const NONE: Cell = { kind: 'none' };
 
-const DEFAULT_RENDERS: Readonly<Record<FieldKind, DataRender>> = {
-  text: 'text',
-  string: 'text',
-  id: 'text',
-  int: 'number',
-  number: 'number',
-  ms: 'duration',
-  bytes: 'bytes',
-  tokens: 'tokens',
-  pct: 'percent',
-  iso: 'relative-time',
-  bool: 'badge',
-  enum: 'badge',
-  state: 'state',
-};
+/** The render of a field kind when the config names none. A switch: a new kind without a case does not compile. */
+function defaultRender(kind: FieldKind): DataRender {
+  switch (kind) {
+    case 'text':
+    case 'string':
+    case 'id':
+      return 'text';
+    case 'int':
+    case 'number':
+      return 'number';
+    case 'ms':
+      return 'duration';
+    case 'bytes':
+      return 'bytes';
+    case 'tokens':
+      return 'tokens';
+    case 'pct':
+      return 'percent';
+    case 'iso':
+      return 'relative-time';
+    case 'bool':
+    case 'enum':
+      return 'badge';
+    case 'state':
+      return 'state';
+  }
+}
 
 const NUMBER_CELLS = { number: 'num', tokens: 'tok', duration: 'dur', bytes: 'bytes', percent: 'pct' } as const;
 
@@ -187,7 +199,7 @@ function tileOf(
   const label = words(tile.label, locale);
   const kind = tileKind(source, tile);
   if (kind === undefined) return { label, cell: NONE, atLeast: false };
-  const render = tile.render ?? DEFAULT_RENDERS[kind];
+  const render = tile.render ?? defaultRender(kind);
   const { value, atLeast } = aggregate(tile, rows, data, hasMore(data));
   const cell = renderAccepts(render, kind) ? valueCell(value, render, DATA_LIMITS.cellCharsDefault) : NONE;
   return { label, cell, atLeast: atLeast && cell.kind !== 'none' };

@@ -8,7 +8,7 @@ export interface SourceLimiter {
 }
 
 function cancelled(): Error {
-  return new DOMException('The request was cancelled', 'AbortError');
+  return new DOMException('aborted', 'AbortError');
 }
 
 export function createSourceLimiter(slots: number): SourceLimiter {

@@ -253,7 +253,8 @@ describe('useDataSource', () => {
     for (const call of api.calls) {
       expect(call.method, call.id).toBe('GET');
       expect(call.body, call.id).toBeUndefined();
-      expect(new URL(call.url, 'http://fake.invalid').pathname, call.id).toBe(routes[call.id].path);
+      // every id is a source route by the assertion above; the fake also knows the layout routes
+      expect(new URL(call.url, 'http://fake.invalid').pathname, call.id).toBe(routes[call.id as RouteId].path);
     }
     for (const id of sourceRoutes) expect(api.callsTo(id), id).toHaveLength(3);
     expect(api.violations).toEqual([]);
