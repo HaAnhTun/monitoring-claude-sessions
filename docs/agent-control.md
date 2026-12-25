@@ -78,9 +78,11 @@ Only a prompt is typed, never a key, a command, an argument or an environment va
   the session does not take a paste.
 - A prompt is typed only when the app observed the session as ready, the registry of the process says `idle`, nobody typed in it during the last 8 seconds,
   and, as far as the app can tell, nothing unsent stands in its input box. It cannot read the screen, so half a line that a person typed can still be merged.
-- A new session is judged by how it would start. A flag in `terminal.args`, or a settings file that names a default permission mode which acts without asking
-  (`bypassPermissions`, `acceptEdits`, `auto`), or **no mode named at all** (the measured client then starts in `auto`), refuses the start with
-  `spawn_launch_unsafe` unless the grant has the tick. To start sessions without the tick, name a mode that asks in your settings (`manual` or `plan`).
+- A start and every typed prompt are judged by how a new session would start in the folder of the session. A flag in `terminal.args` or a settings file that
+  names a permission mode which acts without asking (`bypassPermissions`, `acceptEdits`, `auto`), or **no mode named at all** (the measured client then starts
+  in `auto`), refuses every start and every typed prompt with `spawn_launch_unsafe` (exit 28), also a prompt into a running session that you chose, unless
+  the grant has the tick. The tick is labelled for starting sessions, and it covers prompts too: with no mode named anywhere, a grant without it cannot run
+  `term prompt` at all. To start sessions and type prompts without the tick, name a mode that asks in your settings (`manual` or `plan`).
 
 The measurements behind these rules were made with one version of `claude` ([ADR 0117](decisions/0117-typed-prompt-submission.md)); another version can change them.
 
