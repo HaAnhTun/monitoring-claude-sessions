@@ -1,5 +1,7 @@
 # Changelog
 
+The notable changes of the product, newest first. The groups are those of Keep a Changelog.
+
 ## Unreleased
 
 Work after the 4.0.0 tag. The version number is still 4.0.0. The session monitor became part of **Claude Agent Workspace**
@@ -37,6 +39,8 @@ Work after the 4.0.0 tag. The version number is still 4.0.0. The session monitor
   0119 and 0137).
 - **Audits of restore and agent control.** A settings file that changes after a grant was made now refuses the grant's next
   start and prompt (ADR 0137).
+- **Documents.** Guides for installing, running and repairing the product, documents on its architecture, data model and
+  isolation, [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and screenshots on made-up data in both READMEs.
 
 ### Changed
 
@@ -51,6 +55,7 @@ Work after the 4.0.0 tag. The version number is still 4.0.0. The session monitor
 - A terminal session no longer inherits the identity of the terminal that started the app, and gets the markers `CAW_ENV` and
   `CAW_TERMINAL`; a marker is a hint and never an authorization (ADR 0115).
 - The app refuses to start from an elevated (Administrator) terminal unless `--allow-elevated` is given (ADR 0114).
+- The licence file at the repository root is `LICENSE.txt` (it was `LICENSE`); its text is unchanged.
 
 ### Fixed
 
@@ -63,14 +68,14 @@ Work after the 4.0.0 tag. The version number is still 4.0.0. The session monitor
 
 ### Renamed
 
-| Thing | Before | Now |
-|---|---|---|
-| Product | Session monitor | Claude Agent Workspace |
-| Command and launcher | `mcs`, `scripts/mcs.mjs` | `caw`, `scripts/caw.mjs` |
-| Skill and its folder | `monitoring-claude-sessions` | `claude-agent-workspace` |
-| Plugin and marketplace | `session-monitor` | `agent-workspace` |
-| Environment variables | `MCS_*` | `CAW_*` |
-| MCP server name | `mcs-<slug>` | `caw-<slug>` for new registrations |
+| Thing                  | Before                       | Now                                |
+| ---------------------- | ---------------------------- | ---------------------------------- |
+| Product                | Session monitor              | Claude Agent Workspace             |
+| Command and launcher   | `mcs`, `scripts/mcs.mjs`     | `caw`, `scripts/caw.mjs`           |
+| Skill and its folder   | `monitoring-claude-sessions` | `claude-agent-workspace`           |
+| Plugin and marketplace | `session-monitor`            | `agent-workspace`                  |
+| Environment variables  | `MCS_*`                      | `CAW_*`                            |
+| MCP server name        | `mcs-<slug>`                 | `caw-<slug>` for new registrations |
 
 The per-user folder keeps its default name `mcs`, and identifiers that old and new versions exchange keep theirs (ADR 0105).
 
@@ -150,21 +155,12 @@ Done after the 4.0.0 tag and before the app, under the old names.
 
 Node only. A user machine needs nothing but Node 22.22 or newer.
 
-### Breaking
-
-- **Python removed.** The Python engine, its viewer and the Python test toolchain are gone; the Node runtime is the only engine
-  (ADR 0066). Golden data the tests still need is frozen as committed fixtures.
-- **JavaScript regex dialect.** `session_rules[].match`, `attempts.start` and `attempts.end` are JavaScript regular expressions,
-  compiled with the `v` flag (ADR 0067). A pattern in the old syntax is refused with a hint to run `migrate-workspace`.
-  `attempts.time_format` is a documented strftime subset.
-
 ### Added
 
-- **`node:sqlite`** replaces the native better-sqlite3 addon behind the single driver seam (ADR 0064): no native dependency left.
 - **Committed bundle.** Server, CLI and hook handler are bundled with rolldown into the `bundle/` folder of the skill
   with the prebuilt web UI and third-party notices; `npm run bundle:check` proves the bundle equals a fresh build (ADR 0063).
 - **Plugin and install script.** A Claude Code plugin and marketplace in this repository (`/plugin install
-  session-monitor@session-monitor`) and `node install.mjs` for clones; both install the same self-contained skill folder (ADR 0061).
+session-monitor@session-monitor`) and `node install.mjs` for clones; both install the same self-contained skill folder (ADR 0061).
 - **Bundle-first launcher** `scripts/mcs.mjs`: checks the Node floor, then runs the bundle (or a checkout build); it never runs
   npm or a build (ADR 0062).
 - **`doctor`** (Node, runtime integrity, Claude home, workspace, configuration, database, port, with a `fix:` line per problem)
@@ -176,11 +172,35 @@ Node only. A user machine needs nothing but Node 22.22 or newer.
   workflow and the `ci-status` branch of that ADR were dropped before release (ADR 0078).
 - MIT licence, English README and `README.vi.md`.
 
+### Changed
+
+- **Breaking: JavaScript regex dialect.** `session_rules[].match`, `attempts.start` and `attempts.end` are JavaScript regular
+  expressions, compiled with the `v` flag (ADR 0067). In a pattern written by hand `$` means the end of the text, and `\d`,
+  `\w` and `\b` are ASCII. `migrate-workspace` translates an old pattern so that it keeps what it meant. A pattern in the old
+  syntax is refused with a hint to run that command. `attempts.time_format` is a documented strftime subset.
+- **`node:sqlite`** replaces the native better-sqlite3 addon behind the single driver seam (ADR 0064): no native dependency left.
+
+### Removed
+
+- **Breaking: Python.** The Python engine, its viewer and the Python test toolchain are gone; the Node runtime is the only
+  engine (ADR 0066). Golden data the tests still need is frozen as committed fixtures.
+
 ### Fixed
 
 - External evidence (daemon job files) keeps the time its source recorded instead of the time it was read, and a session
   that was resumed after a finished job is no longer stuck as completed (ADR 0069).
 - Token usage and file links are committed in the same transaction as the read cursor, so a crash can no longer lose usage.
+
+### Security
+
+- A user machine runs no `npm install` and no build: what runs is the committed bundle, which `bundle:check` compares with a
+  fresh build, and its third-party code is named in `bundle/THIRD-PARTY-NOTICES.txt` (ADR 0063).
+
+### Migration
+
+- Stop the monitors that run, install, then convert each workspace made before 4.0: `migrate-workspace --task <slug>` shows
+  what would change and writes nothing; `--apply` backs the files up first and then converts (ADR 0068).
+- There is no fallback to the Python engine inside the product.
 
 ### Not yet in 4.0
 
@@ -198,7 +218,7 @@ All of these arrived after the tag; see Unreleased above.
 
 - macOS is not verified automatically; the POSIX suites ran in Linux containers (see `docs/platform-support.md`).
 
-## Before 4.0
+## Earlier versions
 
 - **3.0.0**: the Node runtime (TypeScript engine, SQLite metadata database, HTTP API v3 with server-sent events, React web UI,
   CLI) as a walking skeleton next to the Python engine.

@@ -199,12 +199,12 @@ function skillFolders(root) {
     .sort();
 }
 
-/** `owner/name` of the repository that plugin.json of a skill names, or null. */
+/** `owner/name` of the repository that plugin.json names, at the root (the plugin layout, ADR 0061) or in a skill; else null. */
 function repositorySlug(root, skills) {
-  for (const skill of skills) {
+  for (const folder of ['.', ...skills]) {
     let manifest;
     try {
-      manifest = JSON.parse(readFileSync(join(root, skill, '.claude-plugin', 'plugin.json'), 'utf8'));
+      manifest = JSON.parse(readFileSync(join(root, folder, '.claude-plugin', 'plugin.json'), 'utf8'));
     } catch {
       continue;
     }

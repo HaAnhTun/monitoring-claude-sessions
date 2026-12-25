@@ -11,6 +11,23 @@ Monitor đọc các file transcript mà Claude Code ghi ngay trong lúc chạy v
 khởi động, dừng hay thay đổi một phiên; chỉ terminal mới tác động, và chỉ trên các phiên do chính ứng dụng khởi động. Skill
 của Claude Code, plugin, MCP server và hook đều là phần tích hợp tùy chọn: ứng dụng không cần cái nào trong số đó.
 
+## Ảnh màn hình
+
+Ảnh chụp một monitor task trên dữ liệu demo tự đặt ra: mọi phiên, nhãn và con số trong ảnh đều là giả.
+
+![Trang Tổng quan: số phiên đang làm việc, phiên cần chú ý, phiên đang chạy và các panel của task](docs/images/overview-vi.png)
+
+Trang Tổng quan: số phiên đang làm việc, phiên cần chú ý, phiên đang chạy và các panel của task.
+
+![Danh sách phiên trong giao diện tối, mỗi phiên có trạng thái và cách biết trạng thái đó](docs/images/sessions-dark.png)
+
+Danh sách phiên trong giao diện tối (ảnh dùng giao diện tiếng Anh). Nhãn viền đứt là trạng thái được suy ra, không phải quan
+sát trực tiếp.
+
+![Trang chi tiết phiên với trạng thái, token, lỗi và transcript](docs/images/session-transcript.png)
+
+Một phiên: trạng thái, token, lỗi và transcript, được đọc từ file khi bạn mở trang (ảnh dùng giao diện tiếng Anh).
+
 ## Công cụ làm được gì
 
 ### Workspace: chạy phiên ngay trong trình duyệt
@@ -96,7 +113,7 @@ caw hooks uninstall --yes
 ### A. Từ bản checkout
 
 ```bash
-git clone <repo-url> claude-agent-workspace
+git clone https://github.com/HaAnhTun/monitoring-claude-sessions claude-agent-workspace
 ```
 
 Không có bước build: chương trình đã build được commit sẵn. Trên Windows, chạy `start.bat` trong thư mục checkout. Trên hệ khác
@@ -119,7 +136,7 @@ một thư mục skills khác. `node install.mjs --help` liệt kê các tùy ch
 Trong Claude Code:
 
 ```text
-/plugin marketplace add <repo-url>
+/plugin marketplace add HaAnhTun/monitoring-claude-sessions
 /plugin install agent-workspace@agent-workspace
 ```
 
@@ -295,6 +312,23 @@ Các biến môi trường làm thay đổi cách sản phẩm chạy. Khi đặ
 | `CAW_NO_PROMPT`     | không có            | các file `.bat` không dừng chờ hay hỏi                              |
 | `CLAUDE_CONFIG_DIR` | không có            | thư mục Claude Code cần đọc (biến của Claude, mặc định `~/.claude`) |
 
+## Tài liệu
+
+| Bạn muốn                        | Đọc                                                                                                                                                                              |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| cài đặt, cập nhật hoặc gỡ       | [docs/install.md](docs/install.md), [docs/platform-support.md](docs/platform-support.md)                                                                                         |
+| chạy lần đầu                    | [docs/quickstart.md](docs/quickstart.md), [docs/ui-guide.md](docs/ui-guide.md)                                                                                                   |
+| đổi cấu hình                    | [docs/configuration.md](docs/configuration.md), [docs/cli.md](docs/cli.md)                                                                                                       |
+| vận hành hằng ngày và sửa sự cố | [docs/operations.md](docs/operations.md), [docs/troubleshooting.md](docs/troubleshooting.md)                                                                                     |
+| dùng terminal và các tín hiệu   | [docs/attention.md](docs/attention.md), [docs/session-restore.md](docs/session-restore.md), [docs/watching.md](docs/watching.md), [docs/agent-control.md](docs/agent-control.md) |
+| nối với Claude Code             | [docs/mcp.md](docs/mcp.md), [docs/hooks.md](docs/hooks.md)                                                                                                                       |
+| hiểu cách công cụ được xây      | [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/instance-isolation.md](docs/instance-isolation.md), [docs/api.md](docs/api.md)     |
+| đánh giá công cụ bảo vệ được gì | [docs/security.md](docs/security.md), [SECURITY.md](SECURITY.md)                                                                                                                 |
+| sửa mã nguồn                    | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/development.md](docs/development.md), [docs/testing.md](docs/testing.md), [docs/adr-index.md](docs/adr-index.md)                       |
+| xem những gì đã đổi             | [CHANGELOG.md](CHANGELOG.md), [docs/migrating-from-session-monitor.md](docs/migrating-from-session-monitor.md)                                                                   |
+
+Các tài liệu viết bằng tiếng Anh. Trang giới thiệu này có thêm bản tiếng Việt, và trang web của ứng dụng có cả hai ngôn ngữ.
+
 ## Phát triển
 
 Mã nguồn là một npm workspace trong `runtime/` (TypeScript: `shared`, `engine`, `server`, `cli`, `web`, `testkit`). Người dùng
@@ -324,4 +358,4 @@ Chi tiết: [docs/development.md](docs/development.md) và [docs/architecture.md
 
 ## Giấy phép
 
-[MIT](LICENSE). Mã bên thứ ba được đóng gói: `skills/claude-agent-workspace/bundle/THIRD-PARTY-NOTICES.txt`.
+[MIT](LICENSE.txt). Mã bên thứ ba được đóng gói: `skills/claude-agent-workspace/bundle/THIRD-PARTY-NOTICES.txt`.

@@ -25,7 +25,7 @@ const BUNDLE = join(SKILLDIR, 'bundle');
 const read = (file: string): string => readFileSync(file, 'utf8');
 const readJson = (file: string): Record<string, unknown> => JSON.parse(read(file)) as Record<string, unknown>;
 
-/** GitHub finds either name; ADR 0075 names `LICENSE.txt`. Exactly one of them stands at the root. */
+/** ADR 0075 names `LICENSE.txt`; a second licence file beside it would be a second text to keep in step. */
 const ROOT_LICENSES = ['LICENSE', 'LICENSE.txt'].map((name) => join(REPO, name)).filter((file) => existsSync(file));
 const SKILL_LICENSE = join(SKILLDIR, 'LICENSE.txt');
 
@@ -45,7 +45,7 @@ const MIT_BODY = [
 
 describe('the licence files', () => {
   it('stand at the repository root and in the skill folder with the same bytes', () => {
-    expect(ROOT_LICENSES).toHaveLength(1);
+    expect(ROOT_LICENSES).toEqual([join(REPO, 'LICENSE.txt')]);
     expect(existsSync(SKILL_LICENSE), 'LICENSE.txt of the skill folder').toBe(true);
     expect(readFileSync(SKILL_LICENSE).equals(readFileSync(ROOT_LICENSES[0]!))).toBe(true);
   });

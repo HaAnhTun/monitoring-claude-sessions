@@ -82,6 +82,7 @@ const GUIDE = `docs/${GUIDE_NAME}.md`;
 const HISTORY = 'the changelog names what the rename changed and what earlier releases shipped';
 const MIGRATION = 'the migration guide tells which old names to look for';
 const UPGRADE = 'the upgrade section of the README names the product a reader comes from';
+const ADDRESS = 'the repository address in the install commands, as in plugin.json';
 const ALIAS = 'documents the alias launcher that stays through 5.x (ADR 0105)';
 const TROUBLE = 'a troubleshooting row names what an old install shows';
 const DOC_COMMANDS = 'the document command check still reads the launcher variable and alias of older documents';
@@ -101,7 +102,7 @@ export const ALLOWED: readonly Allowed[] = [
     1,
     'the repository address; it changes when the owner renames the repository',
   ),
-  row('LICENSE', SKILL, 1, 'the copyright holder line is the legal call of the owner (design 07, amendment A4)'),
+  row('LICENSE.txt', SKILL, 1, 'the copyright holder line is the legal call of the owner (design 07, amendment A4)'),
   row(
     'skills/claude-agent-workspace/LICENSE.txt',
     SKILL,
@@ -118,8 +119,10 @@ export const ALLOWED: readonly Allowed[] = [
   row(GUIDE, ALIAS_FILE, 4, MIGRATION),
   row('README.md', PRODUCT, 1, UPGRADE),
   row('README.md', PLUGIN, 2, UPGRADE),
+  row('README.md', SKILL, 2, ADDRESS),
   row('README.vi.md', PRODUCT, 2, UPGRADE),
   row('README.vi.md', PLUGIN, 2, UPGRADE),
+  row('README.vi.md', SKILL, 2, ADDRESS),
   row('CLAUDE.md', ALIAS_FILE, 1, ALIAS),
   row('docs/architecture.md', ALIAS_FILE, 1, ALIAS),
   row('docs/development.md', ALIAS_FILE, 1, ALIAS),
@@ -127,7 +130,7 @@ export const ALLOWED: readonly Allowed[] = [
   row(`skills/claude-agent-workspace/${ALIAS_FILE}`, ALIAS_FILE, 1, ALIAS),
   row('runtime/scripts/plugin-flow.mjs', ALIAS_FILE, 1, 'an installed plugin must hold the alias launcher too'),
   row('docs/adr-index.md', ALIAS_FILE, 1, 'the title of a historic decision record, generated from it'),
-  row('docs/install.md', SKILL, 2, 'the repository address in the two marketplace commands, as in plugin.json'),
+  row('docs/install.md', SKILL, 3, ADDRESS),
   row('docs/troubleshooting.md', SKILL, 1, TROUBLE),
   row('docs/troubleshooting.md', PLUGIN, 2, TROUBLE),
   row('skills/claude-agent-workspace/reference/troubleshooting.md', SKILL, 1, TROUBLE),

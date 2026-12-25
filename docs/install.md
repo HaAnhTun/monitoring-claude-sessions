@@ -2,7 +2,9 @@
 
 How to install Claude Agent Workspace (CAW), check the install, update it and remove it.
 
-Next: [quickstart.md](quickstart.md). When something fails: [troubleshooting.md](troubleshooting.md).
+Next: [quickstart.md](quickstart.md). When something fails: [troubleshooting.md](troubleshooting.md). Once it runs:
+[ui-guide.md](ui-guide.md) (the pages), [data-model.md](data-model.md) (what is stored and how states are derived) and
+[hooks.md](hooks.md) (optional live events; installing the program adds none).
 
 ## Requirements
 
@@ -79,10 +81,8 @@ running app or monitor keeps the old code until it is restarted ([Update](#updat
 
 ## B. The install script
 
-`<repo-url>` is the address in the `repository` field of `.claude-plugin/plugin.json`.
-
 ```bash
-git clone <repo-url> claude-agent-workspace
+git clone https://github.com/HaAnhTun/monitoring-claude-sessions claude-agent-workspace
 cd claude-agent-workspace
 node install.mjs --dry-run      # shows every decision, writes nothing
 node install.mjs                # into <CLAUDE_CONFIG_DIR or ~/.claude>/skills/claude-agent-workspace

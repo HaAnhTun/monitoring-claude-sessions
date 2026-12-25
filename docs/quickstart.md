@@ -69,3 +69,6 @@ chain log, completes a session.
 - [cli.md](cli.md): every command.
 - [operations.md](operations.md): run, back up, recover and upgrade.
 - [mcp.md](mcp.md): give Claude Code the data of a monitor as tools.
+- [ui-guide.md](ui-guide.md): the pages, the state words and their evidence, filters and shortcuts.
+- [data-model.md](data-model.md): how a state, a token total and a completion are derived.
+- [hooks.md](hooks.md): the optional live events, which change a Claude Code settings file.

@@ -11,6 +11,22 @@ The monitor reads the transcript files that Claude Code writes while it runs and
 starts, stops or changes a session; only the terminals act, and only on the sessions the app started itself. A Claude Code
 skill, a plugin, an MCP server and hooks are optional integrations: the app needs none of them.
 
+## Screenshots
+
+The pictures show a monitor task on made-up demo data: every session, label and figure in them is invented.
+
+![The Overview page: how many sessions work, which need attention, what runs now and the panels of the task](docs/images/overview.png)
+
+The Overview page: how many sessions work, which need attention, what runs now, and the panels of the task.
+
+![The list of sessions in the dark theme, each with its state and how that state is known](docs/images/sessions-dark.png)
+
+The session list in the dark theme. A dashed badge is a state that is inferred, not observed.
+
+![A session page with its state, tokens, errors and transcript](docs/images/session-transcript.png)
+
+A session: state, tokens, errors and the transcript, which is read from the file when you open it.
+
 ## What it does
 
 ### Workspace: sessions in the browser
@@ -94,7 +110,7 @@ caw hooks uninstall --yes
 ### A. From a checkout
 
 ```bash
-git clone <repo-url> claude-agent-workspace
+git clone https://github.com/HaAnhTun/monitoring-claude-sessions claude-agent-workspace
 ```
 
 There is no build step: the built program is committed. On Windows, run `start.bat` in the checkout. Elsewhere run
@@ -117,7 +133,7 @@ node install.mjs --project <dir>  # or into <dir>/.claude/skills/claude-agent-wo
 In Claude Code:
 
 ```text
-/plugin marketplace add <repo-url>
+/plugin marketplace add HaAnhTun/monitoring-claude-sessions
 /plugin install agent-workspace@agent-workspace
 ```
 
@@ -291,6 +307,23 @@ The environment variables that change how the product runs. When both names are 
 | `CAW_NO_PROMPT`     | none                | the `.bat` files never pause or ask                                |
 | `CLAUDE_CONFIG_DIR` | none                | the Claude Code folder to read (Claude's own, default `~/.claude`) |
 
+## Documentation
+
+| You want to                       | Read                                                                                                                                                                             |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| install, update or remove it      | [docs/install.md](docs/install.md), [docs/platform-support.md](docs/platform-support.md)                                                                                         |
+| run it for the first time         | [docs/quickstart.md](docs/quickstart.md), [docs/ui-guide.md](docs/ui-guide.md)                                                                                                   |
+| change the settings               | [docs/configuration.md](docs/configuration.md), [docs/cli.md](docs/cli.md)                                                                                                       |
+| run it every day and repair it    | [docs/operations.md](docs/operations.md), [docs/troubleshooting.md](docs/troubleshooting.md)                                                                                     |
+| use the terminals and the signals | [docs/attention.md](docs/attention.md), [docs/session-restore.md](docs/session-restore.md), [docs/watching.md](docs/watching.md), [docs/agent-control.md](docs/agent-control.md) |
+| connect Claude Code               | [docs/mcp.md](docs/mcp.md), [docs/hooks.md](docs/hooks.md)                                                                                                                       |
+| understand how it is built        | [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/instance-isolation.md](docs/instance-isolation.md), [docs/api.md](docs/api.md)     |
+| judge what it protects            | [docs/security.md](docs/security.md), [SECURITY.md](SECURITY.md)                                                                                                                 |
+| change the code                   | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/development.md](docs/development.md), [docs/testing.md](docs/testing.md), [docs/adr-index.md](docs/adr-index.md)                       |
+| see what changed                  | [CHANGELOG.md](CHANGELOG.md), [docs/migrating-from-session-monitor.md](docs/migrating-from-session-monitor.md)                                                                   |
+
+The documents are in English. This page also exists in Vietnamese, and the web page of the app has both languages.
+
 ## Development
 
 The sources are an npm workspace in `runtime/` (TypeScript: `shared`, `engine`, `server`, `cli`, `web`, `testkit`). Users run the
@@ -319,4 +352,4 @@ More: [docs/development.md](docs/development.md) and [docs/architecture.md](docs
 
 ## License
 
-[MIT](LICENSE). Bundled third-party code: `skills/claude-agent-workspace/bundle/THIRD-PARTY-NOTICES.txt`.
+[MIT](LICENSE.txt). Bundled third-party code: `skills/claude-agent-workspace/bundle/THIRD-PARTY-NOTICES.txt`.

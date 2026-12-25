@@ -328,6 +328,19 @@ describe('check-docs: repository addresses', () => {
     expect(rows(check().problems)).toEqual(['install README.md:6']);
   });
 
+  it('reads the slug from the plugin.json at the repository root, where the plugin layout keeps it', () => {
+    put(`${SKILL}/SKILL.md`, '---\nname: session-skill\n---\n\n# Skill\n');
+    put('.claude-plugin/plugin.json', JSON.stringify({ repository: `https://github.com/${SLUG}` }));
+    put(
+      'docs/a.md',
+      `# A\n\nhttps://github.com/${SLUG}\n\n\`\`\`bash\ngit clone https://github.com/${SLUG} x\n\`\`\`\n`,
+    );
+    expect(check().problems).toEqual([]);
+
+    put('docs/a.md', '# A\n\n```\nclaude plugin marketplace add other-owner/fork\n```\n');
+    expect(rows(check().problems)).toEqual(['install docs/a.md:4']);
+  });
+
   it('accepts a local folder as a marketplace and a clone target that is not an address', () => {
     manifest();
     put('docs/a.md', '# A\n\n```\nclaude plugin marketplace add ./path\ngit clone "$REPO" dir\n```\n');
