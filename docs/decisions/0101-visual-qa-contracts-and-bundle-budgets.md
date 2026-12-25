@@ -53,7 +53,14 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
    customization is off; it measured 35.5 px. The two Workspace tops, and the pins of the top of the terminal, are counted from under
    that row, so their limits and measured values stand. The row itself is held to 36 px. Nothing else gets the allowance: with a
    proposal, a preview, an error, the "Needs you" strip or a button above the layout the whole height counts, and a project list
-   that lies over the page is measured from the top of the page.
+   that lies over the page is measured from the top of the page. From the top of the page the two limits are therefore up to 36 px
+   more than the numbers of this table.
+
+   Open, and not pinned: with customization on, two states of the layout host (the `layout-*` views) do not meet the tops, so the
+   walks of those columns fail until the product changes. A change that waits stands above the layout at every size (terminal top
+   253 px and first project row 264 px at 1440 and 1024 px, terminal top 348.5 px at 600 px). At 600 px a layout with more panels
+   than the built-in one is a tab group, and its tab list stands above the terminal (190.5 px under the layout bar). Where the
+   change that waits goes, and what the tab list of a narrow window may cost, are design decisions that are not taken.
 
    The design values have no ratchet: 110 px, 96 px, 80 columns, 10 Tab stops, 3 transcript rows. The same run saw 83 columns at 600 px
    (96 at 1024, 127 at 1280, 150 at 1440, 218 at 1920) and at most 7 Tab stops.

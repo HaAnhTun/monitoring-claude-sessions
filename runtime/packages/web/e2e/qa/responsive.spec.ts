@@ -254,8 +254,9 @@ test.describe('negative probes', () => {
   });
 
   /** The layout bar of the host as it is while customization is off (ADR 0127): one row, `height` px high, with the menu only. */
-  const layoutBar = (height: number, extra = ''): string =>
-    `<div class="lhost-chrome" style="height: ${String(height)}px"><div class="lhost-bar"><div class="lhost-bar__row"></div></div>${extra}</div>`;
+  const layoutBar = (height: number, after = '', inside = ''): string =>
+    `<div class="lhost-chrome" style="height: ${String(height)}px">` +
+    `<div class="lhost-bar"><div class="lhost-bar__row"></div>${inside}</div>${after}</div>`;
   const listAt = (px: number, overlay = false): string =>
     `<div class="workspace-sidebar" data-overlay="${String(overlay)}" style="${overlay ? 'position: fixed; top: 0' : ''}">` +
     `<div style="height: ${String(px)}px"></div><ul style="margin: 0"><li class="workspace-folder">folder</li></ul></div>`;
@@ -284,6 +285,19 @@ test.describe('negative probes', () => {
       layoutBar(LAYOUT_BAR_MAX_HEIGHT, extra) + under(TERMINAL_HOST_MAX_TOP - 1) + TERMINAL_OK,
     );
     expect(await broken(html, 'workspace-session', DESKTOP)).toEqual(['terminalTop']);
+  });
+
+  test('anything in the layout bar besides the menu row gets no allowance', async () => {
+    // where the change that waits, the preview of it and the error of a write are drawn (`LayoutBar`)
+    for (const inside of [
+      '<section class="lhost-proposal"></section>',
+      '<p class="lhost-bar__error" style="margin: 0"></p>',
+    ]) {
+      const html = workspaceHtml(
+        layoutBar(LAYOUT_BAR_MAX_HEIGHT, '', inside) + under(TERMINAL_HOST_MAX_TOP - 1) + TERMINAL_OK,
+      );
+      expect(await broken(html, 'workspace-session', DESKTOP)).toEqual(['terminalTop']);
+    }
   });
 
   test('a project list over the page is not pushed by the layout bar, so it gets no allowance', async () => {
