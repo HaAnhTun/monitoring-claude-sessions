@@ -108,6 +108,7 @@ function renderPipeline(options: Options = {}): Rendered {
       instance: () => makeInstance({ kind: 'user' }),
       layoutGet: () => etagged(world.snapshot, `W/"${String(world.snapshot.revision)}-fixture"`),
       layoutList: () => makeLayoutList(),
+      layoutReportPost: () => ({ accepted: true, rolledBack: false }),
       layoutProposalGet: () => ({ proposal: world.proposal }),
       layoutProposalApply: () => served(applied()),
       layoutProposalReject: () => {
@@ -152,7 +153,9 @@ const button = (scope: HTMLElement, key: keyof (typeof messages)['en'], locale: 
   within(scope).getByRole('button', { name: say(key, undefined, locale) });
 
 const openSockets = (rig: WorkspaceRig) => rig.fake.sockets.instances.filter((socket) => !socket.closed);
-const posts = (rig: WorkspaceRig) => rig.api.calls.filter((call) => call.method !== 'GET');
+/** The writes of the person. The render report the page sends by itself (ADR 0122) changes nothing and is left out. */
+const posts = (rig: WorkspaceRig) =>
+  rig.api.calls.filter((call) => call.method !== 'GET' && call.id !== 'layoutReportPost');
 
 /** Waits until one terminal socket is open and plays the server side of it. */
 async function live(rig: WorkspaceRig): Promise<void> {
@@ -425,6 +428,8 @@ describe('LH-23 the preview', () => {
     });
     expect(rig.fake.sockets.instances).toHaveLength(0);
     expect(posts(rig)).toEqual([]);
+    // a preview is never reported
+    expect(rig.api.callsTo('layoutReportPost')).toEqual([]);
   });
 
   it('applies from the banner with the candidate that was shown, and leaves the preview', async () => {

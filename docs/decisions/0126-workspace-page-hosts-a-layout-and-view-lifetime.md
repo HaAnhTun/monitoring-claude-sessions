@@ -33,7 +33,8 @@ process, so the pool buys only scrollback at the price of a second lifetime for 
 
 ## Consequences
 
-- A change of the document mounts its groups and panels anew, and so does crossing 900 px. A terminal attaches again from the replay; the process, its pid and its screen stay.
+- A change of the document mounts its groups and panels anew, and so does crossing 900 px. A change of the amounts of sizes only mounts nothing anew (CAW-125), so a resize of
+  the person keeps the views and their sockets. A terminal that is mounted anew attaches again from the replay; the process, its pid and its screen stay.
   Scrollback beyond the replay is lost. A keep-alive pool is a later package, to be built if spike item 2 holds and people report lost scrollback. The focus is not given back to
   a panel after a move.
 - All JS grows by the layout chunk, one chunk per panel and the layout rules of `@mcs/shared/layout`; the limit of ADR 0101 is 546 kB.

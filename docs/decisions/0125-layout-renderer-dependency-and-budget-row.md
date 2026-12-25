@@ -25,7 +25,7 @@ on a budget with little room, and a library that fails later must be replaceable
    gets our own renderer or another splitter; the adapter and the panels stay.
 3. **A pure adapter** (`layout-adapter.ts`) turns the document into a render tree: sizes are strings (a number would mean pixels to the library), a fixed child keeps its pixels
    when the group is resized, a child is named by its anchor (`s.<first panel>` for a split), a minimum comes from the document or else from the type, and a group is keyed by the
-   document hash and the path of its split.
+   document key the host passes and the path of its split.
 4. **A fixed child beside weights.** `320px` beside percentages that add up to 100 gives the fixed child less than 320 px (spike, the mixed child). With equal weights the weighted
    children get no size. With unequal weights the renderer measures the group without its separators once, and sets each share from that length (`resolveSizes`). It measures a frame after the mount: the effects of a group run before those of the groups around it, so a nested group has not its final length before that. Among fixed sizes
    only, the last child takes what is left.
@@ -62,8 +62,9 @@ raises that limit in ADR 0101 to its own measured size plus 10 percent, never ab
 
 ## Consequences
 
-- Every change of the document hash mounts the groups and the panels inside them anew, and so does crossing 900 px: there is no keep-alive pool. A terminal attaches again from the
-  server replay (design 04 D9), which never touches its process. A package that writes sizes back into the document has to decide what it passes as the document key.
+- A change of the document mounts the groups and the panels inside them anew, and so does crossing 900 px: there is no keep-alive pool. A terminal attaches again from the
+  server replay (design 04 D9), which never touches its process. A change of the amounts of sizes only is not one (CAW-125): the document key of the host leaves them out, and
+  a group whose sizes changed is given the new ones while its panels stay.
 - Weighted shares beside a fixed child are set a frame after the group mounts, so the first frame can show other shares.
 - A newer release of the library may exist; an update follows ADR 0041.
 

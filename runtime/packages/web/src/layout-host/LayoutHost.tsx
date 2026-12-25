@@ -2,7 +2,8 @@
 // rule, the project list drawer, the visibility policy), draws it through the lazy renderer and gives each instance its host.
 // A layout only places panels: nothing here starts, stops or writes to a process. When the drawn layout fails, the last one
 // that worked is drawn, else the built-in default, and at last the panels side by side without the splitter library. It also
-// holds the layout bar, the preview of a proposal and the undo notice after an apply (ADR 0127).
+// holds the layout bar, the preview of a proposal and the undo notice after an apply (ADR 0127). A size the person gives a
+// split of the server layout is written back, and the server is told what was drawn (ADR 0122).
 import {
   catalogueFromDefinitions,
   localize,
@@ -10,12 +11,15 @@ import {
   validateLayout,
   type LayoutDocument,
   type LayoutNode,
+  type SplitNode,
 } from '@mcs/shared/layout';
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,6 +32,7 @@ import { useInstance } from '../data/hooks/useInstance.ts';
 import { useI18n, useT } from '../i18n/context.ts';
 import { WorkspaceSessionContext, useWorkspaceSessionContext } from '../pages/workspace/WorkspaceSessionContext.tsx';
 import { registry } from '../panels-registry/registry.ts';
+import { useAnnounce } from '../state/announcer.tsx';
 import { MQ_LIST_OVERLAY, useMediaQuery } from '../state/use-media-query.ts';
 import { LIST_COLUMN_COMPACT_PX, LIST_COMPACT_QUERY, NARROW_QUERY } from './constants.ts';
 import { createCrashLedger, type CrashLedger } from './crash-ledger.ts';
@@ -39,11 +44,16 @@ import { messages } from './i18n.ts';
 import { toRenderTree, type RenderNode } from './layout-adapter.ts';
 import { EMBEDDED_LAYOUT, useActiveLayout, type LayoutCandidate } from './layout-source.ts';
 import { createPanelStateStore, type PanelStateStore } from './panel-state.ts';
+import { createRenderFacts, RenderFactsContext } from './render-facts.ts';
+import { panelReportsOf, type InstanceRender } from './report.ts';
+import type { ChildSize } from './resize-ops.ts';
 import { resolveInstances, type InstanceState } from './resolve-instances.ts';
 import { RootBoundary } from './RootBoundary.tsx';
 import { useScopedT } from './scoped-i18n.ts';
 import { UndoNotice } from './UndoNotice.tsx';
+import { useLayoutOps } from './useLayoutOps.ts';
 import { usePreviewParam } from './usePreviewParam.ts';
+import { useReportPoster, type ReportContent } from './useReportPoster.ts';
 import { shownPanels, visibilityOf, type PanelFacts, type Verdict } from './visibility.ts';
 
 /** The renderer brings the splitter library, so it is a chunk of its own (ADR 0125). */
@@ -61,6 +71,66 @@ const NO_PICKS: ReadonlyMap<string, string> = new Map();
 const NO_PANELS: ReadonlySet<string> = new Set();
 
 const identityOf = (candidate: LayoutCandidate): string => JSON.stringify(candidate.document);
+
+/** The tree without the amounts of its sizes: a resize changes no panel, so nothing is mounted anew for it (ADR 0126). */
+function shapeOf(node: LayoutNode): unknown {
+  if (node.type !== 'split') return node;
+  return {
+    ...node,
+    children: node.children.map((child) => ({
+      ...child,
+      size: 'px' in child.size ? 'px' : 'weight',
+      node: shapeOf(child.node),
+    })),
+  };
+}
+
+/** The split at a path of the render tree: `root`, `root.1`. */
+function splitAt(root: LayoutNode, path: string): SplitNode | undefined {
+  let node: LayoutNode | undefined = root;
+  for (const index of path.split('.').slice(1)) {
+    node = node?.type === 'split' ? node.children[Number(index)]?.node : undefined;
+  }
+  return node?.type === 'split' ? node : undefined;
+}
+
+/**
+ * The measured sizes without what the page itself did to them: a folded column, and the narrower column of a compact window,
+ * keep the pixels of the document. `undefined` when the sizes say nothing that could be written.
+ */
+function personSizes(
+  split: SplitNode,
+  sizes: readonly ChildSize[],
+  folded: ReadonlySet<string>,
+  compactList: string | undefined,
+): ChildSize[] | undefined {
+  const own = split.children.flatMap((child, index): ChildSize[] => {
+    const measured = sizes[index];
+    if (measured === undefined) return [];
+    const id = child.node.type === 'panel' ? child.node.id : undefined;
+    const px = 'px' in child.size ? child.size.px : undefined;
+    if (id !== undefined && folded.has(id)) return px === undefined ? [] : [{ ...measured, inPixels: px }];
+    const narrowed =
+      id !== undefined &&
+      id === compactList &&
+      px !== undefined &&
+      px > LIST_COLUMN_COMPACT_PX &&
+      Math.abs(measured.inPixels - LIST_COLUMN_COMPACT_PX) < 2;
+    return [narrowed ? { ...measured, inPixels: px } : measured];
+  });
+  return own.length === split.children.length ? own : undefined;
+}
+
+/** Announces a layout before the sibling after it draws it: the effects of siblings run in their order. */
+function BeforeDraw({ content, announce }: { content: ReportContent; announce: (content: ReportContent) => void }) {
+  const tell = useEffectEvent(() => {
+    announce(content);
+  });
+  useLayoutEffect(() => {
+    tell();
+  }, []);
+  return null;
+}
 
 /** The tree without the placements of one panel; `null` when nothing is left. A split of one child is that child. */
 function withoutPanel(node: LayoutNode, panelId: string): LayoutNode | null {
@@ -199,9 +269,6 @@ export function LayoutHost({
   const shown = sound && usable(candidate) ? candidate : fallback;
   const identity = identityOf(shown);
   const plain = !usable(shown);
-  const onCrash = useCallback(() => {
-    setCrashed((last) => new Set(last).add(identity));
-  }, [identity]);
   const onCommit = useCallback(() => {
     // a preview is not applied: it is never the layout to go back to
     if (shown.origin === 'preview') return;
@@ -210,6 +277,7 @@ export function LayoutHost({
 
   // ---- the instances -----------------------------------------------------------------------------------------------------
   const doc: LayoutDocument = shown.document;
+  const shape = JSON.stringify({ ...doc, root: shapeOf(doc.root) });
   const states = useMemo(
     () =>
       resolveInstances(
@@ -237,7 +305,7 @@ export function LayoutHost({
     setPicks((last) => new Map(last).set(groupId, panelId));
   }, []);
   const adapter = {
-    documentKey: JSON.stringify(doc.root),
+    documentKey: JSON.stringify(shapeOf(doc.root)),
     minOf: (id: string, axis: 'w' | 'h'): number => {
       const instance = states.get(id);
       return instance?.kind === 'ready' ? (instance.registration.definition.size?.min[axis] ?? 0) : 0;
@@ -299,6 +367,60 @@ export function LayoutHost({
     listId !== undefined && (drawer || noColumn || (hasList && session.listState === 'collapsed')) ? [listId] : [],
   );
 
+  // ---- resizes and the render report: only of the server layout, and only while it is what is drawn -------------------------
+  const layout = active.snapshot;
+  const applies =
+    !inert &&
+    layout?.enabled === true &&
+    shown === candidate &&
+    shown.origin === 'server' &&
+    shown.document === layout.document
+      ? layout
+      : undefined;
+
+  const ops = useLayoutOps();
+  const announce = useAnnounce();
+  const note = ops.note === null ? null : t(ops.note);
+  useEffect(() => {
+    if (note !== null) announce(note);
+  }, [note, announce]);
+  const onResize = (path: string, sizes: readonly ChildSize[], meta: { readonly isUserInteraction: boolean }): void => {
+    const split = splitAt(root, path);
+    const own = split && personSizes(split, sizes, folded, compact ? listId : undefined);
+    if (split !== undefined && own !== undefined) ops.resize(split, own, meta);
+  };
+
+  const [facts] = useState(createRenderFacts);
+  useSyncExternalStore(facts.subscribe, facts.version);
+  const renderOf = (id: string): InstanceRender | undefined => {
+    // behind a tab
+    if (!visible.includes(id)) return undefined;
+    const verdict: Verdict = verdicts.get(id) ?? 'mounted';
+    if (verdict === 'inert') return { phase: 'inert' };
+    if (verdict === 'terminal_cap' || verdict === 'duplicate_session') return { phase: 'suspended' };
+    const fact = facts.get(id);
+    const crashes = ledger.count(id);
+    if (verdict === 'off' || (fact?.crashed === true && ledger.isOff(id))) return { phase: 'crash-off', crashes };
+    if (fact?.crashed === true) return { phase: 'crashed', crashes };
+    if (fact?.view !== undefined) {
+      const { state: view, attached } = fact.view;
+      return { phase: view === 'shown' ? 'mounted' : view === 'empty' ? 'suspended' : 'loading', attached };
+    }
+    // a terminal panel is mounted once it has said what it shows
+    const instance = states.get(id);
+    const awaited = instance?.kind === 'ready' && instance.registration.definition.sessionClass;
+    return { phase: fact?.loaded === true && !awaited ? 'mounted' : 'loading' };
+  };
+  const content: ReportContent | null =
+    applies === undefined ? null : { layoutHash: applies.hash, panels: panelReportsOf(doc, states, renderOf) };
+  const poster = useReportPoster({ content, preview: inert, enabled: layout?.enabled === true });
+  const { reportFallback } = poster;
+  const appliedHash = applies?.hash;
+  const onCrash = useCallback(() => {
+    setCrashed((last) => new Set(last).add(identity));
+    if (appliedHash !== undefined) reportFallback(appliedHash);
+  }, [identity, appliedHash, reportFallback]);
+
   const renderPanel = (id: string) => {
     const instance: InstanceState | undefined = states.get(id);
     if (instance === undefined) return null;
@@ -335,38 +457,54 @@ export function LayoutHost({
 
   return (
     <WorkspaceSessionContext value={provided}>
-      <ListDrawerContext value={drawer}>
-        <HostChrome
-          bar={bar}
-          strip={!listShown}
-          onNewSession={!listShown && columnPresent && !inert ? session.projects.onOtherFolder : undefined}
-        />
-        {owner !== undefined && attached ? null : (
-          <h1 ref={placeholderRef} tabIndex={-1} className="sr-only">
-            {owner === undefined ? localize(doc.title, locale) : tShared('route.workspace.title')}
-          </h1>
-        )}
-        {beside === undefined ? null : <div className="lhost-drawer">{renderPanel(beside)}</div>}
-        {plain ? (
-          <div className="lhost lhost--plain">{visible.filter((id) => id !== beside).map(renderPanel)}</div>
-        ) : (
-          <RootBoundary key={identity} onCrash={onCrash}>
-            <Suspense fallback={<Skeleton rows={6} variant="list" label={t('loading')} />}>
-              <LayoutRenderer tree={tree} renderPanel={renderPanel} picks={picks} onPick={onPick} folded={folded} />
-              <Committed onCommit={onCommit} />
-            </Suspense>
-          </RootBoundary>
-        )}
-        {applied === null ? null : (
-          <UndoNotice
-            key={applied}
-            hash={applied}
-            onDone={() => {
-              setApplied(null);
-            }}
+      <RenderFactsContext value={facts}>
+        <ListDrawerContext value={drawer}>
+          <HostChrome
+            bar={bar}
+            strip={!listShown}
+            onNewSession={!listShown && columnPresent && !inert ? session.projects.onOtherFolder : undefined}
           />
-        )}
-      </ListDrawerContext>
+          {note === null ? null : <p className="lhost-note">{note}</p>}
+          {owner !== undefined && attached ? null : (
+            <h1 ref={placeholderRef} tabIndex={-1} className="sr-only">
+              {owner === undefined ? localize(doc.title, locale) : tShared('route.workspace.title')}
+            </h1>
+          )}
+          {beside === undefined ? null : <div className="lhost-drawer">{renderPanel(beside)}</div>}
+          {plain ? (
+            <div className="lhost lhost--plain">{visible.filter((id) => id !== beside).map(renderPanel)}</div>
+          ) : (
+            <>
+              {content === null ? null : (
+                <BeforeDraw key={content.layoutHash} content={content} announce={poster.announce} />
+              )}
+              <RootBoundary key={`${String(crashed.size)}:${shape}`} onCrash={onCrash}>
+                <Suspense fallback={<Skeleton rows={6} variant="list" label={t('loading')} />}>
+                  <LayoutRenderer
+                    tree={tree}
+                    renderPanel={renderPanel}
+                    picks={picks}
+                    onPick={onPick}
+                    folded={folded}
+                    revision={identity}
+                    onResize={applies === undefined ? undefined : onResize}
+                  />
+                  <Committed onCommit={onCommit} />
+                </Suspense>
+              </RootBoundary>
+            </>
+          )}
+          {applied === null ? null : (
+            <UndoNotice
+              key={applied}
+              hash={applied}
+              onDone={() => {
+                setApplied(null);
+              }}
+            />
+          )}
+        </ListDrawerContext>
+      </RenderFactsContext>
     </WorkspaceSessionContext>
   );
 }

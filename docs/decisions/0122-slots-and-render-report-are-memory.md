@@ -48,6 +48,7 @@ so neither belongs in a file. A layout that no browser can render must not stay 
   rollback, and only its own fallback helps.
 - A caller of the session tier can still roll a layout back with two reports, at most once a minute and once per layout. It applies only a layout that was applied before, or the
   built-in.
-- A terminal panel that shows no session has no socket. Reported as `mounted` it gives `mismatch`, so the poster (CAW-125) and `verify` (CAW-128) have to settle how such a panel is
-  reported.
+- A terminal panel that shows no session has no socket and no view to attach. The browser (CAW-125) reports it as `suspended` with `attached: 0`: the verdict is `degraded`, not
+  `mismatch`, because the page does show this layout. A view that has not had its socket yet is `loading`; one that lost it is `mounted` with `attached: 0`, which is `mismatch`.
+- The browser posts at once when the applied hash changes, before it draws the layout, and then after a panel changed, debounced.
 - The marker lasts as long as the history holds the failed revision (the newest 50).

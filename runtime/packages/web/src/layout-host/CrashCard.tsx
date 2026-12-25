@@ -6,6 +6,7 @@ import { Button } from '../components/Button.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
 import type { CrashLedger } from './crash-ledger.ts';
 import { messages } from './i18n.ts';
+import { useRenderMark } from './render-facts.ts';
 import { useScopedT } from './scoped-i18n.ts';
 
 export interface CrashCardProps {
@@ -18,6 +19,7 @@ export interface CrashCardProps {
 
 export function CrashCard({ instanceId, ledger, error, onRetry }: CrashCardProps) {
   const t = useScopedT(messages);
+  useRenderMark(instanceId, 'crashed');
   const off = useSyncExternalStore(ledger.subscribe, () => ledger.isOff(instanceId));
   // an alert for a new crash only: one that repeats, and a panel that is found switched off, are told politely
   const [first] = useState(() => error !== undefined && ledger.count(instanceId) === 0);

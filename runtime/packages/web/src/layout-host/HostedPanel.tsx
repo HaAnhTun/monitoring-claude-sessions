@@ -29,6 +29,7 @@ import { InstanceBoundary } from './InstanceBoundary.tsx';
 import { InstanceFrame } from './InstanceFrame.tsx';
 import type { PanelStateStore } from './panel-state.ts';
 import { PlaceholderCard } from './PlaceholderCard.tsx';
+import { useRenderMark } from './render-facts.ts';
 import type { InstanceState } from './resolve-instances.ts';
 import { useScopedT } from './scoped-i18n.ts';
 import { useInstanceStatus } from './usePanelHost.ts';
@@ -87,6 +88,12 @@ function useBoxSize(box: RefObject<HTMLDivElement | null>): { readonly width: nu
 }
 
 type ReadyState = Extract<InstanceState, { kind: 'ready' }>;
+
+/** Stands beside the lazy component, so it is mounted only once the module of the panel is there. */
+function Loaded({ id }: { id: string }) {
+  useRenderMark(id, 'loaded');
+  return null;
+}
 
 function LivePanel({
   state,
@@ -160,6 +167,7 @@ function LivePanel({
         <InstanceBoundary instanceId={id} ledger={ledger}>
           <Suspense fallback={<Skeleton rows={3} variant="list" label={t('loading')} />}>
             {createElement(chunkOf(registration), { instanceId: id, config, host })}
+            <Loaded id={id} />
           </Suspense>
         </InstanceBoundary>
       </InstanceFrame>

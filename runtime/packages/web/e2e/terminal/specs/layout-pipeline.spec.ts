@@ -55,7 +55,10 @@ for (const [locale, id] of [
     await expect(bar).toContainText(say('proposal.from.agent'));
     expect(await drawnPanels(page)).toEqual(['projects', 'terminal']);
 
-    const posts = () => watch.requests().filter((request) => request.method === 'POST').length;
+    // the writes of the person: the render report the page sends by itself (ADR 0122) changes nothing
+    const posts = () =>
+      watch.requests().filter((request) => request.method === 'POST' && request.pathname !== '/api/v3/layout/report')
+        .length;
     const written = posts();
     await bar.getByRole('button', { name: say('proposal.preview'), exact: true }).click();
     await expect(banner).toContainText(say('preview.body'));

@@ -92,7 +92,7 @@
 }
 
 /* The slot of a terminal: the bar above the pane takes its own height, the size floor measures what is left. */
-.lhost-slot {
+.lhost-termslot {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -100,6 +100,11 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
+}
+.lhost-note {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  color: var(--text-muted);
 }
 .lhost-slot__bar {
   display: flex;

@@ -1,8 +1,9 @@
 // The body of `caw.terminal`: the terminal pane of the Workspace for the selected session or for the session of a slot, behind
 // the size floor. The first terminal of the page (heading level 1) shares the heading and the view handle of the page, so a
-// route change focuses its name and the `t` key reaches it; any other keeps refs of its own. This folder and `projects/` are
-// the only panels that may use the session flows.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+// route change focuses its name and the `t` key reaches it; any other keeps refs of its own. It tells the host what its view
+// shows and how many sockets of it are open, for the render report (ADR 0122). This folder and `projects/` are the only panels
+// that may use the session flows.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/Button.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
@@ -11,12 +12,15 @@ import { useTerminalState } from '../../data/hooks/useTerminalState.ts';
 import { rowStateOf, type EndedInfo, type LiveSession } from '../../lib/workspace-view.ts';
 import { TERMINAL_FLOOR_PX } from '../../layout-host/constants.ts';
 import { messages as hostMessages } from '../../layout-host/i18n.ts';
+import { useRenderView, type ViewFact } from '../../layout-host/render-facts.ts';
 import { useScopedT } from '../../layout-host/scoped-i18n.ts';
 import { SlotPicker } from '../../layout-host/SlotPicker.tsx';
 import { useSlotBindings } from '../../layout-host/useSlotBindings.ts';
 import { TerminalPane, type TerminalPaneProps } from '../../pages/workspace/TerminalPane.tsx';
 import { useWorkspaceSessionContext } from '../../pages/workspace/WorkspaceSessionContext.tsx';
+import { TerminalSeamsContext, useTerminalSeams, type TerminalSeams } from '../../terminal/seams.ts';
 import type { TerminalViewHandle } from '../../terminal/TerminalView.tsx';
+import type { TerminalSocket } from '../../terminal/ws-client.ts';
 import type { PanelHost, PanelProps } from '../types.ts';
 import { messages } from './i18n.ts';
 import { TerminalSizeGate } from './TerminalSizeGate.tsx';
@@ -25,6 +29,71 @@ export interface TerminalConfig {
   readonly bind: 'selected' | 'slot';
   /** Set while `bind` is `slot`. */
   readonly slot?: string | undefined;
+}
+
+const NO_SOCKETS: ReadonlySet<TerminalSocket> = new Set();
+
+/** The seams of the views below, with a count of their sockets that are open now. The same object as long as the seams are. */
+function useCountedSeams() {
+  const seams = useTerminalSeams();
+  const [open, setOpen] = useState(NO_SOCKETS);
+  const counted = useMemo<TerminalSeams>(
+    () => ({
+      ...seams,
+      createSocket: (options) => {
+        const socket = seams.createSocket(options);
+        socket.subscribe(() => {
+          const isOpen = socket.snapshot().status === 'open';
+          setOpen((last) => {
+            if (last.has(socket) === isOpen) return last;
+            const next = new Set(last);
+            if (isOpen) next.add(socket);
+            else next.delete(socket);
+            return next;
+          });
+        });
+        return socket;
+      },
+    }),
+    [seams],
+  );
+  return { seams: counted, attached: open.size };
+}
+
+interface Instance {
+  readonly instanceId: string;
+  /** The open sockets of the view of this instance. */
+  readonly attached: number;
+}
+
+interface Shown {
+  /** The session the pane shows and that still runs; `null` for none. */
+  readonly session: string | null;
+  /** The page does not know yet what the pane shows. */
+  readonly pending: boolean;
+  /** The pane is not mounted: its box is under the size floor. */
+  readonly closed: boolean;
+}
+
+/** A view that has not had its socket yet is loading; one that lost it says so by the count of zero. */
+function useViewReport({ instanceId, attached }: Instance, { session, pending, closed }: Shown): void {
+  const [opened, setOpened] = useState<string | null>(null);
+  if (session !== null && attached > 0 && opened !== session) setOpened(session);
+  let state: ViewFact['state'] = session !== null && opened !== session && attached === 0 ? 'loading' : 'shown';
+  if (session === null || closed) state = 'empty';
+  if (pending) state = 'loading';
+  useRenderView(instanceId, state, state === 'shown' ? attached : 0);
+}
+
+/** Says that the gate keeps the pane unmounted, while the notice that stands in for it is shown. */
+function GateClosed({ onClosed }: { onClosed: (closed: boolean) => void }) {
+  useLayoutEffect(() => {
+    onClosed(true);
+    return () => {
+      onClosed(false);
+    };
+  }, [onClosed]);
+  return null;
 }
 
 /** The refs of one pane: those of the page for the first terminal, its own for any other. Registers the focus handle. */
@@ -54,19 +123,24 @@ function usePaneRefs(host: PanelHost) {
 function GatedPane({
   host,
   headingRef,
+  onClosed,
   ...pane
 }: Omit<TerminalPaneProps, 'headingLevel' | 'domId' | 'inert'> & {
   host: PanelHost;
   headingRef: ReturnType<typeof usePaneRefs>['headingRef'];
+  onClosed: (closed: boolean) => void;
 }) {
   const t = useScopedT(messages);
   const { headingLevel, domId, inert } = host;
   return (
     <TerminalSizeGate
       notice={
-        <EmptyState icon="terminal" title={t('smallTitle')} headingLevel={headingLevel} titleRef={headingRef}>
-          <p>{t('smallBody', TERMINAL_FLOOR_PX)}</p>
-        </EmptyState>
+        <>
+          <GateClosed onClosed={onClosed} />
+          <EmptyState icon="terminal" title={t('smallTitle')} headingLevel={headingLevel} titleRef={headingRef}>
+            <p>{t('smallBody', TERMINAL_FLOOR_PX)}</p>
+          </EmptyState>
+        </>
       }
     >
       <TerminalPane {...pane} headingRef={headingRef} headingLevel={headingLevel} domId={domId} inert={inert} />
@@ -74,9 +148,16 @@ function GatedPane({
   );
 }
 
-function SelectedTerminal({ host }: { host: PanelHost }) {
+function SelectedTerminal({ host, instance }: { host: PanelHost; instance: Instance }) {
   const { pane } = useWorkspaceSessionContext();
   const { primary, viewRef, headingRef, toggleRef } = usePaneRefs(host);
+  const [closed, setClosed] = useState(false);
+  const { state } = pane;
+  useViewReport(instance, {
+    session: state.kind === 'terminal' && state.ended === null && !pane.gone ? state.session.name : null,
+    pending: state.kind === 'loading',
+    closed,
+  });
   return (
     <GatedPane
       {...pane}
@@ -84,6 +165,7 @@ function SelectedTerminal({ host }: { host: PanelHost }) {
       host={host}
       headingRef={headingRef}
       viewRef={viewRef}
+      onClosed={setClosed}
     />
   );
 }
@@ -112,7 +194,7 @@ function useSlotSession(name: string | undefined, sessions: readonly LiveSession
   };
 }
 
-function SlotTerminal({ slot, host }: { slot: string; host: PanelHost }) {
+function SlotTerminal({ slot, host, instance }: { slot: string; host: PanelHost; instance: Instance }) {
   const t = useScopedT(messages);
   const ht = useScopedT(hostMessages);
   const { pane, eventsOpen } = useWorkspaceSessionContext();
@@ -130,7 +212,19 @@ function SlotTerminal({ slot, host }: { slot: string; host: PanelHost }) {
     () => new Map((linked.data?.items ?? []).map((summary) => [summary.id, summary])),
     [linked.data],
   );
-  const own = { ...pane, ...(primary ? {} : { toggleRef, list: null, onOpenList: undefined }) };
+  const [closed, setClosed] = useState(false);
+  const refused = pane.state.kind === 'locked' || pane.state.kind === 'unavailable' || pane.state.kind === 'error';
+  useViewReport(instance, {
+    session: refused || view.ended !== null || view.gone ? null : (shown?.name ?? null),
+    pending:
+      !refused && shown === null && (bindings.status === 'loading' || (bound !== undefined && sessions === undefined)),
+    closed,
+  });
+  const own = {
+    ...pane,
+    ...(primary ? {} : { toggleRef, list: null, onOpenList: undefined }),
+    onClosed: setClosed,
+  };
 
   // a page that is locked, or has no terminal, says so here as everywhere
   if (pane.state.kind === 'locked' || pane.state.kind === 'unavailable' || pane.state.kind === 'error') {
@@ -143,7 +237,7 @@ function SlotTerminal({ slot, host }: { slot: string; host: PanelHost }) {
 
   if (shown !== null) {
     return (
-      <div className="lhost-slot">
+      <div className="lhost-termslot">
         {bar(
           <>
             {failure}
@@ -216,10 +310,16 @@ function SlotTerminal({ slot, host }: { slot: string; host: PanelHost }) {
   );
 }
 
-export default function TerminalPanel({ config, host }: PanelProps<TerminalConfig>) {
-  return config.bind === 'slot' ? (
-    <SlotTerminal key={config.slot} slot={config.slot ?? ''} host={host} />
-  ) : (
-    <SelectedTerminal host={host} />
+export default function TerminalPanel({ instanceId, config, host }: PanelProps<TerminalConfig>) {
+  const { seams, attached } = useCountedSeams();
+  const instance = { instanceId, attached };
+  return (
+    <TerminalSeamsContext value={seams}>
+      {config.bind === 'slot' ? (
+        <SlotTerminal key={config.slot} slot={config.slot ?? ''} host={host} instance={instance} />
+      ) : (
+        <SelectedTerminal host={host} instance={instance} />
+      )}
+    </TerminalSeamsContext>
   );
 }

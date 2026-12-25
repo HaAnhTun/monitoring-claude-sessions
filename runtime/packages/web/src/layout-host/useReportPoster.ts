@@ -1,7 +1,8 @@
 // Sends the render report (ADR 0122): after the layout hash or the state of a panel changed, and when the tab is hidden or
-// shown, debounced and at most once a second. Never in a preview, never while customization is off, never retried. The
-// client id lives in memory only. `ok: false` is for the root boundary of the host after it fell back. Panels must not import
-// this module (ADR 0124).
+// shown, debounced and at most once a second. A new layout is also announced at once, before it is drawn: the server rolls a
+// layout back only for a client that reported it before it failed. Never in a preview, never while customization is off, never
+// retried. The client id lives in memory only. `ok: false` is for the root boundary of the host after it fell back. Panels must
+// not import this module (ADR 0124).
 import { layoutRoutes } from '@mcs/shared';
 import type { PanelReport } from '@mcs/shared/layout';
 import { useQueryClient } from '@tanstack/react-query';
@@ -28,6 +29,8 @@ export interface ReportPosterOptions {
 }
 
 export interface ReportPoster {
+  /** A layout is about to be drawn: sent at once, one time for each change of the hash. */
+  announce: (content: ReportContent) => void;
   /** The page could not render the layout of this hash at all and fell back; sent once. */
   reportFallback: (layoutHash: string) => void;
 }
@@ -60,6 +63,7 @@ export function useReportPoster({ content, preview, enabled }: ReportPosterOptio
   const visibility = useSyncExternalStore(subscribeVisibility, visibilityNow);
   const last = useRef<{ key: string | null; at: number }>({ key: null, at: Number.NEGATIVE_INFINITY });
   const [fallbacks] = useState(() => new Set<string>());
+  const announced = useRef<{ hash: string; sent: Promise<unknown> } | null>(null);
 
   const post = useCallback(
     (layoutHash: string, ok: boolean, panels: readonly PanelReport[]): Promise<unknown> => {
@@ -105,14 +109,26 @@ export function useReportPoster({ content, preview, enabled }: ReportPosterOptio
     };
   }, [active, key, post]);
 
+  const announce = useCallback<ReportPoster['announce']>(
+    ({ layoutHash, panels }) => {
+      if (!active || announced.current?.hash === layoutHash) return;
+      // what was sent before no longer counts: the report of what gets mounted follows, a second later at the earliest
+      last.current = { key: null, at: Date.now() };
+      announced.current = { hash: layoutHash, sent: post(layoutHash, true, panels).catch(() => undefined) };
+    },
+    [active, post],
+  );
+
   const reportFallback = useCallback(
     (layoutHash: string) => {
       if (!active || fallbacks.has(layoutHash)) return;
       fallbacks.add(layoutHash);
-      post(layoutHash, false, []).catch(() => undefined);
+      // after the announcement of this layout, which the server has to have first
+      const before = announced.current?.hash === layoutHash ? announced.current.sent : Promise.resolve();
+      before.then(() => post(layoutHash, false, [])).catch(() => undefined);
     },
     [active, fallbacks, post],
   );
 
-  return { reportFallback };
+  return { announce, reportFallback };
 }

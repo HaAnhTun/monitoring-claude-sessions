@@ -28,6 +28,9 @@ and it has to send operation batches of up to 16 KiB and reports of up to 8 KiB 
    and nothing is written. Customization that is off, or a browser without the session, ignores the parameter.
 9. **An undo names what it takes back.** The body of `layoutUndo` takes `baseHash` (an extension of 0123): when it is not the hash of the applied layout, the server answers
    `layout_stale` and nothing changes. The notice after an apply stays 30 s and sends the hash the apply produced; the menu item sends the hash of the layout on the screen.
+10. **A resize is its own consent** (CAW-125). A size the person gives a splitter, by pointer or keyboard, is written as `resize` operations with the hash of the layout it was
+    made on, without a proposal: after 600 ms of quiet, one request at a time, and only when a dry run keeps the dragged proportions. A layout that changed elsewhere wins and the
+    page says that the size was not saved. Sizes the page itself narrowed or folded are not written. Only the layout of the server is written, never a preview.
 
 ## Alternatives
 

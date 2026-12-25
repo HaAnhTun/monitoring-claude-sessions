@@ -15,7 +15,7 @@ import { scopedMsg } from '../test/scoped-msg.ts';
 import { DEEP_MIXED, MIXED, NESTED, WEIGHTS } from './__fixtures__/layouts.ts';
 import { messages } from './i18n.ts';
 import { toRenderTree } from './layout-adapter.ts';
-import { LayoutRenderer } from './LayoutRenderer.tsx';
+import { LayoutRenderer, type LayoutRendererProps } from './LayoutRenderer.tsx';
 
 /** The length of the whole layout in these tests, along either axis. */
 const LENGTH = 1000;
@@ -145,15 +145,19 @@ const renderPanel = (id: string) => <Content id={id} />;
 interface HarnessProps {
   root: LayoutNode;
   documentKey?: string;
+  revision?: string;
+  onResize?: LayoutRendererProps['onResize'];
 }
 
-function Harness({ root, documentKey = 'h1' }: HarnessProps) {
+function Harness({ root, documentKey = 'h1', revision, onResize }: HarnessProps) {
   const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
   const tree = toRenderTree(root, { documentKey, minOf: () => 0, titleOf: (id) => `T ${id}` });
   return (
     <LayoutRenderer
       tree={tree}
       picks={picks}
+      revision={revision}
+      onResize={onResize}
       onPick={(group, panel) => {
         setPicks((last) => new Map(last).set(group, panel));
       }}
@@ -315,6 +319,65 @@ describe('LH-14 LayoutRenderer', () => {
     const { rerender } = renderWithIntl(<Harness root={{ type: 'panel', id: 'a' }} />);
     rerender(<Harness root={{ type: 'panel', id: 'b' }} />);
     expect(screen.getByTestId('panel-b')).toHaveTextContent('b');
+  });
+});
+
+describe('LH-25 LayoutRenderer and a resize', () => {
+  const sized = (first: number): LayoutNode => ({
+    type: 'split',
+    dir: 'row',
+    children: [
+      { size: { weight: first }, node: { type: 'panel', id: 'a' } },
+      { size: { weight: 100 - first }, node: { type: 'panel', id: 'b' } },
+    ],
+  });
+
+  it('tells the sizes of the split the person resized, after the frame that draws them', () => {
+    const onResize = vi.fn();
+    renderWithIntl(<Harness root={sized(40)} onResize={onResize} />);
+    paint();
+    fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowRight' });
+    expect(onResize).not.toHaveBeenCalled();
+    paint();
+    expect(onResize.mock.calls).toEqual([
+      [
+        'root',
+        [
+          { asPercentage: expect.closeTo(45, 1) as number, inPixels: 500 },
+          { asPercentage: expect.closeTo(55, 1) as number, inPixels: 500 },
+        ],
+        expect.objectContaining({ isUserInteraction: true }) as object,
+      ],
+    ]);
+  });
+
+  it('tells nothing about sizes it set itself', () => {
+    const onResize = vi.fn();
+    renderWithIntl(<Harness root={MIXED.root} onResize={onResize} />);
+    paint();
+    paint();
+    expect(onResize).not.toHaveBeenCalled();
+  });
+
+  it('gives a group the sizes of a changed document without mounting it anew', () => {
+    const onResize = vi.fn();
+    const { rerender } = renderWithIntl(<Harness root={sized(40)} revision="1" onResize={onResize} />);
+    paint();
+    const panel = screen.getByTestId('panel-a');
+    rerender(<Harness root={sized(70)} revision="2" onResize={onResize} />);
+    paint();
+    expect(grows('lhost.root.a')).toBeCloseTo(70, 1);
+    expect(screen.getByTestId('panel-a')).toBe(panel);
+    expect(onResize).not.toHaveBeenCalled();
+  });
+
+  it('keeps what the person dragged while the document of that group stays the same', () => {
+    const { rerender } = renderWithIntl(<Harness root={sized(40)} revision="1" />);
+    paint();
+    fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowRight' });
+    rerender(<Harness root={sized(40)} revision="2" />);
+    paint();
+    expect(grows('lhost.root.a')).toBeCloseTo(45, 1);
   });
 });
 

@@ -1,6 +1,7 @@
-// Helpers of the layout scenarios (`layout-host.spec.ts`, ADR 0126, and `layout-pipeline.spec.ts`, ADR 0127): the layout routes
-// as a signed-in browser calls them, the terminal sockets and resize frames a page sends, the wait for a layout to be drawn,
-// and the files of the store as another program would write them. Nothing here reads the screen.
+// Helpers of the layout scenarios (`layout-host.spec.ts`, ADR 0126, `layout-pipeline.spec.ts` and `layout-resize-slots.spec.ts`,
+// ADR 0127): the layout routes as a signed-in browser calls them, the terminal sockets, resize frames and render reports a page
+// sends, the wait for a layout to be drawn, and the files of the store as another program would write them. Nothing here reads
+// the screen.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,7 @@ import {
   type LayoutDocument,
   type LayoutGetResponse,
   type LayoutOp,
+  type RenderReport,
 } from '@mcs/shared/layout';
 
 import type { TerminalApp } from '../fixture.ts';
@@ -55,6 +57,8 @@ export async function applyLayout(app: TerminalApp, ops: readonly LayoutOp[]): P
 export interface TerminalTraffic {
   /** Terminal sockets that are open now. */
   open(): number;
+  /** Terminal sockets the page has opened so far. */
+  opened(): number;
   /** The resize messages the page sent, in order. */
   resizes(): readonly { cols: number; rows: number }[];
 }
@@ -64,10 +68,12 @@ const SOCKET_PATH = /\/api\/v3\/terminal\/sessions\/[^/]+\/socket$/;
 /** Counts the terminal sockets of `page` and the sizes it sends through them. Call it before the page loads. */
 export function watchTerminalTraffic(page: Page): TerminalTraffic {
   let open = 0;
+  let opened = 0;
   const resizes: { cols: number; rows: number }[] = [];
   page.on('websocket', (socket) => {
     if (!SOCKET_PATH.test(new URL(socket.url()).pathname)) return;
     open += 1;
+    opened += 1;
     socket.on('close', () => {
       open -= 1;
     });
@@ -78,7 +84,27 @@ export function watchTerminalTraffic(page: Page): TerminalTraffic {
       resizes.push({ cols: Number(message['cols']), rows: Number(message['rows']) });
     });
   });
-  return { open: () => open, resizes: () => resizes };
+  return { open: () => open, opened: () => opened, resizes: () => resizes };
+}
+
+const REPORT_PATH = '/api/v3/layout/report';
+
+/** The render reports `page` sends, in order. Call it before the page loads. */
+export function watchReports(page: Page): () => readonly RenderReport[] {
+  const reports: RenderReport[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST' || new URL(request.url()).pathname !== REPORT_PATH) return;
+    reports.push(request.postDataJSON() as RenderReport);
+  });
+  return () => reports;
+}
+
+/** The width in pixels that the document gives the first child of its root split, which the default layout holds the list in. */
+export async function firstColumnPx(app: TerminalApp): Promise<number> {
+  const { document } = await served(app);
+  const size = document.root.type === 'split' ? document.root.children[0]?.size : undefined;
+  if (size === undefined || !('px' in size)) throw new Error('the first column of the layout has no pixel width');
+  return size.px;
 }
 
 /** Asks for the layout at once, as a return to the tab does, and waits for the answer of `revision`. */
