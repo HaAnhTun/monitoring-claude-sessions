@@ -1,7 +1,8 @@
 // The layout host of the Workspace page (ADR 0126). It takes a layout document, checks it, decides what is shown (the narrow
 // rule, the project list drawer, the visibility policy), draws it through the lazy renderer and gives each instance its host.
 // A layout only places panels: nothing here starts, stops or writes to a process. When the drawn layout fails, the last one
-// that worked is drawn, else the built-in default, and at last the panels side by side without the splitter library.
+// that worked is drawn, else the built-in default, and at last the panels side by side without the splitter library. It also
+// holds the layout bar, the preview of a proposal and the undo notice after an apply (ADR 0127).
 import {
   catalogueFromDefinitions,
   localize,
@@ -32,7 +33,7 @@ import { LIST_COLUMN_COMPACT_PX, LIST_COMPACT_QUERY, NARROW_QUERY } from './cons
 import { createCrashLedger, type CrashLedger } from './crash-ledger.ts';
 import { ListDrawerContext } from './drawer-context.ts';
 import { flattenForNarrow } from './flatten.ts';
-import { HostChrome } from './HostChrome.tsx';
+import { HostChrome, LayoutBar } from './HostChrome.tsx';
 import { HostedPanel } from './HostedPanel.tsx';
 import { messages } from './i18n.ts';
 import { toRenderTree, type RenderNode } from './layout-adapter.ts';
@@ -41,6 +42,8 @@ import { createPanelStateStore, type PanelStateStore } from './panel-state.ts';
 import { resolveInstances, type InstanceState } from './resolve-instances.ts';
 import { RootBoundary } from './RootBoundary.tsx';
 import { useScopedT } from './scoped-i18n.ts';
+import { UndoNotice } from './UndoNotice.tsx';
+import { usePreviewParam } from './usePreviewParam.ts';
 import { shownPanels, visibilityOf, type PanelFacts, type Verdict } from './visibility.ts';
 
 /** The renderer brings the splitter library, so it is a chunk of its own (ADR 0125). */
@@ -149,10 +152,8 @@ export interface LayoutHostProps {
   readonly context: { readonly session: string | null; readonly folder: string | null };
   /** The layout to draw; that of the server or the built-in default when left out. */
   readonly source?: LayoutCandidate | undefined;
-  /** A preview of a proposed layout: the panels that may act are frames. */
+  /** A preview of a proposed layout: the panels that may act are frames. `?preview=` of the page does the same. */
   readonly preview?: boolean;
-  /** The layout bar. */
-  readonly bar?: React.ReactNode;
   readonly ledger?: CrashLedger;
   readonly state?: PanelStateStore;
 }
@@ -161,7 +162,6 @@ export function LayoutHost({
   context,
   source,
   preview = false,
-  bar,
   ledger = PAGE_LEDGER,
   state = PAGE_STATE,
 }: LayoutHostProps) {
@@ -175,8 +175,11 @@ export function LayoutHost({
   const overlay = useMediaQuery(MQ_LIST_OVERLAY);
   const narrow = useMediaQuery(NARROW_QUERY);
   const compact = useMediaQuery(LIST_COMPACT_QUERY);
-  const active = useActiveLayout();
-  const candidate = source ?? active;
+  const param = usePreviewParam();
+  const active = useActiveLayout(param.pid);
+  const candidate = source ?? active.candidate;
+  const inert = preview || active.preview !== null;
+  const [applied, setApplied] = useState<string | null>(null);
 
   // ---- which document: the candidate, else the last one that worked, else the built-in default ----------------------------
   const catalogue = useMemo(() => catalogueFromDefinitions(registry.list().map((entry) => entry.definition)), []);
@@ -200,6 +203,8 @@ export function LayoutHost({
     setCrashed((last) => new Set(last).add(identity));
   }, [identity]);
   const onCommit = useCallback(() => {
+    // a preview is not applied: it is never the layout to go back to
+    if (shown.origin === 'preview') return;
     setLastGood((last) => (last !== null && identityOf(last) === identity ? last : shown));
   }, [identity, shown]);
 
@@ -222,7 +227,7 @@ export function LayoutHost({
     return {
       terminal: registration.definition.sessionClass,
       binding: catalogue.get(registration.type)?.bindingOf(config) ?? null,
-      inert: preview && registration.web.preview === 'inert',
+      inert: inert && registration.web.preview === 'inert',
     };
   };
 
@@ -313,13 +318,28 @@ export function LayoutHost({
     );
   };
 
+  const shownPreview =
+    active.preview?.status === 'ready' && shown !== candidate
+      ? { ...active.preview, status: 'unavailable' as const }
+      : active.preview;
+  const bar =
+    active.snapshot === undefined && shownPreview === null ? undefined : (
+      <LayoutBar
+        snapshot={active.snapshot}
+        preview={shownPreview}
+        onPreview={param.enter}
+        onExitPreview={param.exit}
+        onApplied={setApplied}
+      />
+    );
+
   return (
     <WorkspaceSessionContext value={provided}>
       <ListDrawerContext value={drawer}>
         <HostChrome
           bar={bar}
           strip={!listShown}
-          onNewSession={!listShown && columnPresent ? session.projects.onOtherFolder : undefined}
+          onNewSession={!listShown && columnPresent && !inert ? session.projects.onOtherFolder : undefined}
         />
         {owner !== undefined && attached ? null : (
           <h1 ref={placeholderRef} tabIndex={-1} className="sr-only">
@@ -336,6 +356,15 @@ export function LayoutHost({
               <Committed onCommit={onCommit} />
             </Suspense>
           </RootBoundary>
+        )}
+        {applied === null ? null : (
+          <UndoNotice
+            key={applied}
+            hash={applied}
+            onDone={() => {
+              setApplied(null);
+            }}
+          />
         )}
       </ListDrawerContext>
     </WorkspaceSessionContext>

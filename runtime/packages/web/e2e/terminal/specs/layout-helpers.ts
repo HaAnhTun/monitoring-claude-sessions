@@ -1,11 +1,22 @@
-// Helpers of the layout scenarios (`layout-host.spec.ts`, ADR 0126): the layout routes as a signed-in browser calls them, the
-// terminal sockets and resize frames a page sends, and the wait for a layout to be drawn. Nothing here reads the screen.
-import { readFileSync } from 'node:fs';
+// Helpers of the layout scenarios (`layout-host.spec.ts`, ADR 0126, and `layout-pipeline.spec.ts`, ADR 0127): the layout routes
+// as a signed-in browser calls them, the terminal sockets and resize frames a page sends, the wait for a layout to be drawn,
+// and the files of the store as another program would write them. Nothing here reads the screen.
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, type Page } from '@playwright/test';
 
-import type { LayoutOp } from '@mcs/shared/layout';
+import {
+  applyOps,
+  BUILTIN_PANELS,
+  catalogueFromDefinitions,
+  diffLayouts,
+  layoutHashInput,
+  type LayoutDocument,
+  type LayoutGetResponse,
+  type LayoutOp,
+} from '@mcs/shared/layout';
 
 import type { TerminalApp } from '../fixture.ts';
 
@@ -96,4 +107,91 @@ export function panelChunks(): string[] {
     .filter(([key, chunk]) => chunk.isDynamicEntry === true && /^src\/panels-registry\/[^/]+\/Panel\.tsx$/.test(key))
     .map(([key]) => key.split('/')[2] ?? '')
     .sort();
+}
+
+// ---- the files of the store, as another program of the person would write them -------------------------------------------
+
+const storeOf = (app: TerminalApp): string => path.join(app.instance.paths.instanceDir, 'customize');
+
+const hashOf = (doc: LayoutDocument): string =>
+  `sha256:${createHash('sha256').update(layoutHashInput(doc), 'utf8').digest('hex')}`;
+
+async function served(app: TerminalApp): Promise<LayoutGetResponse> {
+  const reply = await (await api(app)).get('/api/v3/layout');
+  expect(reply.status, 'reading the layout').toBe(200);
+  return reply.json as LayoutGetResponse;
+}
+
+function changed(doc: LayoutDocument, ops: readonly LayoutOp[]): LayoutDocument {
+  const result = applyOps(doc, ops, catalogueFromDefinitions(BUILTIN_PANELS));
+  if (!result.ok) throw new Error(`the operations were refused: ${result.findings.map((f) => f.code).join()}`);
+  return result.doc;
+}
+
+const write = (file: string, value: unknown): void => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(value)}\n`);
+};
+
+/** Stages a change of the served layout as an agent does: a proposal file of the store, which applies nothing. */
+export async function proposeAsAgent(
+  app: TerminalApp,
+  id: string,
+  ops: readonly LayoutOp[],
+  request: string,
+): Promise<void> {
+  const { document, hash } = await served(app);
+  const doc = changed(document, ops);
+  const now = Date.now();
+  write(path.join(storeOf(app), 'proposals', `${id}.json`), {
+    schema: 'caw.proposal/1',
+    id,
+    status: 'pending',
+    source: 'agent',
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 3_600_000).toISOString(),
+    base: { id: document.id, hash },
+    ops,
+    doc,
+    candidateHash: hashOf(doc),
+    request,
+    assumptions: ['FIXTURE an assumption'],
+    changes: diffLayouts(document, doc),
+    permissions: [],
+    findings: [],
+    file: null,
+  });
+}
+
+/** Writes a revision of its own and points `active.json` at it, as nothing but the store may. */
+export async function editActivePointer(app: TerminalApp, ops: readonly LayoutOp[]): Promise<void> {
+  const { document, seq } = await served(app);
+  const doc = changed(document, ops);
+  const hash = hashOf(doc);
+  const next = seq + 1;
+  const at = new Date().toISOString();
+  const name = `${String(next).padStart(6, '0')}-${hash.slice('sha256:'.length, 'sha256:'.length + 8)}.json`;
+  write(path.join(storeOf(app), 'history', name), {
+    schema: 'caw.revision/1',
+    seq: next,
+    layout: doc.id,
+    hash,
+    kind: 'ops',
+    by: 'ui',
+    at,
+    doc,
+  });
+  write(path.join(storeOf(app), 'active.json'), {
+    schema: 'caw.active/1',
+    layout: doc.id,
+    hash,
+    seq: next,
+    appliedAt: at,
+    by: 'ui',
+  });
+}
+
+/** The bytes of the working copy of a layout. */
+export function workingCopy(app: TerminalApp, id: string): string {
+  return readFileSync(path.join(storeOf(app), 'layouts', `${id}.json`), 'utf8');
 }

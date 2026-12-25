@@ -428,7 +428,10 @@ describe('LAY-L2d: the changes of a person', () => {
     const unchanged = await run.sendOps([same]);
     expect(JSON.parse(unchanged.body)).toMatchObject({ applied: false, unchanged: true });
 
-    const undone = await run.ok<MutationResponse>('layoutUndo', { body: {} });
+    // an undo that names the layout it was asked on takes back nothing newer
+    refused(await run.call('layoutUndo', { body: { baseHash: before.hash } }), 'layout_stale');
+    expect((await run.get()).hash).toBe(applied.snapshot.hash);
+    const undone = await run.ok<MutationResponse>('layoutUndo', { body: { baseHash: applied.snapshot.hash } });
     expect(undone.snapshot.hash).toBe(before.hash);
     refused(await run.call('layoutUndo', { body: { to: 999 } }), 'layout_not_found');
     refused(await run.call('layoutSwitch', { body: { id: 'nowhere' } }), 'layout_not_found');

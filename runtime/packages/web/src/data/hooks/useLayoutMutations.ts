@@ -42,8 +42,8 @@ export interface LayoutMutations {
   reject: Write<{ pid: string; restoreFile?: boolean }, SnapshotResponse>;
   ops: Write<LayoutOpsBody, MutationResponse>;
   switchTo: Write<{ id: string }, MutationResponse>;
-  /** Without `to`: the revision before the applied one. */
-  undo: Write<{ to?: number }, MutationResponse>;
+  /** Without `to`: the revision before the applied one. `baseHash`: refused when the layout changed since. */
+  undo: Write<{ to?: number; baseHash?: string }, MutationResponse>;
   reset: Write<{ id: string }, MutationResponse>;
   setEnabled: Write<{ enabled: boolean }, SnapshotResponse>;
 }
@@ -73,7 +73,7 @@ export function useLayoutMutations(): LayoutMutations {
   const switchTo = useLayoutWrite((api, body: { id: string }) =>
     api.post('layoutSwitch', layoutRoutes.layoutSwitch.path, body, layoutRoutes.layoutSwitch.response),
   );
-  const undo = useLayoutWrite((api, body: { to?: number }) =>
+  const undo = useLayoutWrite((api, body: { to?: number; baseHash?: string }) =>
     api.post('layoutUndo', layoutRoutes.layoutUndo.path, body, layoutRoutes.layoutUndo.response),
   );
   const reset = useLayoutWrite((api, body: { id: string }) =>

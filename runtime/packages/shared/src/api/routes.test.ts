@@ -1326,7 +1326,7 @@ describe('LAY-L2d: the layout routes (ADR 0123)', () => {
       ids.filter((id) => layoutRoutes[id].errors.includes(code)).sort();
     // every write but the switch of `settings.json` itself is refused while customization is off
     expect(listing('layout_disabled')).toEqual(LAYOUT_WRITE_ROUTE_IDS.filter((id) => id !== 'layoutSettings').sort());
-    expect(listing('layout_stale')).toEqual(['layoutOps']);
+    expect(listing('layout_stale')).toEqual(['layoutOps', 'layoutUndo']);
     expect(listing('proposal_stale')).toEqual(['layoutProposalApply']);
     expect(listing('proposal_not_found')).toEqual(['layoutProposalApply', 'layoutProposalGet', 'layoutProposalReject']);
     expect(listing('layout_not_found')).toEqual(['layoutReset', 'layoutSwitch', 'layoutUndo']);

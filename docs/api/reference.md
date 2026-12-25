@@ -87,7 +87,7 @@ sent. The contract rules (versioning, errors, pagination) are in `docs/decisions
 | [`layoutProposalReject`](#layoutproposalreject) | POST | `/api/v3/layout/proposals/:pid/reject` | session | Rejects a proposal; with restoreFile an edited layout file gets the applied layout back. |
 | [`layoutOps`](#layoutops) | POST | `/api/v3/layout/ops` | session | Applies the operations of a gesture of the person to the layout with the hash the browser saw. |
 | [`layoutSwitch`](#layoutswitch) | POST | `/api/v3/layout/switch` | session | Applies another layout, a built-in or a layout file; switching to the applied one changes nothing. |
-| [`layoutUndo`](#layoutundo) | POST | `/api/v3/layout/undo` | session | Applies the revision before the applied one, or the revision `to`, as a new revision. |
+| [`layoutUndo`](#layoutundo) | POST | `/api/v3/layout/undo` | session | Applies the revision before the applied one, or the revision `to`, as a new revision; with `baseHash`, only while that is the applied layout. |
 | [`layoutReset`](#layoutreset) | POST | `/api/v3/layout/reset` | session | Gives a built-in layout back: its edited file moves to the trash folder of the store. |
 | [`layoutSlots`](#layoutslots) | GET | `/api/v3/layout/slots` | session | Which live terminal session fills which slot of the layout. |
 | [`layoutSlotBind`](#layoutslotbind) | POST | `/api/v3/layout/slots/:slot/bind` | session | Shows a live terminal session in a slot; a session is in one slot at most, so it leaves the other one. |
@@ -1038,13 +1038,13 @@ Applies another layout, a built-in or a layout file; switching to the applied on
 
 `POST /api/v3/layout/undo`
 
-Applies the revision before the applied one, or the revision `to`, as a new revision.
+Applies the revision before the applied one, or the revision `to`, as a new revision; with `baseHash`, only while that is the applied layout.
 
 - Success: 200 `application/json`
 - Access: session
-- Body: `to` ([`api/layoutUndo.body.schema.json`](../../schemas/api/layoutUndo.body.schema.json))
+- Body: `to`, `baseHash` ([`api/layoutUndo.body.schema.json`](../../schemas/api/layoutUndo.body.schema.json))
 - Response: [`api/layoutUndo.response.schema.json`](../../schemas/api/layoutUndo.response.schema.json)
-- Specific errors: `layout_not_found`, `layout_disabled`, `layout_invalid`, `layout_busy`
+- Specific errors: `layout_not_found`, `layout_stale`, `layout_disabled`, `layout_invalid`, `layout_busy`
 
 ## layoutReset
 

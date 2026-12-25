@@ -166,8 +166,9 @@ export const layoutRoutes = {
     body: LayoutUndoBodySchema,
     response: MutationResponseSchema,
     successStatus: 200,
-    errors: ['layout_not_found', 'layout_disabled', ...COMMIT_ERRORS],
-    summary: 'Applies the revision before the applied one, or the revision `to`, as a new revision.',
+    errors: ['layout_not_found', 'layout_stale', 'layout_disabled', ...COMMIT_ERRORS],
+    summary:
+      'Applies the revision before the applied one, or the revision `to`, as a new revision; with `baseHash`, only while that is the applied layout.',
     contentType: 'application/json',
     access: 'session',
   }),

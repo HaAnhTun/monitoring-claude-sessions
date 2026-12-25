@@ -152,7 +152,9 @@ export function createLayoutRoutes(options: LayoutRoutesOptions): RouteModule {
     });
     registerRoute(app, layoutRoutes.layoutOps, ({ body }) => mutation(() => store.applyOps(body)));
     registerRoute(app, layoutRoutes.layoutSwitch, ({ body }) => mutation(() => store.switchTo(body.id)));
-    registerRoute(app, layoutRoutes.layoutUndo, ({ body }) => mutation(() => store.undo({ to: body.to })));
+    registerRoute(app, layoutRoutes.layoutUndo, ({ body }) =>
+      mutation(() => store.undo({ to: body.to, baseHash: body.baseHash })),
+    );
     registerRoute(app, layoutRoutes.layoutReset, ({ body }) => mutation(() => store.reset(body.id)));
     registerRoute(app, layoutRoutes.layoutSlots, () => {
       sweep();

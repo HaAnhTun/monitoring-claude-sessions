@@ -196,6 +196,70 @@
   flex-direction: row;
   gap: var(--sp-3);
 }
+/* The layout bar (ADR 0127): the menu in one row, then the change that waits or the preview banner; the undo notice stands
+   under the layout. */
+.lhost-bar {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.lhost-bar__row,
+.lhost-notice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.lhost-bar p,
+.lhost-notice p {
+  margin: 0;
+}
+.lhost-bar .lhost-bar__title {
+  margin-inline-end: auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lhost-bar__error,
+.lhost-proposal__warning {
+  color: var(--failed-fg);
+}
+.lhost-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 40vh;
+  padding: var(--sp-3) var(--sp-4);
+  overflow: auto;
+  border: var(--border-w) solid var(--accent);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.lhost-proposal__from {
+  font-weight: var(--fw-semibold);
+}
+.lhost-proposal__text {
+  white-space: pre-wrap;
+}
+.lhost-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.lhost-notice {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: var(--border-w) solid var(--border);
+}
+
 /* The column of the project list is drawn by its own border; the separator beside it is the line. */
 .lhost .workspace-sidebar {
   border-inline-end: 0;
