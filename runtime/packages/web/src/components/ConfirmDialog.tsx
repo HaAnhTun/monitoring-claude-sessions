@@ -120,13 +120,14 @@ export function ConfirmDialog({
     };
   }, [open]);
 
-  // A button that becomes disabled loses the focus in a browser; keep it inside the box so Escape still reaches the dialog.
+  // A button that becomes disabled or leaves the box (a row that was revoked, a step that is done) loses the focus in a browser:
+  // after every drawing the box takes it, so it is never left on the document and Escape still reaches the dialog.
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (dialog === null || !open || !busy) return;
     const active = document.activeElement;
-    if (active === null || active === document.body || !dialog.contains(active)) dialog.focus();
-  }, [open, busy]);
+    if (open && (active === document.body || (dialog?.contains(active) && active?.matches(':disabled'))))
+      dialog?.focus();
+  });
 
   return (
     <dialog

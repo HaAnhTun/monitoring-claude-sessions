@@ -126,3 +126,80 @@ No critical finding. Ten high findings, all fixed.
 - The strip could not show a failed or finished row in a fixture: what had ended before the page was opened is old news. The audit views make the rows end while the page
   is open.
 - A status dot of a system colour is black in forced colours; the check for a drawn dot reads the alpha of the colour, not its last figure.
+
+# UX and accessibility audit of restore and agent control, second release
+
+Audit of 2026-12-25 (CAW-105). It covers what the first audit left out: the restore banner and the rows that are not running, the chip of agent control in the header,
+its drawer with the grant table and the activity table, the dialog that creates a grant and its step with the secret, the strip over a terminal, and the tag and the
+note of a session row.
+
+## Method
+
+The browser audit is `runtime/packages/web/e2e/qa/ux-audit-b.spec.ts` (TC-AUDUX-20 to 28), on the QA harness with the fake API and the canned terminal socket, in
+the installed Chrome. It arranges the control view and the restore list behind the routes of the fake server itself.
+
+- Matrix: 360, 600, 900, 1280 and 1920 px wide, light and dark, English and Vietnamese (20 columns, 6 surfaces each). 360 px is emulated by the browser context.
+- Per surface and column: horizontal scroll of the page and of the surface, the chip inside the window, contrast of every visible text, text below 11 px, text outside
+  the monospace stack, and axe-core with the rules of the product (`src/test/axe-rules.ts`), a modal dialog judged as `e2e/support/axe.ts` does.
+- Keyboard: Tab order of the drawer, Escape, the focus after every button that leaves or is disabled, forced colours with a focus outline on every control.
+
+Pictures are written to `MCS_SHOTS_DIR`, outside the repository, and are not committed. Their names are `audit_b__<surface>__<width>x<height>__<theme>__<language>.png`,
+with the measured values in `audit-b-<column>.json`. **A screen reader was not run**; the NVDA step for the drawer is registered with the documentation of this release.
+200 percent zoom and reduced motion were not measured again: these surfaces are dialogs and boxes of the design system, which the first audit walked.
+
+## Measured values after the fixes
+
+| Surface            | Lowest contrast, light | Lowest contrast, dark | Page scroll | axe violations | Text below 11 px |
+| ------------------ | ---------------------- | --------------------- | ----------- | -------------- | ---------------- |
+| `restore-and-rows` | 4.99                   | 5.41                  | 0 px        | 0              | 0                |
+| `control-strip`    | 4.99                   | 5.13                  | 0 px        | 0              | 0                |
+| `control-drawer`   | 4.99                   | 5.41                  | 0 px        | 0              | 0                |
+| `control-paused`   | 4.99                   | 5.41                  | 0 px        | 0              | 0                |
+| `control-create`   | 4.99                   | 5.41                  | 0 px        | 0              | 0                |
+| `control-secret`   | 4.99                   | 5.41                  | 0 px        | 0              | 0                |
+
+Size of the build (gzip), before and after the fixes; no budget changed:
+
+| Part       | Before        | After         | Limit         |
+| ---------- | ------------- | ------------- | ------------- |
+| Initial JS | 182 347 bytes | 182 352 bytes | 221 000 bytes |
+| All JS     | 445 620 bytes | 445 720 bytes | 446 000 bytes |
+| CSS total  | 20 343 bytes  | 20 342 bytes  | 30 000 bytes  |
+
+All JS has 280 bytes left below its limit.
+
+## Findings
+
+Severity as above. No critical finding. Three high findings, all fixed.
+
+| Id        | Severity | Surface       | Finding                                                                                              | Status   |
+| --------- | -------- | ------------- | ---------------------------------------------------------------------------------------------------- | -------- |
+| AUDUX-F20 | high     | drawer        | Revoke, Pause, Resume and the switch dropped the focus to the document                               | fixed    |
+| AUDUX-F21 | high     | grant dialog  | "Create" dropped the focus to the document at the step that shows the secret                         | fixed    |
+| AUDUX-F22 | high     | strip         | "Pause all" and "Take over" dropped the focus to the document                                        | fixed    |
+| AUDUX-F23 | low      | secret        | The secret was drawn outside the monospace stack of the app                                          | fixed    |
+| AUDUX-F24 | medium   | session row   | The note of a script is drawn like the title of a session; no word says a script wrote it            | accepted |
+| AUDUX-F25 | low      | grant dialog  | At the secret the focus is on the dialog, not on "Copy the secret"                                   | accepted |
+| AUDUX-F26 | low      | project list  | At 720 px of height the banner and the "Needs you" strip leave the folder list about 200 px          | accepted |
+| AUDUX-F27 | info     | modal dialogs | Tab past the last control of a modal dialog goes to the browser, as in every native dialog of Chrome | accepted |
+
+### Fixed
+
+- **F20 and F21.** Evidence: after the key press the focus was on the document: the pressed button is disabled while the request runs, its row or the whole step then
+  leaves. The dialog component now takes the focus whenever a drawing leaves it on the document or on a disabled control, for every dialog of the app. TC-AUDUX-22 and
+  23, `ConfirmDialog.test.tsx`; red before the fix.
+- **F22.** Evidence: "Pause all" removes the whole strip, "Take over" both buttons. The heading of the pane takes the focus when one of them is pressed; not the
+  terminal, where the next key would reach the program. TC-AUDUX-24, `ControlStrip.test.tsx`; red before the fix.
+- **F23.** Evidence: TC-AUDUX-20 counted one text outside the monospace stack in all 20 columns.
+
+### Accepted
+
+- **F24.** A person can take the note for the title of the session. The note is sanitized text of at most 80 characters, cut to one line, and stands below the title.
+  A word in front of it costs script that the size limit has no room for (280 bytes left); add it with the next saving.
+- **F25.** The sentence "This secret is shown once" is read first this way; one Tab reaches the button.
+- **F26.** The list scrolls and keeps its roving focus; Dismiss takes the banner away.
+- **F27.** The page behind is inert: the focus never reaches it (TC-AUDUX-21).
+
+## Drift
+
+- The harness has no view of these surfaces in `e2e/qa/views.ts`; the audit spec arranges them itself, so the layout contract does not hold them yet.

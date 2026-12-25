@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { useState } from 'react';
@@ -253,6 +253,28 @@ describe('ConfirmDialog', () => {
         result.violations.map((violation) => violation.id),
         locale,
       ).toEqual([]);
+      rendered.unmount();
+    }
+  });
+
+  it('TC-AUDUX-22 takes the focus when the focused control leaves the box or is disabled', async () => {
+    const dialog = (step: 'row' | 'waiting' | 'gone') => (
+      <ConfirmDialog open title="FIXTURE title" cancelLabel="FIXTURE close" onConfirm={vi.fn()} onCancel={vi.fn()}>
+        {step === 'gone' ? null : (
+          <button type="button" disabled={step === 'waiting'}>
+            FIXTURE revoke
+          </button>
+        )}
+      </ConfirmDialog>
+    );
+    for (const step of ['waiting', 'gone'] as const) {
+      const rendered = renderWithIntl(dialog('row'));
+      const button = screen.getByRole('button', { name: 'FIXTURE revoke' });
+      button.focus();
+      rendered.rerender(dialog(step));
+      await waitFor(() => {
+        expect(document.activeElement, step).toBe(dialogElement());
+      });
       rendered.unmount();
     }
   });

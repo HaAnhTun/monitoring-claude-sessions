@@ -4,7 +4,7 @@ import path from 'node:path';
 import { useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
-import { readLaunchSettings, type LaunchSettingsReport } from './launch-settings.ts';
+import { readLaunchSettings, readSettingsMarks, type LaunchSettingsReport } from './launch-settings.ts';
 
 const tempDir = useTempDirs();
 
@@ -158,5 +158,37 @@ describe('TC-CTL-18 readLaunchSettings', () => {
     expect(statSync(w.fileOf.project).mtimeMs).toBe(before);
     expect(existsSync(w.fileOf.user)).toBe(false);
     expect(existsSync(w.fileOf.local)).toBe(false);
+  });
+});
+
+describe('TC-AUDSEC-39 readSettingsMarks', () => {
+  const marks = async (readText: (file: string) => Promise<string | null>) =>
+    Object.fromEntries(
+      await readSettingsMarks({ claudeHome: 'D:\\home\\.claude', folder: 'D:\\work\\proj', readText }),
+    );
+
+  it('marks each of the four files by its text, and an absent one by nothing', async () => {
+    const files = new Map<string, string>([['settings.local.json', '{"permissions":{"allow":["Bash"]}}']]);
+    const read = (file: string) => Promise.resolve(files.get(path.basename(file)) ?? null);
+    const before = await marks(read);
+    expect(before).toMatchObject({ user: null, project: null, mcp: null });
+    expect(before['local']).toMatch(/^[0-9a-f]{64}$/);
+    expect(await marks(read)).toEqual(before);
+
+    files.set('settings.local.json', '{"permissions":{"allow":["Bash","Write"]}}');
+    files.set('.mcp.json', '{}');
+    const after = await marks(read);
+    expect(after['local']).not.toBe(before['local']);
+    expect(after['mcp']).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(after)).not.toMatch(/Bash|work|home/);
+  });
+
+  it('says unreadable for a file whose read fails, and repeats nothing of the error', async () => {
+    await expect(marks(() => Promise.reject(new Error('EACCES: D:\\home')))).resolves.toEqual({
+      user: 'unreadable',
+      project: 'unreadable',
+      local: 'unreadable',
+      mcp: 'unreadable',
+    });
   });
 });

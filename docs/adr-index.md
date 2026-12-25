@@ -127,5 +127,6 @@ One row per decision record in [decisions/](decisions/), read from the title and
 | [0122](decisions/0122-slots-and-render-report-are-memory.md)                          | Slots and the render report are memory, and one guarded rollback                                                                                                         | Accepted   | -                                   |
 | [0135](decisions/0135-terminal-gpu-renderer-and-unicode.md)                           | Terminal quality in the browser: the WebGL renderer as an optional lazy chunk, Unicode 11, clipboard keys                                                                | Accepted   | -                                   |
 | [0136](decisions/0136-open-a-session-in-the-native-terminal.md)                       | Open a session in the native terminal                                                                                                                                    | Accepted   | -                                   |
+| [0137](decisions/0137-settings-written-after-a-grant.md)                              | A child is held to the settings files that the person saw when they made the grant                                                                                       | Accepted   | -                                   |
 
 <!-- /generated -->

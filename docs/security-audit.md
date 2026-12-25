@@ -178,3 +178,93 @@ Not tried (one account on the audit machine). To verify with a second account B 
 - There are no `CLAUDE_CMD` or `CLAUDE_ARGS` variables: the values are `terminal.command` and `terminal.args`.
 - The open stream route carries session labels and tool summaries (F3), not ids and states only.
 - ADR 0084 refers to a security page under `docs/` that does not exist yet.
+
+# Security audit of restore and agent control, second release
+
+Audit of 2026-12-25 (CAW-105). It covers what the first audit left out: the restore list (ADR 0113), the grant routes and the routes of a person for agent control, the
+typed operations of a grant, the audit of control and the untrusted text that comes back (ADRs 0116 to 0119). It adds to the report above; the finding numbers go on.
+
+## Method
+
+The auditor worked from the probe list, the code and ADRs 0113 and 0116 to 0119, over a throw-away instance: the control stack of the tests (the production app and
+guards over the real control plane, a scripted pseudo terminal), a real instance with the real user services for restore, and real ConPTY with the fake `claude` for
+bytes. Temporary folders only, loopback only, ports 18000 to 18999. No real Claude home and no real `claude`. Severity as above. The stop rule of the audit: critical
+and high findings are fixed, the others are recorded with the reason for accepting them.
+
+No critical finding. One high finding, fixed.
+
+The control plane limits accidents, runaway loops and outside actors. It does not protect a session from a prompt-injected agent that runs inside a terminal of the
+app (ADR 0116); no probe below claims otherwise, and TC-SEC-88 pins it.
+
+## Findings
+
+| Id         | Severity | Finding                                                                                             | Status   |
+| ---------- | -------- | --------------------------------------------------------------------------------------------------- | -------- |
+| AUDSEC-F11 | high     | A settings file written after a grant let a new or a running child act without a question           | fixed    |
+| AUDSEC-F12 | medium   | Every refused call of a grant is a line of its own, so a loop can push older lines out of the audit | accepted |
+| AUDSEC-F13 | medium   | A settings file written while a turn runs is not checked                                            | accepted |
+| AUDSEC-F14 | low      | One change of a grant can happen before an audit that cannot be written pauses control              | accepted |
+| AUDSEC-F15 | low      | A note stays on a session that a person took back                                                   | accepted |
+| AUDSEC-F16 | info     | Whether control is on is answered before the bearer is looked at                                    | accepted |
+| AUDSEC-F17 | info     | Nothing in the program checks the chain of the audit                                                | accepted |
+| AUDSEC-F18 | info     | A link at the place of the restore file is read through                                             | accepted |
+
+### AUDSEC-F11 (high, fixed): settings written after a grant
+
+- **Who:** a program that holds a grant, or a session it drives, that may write in a granted folder.
+- **Evidence:** the judgement of a launch read the default permission mode only. A `permissions.allow` rule in `.claude/settings.local.json`, which spike B had measured
+  to run any command without a question, a hook, a plugin, an environment value, a helper command or a project MCP server passed it: the spawn and the next prompt
+  were accepted.
+- **Fix:** the settings files of a grant's folders are fingerprinted when the person makes the grant; a file that appeared, changed or went away refuses the spawn and
+  the prompt with `spawn_launch_unsafe` (`settings: changed_since_grant`), unless the person ticked the grant for it. ADR
+  [0137](decisions/0137-settings-written-after-a-grant.md).
+- **Tests:** TC-AUDSEC-30 to 34 (`packages/server/test/terminal/security-audit-b.int.test.ts`), red before the fix; TC-AUDSEC-39.
+- **Residual:** F13, and what stood before the grant.
+
+### AUDSEC-F12 (medium, accepted): refused calls and the rotation
+
+- **Evidence:** read-only calls are counted per grant and minute; a refused `kill`, `prompt` or `interrupt` is a line each (TC-AUDSEC-35). The request budget allows 20
+  calls a second for one grant, and seven files of 1 MiB hold some tens of thousands of lines, so a loop of one grant replaces the history in under an hour.
+- **Accepted because:** it needs a grant that a person made; Pause or Revoke ends it, and the loop itself is what the newest lines show. Counting refused calls like
+  read-only ones changes decision 3 of ADR 0118; a follow-up should do it.
+
+### AUDSEC-F13 (medium, accepted): a settings file written during a turn
+
+- **Evidence (code, not measured with `claude`):** the check runs before a session starts and before a prompt is typed. `claude` reads its settings again while it runs,
+  so a rule written right after a prompt was taken, or right after a spawn was admitted, is not stopped.
+- **Accepted because:** the plane cannot watch what the client loads, and the writer needs the right to write that file without being asked. The next prompt is refused.
+
+### AUDSEC-F14 (low, accepted): an effect before its line
+
+- **Evidence:** the line of an operation is written after its effect (ADR 0118). With an audit folder that cannot be written, the first operation takes effect, its
+  line fails and control pauses; read-only calls go on until their counted line is due, at most a minute (TC-SEC-85 holds the pause).
+- **Accepted because:** switching control on and making a grant wait for their line, so a folder that was never writable gives no power.
+
+### AUDSEC-F15 (low, accepted): a note after a take over
+
+- **Evidence:** `takeOver` excludes the session from the grant and ends its waits; the note of the grant stays on the row until it expires, at most four hours, and
+  another grant that names the session reads it. A `result` under way, at most 3 s, still answers.
+- **Accepted because:** the note is bounded, sanitized text on a row, never typed; revoking the grant removes it.
+
+### AUDSEC-F16 to F18 (info, accepted)
+
+- **F16.** A request to a route of an agent with no bearer is `403 control_disabled` while the switch is off and `401 grant_required` while it is on. A local process
+  learns the switch; the order is chosen so that no bearer is judged while control is off.
+- **F17.** Each line carries the hash of the one before it; no command compares them (`brokenChainLines` is used by tests only). A follow-up could add it to
+  `caw term audit`.
+- **F18.** The restore file is read through a link; a write replaces the link and leaves its target (TC-AUDSEC-37). A file that is not a list is copied once to
+  `.bad`, through the link too. Only a process of the same user can plant it, and it can read the target itself.
+
+## Probes and results
+
+| Area | Probes                                                                                                                                                        | Result                                                                                                                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 13   | Canaries: prompt, note, answer, bearer in logs, errors, the audit file, the database, test output                                                             | Holds. TC-SEC-91 (HTTP and engine), TC-SEC-83; no bearer, login link or cookie in the output of the control, restore and pty runs of this audit                                                       |
+| 14   | Supply chain since the restore work began                                                                                                                     | No new dependency and no change of the lock file; a new export of the engine package and a test script                                                                                                |
+| 15   | Grant routes: bearer only on `/api/v3/control/*`, cookie and control token refused, any `Origin` or `Sec-Fetch-Site`, foreign Host, off at start, no widening | Holds. TC-SEC-70 to 74, 92; F16                                                                                                                                                                       |
+| 16   | Budgets and scope; encoder: ESC, C0, C1, bidi, leading `/ ! # &`, an end marker inside a prompt, over 16 KiB; interrupt; take over; pause                     | Holds. TC-SEC-77 to 80, 84, 87, 95, 99, TC-PTY-70 to 73; 16 384 bytes arrive as one paste and one turn over real ConPTY, one byte more and the 8-bit end marker reach nothing (TC-AUDSEC-41, 42). F15 |
+| 16   | `launchSafety` with settings written by a parent before the spawn and between two prompts                                                                     | F11, fixed; F13. TC-SEC-97                                                                                                                                                                            |
+| 17   | Audit: folder that cannot be written, counting of read-only verbs, a removed line, `access_code` while off                                                    | Holds, but F12, F14, F17. TC-SEC-85, 86                                                                                                                                                               |
+| 18   | Results and notes: labelled, escaped, bounded, never logged                                                                                                   | Holds. TC-SEC-82, 91; `caw term` prints every byte through the terminal module (ADR 0119)                                                                                                             |
+| 18   | Restore: planted UNC, device, relative and huge paths, extra fields, a link at the file path, a `.bad` copy, a newer `schema_version`                         | Holds. TC-AUDSEC-36 to 38, the store tests; F18. A planted path is for display only: a resume takes its folder from the database (ADR 0113)                                                           |
+| 18   | The two restore routes: cookie only, no path or label in a request, no prompt or secret in the file or an answer                                              | Holds. `packages/server/test/terminal/restore.int.test.ts`                                                                                                                                            |

@@ -2,7 +2,7 @@
 // grant is used and when it ends, and the two ways for a person to stop it. After a take over it says that no grant can use the
 // session. A submitted prompt is announced, never quoted.
 import type { ControlView } from '@mcs/shared';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef, type RefObject } from 'react';
 
 import { Button } from '../../components/Button.tsx';
 import { RelativeTime } from '../../components/RelativeTime.tsx';
@@ -23,9 +23,16 @@ export interface ControlStripProps {
   error: string | null;
   onTakeOver: () => void;
   onPause: () => void;
+  /** Takes the focus when a button is pressed: the button, or the whole strip, is gone after the answer. */
+  returnFocusRef?: RefObject<HTMLElement | null> | undefined;
 }
 
-export function ControlStrip({ view, name, busy, error, onTakeOver, onPause }: ControlStripProps) {
+export function ControlStrip(props: ControlStripProps) {
+  const { view, name, busy, error, onTakeOver, onPause, returnFocusRef } = props;
+  const act = (run: () => void) => (): void => {
+    returnFocusRef?.current?.focus();
+    run();
+  };
   const t = useT();
   const announce = useAnnounce();
   const taken = view.takenOver.includes(name);
@@ -61,11 +68,11 @@ export function ControlStrip({ view, name, busy, error, onTakeOver, onPause }: C
               {t('control.grants.expires')} <RelativeTime iso={found.grant.expiresAt} />
             </span>
           </p>
-          <Button aria-label={t('control.strip.takeOver.name', { name })} disabled={busy} onClick={onTakeOver}>
+          <Button aria-label={t('control.strip.takeOver.name', { name })} disabled={busy} onClick={act(onTakeOver)}>
             {t('control.strip.takeOver')}
           </Button>
           {view.mode === 'on' ? (
-            <Button disabled={busy} onClick={onPause}>
+            <Button disabled={busy} onClick={act(onPause)}>
               {t('control.pause')}
             </Button>
           ) : null}
@@ -81,7 +88,7 @@ export function ControlStrip({ view, name, busy, error, onTakeOver, onPause }: C
 }
 
 /** The strip over the data of the page. Nothing is drawn until the state of agent control is known. */
-export function ConnectedControlStrip({ name }: { name: string }) {
+export function ConnectedControlStrip({ name, returnFocusRef }: Pick<ControlStripProps, 'name' | 'returnFocusRef'>) {
   const t = useT();
   const { data: view } = useControlState();
   const actions = useControlActions();
@@ -90,6 +97,7 @@ export function ConnectedControlStrip({ name }: { name: string }) {
     <ControlStrip
       view={view}
       name={name}
+      returnFocusRef={returnFocusRef}
       busy={actions.isPending}
       error={actions.error === null ? null : describeControlError(actions.error, t)}
       onTakeOver={() => {

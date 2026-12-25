@@ -138,4 +138,15 @@ describe('ControlStrip', () => {
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
   });
+
+  it('TC-AUDUX-24 hands the focus to the heading of the pane before a button or the strip goes', async () => {
+    const returnFocusRef = { current: document.body.appendChild(document.createElement('h1')) };
+    returnFocusRef.current.tabIndex = -1;
+    renderWithIntl(<ControlStrip {...props(controlled(), { returnFocusRef })} />, announced());
+    for (const button of [takeOver, pause]) {
+      await userEvent.click(button()!);
+      expect(document.activeElement).toBe(returnFocusRef.current);
+    }
+    returnFocusRef.current.remove();
+  });
 });

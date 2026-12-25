@@ -51,6 +51,7 @@
 }
 .control-secret {
   display: block;
+  font-family: var(--mono);
   overflow-wrap: anywhere;
   user-select: all;
 }

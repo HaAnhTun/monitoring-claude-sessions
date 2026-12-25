@@ -25,7 +25,7 @@ const TerminalView = lazy(preloadTerminalView);
 export interface TerminalPaneProps {
   state: PaneState<AccessOutcome>;
   flow: AccessFlow;
-  headingRef: Ref<HTMLHeadingElement>;
+  headingRef: RefObject<HTMLHeadingElement | null>;
   /** The handle of the open view: the pane's Redraw button and the page's `t` shortcut use it. */
   viewRef: RefObject<TerminalViewHandle | null>;
   /** The session list is fresh and lacks the open session: the view ends (the oracle of design 04 8.2). */
@@ -137,7 +137,7 @@ export function TerminalPane({
             }}
           />
           {ended === null ? (
-            <ConnectedControlStrip key={session.name} name={session.name} />
+            <ConnectedControlStrip key={session.name} name={session.name} returnFocusRef={headingRef} />
           ) : (
             <EndedBanner
               info={ended}

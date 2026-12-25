@@ -2,9 +2,13 @@
 // the user file and the two project files. A file that cannot be read or understood counts as permissive (fail closed). The
 // report holds fixed words only: no path, no value of a file.
 //
-// Not read: managed (policy) settings, settings of parent folders, and `permissions.allow` rules, which also let the named
-// tools run without a question (spike B). A file with no default mode reports nothing, although the measured version then
-// starts in `auto` mode: `modeSet` lets the caller tell the two apart.
+// The report judges the default mode only. Everything else that lets a session act without a question (`permissions.allow`
+// rules, spike B; hooks, plugins, helper commands, environment values, project MCP servers) is not judged: `readSettingsMarks`
+// fingerprints the whole files, and the control plane holds a session to what they held when the person made the grant (ADR
+// 0137). Not read at all: managed (policy) settings, settings of parent folders, and the commands, skills and agents below
+// `.claude`. A file with no default mode reports nothing, although the measured version then starts in `auto` mode: `modeSet`
+// lets the caller tell the two apart.
+import { createHash } from 'node:crypto';
 import { open, stat } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -94,13 +98,15 @@ function defaultModeOf(text: string): string | undefined | null {
 const permissiveName = (mode: string): PermissiveMode =>
   mode === 'bypassPermissions' || mode === 'acceptEdits' || mode === 'auto' ? mode : 'other';
 
+const settingsFiles = (o: LaunchSettingsRequest): readonly (readonly [SettingsScope, string])[] => [
+  ['user', path.join(o.claudeHome, 'settings.json')],
+  ['project', path.join(o.folder, '.claude', 'settings.json')],
+  ['local', path.join(o.folder, '.claude', 'settings.local.json')],
+];
+
 export async function readLaunchSettings(request: LaunchSettingsRequest): Promise<LaunchSettingsReport> {
   const readText = request.readText ?? readSmallFile;
-  const files: readonly (readonly [SettingsScope, string])[] = [
-    ['user', path.join(request.claudeHome, 'settings.json')],
-    ['project', path.join(request.folder, '.claude', 'settings.json')],
-    ['local', path.join(request.folder, '.claude', 'settings.local.json')],
-  ];
+  const files = settingsFiles(request);
   const findings: SettingsFinding[] = [];
   let modeSet = false;
   for (const [scope, file] of files) {
@@ -123,4 +129,31 @@ export async function readLaunchSettings(request: LaunchSettingsRequest): Promis
     }
   }
   return { bypassLike: findings.length > 0, modeSet, findings };
+}
+
+/** `mcp` is the server list of the folder (`.mcp.json`): an approved server starts with the session. */
+export type SettingsFile = SettingsScope | 'mcp';
+
+/**
+ * The fingerprint of each file of a folder: a hash of its text, `unreadable`, or null when there is no such file. It holds no
+ * path and no value of a file, and two reads of the same files give the same answer.
+ */
+export async function readSettingsMarks(
+  request: LaunchSettingsRequest,
+): Promise<readonly (readonly [SettingsFile, string | null])[]> {
+  const readText = request.readText ?? readSmallFile;
+  const files: readonly (readonly [SettingsFile, string])[] = [
+    ...settingsFiles(request),
+    ['mcp', path.join(request.folder, '.mcp.json')],
+  ];
+  return Promise.all(
+    files.map(async ([name, file]) => {
+      try {
+        const text = await readText(file);
+        return [name, text === null ? null : createHash('sha256').update(text, 'utf8').digest('hex')] as const;
+      } catch {
+        return [name, 'unreadable'] as const;
+      }
+    }),
+  );
 }

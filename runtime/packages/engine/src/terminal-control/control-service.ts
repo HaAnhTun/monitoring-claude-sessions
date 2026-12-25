@@ -5,8 +5,9 @@
 //
 // Rules that hold here, beyond those of `submit.ts`:
 //   - nothing is created, typed or interrupted once a drain has begun;
-//   - a session is typed into only when the monitor observed it as ready, its launch does not act without asking (or the person
-//     ticked that on the grant), and nothing stands unsent in its input box as far as that can be known: no person typed, and
+//   - a session is typed into only when the monitor observed it as ready, its launch does not act without asking and the
+//     settings files of its folder are those the person saw when they made the grant (or the person ticked that on the grant),
+//     and nothing stands unsent in its input box as far as that can be known: no person typed, and
 //     no prompt of the plane stalled, after the last prompt that was sent from that box;
 //   - Pause, revoke, take over and a drain stop a prompt under way: no further byte of it is written;
 //   - nothing here logs a name, a folder, a prompt, a note or a bearer.
@@ -36,6 +37,7 @@ import type { Logger } from '../log/logger.ts';
 import { hostPlatform, type HostPlatform } from '../platform/host.ts';
 import { launchSafety } from '../terminal/command.ts';
 import { TerminalError } from '../terminal/errors.ts';
+import { folderKey } from '../terminal/folder.ts';
 import type { TerminalService } from '../terminal/manager.ts';
 import type { PasteMode, TerminalSession } from '../terminal/types.ts';
 import { createControlAudit, type AuditEvent, type AuditOptions } from './audit.ts';
@@ -43,7 +45,7 @@ import { budgetError } from './budgets.ts';
 import { ControlError } from './errors.ts';
 import { folderLabel, realFolder, resolveSpawnFolder, type FolderPort, type FolderRealpath } from './folder-scope.ts';
 import { createGrantStore, type GrantPrincipal, type GrantVerdict } from './grants.ts';
-import { readLaunchSettings, type LaunchSettingsRequest } from './launch-settings.ts';
+import { readLaunchSettings, readSettingsMarks, type LaunchSettingsRequest } from './launch-settings.ts';
 import { createLineage, type StartedBy } from './lineage.ts';
 import { createControlMode } from './mode.ts';
 import type { RegistryStatusProbe } from './monitor-adapter.ts';
@@ -266,7 +268,10 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
     }
   };
 
+  /** Per grant, the fingerprints of the settings files of its folders when the person made it. */
+  const seenSettings = new Map<string, ReadonlyMap<string, string | null>>();
   grants.onRevoked((grant, reason) => {
+    seenSettings.delete(grant.id);
     endWaits((grantId) => grantId === grant.id);
     notes.removeByGrant(grant.id);
     if (reason === 'expired') record({ verb: 'grant_expire', outcome: 'ok', grant });
@@ -297,18 +302,27 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
     (arg) => arg === PERMISSION_MODE_FLAG || arg.startsWith(`${PERMISSION_MODE_FLAG}=`),
   );
 
+  const settingsOf = (folder: string): LaunchSettingsRequest => ({
+    claudeHome: deps.claudeHome,
+    folder,
+    ...(deps.readSettings === undefined ? {} : { readText: deps.readSettings }),
+  });
+
   /**
    * Whether a session started in `folder` acts without asking: a flag or a settings file says so, or nothing names a mode at
    * all, and the measured client then starts in `auto` mode (spike B).
    */
   async function unpromptedIn(folder: string): Promise<boolean> {
     if (launchSafety(config.args).bypassesPermissions) return true;
-    const report = await readLaunchSettings({
-      claudeHome: deps.claudeHome,
-      folder,
-      ...(deps.readSettings === undefined ? {} : { readText: deps.readSettings }),
-    });
+    const report = await readLaunchSettings(settingsOf(folder));
     return report.bypassLike || (!namesMode && !report.modeSet);
+  }
+
+  /** The fingerprints of the settings files that a session of `folder` reads; the user file is the same for every folder. */
+  async function marksOf(folder: string): Promise<(readonly [string, string | null])[]> {
+    const marks = await readSettingsMarks(settingsOf(folder));
+    const key = folderKey(folder, platform);
+    return marks.map(([file, mark]) => [file === 'user' ? file : `${key}\n${file}`, mark] as const);
   }
 
   async function refreshLaunch(): Promise<void> {
@@ -319,6 +333,12 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
   async function assertLaunch(grantId: string, folder: string): Promise<void> {
     if (grants.view(grantId).allowUnpromptedChildren) return;
     if (await unpromptedIn(folder)) throw new ControlError('spawn_launch_unsafe');
+    // What a program wrote into a settings file after the person made the grant opens nothing (ADR 0137).
+    const marks = await marksOf(folder);
+    const seen = seenSettings.get(grantId);
+    if (marks.some(([file, mark]) => (seen?.get(file) ?? null) !== mark)) {
+      throw new ControlError('spawn_launch_unsafe', [{ path: 'settings', issue: 'changed_since_grant' }]);
+    }
   }
 
   // ---- the questions of every operation -----------------------------------------------------------------------------------
@@ -823,7 +843,10 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
       throw new ControlError('grant_not_found', [{ path: 'named', issue: 'not_live' }]);
     }
     await refreshLaunch();
+    const cwds = input.named.flatMap((name) => terminals.get(name)?.info().cwd ?? []);
+    const seen = new Map((await Promise.all([...folders.map((folder) => folder.path), ...cwds].map(marksOf))).flat());
     const created = grants.create({ ...input, folders });
+    seenSettings.set(created.grant.id, seen);
     // Power is given only once its line is written; a failed append has paused control and revoked the grant.
     const written = await audit.record({ verb: 'grant_create', outcome: 'ok', grant: created.grant });
     if (!written || !grants.list().some((grant) => grant.id === created.grant.id)) {
