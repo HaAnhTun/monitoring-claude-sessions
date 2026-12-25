@@ -102,6 +102,12 @@ export const ALLOWED: readonly Allowed[] = [
     'the repository address; it changes when the owner renames the repository',
   ),
   row('LICENSE', SKILL, 1, 'the copyright holder line is the legal call of the owner (design 07, amendment A4)'),
+  row(
+    'skills/claude-agent-workspace/LICENSE.txt',
+    SKILL,
+    1,
+    'the byte copy of the root licence in the skill folder, the same copyright holder line (CAW-180)',
+  ),
   row('CHANGELOG.md', PRODUCT, 1, HISTORY),
   row('CHANGELOG.md', SKILL, 2, HISTORY),
   row('CHANGELOG.md', PLUGIN, 5, HISTORY),

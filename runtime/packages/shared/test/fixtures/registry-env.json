@@ -5,6 +5,7 @@
   { "name": "CLAUDE_CONFIG_DIR", "scope": "runtime" },
   { "name": "CAW_ENV", "scope": "runtime" },
   { "name": "CAW_TERMINAL", "scope": "runtime" },
+  { "name": "CAW_GRANT", "scope": "runtime" },
   { "name": "MCS_FS_WATCH", "scope": "runtime" },
   { "name": "MCS_LAUNCHER_MODE", "scope": "runtime" },
   { "name": "MCS_DEBUG", "scope": "runtime" },
