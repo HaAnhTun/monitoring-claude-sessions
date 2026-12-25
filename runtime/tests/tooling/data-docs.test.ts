@@ -3,7 +3,7 @@
 // budget, the example that is copied is the one of `EXAMPLE_DATA_PANELS`, and each refused case is refused for the reason
 // it names. The recipe, the example layout and the op file are applied and validated against the built-in catalogue.
 import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { CUSTOMIZE_BUDGETS, DATA_SOURCES, renderGuide, renderSourceList, utf8ByteLength } from '@mcs/shared/customize';
 import {
@@ -24,7 +24,6 @@ import { describe, expect, it } from 'vitest';
 
 import { BRIEF_REQUESTS } from '../../packages/cli/test/evals/lib/tasks.ts';
 
-const REPO = resolve(import.meta.dirname, '..', '..', '..');
 const EXAMPLES = join(skillFolder(), 'examples');
 const read = (file: string): string => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 
