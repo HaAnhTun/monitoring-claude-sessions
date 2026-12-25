@@ -1,0 +1,53 @@
+{
+  "source": "agents",
+  "view": {
+    "kind": "table",
+    "columns": [
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      },
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      },
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      },
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      },
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      },
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      },
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      },
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      },
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      }
+    ]
+  }
+}

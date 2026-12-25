@@ -1,0 +1,18 @@
+{
+  "source": "agents",
+  "view": {
+    "kind": "table",
+    "columns": [
+      {
+        "field": "lastActivityAt",
+        "render": "number",
+        "title": "Column"
+      },
+      {
+        "field": "state.state",
+        "render": "text",
+        "title": "Column"
+      }
+    ]
+  }
+}

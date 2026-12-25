@@ -5,3 +5,5 @@ export * from './source-types.ts';
 export * from './sources/index.ts';
 export * from './config.ts';
 export * from './describe.ts';
+export * from './validate.ts';
+export * from './examples.ts';

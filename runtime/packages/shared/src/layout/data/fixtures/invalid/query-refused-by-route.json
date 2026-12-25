@@ -1,0 +1,18 @@
+{
+  "source": "sessions",
+  "view": {
+    "kind": "table",
+    "columns": [
+      {
+        "field": "label",
+        "render": "text",
+        "title": "Column"
+      }
+    ]
+  },
+  "query": {
+    "q": "a ",
+    "tokensMin": 10,
+    "tokensMax": 1
+  }
+}

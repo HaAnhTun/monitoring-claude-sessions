@@ -25,7 +25,10 @@ export interface PanelTypeFacts {
   readonly permissions: readonly string[];
   /** The session a terminal shows; `null` for every other type and for a config that says none. */
   bindingOf(config: Readonly<Record<string, JsonValue>>): PanelBinding | null;
-  /** Findings with paths relative to the config object; the validator puts the panel's path in front. */
+  /**
+   * Findings with paths relative to the config object; the validator puts the panel's path in front. A fix may be a
+   * proposal only (a data panel): `validateLayout` shows none that it has not proved.
+   */
   checkConfig?(config: Readonly<Record<string, JsonValue>>): readonly Finding[];
   defaultConfig(): Readonly<Record<string, JsonValue>>;
 }

@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { createStaticCatalogue, type PanelBinding, type PanelCatalogue, type PanelTypeFacts } from './catalogue.ts';
+import { examineDataPanelConfig } from './data/validate.ts';
 import {
   PanelFieldSchema,
   SessionBindingSchema,
@@ -12,7 +13,7 @@ import {
   type PanelField,
 } from './fields.ts';
 import { jsonPointer, makeFinding, safePointer, sortFindings, type Finding, type FindingCode } from './findings.ts';
-import type { JsonValue } from './json.ts';
+import { JsonValueSchema, type JsonValue } from './json.ts';
 import { FINDINGS_MAX, MAX_PX, MIN_PX } from './limits.ts';
 import { LocalTextSchema } from './local-text.ts';
 
@@ -66,6 +67,7 @@ export const PANEL_REQUIREMENTS = ['terminal', 'hooks'] as const;
 export const PANEL_INSTANCE_KINDS = ['user', 'task'] as const;
 const FIELDS_MAX = 16;
 
+const ConfigObjectSchema = z.record(z.string(), JsonValueSchema);
 const Px = z.int().min(MIN_PX).max(MAX_PX);
 const Box = z.strictObject({ w: Px, h: Px });
 export const PanelSizeSchema = z.strictObject({ min: Box, preferred: Box, compactBelow: Px });
@@ -86,6 +88,8 @@ export const PanelDefinitionSchema = z.strictObject({
   sessionEntry: z.boolean().default(false),
   size: PanelSizeSchema.optional(),
   fields: z.array(PanelFieldSchema).max(FIELDS_MAX).default([]),
+  /** `data`: the config is the spec of a data panel (ADR 0131), not the values of `fields`, so it has none. */
+  configKind: z.enum(['data']).optional(),
   permissions: z.array(z.enum(PANEL_PERMISSIONS)),
   availability: z
     .strictObject({
@@ -146,6 +150,9 @@ function crossFindings(definition: PanelDefinition): Finding[] {
   const add = (code: FindingCode, path: PropertyKey[], name: string): void => {
     findings.push(makeFinding(code, jsonPointer(path), { hint: { issue: name } }));
   };
+  if (definition.configKind === 'data' && definition.fields.length > 0) {
+    add('config_invalid', ['fields'], 'not_with_data_config');
+  }
   const seen = new Set<string>();
   for (const [index, field] of definition.fields.entries()) {
     const at = (key: string): PropertyKey[] => ['fields', index, key];
@@ -181,10 +188,22 @@ export interface PanelConfigResult {
   readonly findings: Finding[];
 }
 
+/**
+ * A data config is taken whole or not at all: a panel with a part of its spec would show something nobody approved. The
+ * fixes are not proved here; `validateLayout` proves each one against the whole document.
+ */
+function dataConfigResult(given: Readonly<Record<string, JsonValue>>): PanelConfigResult {
+  const { findings, config } = examineDataPanelConfig(given);
+  // `null` for a config with an error; the parse gives the type of the schema the type of a panel config
+  const taken = ConfigObjectSchema.safeParse(config);
+  return { config: taken.success ? taken.data : {}, findings };
+}
+
 export function validatePanelConfig(
   definition: PanelDefinition,
   config: Readonly<Record<string, JsonValue>>,
 ): PanelConfigResult {
+  if (definition.configKind === 'data') return dataConfigResult(config);
   const keys = definition.fields.map((field) => field.key);
   const findings: Finding[] = [];
   const refuse = (key: string, { issue, allowed }: FieldIssue): void => {

@@ -38,5 +38,7 @@ without a credential, so a ledger would protect nothing, and the format would be
 
 - A new field of one of these responses fails the drift test until its table reads or excludes it.
 - A new source is a table, a line in the reviewed list of the test and a security review of its route.
-- The config schema checks shape and query values. That the fields of a view exist in its source and fit their renders is the validator's check, not yet built.
+- The config schema checks shape and query values. That the fields of a view exist in its source and fit their renders is the check of
+  `validateDataPanelConfig` (`shared/src/layout/data/validate.ts`): a panel definition with `configKind: 'data'` passes it to the panel catalogue,
+  so the engine, the command line and the page read one validator. It proves each fix it offers; through the catalogue port the proof is the one of `validateLayout`.
 - This does not protect a session from a prompt-injected agent that runs inside a CAW terminal; a data panel only reads and draws.

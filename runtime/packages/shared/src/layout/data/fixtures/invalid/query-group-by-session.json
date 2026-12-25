@@ -1,0 +1,17 @@
+{
+  "source": "usage",
+  "view": {
+    "kind": "stats",
+    "tiles": [
+      {
+        "label": "Figure",
+        "value": {
+          "agg": "count"
+        }
+      }
+    ]
+  },
+  "query": {
+    "groupBy": "session"
+  }
+}

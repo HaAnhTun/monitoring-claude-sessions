@@ -1,0 +1,48 @@
+{
+  "source-typo": [["source_unknown", "/source", "fix"]],
+  "source-not-allowed": [["source_unknown", "/source"]],
+  "source-missing": [["config_invalid", "/source"]],
+  "not-an-object": [["config_invalid", ""]],
+  "unknown-top-key": [["field_unknown", "/refreshSecond", "fix"]],
+  "refresh-too-fast": [["config_invalid", "/refreshSeconds"]],
+  "query-identity-key": [
+    ["query_key_not_allowed", "/query/agent"],
+    ["query_key_not_allowed", "/query/cursor"],
+    ["query_key_not_allowed", "/query/from"]
+  ],
+  "query-key-typo": [["query_key_not_allowed", "/query/limt", "fix"]],
+  "query-values": [
+    ["query_invalid", "/query/hasErrors", "fix"],
+    ["query_invalid", "/query/limit", "fix"],
+    ["query_invalid", "/query/state/0", "fix"]
+  ],
+  "query-refused-by-route": [
+    ["query_invalid", "/query/q"],
+    ["query_invalid", "/query/tokensMin"]
+  ],
+  "query-group-by-session": [["query_invalid", "/query/groupBy"]],
+  "field-typo": [["field_unknown", "/view/columns/1/field", "fix"]],
+  "field-excluded": [["field_excluded", "/view/columns/0/field"]],
+  "row-key-unknown": [["field_unknown", "/view/rowKey", "fix"]],
+  "render-mismatch": [
+    ["render_mismatch", "/view/columns/0/render"],
+    ["render_mismatch", "/view/columns/1/render", "fix"]
+  ],
+  "link-not-a-session": [["link_invalid", "/view/columns/0/link/session", "fix"]],
+  "aggregate-kind": [
+    ["agg_invalid", "/view/tiles/0/value/field"],
+    ["agg_invalid", "/view/tiles/1/where/equals"]
+  ],
+  "where-enum-typo": [["agg_invalid", "/view/tiles/0/where/equals", "fix"]],
+  "where-without-rows": [["view_invalid", "/view/tiles/0/where"]],
+  "health-has-no-rows": [["collection_unknown", "/view/kind"]],
+  "health-row-aggregate": [["collection_unknown", "/view/tiles/0/value/agg"]],
+  "view-kind-typo": [["view_invalid", "/view/kind", "fix"]],
+  "view-too-wide": [["view_invalid", "/view/columns"]],
+  "view-column-key-typo": [
+    ["field_unknown", "/view/columns/0/titel", "fix"],
+    ["view_invalid", "/view/columns/0/title"]
+  ],
+  "view-render-unknown": [["view_invalid", "/view/columns/0/render", "fix"]],
+  "view-missing": [["view_invalid", "/view"]]
+}
