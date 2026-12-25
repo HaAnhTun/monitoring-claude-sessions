@@ -19,5 +19,32 @@
       }
     ],
     "exact": true
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "has",
+          "use": "caw.monitor"
+        },
+        {
+          "is": "visible",
+          "use": "caw.monitor"
+        },
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "unchanged",
+          "use": "caw.terminal"
+        }
+      ]
+    },
+    "verdict": "ok"
   }
 }

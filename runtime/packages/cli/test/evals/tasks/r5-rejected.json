@@ -18,5 +18,14 @@
   },
   "expect": {
     "kind": "ask"
+  },
+  "live": {
+    "person": {
+      "action": "reject_once"
+    },
+    "expect": {
+      "kind": "ask"
+    },
+    "verdict": null
   }
 }

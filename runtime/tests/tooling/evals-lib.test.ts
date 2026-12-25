@@ -618,6 +618,6 @@ describe('the documents', () => {
       expect(pattern).not.toBe('packages/*/test/**/*.test.ts');
     }
     const live = readdirSync(EVALS_DIR).filter((name) => name.endsWith('.live.test.ts'));
-    expect(live.sort()).toEqual(['paper.live.test.ts', 'probes.live.test.ts']);
+    expect(live.sort()).toEqual(['paper.live.test.ts', 'probes.live.test.ts', 'suite.live.test.ts']);
   });
 });

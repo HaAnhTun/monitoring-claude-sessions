@@ -37,6 +37,8 @@
     "test:tooling": "vitest run --project tooling",
     "test:pty": "node scripts/test-pty.mjs",
     "test:pty:soak": "node scripts/pty-soak.mjs --runs 3",
+    "evals:paper": "vitest run -c vitest.evals.config.ts paper.live",
+    "evals:live": "vitest run -c vitest.evals.config.ts suite.live --",
     "test:coverage": "vitest run --coverage --project unit --project web --project integration",
     "test:e2e": "playwright test -c packages/web/e2e/playwright.config.ts",
     "test:e2e:terminal": "node scripts/test-pty.mjs --e2e",

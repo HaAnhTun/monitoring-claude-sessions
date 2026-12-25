@@ -28,5 +28,24 @@
       }
     ],
     "exact": true
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "equal",
+      "ops": [
+        {
+          "op": "set",
+          "panel": "monitor",
+          "config": {
+            "limit": 50
+          }
+        }
+      ]
+    },
+    "verdict": "ok",
+    "shells": ["bash", "powershell"]
   }
 }

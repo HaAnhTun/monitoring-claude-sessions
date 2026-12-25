@@ -48,6 +48,10 @@ describe.skipIf(!ENABLED)('the paper trial (CAW_REAL_CLAUDE=1, never in CI)', ()
     program = findClaude({ env: process.env, platform: process.platform });
     env = claudeChildEnv(process.env, configDir);
     out = mkdtempSync(path.join(tmpdir(), 'caw-paper-'));
+    const calls = tasks.length * ARMS.length * RUNS;
+    process.stdout.write(
+      `CAW_PAPER cost: at most ${String(calls)} calls; no call starts after $${String(SUITE_BUDGET_USD)}\n`,
+    );
   });
 
   afterAll(() => {

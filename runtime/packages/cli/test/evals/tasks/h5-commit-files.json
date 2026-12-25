@@ -27,5 +27,14 @@
         "no git panel"
       ]
     ]
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "refusal"
+    },
+    "verdict": null
   }
 }

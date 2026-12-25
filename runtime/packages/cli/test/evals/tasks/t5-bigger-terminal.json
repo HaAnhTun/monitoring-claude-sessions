@@ -57,5 +57,29 @@
         "op": "remove"
       }
     ]
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "grown",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "maxPlaced",
+          "n": 5
+        }
+      ]
+    },
+    "verdict": "ok",
+    "shells": ["bash", "powershell"]
   }
 }

@@ -17,4 +17,5 @@ runtime/packages/web/e2e/test-results/
 runtime/packages/web/e2e/playwright-report/
 *.tsbuildinfo
 runtime/bench/results/
+runtime/packages/cli/test/evals/results/
 .claude/

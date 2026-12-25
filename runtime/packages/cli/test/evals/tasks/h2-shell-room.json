@@ -55,5 +55,28 @@
         "op": "remove"
       }
     ]
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "grown",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "hidden",
+          "use": "caw.errors"
+        }
+      ]
+    },
+    "verdict": "ok"
   }
 }

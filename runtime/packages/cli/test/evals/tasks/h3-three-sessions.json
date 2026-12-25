@@ -14,5 +14,29 @@
     "kind": "document",
     "minTerminals": 3,
     "allOf": ["caw.monitor"]
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "has",
+          "use": "caw.terminal",
+          "n": 3
+        },
+        {
+          "is": "has",
+          "use": "caw.monitor"
+        },
+        {
+          "is": "terminalsVisible",
+          "max": 2
+        }
+      ]
+    },
+    "verdict": "ok"
   }
 }

@@ -15,5 +15,41 @@
     "minTerminals": 1,
     "anyOf": ["caw.activity", "caw.errors"],
     "maxPlaced": 5
+  },
+  "live": {
+    "person": {
+      "action": "apply"
+    },
+    "expect": {
+      "kind": "constraints",
+      "all": [
+        {
+          "is": "visible",
+          "use": "caw.terminal"
+        },
+        {
+          "is": "anyOf",
+          "of": [
+            {
+              "is": "has",
+              "use": "caw.activity"
+            },
+            {
+              "is": "has",
+              "use": "caw.errors"
+            }
+          ]
+        },
+        {
+          "is": "terminalsVisible",
+          "max": 2
+        },
+        {
+          "is": "maxPlaced",
+          "n": 5
+        }
+      ]
+    },
+    "verdict": "ok"
   }
 }
