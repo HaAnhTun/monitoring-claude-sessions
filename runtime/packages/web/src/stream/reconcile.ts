@@ -21,6 +21,7 @@ import { hashKey, type QueryClient, type QueryKey } from '@tanstack/react-query'
 
 import { qk } from '../data/query-keys.ts';
 import { translate } from '../i18n/translate.ts';
+import { ANNOUNCE_DELAY_MS } from '../lib/announce.ts';
 import { createLiveBufferRegistry, type LiveBufferRegistry } from './live-buffer.ts';
 import { createPatchLedger, ledgerKey, type LedgerKind, type LedgerKinds, type PatchLedger } from './patch-ledger.ts';
 import type { ResyncReason } from './stream-client.ts';
@@ -135,6 +136,49 @@ export function createDebouncer(
 /** Debounce periods of the dispatch table (04 5.5). */
 export const DEBOUNCE_MS = { default: 2000, usage: 10_000 } as const;
 
+/** The announcements of the critical alerts of the stream. */
+export interface AlertSpeaker {
+  /** The alert is open and critical: announced unless it already was. */
+  say(alert: AlertItem): void;
+  /** The alert is resolved or no longer critical: if it becomes critical again, that is news. */
+  forget(id: number): void;
+  /** R5 and instance change. */
+  reset(): void;
+}
+
+/**
+ * "Already said" is what this speaker itself said: the cached health report cannot tell, because a health frame or a health
+ * poll may list a new alert before its own frame arrives. The live region shows only the last message of
+ * `ANNOUNCE_DELAY_MS`, so a message also repeats the titles the region has not shown yet.
+ */
+function createAlertSpeaker(
+  announce: (message: string) => void,
+  alertText: (title: string) => string,
+  schedule: Debouncer['schedule'],
+): AlertSpeaker {
+  const said = new Set<number>();
+  const unshown: string[] = [];
+  return {
+    say(alert) {
+      if (said.has(alert.id)) return;
+      said.add(alert.id);
+      unshown.push(alert.title);
+      announce(alertText(unshown.join('; ')));
+      // Scheduled after the announcement, so the region has the text when this runs.
+      schedule('announce:alerts', ANNOUNCE_DELAY_MS, () => {
+        unshown.length = 0;
+      });
+    },
+    forget(id) {
+      said.delete(id);
+    },
+    reset() {
+      said.clear();
+      unshown.length = 0;
+    },
+  };
+}
+
 export interface ReconcileContext {
   queryClient: QueryClient;
   iid: string;
@@ -144,10 +188,7 @@ export interface ReconcileContext {
   pending: PendingChanges;
   schedule: Debouncer['schedule'];
   cancelScheduled(): void;
-  /** Polite announcement through the page live region. */
-  announce(message: string): void;
-  /** The words of the announcement of a new critical alert, in the language of the page. */
-  alertText(title: string): string;
+  alerts: AlertSpeaker;
   /** R3 exception: the list is scrolled to the top (scrollTop < 8 px). */
   listAtTop(queryKey: QueryKey): boolean;
   /** `session/delete`: the detail page shows "This session was removed by retention cleanup". */
@@ -430,9 +471,8 @@ function workItemUpserted(data: WorkItem, ctx: ReconcileContext): void {
 function alertUpserted(data: AlertItem | null, ctx: ReconcileContext): void {
   if (data !== null) {
     if (!ctx.ledger.put('alert', data)) return;
-    const health = ctx.queryClient.getQueryData<HealthReport>(qk.health(ctx.iid));
-    const known = health?.alerts.some((a) => a.id === data.id) === true;
-    if (data.status === 'open' && data.severity === 'critical' && !known) ctx.announce(ctx.alertText(data.title));
+    if (data.status === 'open' && data.severity === 'critical') ctx.alerts.say(data);
+    else ctx.alerts.forget(data.id);
   }
   debouncedInvalidate(ctx, qk.health(ctx.iid));
   debouncedInvalidate(ctx, qk.overview(ctx.iid));
@@ -507,6 +547,7 @@ export function applyChange(change: StreamChange, ctx: ReconcileContext): void {
 /** R5: forget every patch, drop the live buffers, refetch what the instance has cached, refresh the mounted transcripts. */
 export function resetAll(ctx: ReconcileContext): void {
   ctx.cancelScheduled();
+  ctx.alerts.reset();
   ctx.ledger.clear();
   ctx.liveBuffers.clear();
   ctx.pending.clear();
@@ -520,6 +561,7 @@ export function resetAll(ctx: ReconcileContext): void {
  */
 export function resetForInstanceChange(ctx: ReconcileContext): void {
   ctx.cancelScheduled();
+  ctx.alerts.reset();
   ctx.ledger.clear();
   ctx.liveBuffers.clear();
   ctx.pending.clear();
@@ -537,8 +579,9 @@ export interface ReconcilerOptions {
   liveBuffers?: LiveBufferRegistry;
   transcriptRegistry?: TranscriptRegistry;
   pending?: PendingChanges;
+  /** Polite announcement through the page live region. */
   announce?: (message: string) => void;
-  /** Default: the English words of the catalogue. */
+  /** The words of the announcement of new critical alerts. Default: the English words of the catalogue. */
   alertText?: (title: string) => string;
   listAtTop?: (queryKey: QueryKey) => boolean;
   onSessionRemoved?: (sessionId: string) => void;
@@ -573,8 +616,11 @@ export function createReconciler(o: ReconcilerOptions): Reconciler {
     pending,
     schedule: debouncer.schedule,
     cancelScheduled: debouncer.cancelAll,
-    announce: o.announce ?? ((): void => undefined),
-    alertText: o.alertText ?? ((title): string => translate('en', 'live.stream.alert', { title })),
+    alerts: createAlertSpeaker(
+      o.announce ?? ((): void => undefined),
+      o.alertText ?? ((title): string => translate('en', 'live.stream.alert', { title })),
+      debouncer.schedule,
+    ),
     listAtTop: o.listAtTop ?? ((): boolean => false),
     onSessionRemoved: o.onSessionRemoved ?? ((): void => undefined),
   };

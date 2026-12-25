@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createQueryClient } from '../data/query-client.ts';
 import { qk } from '../data/query-keys.ts';
+import { ANNOUNCE_DELAY_MS, createAnnouncer } from '../lib/announce.ts';
 import {
   agentId,
   FIXTURE_INSTANCE_ID,
@@ -722,13 +723,104 @@ describe('alert / upsert', () => {
     expect(e.announce).toHaveBeenCalledWith(msg('live.stream.alert', { title: 'Session idle for 2 h' }, 'vi'));
   });
 
-  it('does not announce a warning, a resolved alert or one the cached health already lists', () => {
+  it('does not announce a warning or a resolved alert', () => {
     const e = setup();
-    e.qc.setQueryData(qk.health(IID), makeHealth('ok', { alerts: [alertItem({ id: 7 })] }));
     applyChange(frames.alert(alertItem({ id: 6, severity: 'warning' })), e.r.ctx);
     applyChange(frames.alert(alertItem({ id: 8, status: 'resolved' })), e.r.ctx);
-    applyChange(frames.alert(alertItem({ id: 7, seq: 9 })), e.r.ctx);
     expect(e.announce).not.toHaveBeenCalled();
+  });
+
+  it('announces a critical alert that a health frame of the same batch already lists', () => {
+    const e = setup();
+    e.qc.setQueryData(qk.health(IID), makeHealth('ok', { checkedAt: iso(0) }));
+    // The server builds a health frame from the current state, so it can carry an alert whose own frame comes after it.
+    e.r.applyBatch([
+      frames.health(makeHealth('degraded', { checkedAt: iso(5), alerts: [alertItem()] })),
+      frames.alert(alertItem()),
+    ]);
+    expect(e.announce).toHaveBeenCalledWith(msg('live.stream.alert', { title: 'Session idle for 2 h' }));
+  });
+
+  it('announces a critical alert that a health poll listed before its frame arrived', () => {
+    const e = setup();
+    e.qc.setQueryData(qk.health(IID), makeHealth('degraded', { alerts: [alertItem()] }));
+    applyChange(frames.alert(alertItem()), e.r.ctx);
+    expect(e.announce).toHaveBeenCalledWith(msg('live.stream.alert', { title: 'Session idle for 2 h' }));
+  });
+
+  it('announces a warning that becomes critical, although the health report listed the warning', () => {
+    const e = setup();
+    const warning = alertItem({ severity: 'warning' });
+    e.qc.setQueryData(qk.health(IID), makeHealth('ok', { alerts: [warning] }));
+    applyChange(frames.alert(warning), e.r.ctx);
+    applyChange(frames.alert(alertItem({ seq: 4 })), e.r.ctx);
+    expect(e.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not repeat an alert when a snapshot evicted it from the ledger', () => {
+    const e = setup();
+    applyChange(frames.alert(alertItem()), e.r.ctx);
+    e.r.ledger.evictThrough(3);
+    applyChange(frames.alert(alertItem()), e.r.ctx);
+    expect(e.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces an alert again when it left the critical state in between', () => {
+    const e = setup();
+    applyChange(frames.alert(alertItem({ seq: 3 })), e.r.ctx);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    applyChange(frames.alert(alertItem({ seq: 4, severity: 'warning' })), e.r.ctx);
+    applyChange(frames.alert(alertItem({ seq: 5 })), e.r.ctx);
+    expect(e.announce).toHaveBeenCalledTimes(2);
+  });
+
+  /** The reconciler speaking into a real announcer: `texts` is what the live region was given. */
+  function spoken() {
+    const texts: string[] = [];
+    const announcer = createAnnouncer({
+      setText: (text) => {
+        if (text !== '') texts.push(text);
+      },
+    });
+    const e = setup({
+      announce: (message) => {
+        announcer.announce(message);
+      },
+    });
+    const critical = (id: number, title: string): StreamChange => frames.alert(alertItem({ id, title }));
+    return { e, texts, critical };
+  }
+
+  const alertMessage = (title: string): string => msg('live.stream.alert', { title });
+
+  it('says every new critical alert of a batch in one message of the live region', () => {
+    const { e, texts, critical } = spoken();
+    e.r.applyBatch([critical(1, 'first'), critical(2, 'second')]);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual([alertMessage('first; second')]);
+  });
+
+  it('keeps an alert that the region has not shown when a later batch speaks, and drops it once shown', () => {
+    const { e, texts, critical } = spoken();
+    e.r.applyBatch([critical(1, 'first')]);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS - 1);
+    e.r.applyBatch([critical(2, 'second')]);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    e.r.applyBatch([critical(3, 'third')]);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual([alertMessage('first; second'), alertMessage('third')]);
+  });
+
+  it('carries no title over a resync, and leaves no timer behind', () => {
+    const { e, texts, critical } = spoken();
+    e.r.applyBatch([critical(1, 'first')]);
+    e.r.resync();
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    e.r.applyBatch([critical(2, 'second')]);
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    expect(texts).toEqual([alertMessage('first'), alertMessage('second')]);
+    e.r.dispose();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('null data: same invalidation, no announcement', () => {
