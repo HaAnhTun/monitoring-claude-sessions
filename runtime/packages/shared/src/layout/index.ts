@@ -30,3 +30,4 @@ export * from './wireframe.ts';
 export * from './report.ts';
 export * from './api.ts';
 export * from './json-schema.ts';
+export * from './data/index.ts';
