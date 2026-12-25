@@ -290,11 +290,15 @@ describe('TC-CTL-58 spawn: the budgets', () => {
     expect(r.plane.view().grants[0]?.used).toMatchObject({ children: 0, live: 0 });
     await r.child(agent);
     await expect(r.run(agent.spawn({}))).rejects.toEqual(refusal('control_budget', 'children'));
-    expect((await r.audit()).filter((line) => line.verb === 'spawn').map((line) => line.outcome)).toEqual([
-      'spawn_failed',
-      'ok',
-      'control_budget',
-    ]);
+    // the refused calls are counted: stop writes their lines, after the one of the call that started a session
+    await r.run(r.plane.stop());
+    expect((await r.audit()).filter((line) => line.verb === 'spawn').map((line) => [line.outcome, line.count])).toEqual(
+      [
+        ['ok', 1],
+        ['spawn_failed', 1],
+        ['control_budget', 1],
+      ],
+    );
   });
 
   it('leaves one terminal slot free for a person', async () => {
@@ -439,9 +443,11 @@ describe('TC-CTL-60 spawn: the ready wait and the first prompt', () => {
     expect(started).toMatchObject({ name: 'app-1', startedReady: true, prompt: null });
     expect(ControlSpawnResponseSchema.parse(started)).toEqual(started);
     expect(r.written('app-1')).toBe('');
+    // the refused prompt is counted: stop writes its line
+    await r.run(r.plane.stop());
     expect((await r.audit()).filter((line) => line.verb !== 'grant_create' && line.verb !== 'mode')).toEqual([
-      expect.objectContaining({ verb: 'prompt', outcome: 'session_blocked', session: 'app-1' }),
       expect.objectContaining({ verb: 'spawn', outcome: 'ok', session: 'app-1' }),
+      expect.objectContaining({ verb: 'prompt', outcome: 'session_blocked', session: 'app-1' }),
     ]);
   });
 
@@ -920,6 +926,102 @@ describe('TC-CTL-66 interrupt: one ESC, only into a running turn', () => {
     r.world(name).word = 'busy';
     await expect(r.run(agent.interrupt(name))).rejects.toEqual(refusal('interrupt_stalled'));
     expect(r.written(name)).toBe(ESC);
+  });
+});
+
+describe('a refused call of a grant is counted like a read (AUDSEC-F12, ADR 0118)', () => {
+  type Rig = ReturnType<typeof rig>;
+  const callLines = async (r: Rig) =>
+    (await r.audit())
+      .filter((line) => line.verb !== 'mode' && line.verb !== 'grant_create')
+      .map((line) => [line.verb, line.outcome, line.count]);
+
+  it('a loop of refusals of every changing verb is one line per verb and outcome a minute', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    await r.child(agent);
+    for (let index = 0; index < 20; index += 1) {
+      const gone = 'nobody-1';
+      await expect(r.run(agent.kill(gone))).rejects.toEqual(refusal('terminal_not_found'));
+      await expect(r.run(agent.prompt(gone, { text: 'x' }))).rejects.toEqual(refusal('terminal_not_found'));
+      await expect(r.run(agent.interrupt(gone))).rejects.toEqual(refusal('terminal_not_found'));
+      await expect(r.run(agent.note(gone, { text: 'x', ttlSeconds: 60 }))).rejects.toEqual(
+        refusal('terminal_not_found'),
+      );
+      await expect(r.run(agent.spawn({ folder: OTHER_FOLDER }))).rejects.toEqual(refusal('grant_scope'));
+    }
+    expect(await callLines(r)).toEqual([['spawn', 'ok', 1]]);
+    // stop writes what is still counted
+    await r.run(r.plane.stop());
+    expect(await callLines(r)).toEqual([
+      ['spawn', 'ok', 1],
+      ['kill', 'terminal_not_found', 20],
+      ['prompt', 'terminal_not_found', 20],
+      ['interrupt', 'terminal_not_found', 20],
+      ['note', 'terminal_not_found', 20],
+      ['spawn', 'grant_scope', 20],
+    ]);
+  });
+
+  it('writes the counted refusals when their minute is over', async () => {
+    const r = rig();
+    await r.run(r.plane.start());
+    const { agent } = await r.granted();
+    for (let index = 0; index < 3; index += 1) {
+      await expect(r.run(agent.kill('nobody-1'))).rejects.toEqual(refusal('terminal_not_found'));
+    }
+    await r.advance(50_000);
+    expect(await callLines(r)).toEqual([]);
+    await r.advance(20_000);
+    expect(await callLines(r)).toEqual([['kill', 'terminal_not_found', 3]]);
+  });
+
+  it('a call that typed something and failed is its own line; the same key again typed nothing and is counted', async () => {
+    const r = rig({ turnStarts: false });
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    const send = () => r.run(agent.prompt(name, { text: 'hello', key: 'job-1' }));
+    await expect(send()).rejects.toEqual(refusal('prompt_stalled'));
+    for (let index = 0; index < 3; index += 1) await expect(send()).rejects.toEqual(refusal('prompt_stalled'));
+    expect(await callLines(r)).toEqual([
+      ['spawn', 'ok', 1],
+      ['prompt', 'prompt_stalled', 1],
+    ]);
+    await r.run(r.plane.stop());
+    expect((await callLines(r)).at(-1)).toEqual(['prompt', 'prompt_stalled', 3]);
+  });
+
+  it('a start that made a session and failed is its own line, with its first prompt', async () => {
+    const r = rig({ turnStarts: false });
+    const { agent } = await r.granted();
+    await expect(r.run(agent.spawn({ prompt: 'first task' }))).rejects.toEqual(refusal('prompt_stalled'));
+    expect(await callLines(r)).toEqual([
+      ['prompt', 'prompt_stalled', 1],
+      ['spawn', 'prompt_stalled', 1],
+    ]);
+  });
+
+  it('a start whose grant ended while the process started is its own line', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const create = r.terminals.create.bind(r.terminals);
+    vi.spyOn(r.terminals, 'create').mockImplementationOnce(async (request) => {
+      const made = await create(request);
+      r.plane.pause();
+      return made;
+    });
+    await expect(r.run(agent.spawn({}))).rejects.toEqual(refusal('control_disabled'));
+    expect((await callLines(r)).filter(([verb]) => verb === 'spawn')).toEqual([['spawn', 'control_disabled', 1]]);
+  });
+
+  it('an interrupt that sent its ESC and failed is its own line', async () => {
+    const r = rig();
+    const { agent } = await r.granted();
+    const name = await r.child(agent);
+    r.link(name, { registryStatus: 'busy' });
+    r.world(name).word = 'busy';
+    await expect(r.run(agent.interrupt(name))).rejects.toEqual(refusal('interrupt_stalled'));
+    expect((await callLines(r)).at(-1)).toEqual(['interrupt', 'interrupt_stalled', 1]);
   });
 });
 

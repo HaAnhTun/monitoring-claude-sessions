@@ -1,8 +1,9 @@
 // The audit of agent control (ADR 0118): `<instance dir>/audit/control.jsonl`, one object of metadata per line. No field can
 // hold a prompt, a result, a note, a path or a secret: a value that has not the shape of its field is dropped before the line
-// is checked against the contract. A call that changes something is its own line; read-only calls are counted into one line
-// per grant, verb and minute, so that a polling loop cannot push the other lines out of the rotation. Every line holds the
-// start of the SHA-256 of the line before it. An append that fails twice is reported, and the switch pauses on it.
+// is checked against the contract. A call that changes something is its own line; read-only calls and refused calls are
+// counted into one line per grant, verb, outcome and minute, so that a polling or retrying loop cannot push the other lines
+// out of the rotation. Every line holds the start of the SHA-256 of the line before it. An append that fails twice is
+// reported, and the switch pauses on it.
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { appendFile as appendToFile, mkdir, open, rename, rm } from 'node:fs/promises';
@@ -36,7 +37,7 @@ const BUSY_BUDGET_MS = 1000;
 const SALT_BYTES = 32;
 const OUTCOME_RE = /^[a-z][a-z0-9_]{0,31}$/;
 const HEX_RE = /^[0-9a-f]{12}$/;
-/** Verbs that change nothing, and failed bearers: counted, not one line each. */
+/** Verbs that change nothing, and failed bearers: counted, not one line each. So is every refused call. */
 const COUNTED: ReadonlySet<AuditVerb> = new Set(['auth', 'whoami', 'ls', 'wait', 'result']);
 
 export interface AuditEvent {
@@ -50,6 +51,8 @@ export interface AuditEvent {
   readonly bytes?: number | null;
   /** The answer of `fingerprint`. */
   readonly fp?: string | null;
+  /** The call did not succeed and did nothing: it is counted like a read-only one. */
+  readonly refused?: boolean;
 }
 
 export interface AuditOptions {
@@ -65,7 +68,7 @@ export interface AuditOptions {
 }
 
 export interface ControlAudit {
-  /** Never rejects. False: the line could not be written. A read-only call is counted and answers true at once. */
+  /** Never rejects. False: the line could not be written. A read-only or refused call is counted and answers true at once. */
   record(event: AuditEvent): Promise<boolean>;
   /** Names a prompt without holding it: keyed, the key lives as long as this object. */
   fingerprint(prompt: string): string;
@@ -286,6 +289,8 @@ export function createControlAudit(o: AuditOptions): ControlAudit {
       ...entry.draft,
       session: same(entry.draft.session, draft.session),
       subject: same(entry.draft.subject, draft.subject),
+      bytes: same(entry.draft.bytes, draft.bytes),
+      fp: same(entry.draft.fp, draft.fp),
       count: entry.draft.count + 1,
     };
   };
@@ -294,7 +299,7 @@ export function createControlAudit(o: AuditOptions): ControlAudit {
     // The counted lines of a minute that is over go first.
     void sweep();
     const draft = draftOf(event);
-    if (!COUNTED.has(draft.verb)) return write(draft);
+    if (!COUNTED.has(draft.verb) && event.refused !== true) return write(draft);
     count(draft);
     return Promise.resolve(true);
   };

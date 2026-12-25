@@ -1,5 +1,5 @@
 // The newest lines of the audit of agent control (ADR 0118): metadata only. The action and the outcome are the words of the log
-// itself; a line of read-only calls stands for as many as its count says.
+// itself; a line of read-only or refused calls stands for as many as its count says.
 import type { ControlAuditLine } from '@mcs/shared';
 
 import { DataTable, type Column, type DataCard } from '../components/DataTable.tsx';

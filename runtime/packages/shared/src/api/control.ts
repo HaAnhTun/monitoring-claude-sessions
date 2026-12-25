@@ -260,7 +260,7 @@ export const ControlAuditLineSchema = z.strictObject({
   bytes: CountSchema.nullable(),
   /** A keyed fingerprint of a prompt; the key lives in memory only. */
   fp: HexSchema.nullable(),
-  /** How many calls the line stands for: read-only verbs are counted per grant and minute. */
+  /** How many calls the line stands for: read-only and refused calls are counted per grant, verb, outcome and minute. */
   count: z.number().int().min(1),
   /** The start of the SHA-256 of the line before, so that a removed line shows; `null` on the first line of a log. */
   prev: HexSchema.nullable(),

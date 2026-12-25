@@ -6,7 +6,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, wr
 import path from 'node:path';
 
 import { ErrorEnvelopeSchema, routes, type RouteId } from '@mcs/shared';
-import { makeJunction, useTempDirs } from '@mcs/testkit';
+import { FIXTURE_EPOCH_MS, FakeClock, makeJunction, useTempDirs } from '@mcs/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -132,17 +132,27 @@ describe('TC-AUDSEC-34 the folder of a named session is held to what stood when 
 
 // ---- the audit of agent control -----------------------------------------------------------------------------------------------------
 
-describe('TC-AUDSEC-35 AUDSEC-F12 as accepted: a refused call of a grant is a line of its own', () => {
-  it('writes one line for every refused kill, so only the request budget slows a loop down', async () => {
-    const s = await startControlStack();
+describe('TC-AUDSEC-35 AUDSEC-F12: the refused calls of a grant are counted, so a loop cannot push lines out', () => {
+  it('writes one line with a count for a loop of refused kills, once its minute is over', async () => {
+    const clock = new FakeClock(FIXTURE_EPOCH_MS);
+    const s = await startControlStack({ clock });
     const bearer = await s.grant();
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < 30; index += 1) {
       const reply = await s.agent(bearer, 'controlKill', { target: 'nobody-1' });
       expect(errorOf(reply).code).toBe('terminal_not_found');
     }
+    const before = okOf('controlAudit', await s.human('controlAudit')).lines;
+    expect(before.map((line) => line.verb)).toEqual(['mode', 'grant_create']);
+    // the next line that is written takes the counted ones of a past minute along
+    clock.advance(60_000);
+    okOf('controlPause', await s.human('controlPause'));
     const lines = okOf('controlAudit', await s.human('controlAudit')).lines;
-    const refused = lines.filter((line) => line.verb === 'kill' && line.outcome === 'terminal_not_found');
-    expect(refused.map((line) => line.count)).toEqual([1, 1, 1, 1, 1]);
+    expect(lines.map((line) => [line.verb, line.outcome, line.count])).toEqual([
+      ['mode', 'on', 1],
+      ['grant_create', 'ok', 1],
+      ['kill', 'terminal_not_found', 30],
+      ['pause', 'ok', 1],
+    ]);
   });
 });
 

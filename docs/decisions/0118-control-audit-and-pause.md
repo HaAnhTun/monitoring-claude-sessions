@@ -1,6 +1,6 @@
 # 0118 Control audit and Pause
 
-Status: Accepted (CAW, 2026-12-25, gate "script grants only"). Owner: agent control. Implements decisions 2 and 8 of 0116. Keeps 0060 (the MCP server is read-only) and 0079
+Status: Accepted (CAW, 2026-12-25, gate "script grants only"); decision 3 amended on 2026-12-25 (refused calls are counted, finding AUDSEC-F12). Owner: agent control. Implements decisions 2 and 8 of 0116. Keeps 0060 (the MCP server is read-only) and 0079
 (monitoring stays read-only).
 
 ## Context
@@ -29,7 +29,8 @@ it. The engine pieces decided here are in `packages/engine/src/terminal-control/
    name, outcome code, and for a prompt its size and a fingerprint. No line can hold a prompt, a result, a note, a path, a cookie or a bearer: a value that has not the shape of its
    field is dropped before the line is checked against the strict schema. It is the only thing of the plane on disk: grants, budgets and notes are memory only.
 3. **Counting.** `auth` (a wrong bearer), `whoami`, `ls`, `wait` and `result` change nothing: they are counted into one line per grant, verb and outcome per minute, with `count`.
-   Every other call is its own line.
+   So is a refused call: a `spawn`, `prompt`, `interrupt`, `kill` or `note` that failed and did nothing. A call that started a process or wrote a byte to a terminal before it
+   failed is its own line, and so is every other call. A counted line keeps the session, the size and the fingerprint only when all its calls share them.
 4. **Chain and rotation.** Each line holds `prev`, the first 12 hex characters of the SHA-256 of the line before it, so a removed or changed middle line shows. The file rotates at
    1 MiB and six older files are kept beside the live one; the chain runs across them and across restarts.
 5. **Fail closed.** An append that fails is tried once more. A second failure pauses control, and control stays paused until a resume line can be written.
@@ -51,12 +52,12 @@ it. The engine pieces decided here are in `packages/engine/src/terminal-control/
 ## Alternatives rejected
 
 - **A table in the monitor database.** The database holds what is read from transcripts and can be rebuilt from them; an audit cannot be rebuilt.
-- **One line per read.** A loop of `wait` calls would rotate the lines of the writes away.
+- **One line per read or per refused call.** A loop of `wait` calls, or of calls that are refused, would rotate the lines of the writes away.
 - **Signed lines.** The key would be readable by the same user who can edit the file.
 - **A hash of the name instead of the name.** A past line would no longer say which session it was.
 - **Keep working when the audit cannot be written.** It would leave actions of programs without a record.
 
 ## Evidence
 
-`packages/engine/src/terminal-control/`: `audit.test.ts` (counting, chain, restart, rotation, failed appends, a linked folder, the fingerprint), `mode.test.ts` (every transition,
+`packages/engine/src/terminal-control/`: `audit.test.ts` (counting, chain, restart, rotation, failed appends, a linked folder, the fingerprint), `control-service.test.ts` (which calls are counted), `mode.test.ts` (every transition,
 the 8 hours, the failed audit), `view.test.ts` (no prompt or bearer in the audit, the view, the objects or a refusal).

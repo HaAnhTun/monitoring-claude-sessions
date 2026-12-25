@@ -163,6 +163,8 @@ interface Trace {
   session: string | null;
   bytes: number | null;
   fp: string | null;
+  /** Something was done: a process started, or bytes reached a terminal. A failure after that is its own line. */
+  acted: boolean;
 }
 
 function outcomeOf(error: unknown): string {
@@ -185,7 +187,7 @@ const epoch = (iso: string | null | undefined): number => {
 };
 
 /** The session as the prompt sequence writes to it: a lease writes nothing once `stopped` says so. */
-function guardedTarget(session: TerminalSession, stopped: () => boolean): SubmitTarget {
+function guardedTarget(session: TerminalSession, stopped: () => boolean, wrote: () => void): SubmitTarget {
   return {
     pasteMode: () => session.pasteMode(),
     lastHumanInputAt: () => session.lastHumanInputAt(),
@@ -193,7 +195,11 @@ function guardedTarget(session: TerminalSession, stopped: () => boolean): Submit
       const lease = session.beginControlWrite();
       if (lease === null) return null;
       return {
-        write: (data) => !stopped() && lease.write(data),
+        write: (data) => {
+          const written = !stopped() && lease.write(data);
+          if (written) wrote();
+          return written;
+        },
         end: () => {
           lease.end();
         },
@@ -400,9 +406,12 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
     session: string | null,
     work: (trace: Trace) => Promise<T>,
   ): Promise<T> {
-    const trace: Trace = { session, bytes: null, fp: null };
+    const trace: Trace = { session, bytes: null, fp: null, acted: false };
     const line = (outcome: string): void => {
-      record({ verb, outcome, grant: { id: principal.grantId, label: principal.label }, ...trace });
+      const { acted, ...seen } = trace;
+      const grant = { id: principal.grantId, label: principal.label };
+      // A refused call did nothing: it is counted, so that a loop of them cannot push the other lines out.
+      record({ verb, outcome, grant, ...seen, refused: outcome !== 'ok' && !acted });
     };
     try {
       const value = await work(trace);
@@ -498,16 +507,22 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
         baseline: watcher.baseline(name),
       };
       const stop: { reason: unknown } = { reason: null };
-      const target = guardedTarget(session, () => {
-        try {
-          assertRunning();
-          guard(grantId, 'prompt', name);
-          return false;
-        } catch (error) {
-          stop.reason = error;
-          return true;
-        }
-      });
+      const target = guardedTarget(
+        session,
+        () => {
+          try {
+            assertRunning();
+            guard(grantId, 'prompt', name);
+            return false;
+          } catch (error) {
+            stop.reason = error;
+            return true;
+          }
+        },
+        () => {
+          trace.acted = true;
+        },
+      );
       // Keys that arrive from here on wait behind the lease or follow the CR: they are older than the record of this
       // prompt, or can be, and stand in the box all the same.
       const keysBefore = session.lastHumanInputAt();
@@ -672,6 +687,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
             assertRunning();
             ({ name } = await terminals.create(folder));
             trace.session = name;
+            trace.acted = true;
             if (!reservation.commit(name)) {
               // The grant ended while the process started: the session is nobody's, and it stays.
               mode.assertOn();
@@ -775,7 +791,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
         }),
 
       interrupt: (name) =>
-        audited(principal, 'interrupt', name, async () => {
+        audited(principal, 'interrupt', name, async (trace) => {
           guard(id, 'interrupt', name);
           assertRunning();
           const session = sessionOf(name);
@@ -799,6 +815,7 @@ export function createControlPlane(deps: ControlPlaneDeps): ControlPlane {
             if (status === 'idle') return idle;
             if (status !== 'busy') throw notReady(status === 'waiting' ? 'blocked' : 'not_observable');
             if (!lease.write(ESC)) throw new ControlError('session_busy');
+            trace.acted = true;
             escAt.set(name, clock.now());
           } finally {
             lease.end();

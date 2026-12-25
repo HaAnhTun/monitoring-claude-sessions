@@ -203,7 +203,7 @@ app (ADR 0116); no probe below claims otherwise, and TC-SEC-88 pins it.
 | Id         | Severity | Finding                                                                                             | Status   |
 | ---------- | -------- | --------------------------------------------------------------------------------------------------- | -------- |
 | AUDSEC-F11 | high     | A settings file written after a grant let a new or a running child act without a question           | fixed    |
-| AUDSEC-F12 | medium   | Every refused call of a grant is a line of its own, so a loop can push older lines out of the audit | accepted |
+| AUDSEC-F12 | medium   | Every refused call of a grant is a line of its own, so a loop can push older lines out of the audit | fixed    |
 | AUDSEC-F13 | medium   | A settings file written while a turn runs is not checked                                            | accepted |
 | AUDSEC-F14 | low      | One change of a grant can happen before an audit that cannot be written pauses control              | accepted |
 | AUDSEC-F15 | low      | A note stays on a session that a person took back                                                   | accepted |
@@ -223,12 +223,15 @@ app (ADR 0116); no probe below claims otherwise, and TC-SEC-88 pins it.
 - **Tests:** TC-AUDSEC-30 to 34 (`packages/server/test/terminal/security-audit-b.int.test.ts`), red before the fix; TC-AUDSEC-39.
 - **Residual:** F13, and what stood before the grant.
 
-### AUDSEC-F12 (medium, accepted): refused calls and the rotation
+### AUDSEC-F12 (medium, fixed): refused calls and the rotation
 
-- **Evidence:** read-only calls are counted per grant and minute; a refused `kill`, `prompt` or `interrupt` is a line each (TC-AUDSEC-35). The request budget allows 20
-  calls a second for one grant, and seven files of 1 MiB hold some tens of thousands of lines, so a loop of one grant replaces the history in under an hour.
-- **Accepted because:** it needs a grant that a person made; Pause or Revoke ends it, and the loop itself is what the newest lines show. Counting refused calls like
-  read-only ones changes decision 3 of ADR 0118; a follow-up should do it.
+- **Evidence:** read-only calls were counted per grant and minute, but a refused `kill`, `prompt` or `interrupt` was a line each. The request budget allows 20
+  calls a second for one grant, and seven files of 1 MiB hold some tens of thousands of lines, so a loop of one grant replaced the history in under an hour.
+- **Fix:** a call that failed and did nothing is counted like a read: one line per grant, verb and outcome per minute, with its count. A call that started a process or
+  wrote to a terminal before it failed stays a line of its own. ADR [0118](decisions/0118-control-audit-and-pause.md), decision 3.
+- **Tests:** TC-AUDSEC-35 (`packages/server/test/terminal/security-audit-b.int.test.ts`), and the tests of `audit.ts` and `control-service.ts`, red before the fix.
+- **Residual:** a call that succeeds is still a line each, also one that changes little or nothing (a `note` set again and again, an `interrupt` of an idle session, a
+  `prompt` repeated with the same key), so a loop of those still fills the rotation. A counted line appears up to a minute after its calls.
 
 ### AUDSEC-F13 (medium, accepted): a settings file written during a turn
 

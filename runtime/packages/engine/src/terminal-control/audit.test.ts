@@ -98,6 +98,33 @@ describe('TC-CTL-33 the audit of agent control', () => {
     expect((await lines(dir)).at(-1)).toMatchObject({ verb: 'wait', count: 1 });
   });
 
+  it('counts refused calls like reads, so that a loop of refusals leaves the history in place', async () => {
+    const { dir, audit } = setup({ maxBytes: 600 });
+    await audit.record({ verb: 'mode', outcome: 'on' });
+    for (let index = 0; index < 200; index += 1) {
+      const refused = { verb: 'kill', outcome: 'terminal_not_found', refused: true } as const;
+      await audit.record({ ...refused, grant: GRANT, session: 'x-1' });
+    }
+    await audit.flush();
+    expect((await lines(dir)).map((line) => [line.verb, line.outcome, line.session, line.count])).toEqual([
+      ['mode', 'on', null, 1],
+      ['kill', 'terminal_not_found', 'x-1', 200],
+    ]);
+  });
+
+  it('drops from a counted refusal what its calls do not share, and keeps a call that was not refused apart', async () => {
+    const { dir, audit } = setup();
+    const busy = { verb: 'prompt', outcome: 'session_busy', grant: GRANT, session: 'shop-1' } as const;
+    await audit.record({ ...busy, refused: true, bytes: 10, fp: 'aaaaaaaaaaaa' });
+    await audit.record({ ...busy, refused: true, bytes: 12, fp: 'bbbbbbbbbbbb' });
+    await audit.record({ ...busy, bytes: 14, fp: 'cccccccccccc' });
+    await audit.flush();
+    expect((await lines(dir)).map((line) => [line.session, line.bytes, line.fp, line.count])).toEqual([
+      ['shop-1', 14, 'cccccccccccc', 1],
+      ['shop-1', null, null, 2],
+    ]);
+  });
+
   it('writes the counted lines of a past minute before the next line, and failed bearers once a minute', async () => {
     const { dir, clock, audit } = setup();
     for (let index = 0; index < 30; index += 1) await audit.record({ verb: 'auth', outcome: 'grant_required' });
