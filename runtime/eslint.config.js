@@ -191,7 +191,7 @@ const XTERM_IMPORT_SYNTAX = [{ selector: 'ImportExpression[source.value=/^@xterm
 const TERMINAL_ACTION_MODULES =
   'useTerminalActions|ws-client|events-client|useTerminalConnection|TerminalView|TerminalPane|seams|useTerminalEvents';
 const WRITE_MODULES =
-  'api-client|access-flow|useAuth|useControlActions|useRestorable|useLayoutOps|useLayoutMutations|stream-client';
+  'api-client|access-flow|useAuth|useControlActions|useRestorable|useLayoutOps|useLayoutMutations|useSlotBindings|useReportPoster|stream-client';
 const WRITE_UI_MODULES = 'AgentControlDrawer|UserMenu|TopBar|AppShell|AccessGate|AppProviders';
 const PANEL_BANNED_MODULES = `${TERMINAL_ACTION_MODULES}|${WRITE_MODULES}|${WRITE_UI_MODULES}|WorkspaceSessionContext|useWorkspaceSession`;
 const TERMINAL_MESSAGE = 'The layout host and the panels never act on a terminal (ADR 0124).';

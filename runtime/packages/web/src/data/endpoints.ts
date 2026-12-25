@@ -82,6 +82,10 @@ export const ENDPOINT_NAMES = [
   'layoutUndo',
   'layoutReset',
   'layoutSettings',
+  'layoutSlots',
+  'layoutSlotBind',
+  'layoutSlotClear',
+  'layoutReportPost',
 ] as const;
 
 export type EndpointName = (typeof ENDPOINT_NAMES)[number];
@@ -144,6 +148,10 @@ export const ENDPOINT_ROUTE = {
   layoutUndo: 'layoutUndo',
   layoutReset: 'layoutReset',
   layoutSettings: 'layoutSettings',
+  layoutSlots: 'layoutSlots',
+  layoutSlotBind: 'layoutSlotBind',
+  layoutSlotClear: 'layoutSlotClear',
+  layoutReportPost: 'layoutReportPost',
 } as const satisfies Record<EndpointName, RouteId | LayoutRouteId>;
 
 export function panelEndpoint(key: PanelKey): EndpointName {

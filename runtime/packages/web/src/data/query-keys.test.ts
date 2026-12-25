@@ -88,6 +88,7 @@ describe('qk: query keys', () => {
       qk.layout(IID_A),
       qk.layoutList(IID_A),
       qk.layoutProposal(IID_A, 'p-00000001'),
+      qk.layoutSlots(IID_A, 1),
     ];
     for (const key of keys) expect(key.slice(0, 2)).toEqual(['mcs', IID_A]);
     expect(qk.instance()).toEqual(['mcs', 'boot', 'instance']);
@@ -129,11 +130,14 @@ describe('qk: query keys', () => {
     const layout = qk.layout(IID_A);
     expect(qk.layoutList(IID_A).slice(0, layout.length)).toEqual([...layout]);
     expect(qk.layoutProposal(IID_A, 'p-00000001').slice(0, layout.length)).toEqual([...layout]);
+    expect(qk.layoutSlots(IID_A, 1).slice(0, layout.length)).toEqual([...layout]);
     const keys = [
       layout,
       qk.layoutList(IID_A),
       qk.layoutProposal(IID_A, 'p-00000001'),
       qk.layoutProposal(IID_A, 'p-00000002'),
+      qk.layoutSlots(IID_A, 1),
+      qk.layoutSlots(IID_A, 2),
       qk.layout(IID_B),
     ];
     expect(new Set(keys.map((key) => hashKey(key))).size).toBe(keys.length);
@@ -165,6 +169,10 @@ describe('endpoints: names and routes', () => {
       'layoutUndo',
       'layoutReset',
       'layoutSettings',
+      'layoutSlots',
+      'layoutSlotBind',
+      'layoutSlotClear',
+      'layoutReportPost',
     ];
     expect(ENDPOINT_NAMES.filter((name) => name.startsWith('layout'))).toEqual(names);
     for (const name of names) expect(ENDPOINT_ROUTE).toHaveProperty(name, name);
@@ -241,7 +249,7 @@ describe('endpoints: names and routes', () => {
 
   // nine since ADR 0113 (the forget of rows of the restore list), fifteen since ADR 0116 (the writes of agent control),
   // twenty-two since ADR 0127 (the changes of the layout a person makes)
-  it('calls exactly the twenty-two write routes of the UI with a POST and keeps the rest GET', () => {
+  it('calls exactly the twenty-five write routes of the UI with a POST and keeps the rest GET', () => {
     const posts = ENDPOINT_NAMES.filter((name) => ALL_ROUTES[ENDPOINT_ROUTE[name]].method === 'POST');
     expect([...posts].sort()).toEqual(
       [
@@ -267,6 +275,9 @@ describe('endpoints: names and routes', () => {
         'layoutUndo',
         'layoutReset',
         'layoutSettings',
+        'layoutSlotBind',
+        'layoutSlotClear',
+        'layoutReportPost',
       ].sort(),
     );
   });

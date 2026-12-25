@@ -18,6 +18,8 @@ export const UNDO_NOTICE_MS = 30_000;
 export const RESIZE_DEBOUNCE_MS = 600;
 export const REPORT_DEBOUNCE_MS = 500;
 export const REPORT_MIN_INTERVAL_MS = 1000;
+/** The body of a render report stays within the limit of every write of this client (the route takes more). */
+export const REPORT_MAX_BYTES = 4096;
 /** A terminal is mounted only in a content box of at least this size, so a sliver never resizes its process. */
 export const TERMINAL_FLOOR_PX = { width: 160, height: 64 } as const;
 /** Below this the whole layout is one tab group. */

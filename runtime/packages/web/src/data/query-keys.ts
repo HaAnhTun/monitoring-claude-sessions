@@ -46,4 +46,6 @@ export const qk = {
   layout: (iid: string) => ['mcs', iid, 'layout'] as const,
   layoutList: (iid: string) => ['mcs', iid, 'layout', 'list'] as const,
   layoutProposal: (iid: string, pid: string) => ['mcs', iid, 'layout', 'proposal', pid] as const,
+  // the revision of the layout grows with every change of a binding, so a new one reads the slots again
+  layoutSlots: (iid: string, revision: number) => ['mcs', iid, 'layout', 'slots', revision] as const,
 };

@@ -31,6 +31,8 @@ const WRITE_MODULES = [
   'useRestorable',
   'useLayoutOps',
   'useLayoutMutations',
+  'useSlotBindings',
+  'useReportPoster',
   'stream-client',
   // the app chrome that writes or opens a connection
   'AgentControlDrawer',
