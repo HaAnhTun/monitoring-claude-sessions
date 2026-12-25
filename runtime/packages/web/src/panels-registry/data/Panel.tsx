@@ -97,7 +97,10 @@ export default function DataPanel({ instanceId, config, host }: PanelProps<DataP
       <>
         <View
           model={model}
-          caption={t('table.caption', { source: config.source, id: instanceId })}
+          caption={t(model.kind === 'list' ? 'list.caption' : 'table.caption', {
+            source: config.source,
+            id: instanceId,
+          })}
           compact={host.size.compact}
           onOpen={host.navigate.toSession}
         />

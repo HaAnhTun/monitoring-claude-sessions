@@ -128,7 +128,9 @@ describe('DP-10 the views', () => {
 
   it('draws a list, leaves out an empty slot and writes a short duration in milliseconds', async () => {
     renderPanel(Panel, { config: LIST, api: fakeApi() });
-    const items = within(await screen.findByRole('list')).getAllByRole('listitem');
+    const list = await screen.findByRole('list');
+    expect(list).toHaveAccessibleName(scopedMsg(messages, 'list.caption', { source: 'sessions', id: 'one' }));
+    const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('FIXTURE project');
     expect(items[0]).toHaveTextContent(scopedMsg(messages, 'value.ms', { value: '250' }));
