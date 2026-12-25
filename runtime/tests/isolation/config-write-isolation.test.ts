@@ -321,6 +321,19 @@ describe(SUITE, { timeout: ROW_TIMEOUT_MS }, () => {
   });
   // @wp-end WP-62
 
+  it('db reimport --task a --yes', async () => {
+    const t = await twoTasks();
+    await taskAWithDatabase(t);
+    const before = t.snapshotB();
+    const dry = await t.mcs(['db', 'reimport', '--task', 'a']);
+    expect(dry.code, dry.stderr).toBe(0);
+    const run = await t.mcs(['db', 'reimport', '--task', 'a', '--yes']);
+    expect(run.code, run.stderr).toBe(0);
+    // the database of this task never imported a transcript
+    expect(run.stdout).toContain('nothing was changed');
+    expect(t.snapshotB()).toBe(before);
+  });
+
   // @wp-begin WP-107
   /** A file of `days` days ago in `dir` (created when missing). */
   async function agedFile(file: string, days: number, content = 'x'): Promise<string> {

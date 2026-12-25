@@ -32,6 +32,8 @@ import {
   migrateLines,
   rebuildDb,
   rebuildLines,
+  reimportDb,
+  reimportLines,
   run,
   runLines,
   type UpgradeDeps,
@@ -946,5 +948,108 @@ describe('db rebuild', () => {
     // not a SQLite file: the schema version falls back to the mirror in instance.json
     expect(backup?.manifest).toMatchObject({ dbCopy: 'raw', dbSchemaVersion: 1 });
     expect(existsSync(f.dbFile)).toBe(false);
+  });
+});
+
+describe('db reimport (CAW-158)', () => {
+  const SESSION = '22222222-2222-4222-8222-222222222222';
+  const CURSORS = 'SELECT head_end, tail_offset, state FROM transcript_files ORDER BY id';
+
+  /** A database with one transcript file on disk, fully imported, one file that is gone and one lost record. */
+  function imported(o: Parameters<typeof setup>[0] = {}): Fixture {
+    const f = setup(o);
+    const present = join(makeTemp('reimport-transcript').path, 'present.jsonl');
+    writeFileSync(present, '{"type":"user"}\n');
+    const db = openSqlite(f.dbFile, { readonly: false, fileMustExist: true, timeoutMs: 2000 });
+    const insert = db.prepare(
+      `INSERT INTO transcript_files (path, path_key, kind, session_uid, head_end, backfill_offset, tail_start, tail_offset,
+         size_seen, usage_state, discovered_at, updated_at)
+       VALUES (?, ?, 'session', ?, 16, 16, 16, 16, 16, 'complete', 1, 1)`,
+    );
+    insert.run([present, 'present', SESSION]);
+    insert.run([join(f.dir, 'no-such-file.jsonl'), 'gone', SESSION]);
+    db.prepare("INSERT INTO ingest_errors (at, source, code) VALUES (1, 'writer', 'PERSIST_FAILED')").run();
+    db.close();
+    return f;
+  }
+
+  const BEFORE = [
+    { head_end: 16, tail_offset: 16, state: 'active' },
+    { head_end: 16, tail_offset: 16, state: 'active' },
+  ];
+
+  it('is a dry run without --yes, and with --dry-run: it counts and writes nothing', async () => {
+    const f = imported();
+    const before = snap(f.dir);
+    for (const input of [{ task: 'demo' }, { task: 'demo', yes: true, dryRun: true }]) {
+      const result = await reimportDb(f.ctx, input);
+      expect(result).toEqual({
+        task: 'demo',
+        outcome: 'dry-run',
+        files: 1,
+        bytes: 16,
+        missing: 1,
+        lostRecords: 1,
+        backup: null,
+      });
+      const text = reimportLines(result).join('\n');
+      expect(text).toContain('dry run, nothing written');
+      expect(text).toContain('read again from the start: 1 transcript file(s)');
+      expect(text).toContain('not on disk, left as they are: 1');
+      expect(text).toContain('run again with --yes to apply');
+    }
+    expect(snap(f.dir)).toBe(before);
+  });
+
+  it('with --yes backs the database up, resets the cursors of the files on disk and records it', async () => {
+    const f = imported();
+    const result = await reimportDb(f.ctx, { task: 'demo', yes: true });
+    expect(result).toMatchObject({ outcome: 'reset', files: 1, missing: 1, lostRecords: 1 });
+    expect(sqliteRows(f.dbFile, CURSORS)).toEqual([{ head_end: 0, tail_offset: 0, state: 'active' }, BEFORE[1]]);
+
+    const [backup] = await listBackups(f.ws);
+    expect(backup?.id).toBe(result.backup);
+    expect(backup?.manifest.reason).toBe('manual');
+    expect(sqliteRows(join(f.backups, result.backup ?? '', 'monitor.db'), CURSORS)).toEqual(BEFORE);
+    expect(auditOf(f)).toContain('db-reimport');
+    const text = reimportLines(result).join('\n');
+    expect(text).toContain(`data/backups/${result.backup ?? ''}/`);
+    expect(text).toContain(`mcs backup restore --task demo --id ${result.backup ?? ''} --yes`);
+  });
+
+  it.each(['running', 'starting', 'stopping', 'unhealthy', 'unmanaged-running'] as const)(
+    'is refused for a %s instance, whose importer holds the cursors',
+    async (state) => {
+      const f = imported();
+      const before = snap(f.dir);
+      const error = await failureOf(() =>
+        reimportDb(f.ctx, { task: 'demo', yes: true }, { probe: () => Promise.resolve(probeResult(state)) }),
+      );
+      expect(error.code).toBe('INSTANCE_RUNNING');
+      expect(snap(f.dir)).toBe(before);
+    },
+  );
+
+  it('refuses a database of an older schema before anything is written', async () => {
+    const f = imported();
+    const before = snap(f.dir);
+    const deps = { migrations: migrationsWith(STEP_2) };
+    expect((await failureOf(() => reimportDb(f.ctx, { task: 'demo', yes: true }, deps))).code).toBe(
+      'DB_UPGRADE_REQUIRED',
+    );
+    expect(snap(f.dir)).toBe(before);
+  });
+
+  it('says so when there is no database, or no file to read again, and makes no backup', async () => {
+    const none = setup({ db: false });
+    const without = await reimportDb(none.ctx, { task: 'demo', yes: true });
+    expect(without).toMatchObject({ outcome: 'no-database', backup: null });
+    expect(reimportLines(without).join('\n')).toContain('has no database');
+
+    const empty = setup();
+    const nothing = await reimportDb(empty.ctx, { task: 'demo', yes: true });
+    expect(nothing).toMatchObject({ outcome: 'nothing', files: 0, backup: null });
+    expect(reimportLines(nothing).join('\n')).toContain('nothing was changed');
+    expect(existsSync(empty.backups)).toBe(false);
   });
 });

@@ -562,6 +562,24 @@ export const DbRebuildResultSchema = z.strictObject({
 export type DbRebuildResult = z.infer<typeof DbRebuildResultSchema>;
 // @wp-end WP-62
 
+/** `mcs db reimport` (CAW-158): the import cursors of the transcript files go back to the start. */
+export const DbReimportResultSchema = z.strictObject({
+  task: z.string(),
+  /** `nothing`: no tracked file is on disk. `dry-run`: nothing was written. */
+  outcome: z.enum(['no-database', 'nothing', 'dry-run', 'reset']),
+  /** The transcript files that are (or would be) read again, and their size together. */
+  files: z.number().int().min(0),
+  bytes: z.number().int().min(0),
+  /** Tracked files that are not on disk any more: what they held cannot be read again. */
+  missing: z.number().int().min(0),
+  /** `PERSIST_FAILED` records in the database (retention keeps the newest errors only). */
+  lostRecords: z.number().int().min(0),
+  /** The backup made before the cursors were reset (applied runs only). */
+  backup: z.string().nullable(),
+});
+
+export type DbReimportResult = z.infer<typeof DbReimportResultSchema>;
+
 // @wp-begin WP-64
 /** `.mcp.json` entry of the read-only MCP server (ADR 0060 point 6): one stdio server started with `node <launcher> mcp ...`. */
 export const McpJsonSchema = z.strictObject({

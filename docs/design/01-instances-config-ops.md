@@ -1475,7 +1475,7 @@ command of the brief section 3; the scaffold's `npm run migrate` maps to it).
 `start` never migrates an existing DB (exit 16, D13); it creates a new DB at the current schema.
 
 `mcs db rebuild --task S [--yes] [--confirm S]` (recovery for a corrupt or unwanted database; the runbook command of design 06 7.1,
-I-12; it replaces any "reimport" command):
+I-12):
 1. Resolve workspace; take the task mutex; the instance must be stopped (`probeInstance` not `running|starting|stopping|unhealthy`,
    else `INSTANCE_RUNNING`); `instance.json.engine` must be `node` (else `ENGINE_CONFLICT`).
 2. Plan: the DB files present (`data/monitor.db`, `-wal`, `-shm`) with sizes; what is rebuilt (sessions, events, usage from the transcripts
@@ -1489,6 +1489,19 @@ I-12; it replaces any "reimport" command):
    mcs start creates a new database and re-imports (this can take minutes for large transcripts)`. Exit 0.
 `start` afterwards creates a new DB (4.4 step 7) and the ingest service imports from scratch. Restoring the old DB is `backup restore --id
 <id>` (5.5 handles `dbCopy: 'raw'`).
+
+`mcs db reimport --task S [--dry-run] [--yes]` (`--user` for the app; CAW-158) recovers records that a writer lost while its cursor moved
+past them (CAW-146). `db rebuild` cannot: a new database imports only the transcripts inside `import.lookbackHours`.
+1. Resolve workspace; take the task mutex; with `--yes` the instance must be stopped (else `INSTANCE_RUNNING`): a running importer holds
+   the cursors in memory. An older schema is `DB_UPGRADE_REQUIRED`.
+2. Plan: the tracked transcript files (states `active`, `missing`, `unreadable`, `untracked`; no workflow status file) that are on disk, their
+   size, those that are gone, and the `PERSIST_FAILED` records still in the error list. Without `--yes`: print the plan; exit 0.
+3. Backup (5.5, reason `manual`).
+4. One transaction: the cursors and content counters of those files go back to the start and their state is `active`. No row is removed,
+   retired files are not touched. Audit `db-reimport` (7.2).
+The next `start` reads the files again; the dedupe rules (02 4.4, 6.2) make a stored record add nothing, and a tool call that a result alone
+had named `unknown` takes its name. A file that Claude Code has deleted cannot be read again. Records that only a hook delivered are the
+business of `ingest replay`, within the spool retention.
 
 ### 5.5 Backup and restore
 Layout `data/backups/<backupId>/` where `backupId = <UTC yyyymmddThhmmssZ>-<reason>` (`reason` in `manual upgrade config-migrate
@@ -1673,6 +1686,7 @@ export interface OpContext {
 | `upgrade` | `--task`, `--dry-run`, `--yes`, `--restart` | text | 5.4 | yes | integrity check after migrations; start verified with `--restart` | `ops.upgrade.run` |
 | `db migrate` | `--task`, `--dry-run`, `--yes` | text | 5.4 | yes | integrity check | `ops.upgrade.migrateDb` |
 | `db rebuild` | `--task`, `--yes`, `--confirm SLUG` | plan / result text | running, legacy engine, move failed | yes (no DB left = nothing to move, reports it) | DB files absent from `data/`, present in the backup with matching sha256 | `ops.upgrade.rebuildDb` |
+| `db reimport` | `--task`, `--dry-run`, `--yes` | plan / result text | running, older schema | yes (the same files are read again) | cursors at the start, backup listed | `ops.instanceUpgrade.reimportDb` |
 | `ingest replay` | `--task`, `--from SEGMENT`, `--yes` | plan / result text | invalid segment name, DB or control failure | yes (dedupe by `event_uid`, 02 2.7) | cursors re-read after the reset | `ops.ingest.replay` |
 | `hooks install` | `--scope project-local\|user`, `--settings-file PATH`, `--task`, `--sync-tool-events`, `--yes`, `--dry-run` (explicit spelling of the default), `--json` (dry run without `--yes`) | plan / result text | invalid settings, write failed | yes | settings re-read and verified | `ops.hooks.install` -> 02 `planHooks` + apply in `engine/src/hooks/installer/` (N-11, C23) |
 | `hooks verify` | same selectors, `--json` | report | not installed or broken | yes | handler path exists, node path exists, entries well-formed | `ops.hooks.verify` |
@@ -1969,6 +1983,7 @@ already writes them (`configure` summaries of `session_rules`/`attempts` values 
 | `hooks-install` / `hooks-uninstall` | `hooks install/uninstall --task` | `<scope> settings ~/<path>: <n> added, <m> replaced, <k> removed` | `none` (outside the workspace) | `settings re-read and verified` | `applied; settings backup <path>` |
 | `instances-repair` | `instances repair` | `new instance <8 hex> (was <8 hex>); data moved to data/backups/orphaned-<ts>/` | `instance.json, data/` | `schema ok` | `repaired` |
 | `db-rebuild` | `db rebuild` | `database moved to backup <id> (<bytes> bytes); a new database is created at the next start` | `data/monitor.db, instance.json` | `sha256 recorded for <n> files` | `moved; backup <id>` |
+| `db-reimport` | `db reimport` | `import cursors of <n> transcript files reset; the next start reads them again` | `data/monitor.db` | `one transaction; no row removed` | `reset; backup <id>` |
 | `ingest-replay` | `ingest replay` | `spool replay of <n> segments from <first segment or "all">` | `none` (database cursors only) | `cursors re-read` | `scheduled` |
 | decision | `decide`, `configure --decision` | legacy decision entry (`configure --decision` uses the title `configuration`) | - | - | - |
 

@@ -1390,12 +1390,22 @@ export function createTranscriptImporter(options: TranscriptImporterOptions): Tr
     return fresh.length;
   }
 
+  /**
+   * The file has bytes that were never read: the head, the tail or the history behind the tail. Such a file is not untracked,
+   * or a file whose cursors were reset (CAW-158) would be dropped before it is read.
+   */
+  function hasUnread(file: FileState): boolean {
+    if (!headDone(file)) return file.observedSize > file.headPos + file.headPartial;
+    if (file.usageState === 'partial' && file.backfillOffset < file.tailStart) return true;
+    return file.observedSize > file.tailOffset + file.partialBytes;
+  }
+
   function untrackIdle(now: number): void {
     for (const file of states.values()) {
       if (file.busy || !active(file) || file.kind === 'workflow_status') continue;
       const lastChange = file.lastGrowthAt ?? file.mtimeSeen ?? file.discoveredAt;
       if (now - lastChange <= settings.untrackAfterHours * HOUR_MS) continue;
-      if (headDone(file) && file.observedSize > file.tailOffset + file.partialBytes) continue;
+      if (hasUnread(file)) continue;
       const view = sessions.byUid(scope, file.sessionUid)?.state;
       if (view === 'completed' || view === 'failed' || view === 'stale') markState(file, 'untracked');
     }

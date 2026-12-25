@@ -31,7 +31,7 @@ It ships as a Claude Code skill (`monitoring-claude-sessions`), so an agent can 
 - **Command line.** Setup and operation (`init`, `configure`, `start`, `stop`, `restart`, `status`, `verify`, `doctor`,
   `instances`), data (`sessions list/show`, `usage`, `errors`, `events`, `wait`, `export`, `verify-completion`) and
   maintenance (`backup`,
-  `upgrade`, `db migrate`, `db rebuild`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Run `$MCS help`.
+  `upgrade`, `db migrate`, `db rebuild`, `db reimport`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Run `$MCS help`.
 - **Isolation.** One process, one database and one identity per task; tasks never read or write each other's data.
 
 ## Workspace: sessions in the browser

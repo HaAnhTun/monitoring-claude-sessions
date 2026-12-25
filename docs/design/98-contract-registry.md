@@ -904,6 +904,7 @@ error, warnings}` (`schemas/cli-envelope.v1.schema.json`). Destructive commands 
 | `upgrade` | `--task`, `--dry-run`, `--yes`, `--restart` | text | `ops.upgrade.run` | |
 | `db migrate` | `--task`, `--dry-run`, `--yes` | text | `ops.upgrade.migrateDb` | npm script `migrate` |
 | `db rebuild` | `--task`, `--yes`, `--confirm SLUG` | text | `ops.upgrade.rebuildDb` | defined by 01 5.4 (`dbCopy: 'raw'` backup, T-CLI-12); 06 7.1 item 6 uses `$MCS stop` -> `db rebuild --task X --yes --confirm X` -> `$MCS start` (C44 resolved) |
+| `db reimport` | `--task`, `--dry-run`, `--yes` | text | `ops.instanceUpgrade.reimportDb` | 01 5.4 (CAW-158): `manual` backup, then the import cursors go back to the start |
 | `ingest replay` | `--task`, `--from SEGMENT`, `--yes` | text | `ops.ingest.replay` | stopped: `planSpoolReplay` + `applySpoolReplay`; running: control op `ingest-replay {fromSegment}` -> `IngestService.replay`; `segmentsReset` is printed and replied as `segments` (C03, C04 resolved); audit template of 01 7.2 (C05 resolved) |
 | `hooks install` | `--scope project-local\|user`, `--settings-file PATH`, `--task`, `--sync-tool-events`, `--yes`, `--dry-run` (explicit spelling of the default dry run), `--json` | plan/result | `ops.hooks.install` | -> 02 `planHooks` + `applyHooks` in `en/hooks/installer/`; the CLI module renders only (C23 resolved) |
 | `hooks verify` | same selectors, `--json` | report | `ops.hooks.verify` | V1-V7 (V4 and V6 spawn through `execFileText` kind `node`; V6 passes the probe payload as `ChildSpec.stdin`, C60 resolved) |

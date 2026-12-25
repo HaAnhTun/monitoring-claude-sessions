@@ -32,7 +32,7 @@ cũng dùng được như một dòng lệnh bình thường.
 - **MCP server (tùy chọn).** `mcs mcp` cung cấp cùng dữ liệu chỉ đọc cho Claude Code qua stdio.
 - **Dòng lệnh.** Cài đặt và vận hành (`init`, `configure`, `start`, `stop`, `restart`, `status`, `verify`, `doctor`, `instances`),
   dữ liệu (`sessions list/show`, `usage`, `errors`, `events`, `wait`, `export`, `verify-completion`) và bảo trì (`backup`,
-  `upgrade`, `db migrate`, `db rebuild`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Chạy `$MCS help`.
+  `upgrade`, `db migrate`, `db rebuild`, `db reimport`, `cleanup`, `config migrate`, `migrate-workspace`, `diagnostics`). Chạy `$MCS help`.
 - **Cô lập.** Mỗi task có một tiến trình, một cơ sở dữ liệu và một danh tính riêng; các task không đọc hay ghi dữ liệu của nhau.
 
 ## Workspace: chạy phiên ngay trong trình duyệt

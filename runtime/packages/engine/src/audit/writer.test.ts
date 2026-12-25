@@ -98,6 +98,7 @@ describe('the action catalogue (01 7.2)', () => {
       'hooks-uninstall',
       'instances-repair',
       'db-rebuild',
+      'db-reimport',
       'ingest-replay',
       'migrate-workspace',
       'customize.apply',
@@ -228,6 +229,13 @@ describe('appendChange', () => {
         ['data/monitor.db', 'instance.json'],
         'sha256 recorded for 2 files',
         'moved; backup 20261011T140507Z-db-rebuild',
+      ],
+      [
+        'db-reimport',
+        'import cursors of 3 transcript files reset; the next start reads them again',
+        ['data/monitor.db'],
+        'one transaction; no row removed',
+        'reset; backup 20261011T140507Z-manual',
       ],
       ['ingest-replay', 'spool replay of 3 segments from all', [], 'cursors re-read', 'scheduled'],
       [

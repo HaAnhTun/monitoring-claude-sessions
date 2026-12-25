@@ -208,6 +208,20 @@ mcs db rebuild --task SLUG [--yes --confirm SLUG]
 | `--task`    | yes   | yes      | task whose database to move away             |
 | `--yes`     | no    | no       | apply (together with --confirm)              |
 
+## `db reimport`
+
+read the transcripts again to recover records an earlier version lost (dry run unless --yes; the instance must be stopped)
+
+```text
+mcs db reimport --task SLUG [--dry-run] [--yes]
+```
+
+| Option      | Value | Required | Description                                                   |
+| ----------- | ----- | -------- | ------------------------------------------------------------- |
+| `--dry-run` | no    | no       | print the plan and change nothing (the default without --yes) |
+| `--task`    | yes   | yes      | task whose transcripts to read again                          |
+| `--yes`     | no    | no       | back the database up and reset the import cursors             |
+
 ## `decide`
 
 record a decision (and the alternatives rejected) in audit/decisions.md of a task

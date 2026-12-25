@@ -1,5 +1,5 @@
-// `ops.instanceUpgrade` (01 5.4, ADR 0009, ADR 0021): `upgrade`, `db migrate` and `db rebuild` of an existing Node-era instance.
-// All three are dry runs unless `--yes` is given, hold the task mutex for the whole read, plan, backup, change, audit sequence,
+// `ops.instanceUpgrade` (01 5.4, ADR 0009, ADR 0021): `upgrade`, `db migrate`, `db rebuild` and `db reimport` of an existing
+// Node-era instance. All four are dry runs unless `--yes` is given, hold the task mutex for the whole read, plan, backup, change, audit sequence,
 // refuse a workspace with a live monitor (a monitor that this runtime did not start is never stopped) and refuse downgrades.
 //
 // The order of `upgrade` is fixed: plan, stop (only with `--restart`), backup (`data/backups/<id>-upgrade`), database
@@ -16,6 +16,7 @@ import {
   type DbMigrateResult,
   type DbPlan,
   type DbRebuildResult,
+  type DbReimportResult,
   type InstanceFile,
   type UpgradePlan,
   type UpgradeResult,
@@ -24,6 +25,8 @@ import {
 import { appendChange } from '../audit/writer.ts';
 import { BUSY_TIMEOUT_MS, openSqlite, pragmaValue } from '../db/driver.ts';
 import { migrateDb as migrateDatabase, planDbMigrations } from '../db/migrations.ts';
+import { openInstanceDb, type InstanceDb, type OpenMode } from '../db/open.ts';
+import { planImportReset, resetImportCursors, type ImportResetPlan } from '../ingest/reimport.ts';
 import { backupStamp } from '../migrate/backup.ts';
 import { writeInstanceFile } from '../workspace/adopt.ts';
 import { assertNotLink } from '../workspace/fsio.ts';
@@ -626,4 +629,134 @@ export function rebuildLines(result: DbRebuildResult): string[] {
       ? [`removed ${String(result.pruned.length)} older backups: ${result.pruned.join(', ')}`]
       : []),
   ];
+}
+
+// ---- db reimport --------------------------------------------------------------------------------------------------------------------------
+
+export interface DbReimportInput {
+  readonly task: string;
+  /** `--yes`: apply. Without it (or with `--dry-run`) the plan is printed and nothing is changed. */
+  readonly yes?: boolean;
+  readonly dryRun?: boolean;
+}
+
+/** Runs `fn` over the database of a task in the given mode and closes it whatever happens. */
+async function withDatabase<T>(
+  ctx: OpContext,
+  ws: WorkspaceRef,
+  instance: InstanceFile,
+  mode: OpenMode,
+  deps: UpgradeDeps,
+  fn: (db: InstanceDb) => Promise<T>,
+): Promise<T> {
+  const file = workspacePath(ws, 'data', 'monitor.db');
+  assertNotLink(file);
+  let db: InstanceDb | undefined;
+  try {
+    db = openInstanceDb({
+      path: file,
+      expectedInstanceId: instance.instanceId,
+      mode,
+      runtimeVersion: RUNTIME_VERSION,
+      clock: ctx.clock,
+      ...migrationsOf(ctx, deps),
+    });
+    return await fn(db);
+  } catch (error) {
+    throw dbFailure(error);
+  } finally {
+    db?.close();
+  }
+}
+
+/**
+ * `ops.instanceUpgrade.reimportDb` (`mcs db reimport`, 01 5.4, CAW-158): for records that an earlier write lost (CAW-146). The
+ * import cursors of the transcript files on disk go back to the start, so the next `start` reads them again; what is stored
+ * stays and is not doubled. The instance must be stopped. A `manual` backup of the database is made first. Without `--yes`
+ * it prints the plan.
+ */
+export async function reimportDb(
+  ctx: OpContext,
+  input: DbReimportInput,
+  deps: UpgradeDeps = {},
+): Promise<DbReimportResult> {
+  const ws = await openWorkspace(ctx, input.task);
+  const apply = input.yes === true && input.dryRun !== true;
+  return withTaskMutex(
+    ws,
+    async (): Promise<DbReimportResult> => {
+      const instance = await requireInstance(ws);
+      const base = { task: ws.slug, files: 0, bytes: 0, missing: 0, lostRecords: 0, backup: null };
+      if (!(await databaseFiles(ws)).some((f) => f.path === 'data/monitor.db')) {
+        return { ...base, outcome: 'no-database' };
+      }
+      if (apply) await assertNotLive(ctx, ws, deps);
+      const counted = (plan: ImportResetPlan): Omit<DbReimportResult, 'outcome'> => ({
+        ...base,
+        files: plan.fileIds.length,
+        bytes: plan.bytes,
+        missing: plan.missing,
+        lostRecords: plan.lostRecords,
+      });
+      const plan = await withDatabase(ctx, ws, instance, 'readonly', deps, (db) =>
+        planImportReset(db, { instanceId: instance.instanceId }),
+      );
+      if (!apply) return { ...counted(plan), outcome: 'dry-run' };
+      if (plan.fileIds.length === 0) return { ...counted(plan), outcome: 'nothing' };
+      await deps.beforeStep?.('backup');
+      const made = await make(ctx, ws, instance, { reason: 'manual' }, deps);
+      await withDatabase(ctx, ws, instance, 'maintenance', deps, (db) => {
+        resetImportCursors(db, { instanceId: instance.instanceId }, plan);
+        return Promise.resolve();
+      });
+      await deps.beforeStep?.('audit');
+      await appendChange(
+        ws,
+        {
+          action: 'db-reimport',
+          summary: `import cursors of ${String(plan.fileIds.length)} transcript files reset; the next start reads them again`,
+          reason: null,
+          files: ['data/monitor.db'],
+          validation: 'one transaction; no row removed',
+          outcome: `reset; backup ${made.id}`,
+        },
+        ctx.clock.now(),
+      );
+      return { ...counted(plan), outcome: 'reset', backup: made.id };
+    },
+    mutexOptions(deps),
+  );
+}
+
+/** The text of `db reimport`. */
+export function reimportLines(result: DbReimportResult): string[] {
+  const size = `${String(result.files)} transcript file(s), ${humanBytes(result.bytes)}`;
+  const facts = [
+    `  not on disk, left as they are: ${String(result.missing)}`,
+    `  records the monitor could not store (PERSIST_FAILED in the error list): ${String(result.lostRecords)}`,
+  ];
+  switch (result.outcome) {
+    case 'no-database':
+      return [`task '${result.task}' has no database; there is nothing to import again`];
+    case 'nothing':
+      return [`task '${result.task}' has no transcript file on disk to read again; nothing was changed`, ...facts];
+    case 'dry-run':
+      return [
+        `task '${result.task}': db reimport plan (dry run, nothing written)`,
+        `  read again from the start: ${size}`,
+        ...facts,
+        `  backup first: ${folderName('<UTC stamp>-manual')}`,
+        'run again with --yes to apply',
+      ];
+    case 'reset': {
+      const id = result.backup ?? '-';
+      return [
+        `reset the import cursors: ${size}`,
+        ...facts,
+        `backup: ${folderName(id)}`,
+        'the next mcs start reads these files again (this can take minutes); stored records are not doubled',
+        `the database as it was comes back with: mcs backup restore --task ${result.task} --id ${id} --yes`,
+      ];
+    }
+  }
 }

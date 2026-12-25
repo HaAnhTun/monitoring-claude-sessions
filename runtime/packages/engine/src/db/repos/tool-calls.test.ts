@@ -329,6 +329,19 @@ describe('ToolCallsRepo.upsert: merge rules (DA-T-DB-12, 02 4.1)', () => {
     });
   });
 
+  // the result of a call names no tool: a row made from the result alone holds the placeholder until the call itself is
+  // stored, which is how a call whose first write was lost gets its name on a second import (CAW-158)
+  it('the placeholder name of a call seen by its result only gives way to the real name, in both orders', () => {
+    const f = fixture();
+    const result = { name: 'unknown', outcome: 'ok' as const, endedAt: T0 + 10, sources: 8 };
+    apply(f, call(f, 'toolu_late', result));
+    expect(apply(f, call(f, 'toolu_late', { name: 'Read', startedAt: T0, sources: 4 })).outcome).toBe('merged');
+    apply(f, call(f, 'toolu_early', { name: 'Read', startedAt: T0, sources: 4 }));
+    apply(f, call(f, 'toolu_early', result));
+    expect(rowOf(f.db, 'toolu_late')).toMatchObject({ name: 'Read', sources: 12 });
+    expect(rowOf(f.db, 'toolu_early')).toMatchObject({ name: 'Read', sources: 12 });
+  });
+
   it('a hook duration is preferred over a timestamp duration, in both orders, and the first duration is otherwise kept', () => {
     const f = fixture();
     apply(f, call(f, 'toolu_a', { durationMs: 95, durationSource: 'timestamps', sources: 8 }));

@@ -1,7 +1,8 @@
 // ToolCallsRepo: one row per tool call (`tool_use_id`) merged from every source that saw it (03 3.6 "Tool calls", 02 4.1).
 // SQL only. The merge rules are the statement of 03 3.6: `started_at` minimum, `ended_at` and `batch_at` maximum, `sources`
 // OR-ed, the outcome by precedence error > denied > interrupted > ok, a hook duration preferred, every other column the first
-// non-null value. Multi-argument `min()` / `max()` return NULL when an argument is NULL, so each is wrapped in `coalesce`, and
+// non-null value; the name of the first write stays, except the placeholder of a write that knew none (CAW-158).
+// Multi-argument `min()` / `max()` return NULL when an argument is NULL, so each is wrapped in `coalesce`, and
 // the precedence is an inlined CASE (no custom SQL function, so the statement needs nothing beyond the driver seam).
 //
 // Deviation from the statement, which stamps `updated_seq = :seq` on every conflict (CR-WP-10-3): the update is guarded by a
@@ -27,7 +28,7 @@ export interface ToolCallWrite {
   readonly agentId: number;
   readonly promptId: string | null;
   readonly toolUseId: string;
-  /** The name of the first write stays. */
+  /** The name of the first write stays; `'unknown'` (a result seen without its call) gives way to a later name. */
   readonly name: string;
   readonly mcpServer: string | null;
   readonly summary: string | null;
@@ -158,6 +159,7 @@ const MERGES: readonly (readonly [column: string, expression: string])[] = [
   ['ended_at', 'coalesce(max(tool_calls.ended_at, excluded.ended_at), tool_calls.ended_at, excluded.ended_at)'],
   ['batch_at', 'coalesce(max(tool_calls.batch_at, excluded.batch_at), tool_calls.batch_at, excluded.batch_at)'],
   ['sources', 'tool_calls.sources | excluded.sources'],
+  ['name', "CASE WHEN tool_calls.name = 'unknown' THEN excluded.name ELSE tool_calls.name END"],
   [
     'outcome',
     `CASE WHEN ${rank('excluded.outcome')} > ${rank('tool_calls.outcome')} THEN excluded.outcome ELSE tool_calls.outcome END`,

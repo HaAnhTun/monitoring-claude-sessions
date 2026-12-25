@@ -29,6 +29,7 @@ export const AUDIT_ACTIONS = [
   'hooks-uninstall',
   'instances-repair',
   'db-rebuild',
+  'db-reimport',
   'ingest-replay',
   'migrate-workspace',
   'customize.apply',

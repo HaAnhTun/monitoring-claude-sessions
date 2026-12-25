@@ -307,14 +307,20 @@ const COUNTERS: readonly (readonly [CounterKey, string])[] = [
 
 // The file starts again from the initial plan of 02 5.5. The counters of the content restart with it; the read errors,
 // the first sight, the discovery and the entry index (an independent identity of the transcript service) stay.
-const RESET_IDENTITY = `UPDATE transcript_files SET
-    ino = :ino, head_len = :headLen, head_hash = :headHash,
-    head_end = 0, backfill_offset = 0, tail_start = 0, tail_offset = 0, partial_bytes = 0, line_count = 0,
+const FROM_THE_START = `head_end = 0, backfill_offset = 0, tail_start = 0, tail_offset = 0, partial_bytes = 0, line_count = 0,
     usage_state = 'partial', classified_lines = 0, label_cache = NULL, first_ts_in_order = NULL, max_ts_string = NULL,
     last_stop_legacy = NULL, behind_since = NULL,
     invalid_json = 0, not_object = 0, shape_invalid = 0, oversized = 0, utf8_invalid = 0, bom_stripped = 0, crlf_lines = 0,
-    unknown_types = 0, identity_resets = identity_resets + 1, updated_at = :now
+    unknown_types = 0`;
+
+const RESET_IDENTITY = `UPDATE transcript_files SET
+    ino = :ino, head_len = :headLen, head_hash = :headHash, ${FROM_THE_START},
+    identity_resets = identity_resets + 1, updated_at = :now
   WHERE id = :id`;
+
+// The same file, to be read again (CAW-158): the identity stays, and an untracked or once missing file is tracked again.
+const RESTART_IMPORT = `UPDATE transcript_files SET ${FROM_THE_START}, state = 'active', updated_at = :now
+  WHERE id = :id AND state <> 'retired'`;
 
 function notFound(what: string): DbError {
   return new DbError('db_constraint', `the ${what} does not exist`, { constraint: 'foreignkey' });
@@ -459,6 +465,16 @@ export class TranscriptFilesRepo {
       headHash: identity.headHash,
       now: tx.now,
     });
+    if (changes === 0) throw notFound('transcript file');
+  }
+
+  /**
+   * Puts the import cursors and the content counters of a file back to the start, so that the importer reads it again from
+   * its first line, and makes it `active`. Its rows stay: the read recognises what is stored. A retired file is refused.
+   */
+  restartImport(ctx: RepoContext, tx: WriteTx, id: number): void {
+    this.#db.assertScope(ctx);
+    const { changes } = this.#db.driver.prepare(RESTART_IMPORT).run({ id, now: tx.now });
     if (changes === 0) throw notFound('transcript file');
   }
 

@@ -308,6 +308,7 @@ const REGISTRY: readonly RegistryEntry[] = [
   { names: ['db migrate'], load: () => import('./commands/db-migrate.ts') },
   { names: ['db rebuild'], load: () => import('./commands/db-rebuild.ts') },
   // @wp-end WP-62
+  { names: ['db reimport'], load: () => import('./commands/db-reimport.ts') },
 
   // @wp-begin WP-108
   { names: ['export'], load: () => import('./commands/export.ts') },

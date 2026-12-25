@@ -949,6 +949,7 @@ ON CONFLICT(tool_use_id) DO UPDATE SET
   ended_at        = coalesce(max(tool_calls.ended_at, excluded.ended_at), tool_calls.ended_at, excluded.ended_at),
   batch_at        = coalesce(max(tool_calls.batch_at, excluded.batch_at), tool_calls.batch_at, excluded.batch_at),
   sources         = tool_calls.sources | excluded.sources,
+  name            = CASE WHEN tool_calls.name = 'unknown' THEN excluded.name ELSE tool_calls.name END,  -- a result seen alone (CAW-158)
   outcome         = CASE WHEN ${rank('excluded.outcome')} > ${rank('tool_calls.outcome')} THEN excluded.outcome ELSE tool_calls.outcome END,
   duration_ms     = coalesce(CASE WHEN excluded.duration_source = 'hook' THEN excluded.duration_ms END, tool_calls.duration_ms, excluded.duration_ms),
   duration_source = CASE WHEN excluded.duration_source = 'hook' THEN 'hook' ELSE coalesce(tool_calls.duration_source, excluded.duration_source) END,

@@ -19,6 +19,7 @@ failed or warned check prints a `fix:` line. All commands below run through the 
 | `transcripts.dir` warning in `doctor` | no Claude Code session ran in this repository yet, or another config folder is used | run a session in the repository, set `CLAUDE_CONFIG_DIR` the way Claude Code uses it, or set `transcripts_dir` |
 | A finished job shows `IDLE` | a transcript cannot prove completion | `IDLE` is the honest answer; only external evidence completes a session: a finished daemon job, or a finished attempt when `chain_log` and `attempts` are configured |
 | A session shows `UNKNOWN` | no readable records, or a tool call pending longer than `pending_tool_grace_seconds` | look at its last events; raise the grace for known long tools |
+| Tool calls are missing or named `unknown`, and the error list holds `PERSIST_FAILED` | an earlier version could not store a long tool summary and dropped the record | stop the monitor, run `db reimport --task <slug>` (a dry run; for the app `db reimport --user`), then again with `--yes`, then `start`: the transcripts still on disk are read again |
 | Token numbers marked partial | the token scan of a large file has not reached the end | it converges on later reads; very large files stay unavailable (`limits.usage_max_mb`) |
 | `status` shows `outdated: true` | the skill was updated after the monitor started | `restart --task <slug>` |
 | 403 from the page | it was opened through another host name (proxy, tunnel, LAN address) | open `http://127.0.0.1:<port>`; never forward the port |

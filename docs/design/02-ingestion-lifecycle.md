@@ -1200,7 +1200,8 @@ carries the predicted folder `root/sanitizeProjectName(repo)` (2.6.2).
   `requestShape`, `spawnDepth`, `toolUseId`, `workflowPhase` -> `agent.meta`. Agent label precedence (legacy):
   `label`, `description`, `name`, `agentType` (first non-empty string), else the agent id.
 - Untracking: a tracked file that did not grow for `import.untrackAfterHours` (48) and whose session view is terminal or
-  stale gets `state = 'untracked'` (cursors kept; it is re-tracked when its mtime moves into the window again).
+  stale gets `state = 'untracked'` (cursors kept; it is re-tracked when its mtime moves into the window again). A file with bytes
+  that were never read (head, tail or backfill) is not untracked: it may be one whose cursors `db reimport` reset (01 5.4).
 - Cadence: `import.discoveryIntervalMs` 5000 for `readdir(tdir)` and the session folders of tracked sessions; on hints at once.
 
 ### 5.2 Session classification (port of `classify`, CS:C.4)
