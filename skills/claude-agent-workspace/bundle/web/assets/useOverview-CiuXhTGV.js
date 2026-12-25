@@ -1,0 +1,1 @@
+import{H as e,c as t,m as n,p as r}from"./useInstance-DE9e-FlX.js";function i(){let{api:i,iid:a,live:o,poll:s}=t();return n({queryKey:r.overview(a),queryFn:({signal:t})=>i.get(`overview`,e.overview.path,e.overview.response,{signal:t}),staleTime:1e4,refetchInterval:!o&&s.overviewMs})}export{i as t};

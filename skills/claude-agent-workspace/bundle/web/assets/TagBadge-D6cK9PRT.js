@@ -1,0 +1,1 @@
+import{Nt as e}from"./useInstance-DE9e-FlX.js";import{m as t}from"./context-Bw2aSpAw.js";var n=t();function r({tone:t,icon:r,children:i,tip:a,extraClass:o,state:s}){let c=`badge badge--tag tone-${t}${o===void 0?``:` ${o}`}`;return(0,n.jsxs)(`span`,{className:c,title:a,"data-state":s,children:[r===void 0?null:(0,n.jsx)(e,{name:r}),(0,n.jsx)(`span`,{children:i})]})}export{r as t};
