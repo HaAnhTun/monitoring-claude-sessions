@@ -144,8 +144,8 @@ async function isStale(proposal: Proposal, view: LayoutView): Promise<boolean> {
     const stored = await view.file(proposal.base.id);
     if (stored.state !== 'link' && stored.state !== 'unreadable' && !holdsProposal(stored, proposal)) return true;
   }
-  // a new layout replaces none
-  if (proposal.as !== undefined) return false;
+  // a new layout replaces none; the document says whether it is one, not the `as` its file claims
+  if (proposal.doc !== null && proposal.doc.id !== proposal.base.id) return false;
   const current = await view.current(proposal.base.id);
   return current.state === 'absent' || (current.state === 'known' && current.hash !== proposal.base.hash);
 }
@@ -155,6 +155,28 @@ export async function settle(proposal: Proposal, nowMs: number, view: LayoutView
   if (proposal.status !== 'pending') return proposal;
   if (nowMs >= Date.parse(proposal.expiresAt)) return { ...proposal, status: 'expired', resolvedAt: isoMsZ(nowMs) };
   return (await isStale(proposal, view)) ? { ...proposal, status: 'stale', resolvedAt: isoMsZ(nowMs) } : proposal;
+}
+
+/**
+ * `changes`, `permissions` and `findings` of a proposal file are claims of whoever wrote it. What the person reads before
+ * Apply is derived here from the document, against what is served now: that is what Apply replaces.
+ */
+export async function describedFromDocument(
+  proposal: Proposal,
+  view: LayoutView,
+  catalogue: PanelCatalogue,
+): Promise<Proposal> {
+  if (proposal.status !== 'pending') return proposal;
+  const { doc } = proposal;
+  // nothing to apply: the findings are all there is to say about an edit that cannot be used
+  if (doc === null) return { ...proposal, changes: [], permissions: [] };
+  const base = await view.current(proposal.base.id);
+  return {
+    ...proposal,
+    changes: changesOf(view.served.doc, doc),
+    permissions: addedPermissions(view.served.doc, doc, catalogue),
+    findings: validateLayout(doc, catalogue, { base: base.state === 'known' ? base.doc : view.served.doc }),
+  };
 }
 
 // ---- the files ---------------------------------------------------------------------------------------------------------

@@ -44,14 +44,18 @@ import {
   listSummaries,
   resolveActive,
   revisionAt,
+  revisionHashes,
+  vouchedHistory,
   type ActiveState,
   type CustomizeStatusCode,
+  type RevisionReader,
   type RevisionSummary,
   type ServedLayout,
 } from './history.ts';
 import { customizePaths, historyFileName, isLayoutId } from './paths.ts';
 import {
   createLayoutView,
+  describedFromDocument,
   draftOf,
   holdsProposal,
   pruneProposals,
@@ -223,6 +227,8 @@ class Store implements CustomizeStore {
   #running = false;
   /** What a running store defends; `null` before the first good read and after a commit, until it is read again. */
   #trusted: Trusted | null = null;
+  /** The revisions a running store vouches for; `null` for one that does not run, which trusts the files. */
+  #vouched: Map<string, string> | null = null;
   /** A change by someone else was undone; said until the person applies something or rejects what it left. */
   #tampered = false;
   #settings: CustomizeSettings = DEFAULT_SETTINGS;
@@ -273,6 +279,7 @@ class Store implements CustomizeStore {
   async stop(): Promise<void> {
     this.#running = false;
     this.#trusted = null;
+    this.#vouched = null;
     this.#guard.clear();
     await this.#poller.stop();
     await this.#tail;
@@ -313,7 +320,7 @@ class Store implements CustomizeStore {
     return this.#queued(async () => {
       await this.#defend();
       const { topSeq } = await resolveActive(this.#io);
-      return listSummaries(this.#io, topSeq);
+      return listSummaries(this.#revisions(), topSeq);
     });
   }
 
@@ -351,7 +358,7 @@ class Store implements CustomizeStore {
       if (to === undefined) {
         if (current === 0) return this.#unchanged();
         // a drag that ended where it began leaves an earlier revision with the same document: step past it
-        const previous = await latestRevision(this.#io, current, state.served.hash);
+        const previous = await latestRevision(this.#revisions(), current, state.served.hash);
         return this.#commit(state, {
           doc: previous?.doc ?? DEFAULT_LAYOUT,
           kind: 'undo',
@@ -359,7 +366,7 @@ class Store implements CustomizeStore {
         });
       }
       if (to === current) return this.#unchanged();
-      const chosen = to < current ? await revisionAt(this.#io, to) : null;
+      const chosen = to < current ? await revisionAt(this.#revisions(), to) : null;
       if (chosen === null) throw new CustomizeError('layout_not_found');
       return this.#commit(state, { doc: chosen.doc, kind: 'undo', audit: { action: 'undo', to } });
     });
@@ -514,11 +521,11 @@ class Store implements CustomizeStore {
         undefined,
         async (state) => {
           if (state.served.hash !== hash) return false;
-          const failed = await markedFailures(this.#io, state.topSeq);
+          const failed = await markedFailures(this.#revisions(), state.topSeq);
           if (failed.has(hash)) return false;
           for (const earlier of this.#guard.failed) failed.add(earlier);
           failed.add(hash);
-          const doc = await rollbackTarget(this.#io, state.served, failed, this.#options.catalogue());
+          const doc = await rollbackTarget(this.#revisions(), state.served, failed, this.#options.catalogue());
           if (doc === null) return false;
           const of = state.served.seq;
           const audit: CustomizeAuditAction = { action: 'rollback', of };
@@ -572,7 +579,7 @@ class Store implements CustomizeStore {
   async #look(): Promise<void> {
     await this.#defend();
     const nowMs = this.#options.clock.now();
-    const signature = await scanSignature(this.#io.paths);
+    const signature = await scanSignature(this.#io.paths, this.#view.served.layout);
     const due =
       this.#unsettled ||
       this.#proposals.some((proposal) => proposal.status === 'pending' && Date.parse(proposal.expiresAt) <= nowMs);
@@ -699,6 +706,11 @@ class Store implements CustomizeStore {
 
   // ---- the pieces of a change --------------------------------------------------------------------------------------------
 
+  /** The history that undo and rollback may apply. */
+  #revisions(): RevisionReader {
+    return this.#vouched === null ? this.#io : vouchedHistory(this.#io, this.#vouched);
+  }
+
   async #stage(view: LayoutView, draft: ProposalDraft) {
     const all = await this.#readProposals(view);
     return stageProposal(this.#io, this.#fs, all, draft, this.#options.clock.now());
@@ -770,6 +782,7 @@ class Store implements CustomizeStore {
     });
     // what was committed is what is trusted from now on; only the person's own commit ends the tamper notice
     this.#trusted = null;
+    this.#vouched?.set(historyFileName(next.served.seq, next.served.hash), next.served.hash);
     if (change.by !== 'system') this.#tampered = false;
     this.#lastResize = change.resize === true ? { seq: next.served.seq, atMs: nowMs } : null;
     await this.#adopt(next);
@@ -831,9 +844,10 @@ class Store implements CustomizeStore {
     try {
       // first, so that a list that fails does not leave a running store with nothing to defend
       if (this.#running && this.#trusted === null) this.#trusted = await captureTrusted(this.#io, served);
+      if (this.#running && this.#vouched === null) this.#vouched = await revisionHashes(this.#io);
       canUndo &&=
         served.hash !== builtinServed('builtin').hash ||
-        (await this.#io.listRevisions()).some(
+        (await this.#revisions().listRevisions()).some(
           (entry) => entry.seq < served.seq && entry.name !== historyFileName(entry.seq, served.hash),
         );
       const view = createLayoutView(this.#io, served);
@@ -882,7 +896,7 @@ class Store implements CustomizeStore {
     for (const proposal of await readProposals(this.#io)) {
       const now = await settle(proposal, nowMs, view);
       unsettled ||= now !== proposal;
-      found.push(now);
+      found.push(await describedFromDocument(now, view, this.#options.catalogue()));
     }
     this.#proposals = found;
     this.#unsettled = unsettled;

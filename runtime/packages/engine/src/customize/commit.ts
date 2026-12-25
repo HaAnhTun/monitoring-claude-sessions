@@ -117,6 +117,15 @@ async function writeAll(env: CommitEnv, input: CommitInput, revision: Revision, 
   await io.writePointer(pointerOf(revision));
 }
 
+/**
+ * A rollback is the store's own repair: a working copy that cannot be written over stays as it is and does not keep the
+ * broken layout applied.
+ */
+function leftAlone(error: unknown): WorkingCopyStep {
+  if (error instanceof CustomizeError) return { write: false };
+  throw error;
+}
+
 /** Runs the protocol and returns the state after it. A failure before the commit point is `state_unwritable`. */
 export async function commitRevision(env: CommitEnv, input: CommitInput): Promise<ActiveState> {
   const { io, ws, clock } = env;
@@ -139,8 +148,9 @@ export async function commitRevision(env: CommitEnv, input: CommitInput): Promis
     ...(input.rollbackOf === undefined ? {} : { rollbackOf: input.rollbackOf }),
     doc,
   };
-  const copy: WorkingCopyStep =
-    input.workingCopy === 'write' ? await planWorkingCopy(io, input.state, doc) : { write: false };
+  const planned: Promise<WorkingCopyStep> =
+    input.workingCopy === 'write' ? planWorkingCopy(io, input.state, doc) : Promise.resolve({ write: false });
+  const copy = await (input.kind === 'rollback' ? planned.catch(leftAlone) : planned);
 
   try {
     await writeAll(env, input, revision, copy);

@@ -35,13 +35,16 @@ export interface ActiveState {
 
 export type RevisionSummary = Omit<Revision, 'doc' | 'schema'>;
 
+/** What reading the history takes: the store, or the part of it that a running store vouches for. */
+export type RevisionReader = Pick<FilesIo, 'listRevisions' | 'readRevision'>;
+
 export function builtinServed(source: 'builtin' | 'fallback'): ServedLayout {
   const doc = normalizeLayout(DEFAULT_LAYOUT);
   return { layout: doc.id, hash: layoutHashOf(doc), seq: 0, source, doc };
 }
 
 /** The revision of a file, only when its name, its fields and its document agree. */
-async function validRevision(io: FilesIo, { name, seq }: HistoryName): Promise<Revision | null> {
+async function validRevision(io: RevisionReader, { name, seq }: HistoryName): Promise<Revision | null> {
   const stored = await io.readRevision(name);
   if (stored.state !== 'ok') return null;
   const revision = stored.value;
@@ -53,9 +56,33 @@ async function validRevision(io: FilesIo, { name, seq }: HistoryName): Promise<R
   return agrees ? revision : null;
 }
 
+/** The valid revisions there are now, hash by file name: what a store that starts to run vouches for. */
+export async function revisionHashes(io: RevisionReader): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  for (const entry of await io.listRevisions()) {
+    const revision = await validRevision(io, entry);
+    if (revision !== null) found.set(entry.name, revision.hash);
+  }
+  return found;
+}
+
+/**
+ * The history that undo and rollback of a running store use (ADR 0121, the tamper rule): a revision that was not there at
+ * its start and that it did not write was put there by someone else, and is never applied.
+ */
+export function vouchedHistory(io: RevisionReader, vouched: ReadonlyMap<string, string>): RevisionReader {
+  return {
+    listRevisions: async () => (await io.listRevisions()).filter(({ name }) => vouched.has(name)),
+    async readRevision(name) {
+      const stored = await io.readRevision(name);
+      return stored.state !== 'ok' || stored.value.hash === vouched.get(name) ? stored : { state: 'absent' };
+    },
+  };
+}
+
 /** The newest valid revision with a number below `below` whose document is not the one with the hash `unlike`. */
 export async function latestRevision(
-  io: FilesIo,
+  io: RevisionReader,
   below = Number.POSITIVE_INFINITY,
   unlike?: string,
 ): Promise<Revision | null> {
@@ -67,7 +94,7 @@ export async function latestRevision(
   return null;
 }
 
-export async function revisionAt(io: FilesIo, seq: number): Promise<Revision | null> {
+export async function revisionAt(io: RevisionReader, seq: number): Promise<Revision | null> {
   for (const entry of await io.listRevisions()) {
     if (entry.seq !== seq) continue;
     const revision = await validRevision(io, entry);
@@ -122,7 +149,7 @@ function summaryOf(revision: Revision): RevisionSummary {
 }
 
 /** The committed revisions, the newest first. */
-export async function listSummaries(io: FilesIo, topSeq: number): Promise<RevisionSummary[]> {
+export async function listSummaries(io: RevisionReader, topSeq: number): Promise<RevisionSummary[]> {
   const summaries: RevisionSummary[] = [];
   for (const entry of await io.listRevisions()) {
     if (entry.seq > topSeq) continue;

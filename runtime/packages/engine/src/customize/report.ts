@@ -13,8 +13,8 @@ import {
 } from '@mcs/shared/layout';
 import type { Clock } from '@mcs/shared';
 
-import { CustomizeError, type FilesIo } from './files-io.ts';
-import { builtinServed, latestRevision, listSummaries, type ServedLayout } from './history.ts';
+import { CustomizeError } from './files-io.ts';
+import { builtinServed, latestRevision, listSummaries, type RevisionReader, type ServedLayout } from './history.ts';
 
 export const ROLLBACK_MIN_INTERVAL_MS = 60_000;
 
@@ -120,7 +120,7 @@ export function createRollbackGuard(clock: Clock): RollbackGuard {
 }
 
 /** The hashes that the committed rollback revisions name: the marker that survives a restart, as long as history does. */
-export async function markedFailures(io: FilesIo, topSeq: number): Promise<Set<string>> {
+export async function markedFailures(io: RevisionReader, topSeq: number): Promise<Set<string>> {
   const summaries = await listSummaries(io, topSeq);
   const hashes = new Map(summaries.map((revision) => [revision.seq, revision.hash]));
   return new Set(
@@ -133,7 +133,7 @@ export async function markedFailures(io: FilesIo, topSeq: number): Promise<Set<s
  * built-in; `null` when nothing is left. `failed` holds the hash of the served layout.
  */
 export async function rollbackTarget(
-  io: FilesIo,
+  io: RevisionReader,
   served: ServedLayout,
   failed: ReadonlySet<string>,
   catalogue: PanelCatalogue,
