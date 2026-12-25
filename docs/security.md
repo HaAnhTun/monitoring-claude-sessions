@@ -109,7 +109,7 @@ A layout places panels. It can be changed by a person in the browser, and propos
 | C30 | A layout never starts, resumes, kills or types into a terminal, and holds no grant and no cookie: the document has no field that names a process, session or path. A terminal panel follows the size of its box, as it follows the window | I1 and I2 in [customization-requirements.md](customization-requirements.md); ADR `docs/decisions/0123-layout-routes.md` |
 | C31 | No command applies, undoes, resets or switches: the command line has no such verb, and every write route of a layout needs the session cookie of a browser | `runtime/tests/tooling/layout-boundary.test.ts`; `runtime/packages/server/test/layout-routes.int.test.ts` |
 | C32 | A data panel reads only what the browser may read without a sign-in: its data comes from a closed list of `GET` routes of the open tier | `runtime/packages/shared/src/layout/data/sources-drift.test.ts`; ADR `docs/decisions/0131-data-panels-in-the-layout.md` |
-| C33 | A file that was changed outside the app while it runs is restored or becomes a proposal, never served | AUD-09, `runtime/packages/engine/src/customize/adversarial.test.ts`; ADR `docs/decisions/0121-customization-store.md` |
+| C33 | A change made outside the app, while it runs, to the applied layout (its file, the pointer or a revision) is not served: the pointer and the applied revision are restored (a file of a newer version is left in place), an edit of the file becomes a proposal, and undo and rollback take no revision the app did not write | LAY-L2b, `runtime/packages/engine/src/customize/drift.test.ts`; AUD-09 and AUD-10, `runtime/packages/engine/src/customize/adversarial.test.ts`; ADR `docs/decisions/0121-customization-store.md` |
 
 - **Approval is consent, not a boundary.** The click on Apply covers what the host draws from that document. It does not stop a
   program of your user: such a program can sign itself in (see below) and click Apply over HTTP, or write the files. The
@@ -120,6 +120,9 @@ A layout places panels. It can be changed by a person in the browser, and propos
 - **Honest limit: a cold start trusts the files.** The tamper rule restores what a running app remembers. After a restart it
   remembers nothing, so a file written while the app was stopped is served. A flipped `enabled` in `settings.json` is not
   restored either: it only lets the browser change the layout.
+- **Honest limit: a switch reads the file of the other layout.** Choosing a layout that is not applied in the **Layouts** menu
+  reads its file, `layouts/<id>.json`, at that moment and applies it with no preview. An edit of that file made while the app
+  ran is therefore served once the person picks that layout (ADR `docs/decisions/0121-customization-store.md`, item 6).
 - **Never offered:** code in a panel, a panel with files, processes or network, a layout route that applies for the command
   line, and a layout route a grant of agent control opens. The audit of the surface, with its open findings, is in
   [customization-requirements.md](customization-requirements.md).
