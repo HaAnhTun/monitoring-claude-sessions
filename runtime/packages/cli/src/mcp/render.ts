@@ -5,7 +5,7 @@
 // sentence is the `instructions` of the server. A result is at most 48 KiB of text: a longer one is cut (the longest list first,
 // then long strings) and says `truncated: true` with a hint. An error is the same envelope with `data: null`, `isError` set on the
 // result and an `error` object with a catalogue code and a FIXED message: it never repeats a value of the request, a path or a stack.
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 
 import { safeJsonStringify } from '../io/terminal.ts';
 
@@ -185,10 +185,10 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   disk_full: 'The disk of the monitor is full.',
   TASK_NOT_FOUND: 'The task of this server does not exist any more.',
   SLUG_INVALID: 'The task name is not valid.',
-  INSTANCE_NOT_INITIALIZED: 'The task has no instance yet; run mcs init for it first.',
-  DB_ERROR: 'The monitor database cannot be read yet; start the monitor once with mcs start.',
+  INSTANCE_NOT_INITIALIZED: `The task has no instance yet; run ${CLI_NAME} init for it first.`,
+  DB_ERROR: `The monitor database cannot be read yet; start the monitor once with ${CLI_NAME} start.`,
   DB_NEWER_THAN_RUNTIME: 'The monitor database is newer than this version of the runtime.',
-  DB_UPGRADE_REQUIRED: 'The monitor database needs an upgrade; run mcs upgrade.',
+  DB_UPGRADE_REQUIRED: `The monitor database needs an upgrade; run ${CLI_NAME} upgrade.`,
   CONFIG_INVALID: 'The configuration of the task is not valid.',
   CONFIG_UNREADABLE: 'The configuration of the task cannot be read.',
   WORKSPACE_INVALID: 'The workspace of the task is not valid.',

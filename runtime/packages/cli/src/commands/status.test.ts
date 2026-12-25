@@ -1,7 +1,7 @@
 // `status` (01 6.3, 4.10; 06 2.3): the legacy JSON with the new keys for a task, exit 0 iff running; for the app the text lines of
 // 06 2.3 (or the envelope with `UserStatusReport`), exit 0 iff it runs.
 import type { OpContext, StatusReport, StatusResult, UserStatusReport, UserStatusResult } from '@mcs/engine';
-import { PRODUCT_NAME } from '@mcs/shared';
+import { CLI_NAME, PRODUCT_NAME } from '@mcs/shared';
 import { FakeClock } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
 
@@ -258,18 +258,18 @@ describe('userStatusLines: the text of 06 2.3', () => {
       probe: 'unhealthy',
       url: 'http://127.0.0.1:7690',
       pid: 7,
-      hint: 'runtime 7 answers its control channel but not HTTP; run `mcs doctor` or `mcs restart`',
+      hint: `runtime 7 answers its control channel but not HTTP; run \`${CLI_NAME} doctor\` or \`${CLI_NAME} restart\``,
     });
     expect(lines[0]).toBe(`${PRODUCT_NAME}: not running (unhealthy)`);
     expect(lines).toContain(
-      '  hint:       runtime 7 answers its control channel but not HTTP; run `mcs doctor` or `mcs restart`',
+      `  hint:       runtime 7 answers its control channel but not HTTP; run \`${CLI_NAME} doctor\` or \`${CLI_NAME} restart\``,
     );
     expect(lines).toContain('  pid:        7');
     expect(lines).toContain('  url:        http://127.0.0.1:7690/');
   });
 
   it('a running app shows no hint (the outdated line says what to do)', () => {
-    const lines = userStatusLines({ ...APP_RUNNING, outdated: true, hint: 'mcs restart' });
+    const lines = userStatusLines({ ...APP_RUNNING, outdated: true, hint: `${CLI_NAME} restart` });
     expect(lines.some((line) => line.includes('hint:'))).toBe(false);
   });
 

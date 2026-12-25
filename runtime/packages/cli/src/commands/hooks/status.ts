@@ -2,7 +2,7 @@
 // current, what the handler's own log says, and when each instance last received an envelope. It reads and writes nothing.
 // Option table and rendering only; the operation is `ops.hooks.status`.
 import { opsHooks } from '@mcs/engine';
-import type { HooksStatusResult } from '@mcs/shared';
+import { CLI_NAME, type HooksStatusResult } from '@mcs/shared';
 
 import type { CommandDefinition } from '../../main.ts';
 
@@ -14,7 +14,7 @@ function iso(ms: number): string {
 export function statusLines(result: HooksStatusResult): string[] {
   const lines: string[] = [];
   if (result.installs.length === 0) {
-    lines.push('hooks: not installed (they are opt-in: mcs hooks install shows what would be written)');
+    lines.push(`hooks: not installed (they are opt-in: ${CLI_NAME} hooks install shows what would be written)`);
   } else {
     const count = result.installs.length;
     lines.push(`hooks: installed in ${String(count)} settings file${count === 1 ? '' : 's'}`);
@@ -47,7 +47,7 @@ export function statusLines(result: HooksStatusResult): string[] {
   }
   if (result.installs.length > 0) {
     lines.push(
-      'to remove the hooks: mcs hooks uninstall [--scope user | --settings-file FILE] (a dry run; add --yes to apply)',
+      `to remove the hooks: ${CLI_NAME} hooks uninstall [--scope user | --settings-file FILE] (a dry run; add --yes to apply)`,
     );
   }
   return lines;

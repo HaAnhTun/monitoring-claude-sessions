@@ -1,6 +1,6 @@
 // `db rebuild` (01 5.4, 6.3): the option table and the rendering of `ops.instanceUpgrade.rebuildDb`; it needs --yes and --confirm.
 import type { DbRebuildInput, OpContext } from '@mcs/engine';
-import type { DbRebuildResult } from '@mcs/shared';
+import { CLI_NAME, type DbRebuildResult } from '@mcs/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { CommandContext } from '../main.ts';
@@ -81,10 +81,10 @@ describe('db rebuild command', () => {
     expect(out.warnings).toEqual([]);
     expect(out.text?.[0]).toContain('moved the database to data/backups/20261020T101500Z-db-rebuild/');
     expect(out.text).toContain(
-      'the next mcs start creates a new database and re-imports (this can take minutes for large transcripts)',
+      `the next ${CLI_NAME} start creates a new database and re-imports (this can take minutes for large transcripts)`,
     );
     expect(out.text?.at(-1)).toBe(
-      'the old database comes back with: mcs backup restore --task demo --id 20261020T101500Z-db-rebuild --yes',
+      `the old database comes back with: ${CLI_NAME} backup restore --task demo --id 20261020T101500Z-db-rebuild --yes`,
     );
   });
 

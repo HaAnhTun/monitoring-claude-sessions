@@ -1,5 +1,5 @@
 // `help [command]` (01 6.3): the help pages, generated from the option tables. Option table and rendering only.
-import { McsError } from '@mcs/shared';
+import { CLI_NAME, McsError } from '@mcs/shared';
 
 import type { CommandDefinition } from '../main.ts';
 import { describeCommand } from '../render/json.ts';
@@ -23,7 +23,7 @@ export const command: CommandDefinition = {
     const found = await ctx.catalog.find(words);
     if (found === null) {
       throw new McsError('USAGE', `unknown command '${words.join(' ')}'`, {
-        hint: "run 'mcs help' for the list of commands",
+        hint: `run '${CLI_NAME} help' for the list of commands`,
       });
     }
     return { data: describeCommand(found, ctx.globalOptions), text: commandHelpLines(found, ctx.globalOptions) };

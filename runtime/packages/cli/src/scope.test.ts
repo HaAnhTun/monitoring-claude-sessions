@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { McsError, cliExitCode, type CliError } from '@mcs/shared';
+import { CLI_NAME, McsError, cliExitCode, type CliError } from '@mcs/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -128,34 +128,36 @@ describe('resolveScope: details', () => {
 describe('appCommandText: the selector of the app instance in a suggested command', () => {
   it('drops --task user from a command of the lifecycle family, which acts on the app by default', () => {
     for (const command of ['start', 'stop', 'restart', 'status', 'serve', 'verify', 'doctor', 'check']) {
-      expect(appCommandText(`mcs ${command} --task user`), command).toBe(`mcs ${command}`);
+      expect(appCommandText(`${CLI_NAME} ${command} --task user`), command).toBe(`${CLI_NAME} ${command}`);
       expect(appCommandText(`caw ${command} --task user`), command).toBe(`caw ${command}`);
     }
   });
 
   it('turns it into --user for a command that defaults to a task, whatever the words around it', () => {
-    expect(appCommandText('mcs upgrade --task user --restart')).toBe('mcs upgrade --user --restart');
-    expect(appCommandText('mcs backup restore --task user --id b-1 --yes')).toBe(
-      'mcs backup restore --user --id b-1 --yes',
+    expect(appCommandText(`${CLI_NAME} upgrade --task user --restart`)).toBe(`${CLI_NAME} upgrade --user --restart`);
+    expect(appCommandText(`${CLI_NAME} backup restore --task user --id b-1 --yes`)).toBe(
+      `${CLI_NAME} backup restore --user --id b-1 --yes`,
     );
-    expect(appCommandText('mcs db rebuild --task user --yes --confirm user')).toBe(
-      'mcs db rebuild --user --yes --confirm user',
+    expect(appCommandText(`${CLI_NAME} db rebuild --task user --yes --confirm user`)).toBe(
+      `${CLI_NAME} db rebuild --user --yes --confirm user`,
     );
-    expect(appCommandText('mcs instances repair --task user')).toBe('mcs instances repair --user');
+    expect(appCommandText(`${CLI_NAME} instances repair --task user`)).toBe(`${CLI_NAME} instances repair --user`);
   });
 
   it('words every command of a sentence, in backticks or not', () => {
-    expect(appCommandText('runtime 7 does not answer; run `mcs doctor --task user` or `mcs restart --task user`')).toBe(
-      'runtime 7 does not answer; run `mcs doctor` or `mcs restart`',
-    );
     expect(
       appCommandText(
-        'the runtime code changed: run `mcs restart --task user` (or `mcs upgrade --task user --restart` when the database needs an upgrade)',
+        `runtime 7 does not answer; run \`${CLI_NAME} doctor --task user\` or \`${CLI_NAME} restart --task user\``,
+      ),
+    ).toBe(`runtime 7 does not answer; run \`${CLI_NAME} doctor\` or \`${CLI_NAME} restart\``);
+    expect(
+      appCommandText(
+        `the runtime code changed: run \`${CLI_NAME} restart --task user\` (or \`${CLI_NAME} upgrade --task user --restart\` when the database needs an upgrade)`,
       ),
     ).toBe(
-      'the runtime code changed: run `mcs restart` (or `mcs upgrade --user --restart` when the database needs an upgrade)',
+      `the runtime code changed: run \`${CLI_NAME} restart\` (or \`${CLI_NAME} upgrade --user --restart\` when the database needs an upgrade)`,
     );
-    expect(appCommandText('hint: mcs start --task user')).toBe('hint: mcs start');
+    expect(appCommandText(`hint: ${CLI_NAME} start --task user`)).toBe(`hint: ${CLI_NAME} start`);
   });
 
   it('drops the selector of the two watching commands too: they default to the app', () => {
@@ -166,10 +168,10 @@ describe('appCommandText: the selector of the app instance in a suggested comman
 
   it('keeps what is not a command of the app: another slug, a longer slug, a task command of a person', () => {
     for (const text of [
-      'mcs start --task demo',
-      'mcs start --task user2',
-      'mcs start --task user-old',
-      'mcs start --task users',
+      `${CLI_NAME} start --task demo`,
+      `${CLI_NAME} start --task user2`,
+      `${CLI_NAME} start --task user-old`,
+      `${CLI_NAME} start --task users`,
       'never started: run `caw start`',
       'pass --task user to a command',
       '',
@@ -179,7 +181,7 @@ describe('appCommandText: the selector of the app instance in a suggested comman
   });
 
   it('is its own fixed point', () => {
-    for (const text of ['mcs doctor --task user', 'mcs backup restore --task user --id b-1', 'plain']) {
+    for (const text of [`${CLI_NAME} doctor --task user`, `${CLI_NAME} backup restore --task user --id b-1`, 'plain']) {
       expect(appCommandText(appCommandText(text))).toBe(appCommandText(text));
     }
   });
@@ -189,30 +191,30 @@ describe('inAppScope: every string of a JSON-like value', () => {
   it('words strings in arrays and objects, at any depth, and keeps everything else', () => {
     const when = new Date(0);
     const value = {
-      hint: 'mcs start --task user',
+      hint: `${CLI_NAME} start --task user`,
       count: 3,
       flag: false,
       none: null,
       when,
-      lines: ['ok', 'run `mcs verify --task user`'],
-      nested: { deeper: [{ hint: 'mcs backup --task user' }] },
+      lines: ['ok', `run \`${CLI_NAME} verify --task user\``],
+      nested: { deeper: [{ hint: `${CLI_NAME} backup --task user` }] },
     };
     expect(inAppScope(value)).toEqual({
-      hint: 'mcs start',
+      hint: `${CLI_NAME} start`,
       count: 3,
       flag: false,
       none: null,
       when,
-      lines: ['ok', 'run `mcs verify`'],
-      nested: { deeper: [{ hint: 'mcs backup --user' }] },
+      lines: ['ok', `run \`${CLI_NAME} verify\``],
+      nested: { deeper: [{ hint: `${CLI_NAME} backup --user` }] },
     });
     expect(inAppScope(when)).toBe(when);
   });
 
   it('does not change the value it was given', () => {
-    const value = { hint: 'mcs start --task user', lines: ['mcs stop --task user'] };
+    const value = { hint: `${CLI_NAME} start --task user`, lines: [`${CLI_NAME} stop --task user`] };
     inAppScope(value);
-    expect(value).toEqual({ hint: 'mcs start --task user', lines: ['mcs stop --task user'] });
+    expect(value).toEqual({ hint: `${CLI_NAME} start --task user`, lines: [`${CLI_NAME} stop --task user`] });
   });
 
   it('leaves a primitive alone', () => {
@@ -229,15 +231,15 @@ describe('appErrorOf: an error of an app call', () => {
     expect(
       appErrorOf({
         ...base,
-        message: 'the server was stopped (`mcs start --task user` starts it again)',
-        hint: 'mcs doctor --task user',
-        details: { next: ['mcs stop --task user'], pid: 7 },
+        message: `the server was stopped (\`${CLI_NAME} start --task user\` starts it again)`,
+        hint: `${CLI_NAME} doctor --task user`,
+        details: { next: [`${CLI_NAME} stop --task user`], pid: 7 },
       }),
     ).toEqual({
       code: 'START_FAILED',
-      message: 'the server was stopped (`mcs start` starts it again)',
-      hint: 'mcs doctor',
-      details: { next: ['mcs stop'], pid: 7 },
+      message: `the server was stopped (\`${CLI_NAME} start\` starts it again)`,
+      hint: `${CLI_NAME} doctor`,
+      details: { next: [`${CLI_NAME} stop`], pid: 7 },
     });
   });
 
@@ -249,7 +251,7 @@ describe('appErrorOf: an error of an app call', () => {
     const error: CliError = {
       code: 'TASK_NOT_FOUND',
       message: 'no task.json in X',
-      hint: 'mcs init --slug user',
+      hint: `${CLI_NAME} init --slug user`,
       details: null,
     };
     expect(appErrorOf(error)).toEqual({ ...error, hint: APP_NOT_CREATED_HINT });

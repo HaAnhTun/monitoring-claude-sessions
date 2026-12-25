@@ -32,6 +32,7 @@ import {
   type ControlRequest,
   type ControlResponse,
 } from '../protocol/control.ts';
+import { CLI_NAME } from '../product.ts';
 
 const ID = '0b9f3f3e-6f0e-4c1e-9a53-0f4f2f1c9d11';
 const TOKEN = 'f'.repeat(64);
@@ -169,7 +170,7 @@ describe('CliEnvelope (01 6.2)', () => {
     const busy = failureEnvelope(
       'configure',
       toCliError(
-        new McsError('WORKSPACE_BUSY', 'another mcs command is changing this task', {
+        new McsError('WORKSPACE_BUSY', `another ${CLI_NAME} command is changing this task`, {
           hint: 'try again',
           details: { reason: 'MUTEX_TIMEOUT', name: 'mcs-task-x', waitedMs: 50 },
         }),

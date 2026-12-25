@@ -2,6 +2,7 @@
 // and the route file under the task mutex, audit `hooks-enable` or `hooks-disable`, and never touch a settings file. Option
 // tables and rendering only; the operation is `ops.hooks.setEnabled`.
 import { opsHooks, type HooksToggleResult } from '@mcs/engine';
+import { CLI_NAME } from '@mcs/shared';
 
 import type { CommandDefinition, CommandResult } from '../../main.ts';
 
@@ -15,7 +16,7 @@ function resultOf(result: HooksToggleResult): CommandResult {
   ];
   const warnings = result.running
     ? [
-        `the monitor of task '${result.task}' is running: restart it (mcs restart --task ${result.task}) so that it keeps this change`,
+        `the monitor of task '${result.task}' is running: restart it (${CLI_NAME} restart --task ${result.task}) so that it keeps this change`,
       ]
     : [];
   return { data: result, text, warnings };

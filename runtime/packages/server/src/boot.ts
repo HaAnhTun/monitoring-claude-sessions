@@ -62,6 +62,7 @@ import {
   skillDirOfRuntimeDir,
 } from '@mcs/engine';
 import {
+  CLI_NAME,
   LogLevelSchema,
   McsError,
   RUNTIME_VERSION,
@@ -638,7 +639,7 @@ export async function bootServer(input: BootInput): Promise<BootResult> {
     if (instance === null) {
       throw new McsError(
         'WORKSPACE_INVALID',
-        'the folder has no instance.json: start it with `mcs start` (or `mcs init`) first',
+        `the folder has no instance.json: start it with \`${CLI_NAME} start\` (or \`${CLI_NAME} init\`) first`,
       );
     }
     await readTaskFile(ws);

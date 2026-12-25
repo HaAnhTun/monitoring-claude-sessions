@@ -1,5 +1,6 @@
 // `version` (01 6.3, 5.2): the runtime version, code stamp, Node version and build state. Option table and rendering only.
 import { hostPlatform, opsVersion } from '@mcs/engine';
+import { CLI_NAME } from '@mcs/shared';
 
 import type { CommandDefinition } from '../main.ts';
 
@@ -8,7 +9,7 @@ export const command: CommandDefinition = {
   summary: 'print the runtime version, code stamp, Node version and whether the build is current',
   synopsis: '[--short]',
   options: {
-    short: { type: 'boolean', description: 'print only "mcs <version>"' },
+    short: { type: 'boolean', description: `print only "${CLI_NAME} <version>"` },
   },
   async run(ctx) {
     const result = await opsVersion(ctx.op, ctx.deps);
@@ -21,7 +22,7 @@ export const command: CommandDefinition = {
         platform: hostPlatform,
         arch: process.arch,
       },
-      text: [ctx.args.flag('short') ? `mcs ${result.version}` : result.text],
+      text: [ctx.args.flag('short') ? `${CLI_NAME} ${result.version}` : result.text],
     };
   },
 };

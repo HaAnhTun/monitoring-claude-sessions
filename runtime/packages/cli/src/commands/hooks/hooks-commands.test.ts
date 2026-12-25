@@ -2,7 +2,7 @@
 // stdin and stdout are both terminals and applies the plan only for the typed word, and the text of a plan, a result and a status.
 // The engine operations are scripted; the real flow is proved by `test/hooks.int.test.ts`.
 import type { OpContext } from '@mcs/engine';
-import type { HooksApplyResult, HooksStatusResult } from '@mcs/shared';
+import { CLI_NAME, type HooksApplyResult, type HooksStatusResult } from '@mcs/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CommandContext } from '../../main.ts';
@@ -286,7 +286,7 @@ describe('the text of verify and status', () => {
       lastEnvelopeAt: {},
     };
     expect(statusLines(base).join('\n')).toContain('hooks: not installed');
-    expect(statusLines(base).join('\n')).not.toContain('mcs hooks uninstall');
+    expect(statusLines(base).join('\n')).not.toContain(`${CLI_NAME} hooks uninstall`);
     const installed: HooksStatusResult = {
       ...base,
       installs: [{ settingsPath: 'S', scope: 'user', events: 21, handlerVersion: '4.0.0', at: Date.UTC(2026, 9, 19) }],
@@ -297,6 +297,6 @@ describe('the text of verify and status', () => {
     expect(text).toContain('S (scope user, 21 events, handler 4.0.0, installed 2026-10-19T00:00:00Z)');
     expect(text).toContain('ROUTE_UNREADABLE x2 (last 2026-10-19T01:00:00Z)');
     expect(text).toContain('last envelope of instance 11111111: none yet');
-    expect(text).toContain('mcs hooks uninstall');
+    expect(text).toContain(`${CLI_NAME} hooks uninstall`);
   });
 });

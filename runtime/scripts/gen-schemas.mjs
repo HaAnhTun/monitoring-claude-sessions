@@ -29,7 +29,10 @@ export const GENERATED_MARKER =
 export const REFERENCE_FILE = 'docs/api/reference.md';
 const DRAFT = 'draft-2020-12';
 
-/** The schemas of 01 section 2.9: file, the `@mcs/shared` export that is its source, and the JSON Schema mode. */
+/**
+ * The schemas of 01 section 2.9: file, the `@mcs/shared` export that is its source, and the JSON Schema mode. `{cli}` in a
+ * description stands for the `CLI_NAME` of the `@mcs/shared` the files are generated from.
+ */
 // The task configuration (config.json) has no generated schema: docs/configuration.md and CONFIG_KEY_SUPPORT describe it,
 // and its regexes are JavaScript patterns (ADR 0067).
 export const CONFIG_SCHEMAS = [
@@ -45,7 +48,7 @@ export const CONFIG_SCHEMAS = [
     source: 'InstanceFileSchema',
     io: 'output',
     title: 'Instance identity (instance.json)',
-    description: 'Written by `mcs init`; see docs/configuration.md.',
+    description: 'Written by `{cli} init`; see docs/configuration.md.',
   },
   {
     file: 'state.v1.schema.json',
@@ -82,7 +85,7 @@ export const CONFIG_SCHEMAS = [
     source: 'DiagnosticsBundleSchema',
     io: 'output',
     title: 'Diagnostics bundle (mcs.diagnostics/1)',
-    description: 'Written by `mcs diagnostics` (see docs/troubleshooting.md).',
+    description: 'Written by `{cli} diagnostics` (see docs/troubleshooting.md).',
   },
 ];
 
@@ -139,7 +142,8 @@ export function generateAll(shared) {
       pending.push(`schemas/${entry.file} (${entry.source} is not exported by @mcs/shared yet)`);
       continue;
     }
-    files.set(`schemas/${entry.file}`, text(build(schema, entry.io, entry.file, entry.title, entry.description)));
+    const description = entry.description.replaceAll('{cli}', shared.CLI_NAME);
+    files.set(`schemas/${entry.file}`, text(build(schema, entry.io, entry.file, entry.title, description)));
   }
 
   // ---- API: one file per non-null route part (03 section 13 item 4)

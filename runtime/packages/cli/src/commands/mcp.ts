@@ -3,7 +3,7 @@
 // output), diagnostics go to stderr through the logger (warn level, or debug with `MCS_DEBUG=1`), and the call ends when the
 // client closes stdin. The SDK is loaded only here, on the first line of server mode, so no other command pays for it.
 import { opsWorkspace } from '@mcs/engine';
-import { McsError, RUNTIME_VERSION } from '@mcs/shared';
+import { CLI_NAME, McsError, RUNTIME_VERSION } from '@mcs/shared';
 
 import type { CommandDefinition } from '../main.ts';
 import { configLines, configSnippets } from '../mcp/config-snippet.ts';
@@ -54,15 +54,15 @@ export function makeCommand(deps: McpCommandDeps = defaultDeps): CommandDefiniti
       }
       if (ctx.json) {
         throw new McsError('USAGE', '--json only works with --print-config: the server speaks JSON-RPC on stdout', {
-          hint: 'run mcs mcp --print-config --task SLUG --json to get the registration commands as JSON',
+          hint: `run ${CLI_NAME} mcp --print-config --task SLUG --json to get the registration commands as JSON`,
         });
       }
       if (deps.stdinIsTerminal()) {
         throw new McsError(
           'USAGE',
-          'mcs mcp speaks the MCP protocol on stdin and stdout and must be started by an MCP client',
+          `${CLI_NAME} mcp speaks the MCP protocol on stdin and stdout and must be started by an MCP client`,
           {
-            hint: `run mcs mcp --print-config --task ${task} to print the command that registers it with Claude Code`,
+            hint: `run ${CLI_NAME} mcp --print-config --task ${task} to print the command that registers it with Claude Code`,
           },
         );
       }

@@ -3,7 +3,7 @@
 // engine operation (`ops.hooks.*`).
 import { createInterface } from 'node:readline';
 
-import { McsError, type HooksApplyResult } from '@mcs/shared';
+import { CLI_NAME, McsError, type HooksApplyResult } from '@mcs/shared';
 
 import { isInteractive, printErrorLine, printLine } from '../../io/terminal.ts';
 import type { CommandContext, CommandResult, OptionTable, ParsedArgs } from '../../main.ts';
@@ -120,7 +120,7 @@ export function appliedLines(op: 'install' | 'uninstall', result: HooksApplyResu
   }
   lines.push(scriptLine(result, false));
   if (op === 'install')
-    lines.push(EXEC_FORM_NOTE, 'next: mcs hooks verify --task SLUG (and mcs hooks enable --task SLUG)');
+    lines.push(EXEC_FORM_NOTE, `next: ${CLI_NAME} hooks verify --task SLUG (and ${CLI_NAME} hooks enable --task SLUG)`);
   return lines;
 }
 

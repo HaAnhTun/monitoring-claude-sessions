@@ -395,7 +395,7 @@ describe('main: the note for people who still type mcs', () => {
   const MCS: MainPaths = { ...PATHS, program: 'mcs' };
   const CAW: MainPaths = { ...PATHS, program: 'caw' };
 
-  it('is one warning line when the program is mcs and the app was chosen by default', async () => {
+  it('is one warning line when the app was chosen by default and the program is the alias, mcs', async () => {
     const ran = await run(['status'], MCS);
     expect(ran.code).toBe(0);
     expect(ran.lines).toEqual([`warning: ${NOTE}`]);
@@ -407,7 +407,7 @@ describe('main: the note for people who still type mcs', () => {
     expect(ran.err).toBe('');
   });
 
-  it('is shown when no program is named (node dist/main.js is the mcs program)', async () => {
+  it('is shown when no program is named (node dist/main.js answers as the alias, mcs)', async () => {
     const ran = await run(['status']);
     expect(ran.lines).toEqual([`warning: ${NOTE}`]);
   });
@@ -692,11 +692,13 @@ describe('main: the wording of an app call', () => {
   /** A result the way the lifecycle operations of the engine word it for the instance `user`. */
   const ENGINE_RESULT: CommandResult = {
     data: {
-      hint: 'run `mcs doctor --task user` or `mcs restart --task user`',
-      message: ['hint: mcs start --task user'],
+      hint: `run \`${CLI_NAME} doctor --task user\` or \`${CLI_NAME} restart --task user\``,
+      message: [`hint: ${CLI_NAME} start --task user`],
     },
-    text: ['not running', 'hint: mcs start --task user'],
-    warnings: ['the code changed: run `mcs restart --task user` (or `mcs upgrade --task user --restart`)'],
+    text: ['not running', `hint: ${CLI_NAME} start --task user`],
+    warnings: [
+      `the code changed: run \`${CLI_NAME} restart --task user\` (or \`${CLI_NAME} upgrade --task user --restart\`)`,
+    ],
     exitCode: 1,
   };
 
@@ -704,40 +706,44 @@ describe('main: the wording of an app call', () => {
     probe.answer = { result: ENGINE_RESULT };
     const ran = await run(['status', '--user']);
     expect(ran.code).toBe(1);
-    expect(ran.out).toBe('not running\nhint: mcs start\n');
-    expect(ran.lines).toEqual(['warning: the code changed: run `mcs restart` (or `mcs upgrade --user --restart`)']);
+    expect(ran.out).toBe(`not running\nhint: ${CLI_NAME} start\n`);
+    expect(ran.lines).toEqual([
+      `warning: the code changed: run \`${CLI_NAME} restart\` (or \`${CLI_NAME} upgrade --user --restart\`)`,
+    ]);
   });
 
   it('words the data and the warnings of the envelope, so a script reads the same hint', async () => {
     probe.answer = { result: ENGINE_RESULT };
     const ran = await run(['status', '--user', '--json']);
     expect(dataOf(ran)).toEqual({
-      hint: 'run `mcs doctor` or `mcs restart`',
-      message: ['hint: mcs start'],
+      hint: `run \`${CLI_NAME} doctor\` or \`${CLI_NAME} restart\``,
+      message: [`hint: ${CLI_NAME} start`],
     });
-    expect(warningsOf(ran)).toEqual(['the code changed: run `mcs restart` (or `mcs upgrade --user --restart`)']);
+    expect(warningsOf(ran)).toEqual([
+      `the code changed: run \`${CLI_NAME} restart\` (or \`${CLI_NAME} upgrade --user --restart\`)`,
+    ]);
   });
 
   it('words the message and the hint of an error, as text and as an envelope', async () => {
     probe.answer = {
       failure: new McsError('INSTANCE_NOT_RUNNING', 'no healthy monitor for this target', {
-        hint: 'mcs start --task user',
+        hint: `${CLI_NAME} start --task user`,
       }),
     };
     const text = await run(['status']);
     expect(text.code).toBe(1);
-    expect(text.lines).toEqual(['ERROR: no healthy monitor for this target', 'hint: mcs start']);
+    expect(text.lines).toEqual(['ERROR: no healthy monitor for this target', `hint: ${CLI_NAME} start`]);
     const json = await run(['status', '--user', '--json']);
     expect(JSON.parse(json.out)).toMatchObject({
       ok: false,
-      error: { code: 'INSTANCE_NOT_RUNNING', hint: 'mcs start' },
+      error: { code: 'INSTANCE_NOT_RUNNING', hint: `${CLI_NAME} start` },
     });
   });
 
   it('a TASK_NOT_FOUND of a task command used with --user says to start the app once, not to init a task named user', async () => {
     probe.answer = {
       failure: new McsError('TASK_NOT_FOUND', 'no task.json in the folder of the app', {
-        hint: 'mcs init --slug user',
+        hint: `${CLI_NAME} init --slug user`,
       }),
     };
     const text = await run(['inspect', '--user']);
@@ -749,13 +755,15 @@ describe('main: the wording of an app call', () => {
 
   it('leaves a task call alone: its hints name its own task and its own commands', async () => {
     probe.answer = {
-      failure: new McsError('TASK_NOT_FOUND', 'no task.json in the folder of demo', { hint: 'mcs init --slug demo' }),
+      failure: new McsError('TASK_NOT_FOUND', 'no task.json in the folder of demo', {
+        hint: `${CLI_NAME} init --slug demo`,
+      }),
     };
     const failed = await run(['inspect', '--task', 'demo']);
-    expect(failed.lines).toEqual(['ERROR: no task.json in the folder of demo', 'hint: mcs init --slug demo']);
+    expect(failed.lines).toEqual(['ERROR: no task.json in the folder of demo', `hint: ${CLI_NAME} init --slug demo`]);
     probe.answer = { result: ENGINE_RESULT };
     const answered = await run(['status', '--task', 'demo']);
-    expect(answered.out).toBe('not running\nhint: mcs start --task user\n');
+    expect(answered.out).toBe(`not running\nhint: ${CLI_NAME} start --task user\n`);
   });
 
   it('leaves a usage error alone: it is raised before the scope is known and says how to type the command', async () => {

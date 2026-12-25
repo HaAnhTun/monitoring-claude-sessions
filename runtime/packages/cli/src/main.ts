@@ -401,7 +401,7 @@ const REGISTRY: readonly RegistryEntry[] = [
             ok: false,
             level: 'warn',
             detail: warnings.map((w) => w.message).join('; '),
-            fix: `edit config.json of task ${ws.slug}: remove or correct the keys named above (mcs configure --task ${ws.slug} --unset KEY)`,
+            fix: `edit config.json of task ${ws.slug}: remove or correct the keys named above (${CLI_NAME} configure --task ${ws.slug} --unset KEY)`,
           };
         },
       },

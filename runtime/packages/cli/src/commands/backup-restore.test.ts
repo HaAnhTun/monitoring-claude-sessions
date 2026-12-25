@@ -1,6 +1,6 @@
 // `backup restore` (01 5.5, 6.3): the option table and the rendering of `ops.backup.restore`; without --yes it is a dry run.
 import type { BackupRestoreInput, OpContext } from '@mcs/engine';
-import type { BackupRestoreResult } from '@mcs/shared';
+import { CLI_NAME, type BackupRestoreResult } from '@mcs/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { CommandContext } from '../main.ts';
@@ -84,6 +84,8 @@ describe('backup restore command', () => {
     expect(out.warnings).toEqual([]);
     expect(out.text?.[0]).toBe("restored backup 20261020T101500Z-manual into task 'demo' (database schema 1)");
     expect(out.text).toContain('pre-restore backup: 20261020T101600Z-pre-restore (restore it to undo this)');
-    expect(out.text?.at(-1)).toBe('the restored database is older than this runtime: run `mcs upgrade --task demo`');
+    expect(out.text?.at(-1)).toBe(
+      `the restored database is older than this runtime: run \`${CLI_NAME} upgrade --task demo\``,
+    );
   });
 });

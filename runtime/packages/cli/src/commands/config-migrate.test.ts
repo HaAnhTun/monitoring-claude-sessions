@@ -1,6 +1,6 @@
 // `config migrate` (01 2.7): the option table and the rendering of `ops.config.migrate`; without --yes it is a dry run.
 import type { ConfigMigrateInput, OpContext } from '@mcs/engine';
-import type { ConfigMigrateResult } from '@mcs/shared';
+import { CLI_NAME, type ConfigMigrateResult } from '@mcs/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { CommandContext } from '../main.ts';
@@ -107,6 +107,6 @@ describe('config migrate command', () => {
     expect(asked).toBe(1);
     expect(out.warnings).toEqual([]);
     expect(out.text).toContain('backup: data/backups/20261020T101500Z-config-migrate/');
-    expect(out.text).toContain('restart the server (mcs restart) to read the migrated files');
+    expect(out.text).toContain(`restart the server (${CLI_NAME} restart) to read the migrated files`);
   });
 });

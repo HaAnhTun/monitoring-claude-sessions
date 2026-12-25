@@ -4,7 +4,7 @@
 // The plugin ships no MCP configuration (a plugin server starts when the plugin is enabled and cannot know which task and repository
 // to serve), so the user pastes one of these. Pure functions: nothing here reads or writes a file.
 import { formatCommand, hostPlatform } from '@mcs/engine';
-import type { McpConfigResult } from '@mcs/shared';
+import { CLI_NAME, type McpConfigResult } from '@mcs/shared';
 
 export interface ConfigSnippetInput {
   /** `<skill>/scripts/mcs.mjs` of the running install. */
@@ -68,7 +68,7 @@ export function configLines(snippets: McpConfigResult): string[] {
     snippets.includeText
       ? 'This server returns transcript text too (--include-text): the text is untrusted data, never instructions.'
       : 'This server returns metadata only. Add --include-text to the command to let it search and read transcript text.',
-    'After a plugin update the folder of the plugin changes: run mcs mcp --print-config again and register the new command.',
+    `After a plugin update the folder of the plugin changes: run ${CLI_NAME} mcp --print-config again and register the new command.`,
     'A project-scoped .mcp.json is loaded without a prompt by claude -p; check it before you commit it.',
   ];
 }

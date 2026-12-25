@@ -99,6 +99,16 @@ describe('generateAll', () => {
     }
   });
 
+  it('spells the command in the config schema descriptions with the CLI_NAME of the namespace it is given', () => {
+    const renamed = generator.generateAll({ ...shared, CLI_NAME: 'renamed' });
+    const description = (name: string): string => {
+      const content = renamed.files.get(`schemas/${name}.v1.schema.json`) ?? '{}';
+      return (JSON.parse(content) as { description?: string }).description ?? '';
+    };
+    expect(description('instance')).toContain('Written by `renamed init`;');
+    expect(description('diagnostics')).toContain('Written by `renamed diagnostics`');
+  });
+
   it('has no config.json schema (docs/configuration.md describes it, with JavaScript regex syntax) and no schema says Python', () => {
     expect(generator.CONFIG_SCHEMAS.map((entry) => entry.file)).not.toContain('config.v1.schema.json');
     expect(generated.files.has('schemas/config.v1.schema.json')).toBe(false);

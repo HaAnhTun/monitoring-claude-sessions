@@ -4,6 +4,7 @@
 // only when prices are configured, and its header says `estimate`: the provider does not bill from these numbers.
 import { opsData } from '@mcs/engine';
 import {
+  CLI_NAME,
   USAGE_GROUPS,
   type SeriesPoint,
   type TokenUsage,
@@ -90,7 +91,10 @@ export function usageReportLines(by: 'session' | 'model', report: UsageReport, m
       lines.push(`no price for: ${report.cost.unpricedModels.map((m) => cell(m, 60)).join(', ')}`);
     }
   } else {
-    lines.push('', 'no prices are configured, so there is no cost column (see `mcs configure`, runtime.json pricing)');
+    lines.push(
+      '',
+      `no prices are configured, so there is no cost column (see \`${CLI_NAME} configure\`, runtime.json pricing)`,
+    );
   }
   if (report.reportedCost !== null) {
     const r = report.reportedCost;
