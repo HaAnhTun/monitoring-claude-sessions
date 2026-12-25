@@ -44,7 +44,7 @@ Work after the 4.0.0 tag. The version number is still 4.0.0.
 - `analytics.usageTrend` defaults to `true`; the time format of `attempts` is a documented strftime subset; the regex translator
   prints a readable dialect.
 - The launcher no longer reads `MCS_LAUNCHER_NO_BOOTSTRAP`; the error codes `BOOTSTRAP_FAILED` and `RUNTIME_IN_USE` are gone.
-- The web bundle budgets (gzip) are: initial JavaScript 221 kB; all JavaScript 446 kB without the optional GPU renderer
+- The web bundle budgets (gzip) are: initial JavaScript 221 kB; all JavaScript 492 kB without the optional GPU renderer
   chunk; that GPU renderer chunk 34 kB; terminal chunk 105 kB; CSS 30 kB (ADR 0101).
 - The committed bundle, the JSON schemas and the API reference were regenerated.
 - `waiting_input` has two words: "Needs you" when something is blocked and "Ready for prompt" when a turn is over.

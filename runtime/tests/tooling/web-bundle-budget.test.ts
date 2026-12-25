@@ -182,10 +182,10 @@ describe('LIMITS', () => {
     expect(budget.LIMITS.allJs).toBe(ALL_JS_LIMIT_KB * KB);
   });
 
-  // 475 kB was the sum of ADR 0135, question 1; the owner raised it to 480 kB for the attention center (ADR 0107, 2026-11-23)
-  it('keeps all JS plus the GPU chunk within the sum the owner accepted (ADR 0107, bundle budget)', () => {
-    expect(budget.LIMITS.allJs).toBeLessThan(450 * KB);
-    expect(budget.LIMITS.allJs + budget.LIMITS.terminalGpuJs).toBeLessThanOrEqual(480 * KB);
+  // The sums of 475 and then 480 kB (ADR 0135, ADR 0107) gave way to the owner decision of 2026-12-25: the All JS row may be raised
+  // for the layout and control screens, each time to the measured value plus 10 percent, never above 600 kB (ADR 0101)
+  it('keeps all JS within the cap the owner set for a raise (ADR 0101, bundle budget)', () => {
+    expect(budget.LIMITS.allJs).toBeLessThanOrEqual(600 * KB);
   });
 
   it('names the module path that marks the GPU chunk, and the text only its code carries', () => {
