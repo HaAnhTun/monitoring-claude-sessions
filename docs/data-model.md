@@ -212,14 +212,24 @@ sessions (`W-LBL`). The six columns are `working`, `waiting`, `completed`, `fail
 
 ## Derived and stored data
 
-| Data                             | Stored                 | Rebuilt from                                                                     |
-| -------------------------------- | ---------------------- | -------------------------------------------------------------------------------- |
-| events, tool calls, turns, usage | rows                   | transcripts and spool (`caw db rebuild`, `caw db reimport`, `caw ingest replay`) |
-| facts (`facts_json`)             | JSON beside the entity | events; a damaged value is refused and rebuilt                                   |
-| state views and counters         | columns                | facts, rows and the clock                                                        |
-| work items                       | rows                   | sessions, attempts and configuration                                             |
-| transcript text, search results  | **not stored**         | read from the file on request                                                    |
-| token cost estimates             | **not stored**         | usage and the price configuration                                                |
+| Data                             | Stored                 | Rebuilt from                                                                                   |
+| -------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| events, tool calls, turns, usage | rows                   | transcripts and spool (`caw db rebuild`, `caw db reimport`, `caw ingest replay`); limits below |
+| facts (`facts_json`)             | JSON beside the entity | the records as they are imported; see below                                                    |
+| state views and counters         | columns                | facts, rows and the clock                                                                      |
+| work items                       | rows                   | sessions, attempts and configuration                                                           |
+| transcript text, search results  | **not stored**         | read from the file on request                                                                  |
+| token cost estimates             | **not stored**         | usage and the price configuration                                                              |
+
+A damaged `facts_json` value, or one of another version, is refused and replaced by empty facts, which only later records
+fill again (`rebuildModel` in `runtime/packages/engine/src/ingest/writer.ts`); nothing derives facts from the `events` table.
+`caw db rebuild` is how to get them back from the source files.
+
+That command is not lossless. It moves the database into a backup, and the next start imports only what still exists
+(`runtime/packages/engine/src/ops/instance-upgrade.ts`): the transcripts inside `import.lookbackHours` (pinned and
+hook-known sessions too) and the spool segments that are still retained. A sealed segment is deleted `spool.retainHours`
+(24) after its hour ([hooks.md](hooks.md)), so hook events come back only while their segment exists; older ones remain only
+in the db-rebuild backup, while that backup is kept.
 
 ## Retention
 

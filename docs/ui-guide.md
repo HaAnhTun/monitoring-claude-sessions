@@ -59,10 +59,10 @@ The badge always has a word, never a colour alone (`lib/lifecycle-display.ts`). 
 | `unknown`       | Unknown                           | not enough evidence                                                                |
 
 **Observed or inferred.** An observed state was recorded by something (a transcript record, a hook, the registry, a job). An
-inferred state is a conclusion, mostly from silence: the badge has a dashed ring and a tinted fill, an inferred active state
-gets a question mark, and one line under it says "inferred, quiet 18m" or shows the first evidence item (server text, in
-English). The tooltip gives the basis and the confidence in words (`lib/state-evidence.ts`, ADR 0074). A token figure that is only
-a lower bound says so where it is shown.
+inferred state is a conclusion, mostly from silence: the badge has a dashed ring and a tinted fill, an inferred `working` or
+`running` state gets a question mark, and one line under it says "inferred, quiet 18m" or shows the first evidence item
+(server text, in English). The tooltip gives the basis and the confidence in words (`lib/state-evidence.ts`, ADR 0074). A token
+figure that is only a lower bound says so where it is shown.
 
 The Workspace adds the signals of the attention center: tab title, tab icon, the "Needs you" strip and, if you turn it on, a
 system notification ([attention.md](attention.md)).
