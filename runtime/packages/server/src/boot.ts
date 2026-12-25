@@ -15,8 +15,9 @@
 // Step 8 of a user instance also builds the terminal side (`createTerminalServer`: auth, terminal, event, socket and folder routes,
 // the upgrade listener, the one `close()` that the shutdown awaits before the HTTP server closes) and agent control beside it
 // (`createControlServer`: the control routes, the grant verifier, the `control` frame and the ops `control-status` and
-// `control-pause`, CAW-100, ADR 0116; its `close()` ends every wait first). A task instance mounts none of it and gives the app
-// no access verifier (CAW-32, design 02 section 9).
+// `control-pause`, CAW-100, ADR 0116; its `close()` ends every wait first) and the layout routes over the customization store of the
+// user services (`createCustomizeModules`, ADR 0123; the store itself starts and stops with the runtime). A task instance mounts
+// none of it and gives the app no access verifier (CAW-32, design 02 section 9).
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { writeSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -93,7 +94,9 @@ import {
   type ShutdownAnswer,
   type TerminalsOutcome,
 } from './control-channel.ts';
+import { adaptLiveSessions, createCustomizeModules } from './customize/index.ts';
 import { createAccessVerifier, type AccessVerifier } from './http/access-guard.ts';
+import type { RouteModule } from './route-adapter.ts';
 import { readLegacyTask } from './routes/meta.ts';
 import {
   createShutdownGate,
@@ -942,6 +945,7 @@ export async function bootServer(input: BootInput): Promise<BootResult> {
     // verifier, so a session route cannot exist there (fail closed); a user instance without an access service does not start
     let terminal: TerminalServer | null = null;
     let verifier: AccessVerifier | null = null;
+    let layout: readonly RouteModule[] = [];
     const user = ctx.kind === 'user' ? runtime.user : null;
     if (ctx.kind === 'user') {
       const accessService = user?.accessService ?? null;
@@ -960,6 +964,9 @@ export async function bootServer(input: BootInput): Promise<BootResult> {
         logger: ctx.logger,
       });
       res.terminal = terminal;
+      // the layout routes see the live names of the terminals and nothing else of them
+      const live = adaptLiveSessions(user.terminal?.sessions ?? null);
+      layout = createCustomizeModules({ store: user.customize ?? null, live });
     }
     const app = createApp({
       ctx,
@@ -972,7 +979,7 @@ export async function bootServer(input: BootInput): Promise<BootResult> {
       site,
       ...(terminal === null || verifier === null
         ? {}
-        : { access: verifier, extraModules: [...terminal.modules, ...(res.control?.modules ?? [])] }),
+        : { access: verifier, extraModules: [...terminal.modules, ...(res.control?.modules ?? []), ...layout] }),
     });
     const http = createHttpServer(app, ctx.config.runtime.server.requestTimeoutMs);
     res.http = http;

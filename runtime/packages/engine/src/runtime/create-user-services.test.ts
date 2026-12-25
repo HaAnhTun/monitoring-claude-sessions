@@ -186,14 +186,21 @@ class FakeProcess {
 }
 
 describe('what createUserServices builds', () => {
-  it('a census, the minter, the whole access service, the terminal host, the folder service, the control plane and four components', async () => {
+  it('a census, the minter, the whole access service, the terminal host, the folder service, the control plane, the store and five components', async () => {
     const env = await makeEnv();
     const services = build(env);
     expect(services.access).not.toBeNull();
     expect(services.accessService).toBe(services.access);
     expect(services.terminal).not.toBeNull();
     expect(services.folders).not.toBeNull();
-    expect(services.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal', 'control']);
+    expect(services.customize).not.toBeNull();
+    expect(services.components.map((c) => c.name)).toEqual([
+      'folders',
+      'terminal-link',
+      'customize',
+      'terminal',
+      'control',
+    ]);
     expect(services.census.count()).toBe(0);
     expect(services.census.sessions(10)).toEqual([]);
   });
@@ -528,7 +535,7 @@ describe('TC-CTL-69 agent control in the user services (CAW-99)', () => {
       },
     });
     expect(without.control).toBeNull();
-    expect(without.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'terminal']);
+    expect(without.components.map((c) => c.name)).toEqual(['folders', 'terminal-link', 'customize', 'terminal']);
   });
 
   it('audits every access code while control is off, through either way to the access service', async () => {
@@ -572,5 +579,85 @@ describe('the census', () => {
     expect(services.census.count()).toBe(3);
     services.census.beginDrain();
     expect(service.calls).toEqual(['liveCount', 'beginDrain']);
+  });
+});
+
+describe('LAY-L2e the customization store in the user services', () => {
+  const folderOf = (env: Env): string => path.join(env.ctx.instanceDir, 'customize');
+
+  function storeOf(services: UserServices): NonNullable<UserServices['customize']> {
+    const store = services.customize;
+    if (store === null || store === undefined) throw new Error('the user services have no customization store');
+    return store;
+  }
+
+  it('serves the built-in default over the panel types of the two panels, switched off', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    await startAll(services);
+    const { body } = storeOf(services).response();
+    expect(body).toMatchObject({ enabled: false, seq: 0, source: 'builtin', status: { state: 'ok', code: null } });
+    expect(body.document.id).toBe('default');
+    expect(Object.values(body.panels).length).toBeGreaterThan(0);
+    expect(Object.values(body.panels).every((panel) => panel.available)).toBe(true);
+  });
+
+  it('is there without a terminal backend: a layout needs no terminal', async () => {
+    const env = await makeEnv();
+    const services = build(env, {
+      terminal: {
+        backend: new FakePtyBackend({ support: { supported: false, reason: 'native-missing' } }),
+        env: () => ({}),
+      },
+    });
+    expect(services.customize).not.toBeNull();
+  });
+
+  it('keeps its files under the instance folder, and neither the start nor a read creates them', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    await startAll(services);
+    const store = storeOf(services);
+    await store.tickNow();
+    store.response();
+    store.layouts();
+    store.proposals({ status: 'all' });
+    await store.history();
+    expect(existsSync(folderOf(env))).toBe(false);
+    await store.updateSettings({ enabled: true });
+    expect(existsSync(path.join(folderOf(env), 'settings.json'))).toBe(true);
+  });
+
+  it('starts with a folder it cannot use, and serves the built-in', async () => {
+    const env = await makeEnv();
+    writeFileSync(folderOf(env), 'not a folder');
+    const services = build(env);
+    await expect(startAll(services)).resolves.toBeUndefined();
+    expect(storeOf(services).snapshot()).toMatchObject({ seq: 0, layout: 'default' });
+    expect(readFileSync(folderOf(env), 'utf8')).toBe('not a folder');
+  });
+
+  it('a load that throws is a warning with a code word, never a failed start', async () => {
+    const env = await makeEnv();
+    const services = build(env, {
+      customizeFs: { dirState: () => Promise.reject(new Error('CANARY-text-of-the-error')) },
+    });
+    await expect(startAll(services)).resolves.toBeUndefined();
+    expect(env.calls).toContainEqual({
+      level: 'warn',
+      event: 'customize_start_failed',
+      fields: { code: 'customize_start_failed' },
+    });
+    expect(JSON.stringify(env.calls)).not.toContain('CANARY');
+    expect(storeOf(services).snapshot()).toMatchObject({ seq: 0, layout: 'default' });
+  });
+
+  it('stops the store with its component', async () => {
+    const env = await makeEnv();
+    const services = build(env);
+    const stop = vi.spyOn(storeOf(services), 'stop');
+    await startAll(services);
+    await component(services, 'customize').stop(NOW + 5000);
+    expect(stop).toHaveBeenCalledExactlyOnceWith(NOW + 5000);
   });
 });

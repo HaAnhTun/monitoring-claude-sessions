@@ -67,6 +67,7 @@ describe('EMPTY_CENSUS and EMPTY_USER_SERVICES', () => {
     expect(EMPTY_USER_SERVICES.terminal).toBeNull();
     expect(EMPTY_USER_SERVICES.folders).toBeNull();
     expect(EMPTY_USER_SERVICES.control).toBeNull();
+    expect(EMPTY_USER_SERVICES.customize).toBeNull();
     expect(EMPTY_USER_SERVICES.components).toEqual([]);
     expect(Object.isFrozen(EMPTY_USER_SERVICES)).toBe(true);
     expect(Object.isFrozen(EMPTY_USER_SERVICES.components)).toBe(true);
@@ -80,6 +81,7 @@ describe('UserServices: the members the terminal and the folder list add', () =>
     expect(byHand.terminal ?? null).toBeNull();
     expect(byHand.folders ?? null).toBeNull();
     expect(byHand.accessService ?? null).toBeNull();
+    expect(byHand.customize ?? null).toBeNull();
   });
 
   it('holds the terminal host, the folder service and the whole access service when the real services are built', () => {
