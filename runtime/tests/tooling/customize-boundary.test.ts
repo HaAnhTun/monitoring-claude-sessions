@@ -76,7 +76,7 @@ describe('the customization store stays away from processes', () => {
   it('imports Node, the shared contracts and engine files only, and starts no process', () => {
     const outside = sources.flatMap((file) =>
       specifiersOf(readFileSync(file, 'utf8'))
-        .filter((one) => !one.startsWith('.') && !/^@mcs\/shared(\/layout)?$/.test(one))
+        .filter((one) => !one.startsWith('.') && !/^@mcs\/shared(\/(layout|customize))?$/.test(one))
         .filter((one) => !one.startsWith('node:') || one === CHILD_PROCESS)
         .map((one) => `${underEngine(file)}: ${one}`),
     );

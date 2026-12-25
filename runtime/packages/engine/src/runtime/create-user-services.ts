@@ -18,7 +18,9 @@
 //     it too, and every access code that is made is a line of its audit, also while it is off;
 //   - the store of the layout (ADR 0121, `<instanceDir>/customize/`), over the panel types of the generated catalogue
 //     `BUILTIN_PANELS` (ADR 0124). It is given nothing of the terminals: a layout never touches a process. A store that
-//     cannot read its folder serves the built-in layout, and its start never fails the start of the app.
+//     cannot read its folder serves the built-in layout, and its start never fails the start of the app;
+//   - the writer of the home documents (ADR 0128, `customize/AGENTS.md` and `CLAUDE.md`): it runs before the store starts
+//     and then on every tick of the store, so a file that is missing, stale or edited is written again.
 // The components start in this order and stop in the reverse order: `folders`, `terminal-link`, `customize`, `terminal`, and
 // `control` where there is a plane. The terminal one
 // sweeps the registry of a dead run first (at most 10 s; a failing or slow sweep never keeps the app down), registers the
@@ -32,6 +34,7 @@ import path from 'node:path';
 import { BUILTIN_PANELS, catalogueFromDefinitions } from '@mcs/shared/layout';
 
 import type { CustomizeFs } from '../customize/fs.ts';
+import { createHomeDocsWriter } from '../customize/home.ts';
 import { openCustomizeStore } from '../customize/store.ts';
 import type { Stmt } from '../db/driver.ts';
 import { onCommitted } from '../db/write.ts';
@@ -270,17 +273,28 @@ export function createUserServices(
   const control = controlPlane();
 
   const panelTypes = catalogueFromDefinitions(BUILTIN_PANELS);
+  const customizeWs = resolveWorkspace(path.dirname(ctx.instanceDir), path.basename(ctx.instanceDir));
+  const homeDocs = createHomeDocsWriter({
+    ws: customizeWs,
+    clock: ctx.clock,
+    logger: ctx.logger,
+    errors: ctx.errors,
+    fs: options.customizeFs,
+  });
   const customize = openCustomizeStore({
-    ws: resolveWorkspace(path.dirname(ctx.instanceDir), path.basename(ctx.instanceDir)),
+    ws: customizeWs,
     clock: ctx.clock,
     catalogue: () => panelTypes,
     logger: ctx.logger,
     errors: ctx.errors,
     fs: options.customizeFs,
+    tickJobs: [() => homeDocs.ensure()],
   });
 
   /** A layout is never worth the app: a store that could not start serves the built-in layout. */
   async function startCustomize(): Promise<void> {
+    // here as well as on the ticks: a store that cannot start never ticks
+    await homeDocs.ensure();
     try {
       await customize.start();
     } catch {

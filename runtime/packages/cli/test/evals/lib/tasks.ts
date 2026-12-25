@@ -6,7 +6,8 @@ import path from 'node:path';
 import { z } from 'zod';
 
 export const EVALS_DIR = path.resolve(import.meta.dirname, '..');
-export const GUIDE_PATH = path.resolve(import.meta.dirname, '../../../../../../docs/customization/guide.md');
+/** What `customize` prints: `guide.md` beside it is the template of this text (ADR 0128). */
+export const GUIDE_PATH = path.resolve(import.meta.dirname, '../../../../../../docs/customization/rendered/guide.txt');
 
 /** The seven example requests of the design brief, in its order. */
 export const BRIEF_REQUESTS: readonly string[] = [

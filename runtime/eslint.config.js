@@ -64,7 +64,19 @@ const DEEP_IMPORTS = [
   },
 ];
 
+// `shared/src/cli/` is a folder of shared that has the name of a package: from `shared/src/customize/` one `../` reaches
+// it without leaving shared (ADR 0128). Every longer path is still refused.
+const DEEP_IMPORTS_BESIDE_SHARED_CLI = DEEP_IMPORTS.map((pattern) =>
+  pattern.regex === undefined ? pattern : { ...pattern, regex: `^(?!\\.\\./cli/)${pattern.regex.slice(1)}` },
+);
+
 const forbid = (names, message) => ({ group: names, message });
+
+/** What `shared` may not import. */
+const SHARED_PATTERNS = () => [
+  nodeBuiltins('shared is isomorphic: no Node built-ins.'),
+  forbid(['@mcs/*', 'express', 'better-sqlite3', 'react', 'react-*'], 'shared depends only on zod.'),
+];
 
 /**
  * The terminal addon (ADR 0080, 0082). Only `import type` of `@lydell/node-pty` can exist: the engine loads the package by
@@ -94,13 +106,13 @@ const TERMINAL_ADDON_PATTERNS = [
  * Builds one complete `no-restricted-imports` entry. Flat config replaces a rule per block, so every
  * block must carry the global bans plus its own. `allow` names global bans that this block lifts.
  */
-function restrictImports({ paths = [], patterns = [], allow = [] } = {}) {
+function restrictImports({ paths = [], patterns = [], allow = [], deepImports = DEEP_IMPORTS } = {}) {
   const banned = BANNED_PACKAGES.filter(({ name }) => !allow.includes(name));
   return [
     'error',
     {
       paths: [...banned, ...TERMINAL_ADDON_PATHS, ...paths],
-      patterns: [...DEEP_IMPORTS, ...TERMINAL_ADDON_PATTERNS, ...patterns],
+      patterns: [...deepImports, ...TERMINAL_ADDON_PATTERNS, ...patterns],
     },
   ];
 }
@@ -317,10 +329,16 @@ export default defineConfig(
     languageOptions: { globals: {} },
     rules: {
       'no-restricted-imports': restrictImports({
-        patterns: [
-          nodeBuiltins('shared is isomorphic: no Node built-ins.'),
-          forbid(['@mcs/*', 'express', 'better-sqlite3', 'react', 'react-*'], 'shared depends only on zod.'),
-        ],
+        patterns: SHARED_PATTERNS(),
+      }),
+    },
+  },
+  {
+    files: ['packages/shared/src/customize/**/*.ts'],
+    rules: {
+      'no-restricted-imports': restrictImports({
+        patterns: SHARED_PATTERNS(),
+        deepImports: DEEP_IMPORTS_BESIDE_SHARED_CLI,
       }),
     },
   },

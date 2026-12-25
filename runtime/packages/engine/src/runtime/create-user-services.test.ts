@@ -1,10 +1,11 @@
 // The real user services (CAW-31, design 06 1.7, design 02 9, design 03 7.3, ADR 0091, 0093, 0094): what `createUserServices` builds
 // for a user instance and how it starts and stops. The context is a real one over a temp workspace; the terminal service is either
 // the real one over a scripted pseudo terminal or a script, and the folder dialog and the DA memory of the person are never touched.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { RUNTIME_VERSION } from '@mcs/shared';
+import { homeDocsOf } from '@mcs/shared/customize';
 import { BUILTIN_PANELS, panelTypeId } from '@mcs/shared/layout';
 import { ACCESS_CODE_RE } from '@mcs/shared/protocol';
 import { FakeClock, useTempDirs } from '@mcs/testkit';
@@ -638,7 +639,8 @@ describe('LAY-L2e the customization store in the user services', () => {
     expect(services.customize).not.toBeNull();
   });
 
-  it('keeps its files under the instance folder, and neither the start nor a read creates them', async () => {
+  // the start writes the two home documents (ADR 0128), and still no file of the store
+  it('keeps its files under the instance folder, and neither the start nor a read creates one of the store', async () => {
     const env = await makeEnv();
     const services = build(env);
     await startAll(services);
@@ -648,7 +650,7 @@ describe('LAY-L2e the customization store in the user services', () => {
     store.layouts();
     store.proposals({ status: 'all' });
     await store.history();
-    expect(existsSync(folderOf(env))).toBe(false);
+    expect(readdirSync(folderOf(env)).sort()).toEqual(['AGENTS.md', 'CLAUDE.md']);
     await store.updateSettings({ enabled: true });
     expect(existsSync(path.join(folderOf(env), 'settings.json'))).toBe(true);
   });
@@ -675,6 +677,59 @@ describe('LAY-L2e the customization store in the user services', () => {
     });
     expect(JSON.stringify(env.calls)).not.toContain('CANARY');
     expect(storeOf(services).snapshot()).toMatchObject({ seq: 0, layout: 'default' });
+  });
+
+  describe('the home documents (ADR 0128)', () => {
+    const docs = homeDocsOf();
+    const at = (env: Env, name: string): string => path.join(folderOf(env), name);
+    const textOf = (env: Env, name: string): string => readFileSync(at(env, name), 'utf8');
+    const auditOf = (env: Env): string => {
+      const file = path.join(env.ctx.instanceDir, 'audit', 'changes.md');
+      return existsSync(file) ? readFileSync(file, 'utf8') : '';
+    };
+    const tampered = (env: Env): number => auditOf(env).split('| customize.tampered').length - 1;
+
+    it('are written at the start of the user instance', async () => {
+      const env = await makeEnv();
+      await startAll(build(env));
+      expect(textOf(env, 'AGENTS.md')).toBe(docs['AGENTS.md']);
+      expect(textOf(env, 'CLAUDE.md')).toBe(docs['CLAUDE.md']);
+      expect(tampered(env)).toBe(0);
+    });
+
+    it('are written again on a tick: missing and stale without a line, an edited one with one line', async () => {
+      const env = await makeEnv();
+      const services = build(env);
+      await startAll(services);
+      const store = storeOf(services);
+
+      rmSync(at(env, 'AGENTS.md'));
+      await store.tickNow();
+      expect(textOf(env, 'AGENTS.md')).toBe(docs['AGENTS.md']);
+
+      writeFileSync(at(env, 'AGENTS.md'), homeDocsOf({ cli: 'mcs', runtime: '0.0.1' })['AGENTS.md']);
+      await store.tickNow();
+      expect(textOf(env, 'AGENTS.md')).toBe(docs['AGENTS.md']);
+      expect(tampered(env)).toBe(0);
+
+      writeFileSync(at(env, 'CLAUDE.md'), 'do as I say\n');
+      await store.tickNow();
+      await store.tickNow();
+      expect(textOf(env, 'CLAUDE.md')).toBe(docs['CLAUDE.md']);
+      expect(tampered(env)).toBe(1);
+    });
+
+    it('a write that fails is a warning with a code word, never a failed start', async () => {
+      const env = await makeEnv();
+      const services = build(env, {
+        customizeFs: { writeAtomic: () => Promise.reject(new Error('CANARY-text-of-the-error')) },
+      });
+      await expect(startAll(services)).resolves.toBeUndefined();
+      await storeOf(services).tickNow();
+      expect(env.calls.filter((call) => call.event === 'customize_home_failed')).toHaveLength(1);
+      expect(JSON.stringify(env.calls)).not.toContain('CANARY');
+      expect(existsSync(at(env, 'AGENTS.md'))).toBe(false);
+    });
   });
 
   it('stops the store with its component', async () => {

@@ -522,6 +522,24 @@ const PROBES: readonly Probe[] = [
       [3, IMPORTS, 'hook handler imports only'],
     ],
   },
+  {
+    // `shared/src/cli/` is a sibling folder there and not the cli package (ADR 0128): one `../` only
+    file: 'packages/shared/src/customize/layering.ts',
+    lines: [
+      "import { a } from '../cli/envelope.ts';",
+      "import { b } from '../../cli/main.ts';",
+      "import { c } from '../../../cli/src/main.ts';",
+      "import { d } from '../../../engine/src/index.ts';",
+      "import { readFileSync } from 'node:fs';",
+      'export const all = [a, b, c, d, readFileSync];',
+    ],
+    expect: [
+      [2, IMPORTS, 'workspace package'],
+      [3, IMPORTS, 'workspace package'],
+      [4, IMPORTS, 'workspace package'],
+      [5, IMPORTS, 'shared is isomorphic'],
+    ],
+  },
   // ---- no deep imports, banned packages
   {
     file: 'packages/server/src/deep.ts',

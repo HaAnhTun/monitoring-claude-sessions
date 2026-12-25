@@ -53,6 +53,8 @@
     "schemas:check": "node scripts/gen-schemas.mjs --check",
     "panels": "node scripts/gen-panels.mjs",
     "panels:check": "node scripts/gen-panels.mjs --check",
+    "customize": "node scripts/gen-customize.mjs",
+    "customize:check": "node scripts/gen-customize.mjs --check",
     "pretest:int": "node scripts/lib.mjs require-build",
     "pretest:isolation": "node scripts/lib.mjs require-build",
     "pretest:resilience": "node scripts/lib.mjs require-build",

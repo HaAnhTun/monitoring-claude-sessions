@@ -9,11 +9,12 @@ A layout arranges panels and nothing else. It names no folder, command or sessio
 ## Where it is
 
 `<MCS_HOME>/instances/user/customize/`. Unless `MCS_HOME` is set, it is `%LOCALAPPDATA%\mcs` on Windows and `$XDG_STATE_HOME/mcs` (else `~/.local/state/mcs`) elsewhere. Only the user
-instance (`caw start`) has the folder; a task monitor of a repository has no store and no layout route. Nothing creates it until something is written: a first start, and every read,
-leave it absent.
+instance (`caw start`) has the folder; a task monitor of a repository has no store and no layout route. The start of the user instance creates it with the two documents for an agent
+([ADR 0128](../decisions/0128-customize-guide-printed-by-the-binary.md)); every other file of the folder appears when something is written, and a read writes nothing.
 
 | Path                         | Written by                                        | What it is                                                                                                   |
 | ---------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `AGENTS.md`, `CLAUDE.md`     | the app                                           | how an agent customizes the app; written again at the start and whenever they differ, so never edited        |
 | `settings.json`              | the app, or a person                              | `{ "schema": "caw.customize/1", "enabled": false }`. Read while the app runs, so switching needs no restart. |
 | `layouts/<id>.json`          | a person or an agent, and the app when it applies | working copies; a file with the id of a built-in layout shadows it                                           |
 | `active.json`                | the app                                           | which revision is applied; replacing it is the commit                                                        |

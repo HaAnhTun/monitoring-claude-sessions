@@ -2,6 +2,7 @@
 export { customizeAuditEntry, type CustomizeAuditEvent } from './audit.ts';
 export { CUSTOMIZE_ERROR_CODES, CustomizeError, layoutHashOf, type CustomizeErrorCode } from './files-io.ts';
 export { createNodeCustomizeFs, type CustomizeFs, type DirState, type FsRead } from './fs.ts';
+export { createHomeDocsWriter, type HomeDocsWriter, type HomeDocsWriterOptions } from './home.ts';
 export type { CustomizeStatusCode, RevisionSummary, ServedLayout } from './history.ts';
 export { CUSTOMIZE_DIRNAME, customizePaths, type CustomizePaths } from './paths.ts';
 export {

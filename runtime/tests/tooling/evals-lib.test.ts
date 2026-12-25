@@ -566,7 +566,10 @@ describe('the documents', () => {
   it('the guide is under its byte budget, in plain ASCII, and teaches only verbs and flags of the grammar', () => {
     expect(Buffer.byteLength(guide)).toBeLessThanOrEqual(8000);
     expect(guide).toMatch(/^[\x20-\x7e\n]*$/);
-    for (const match of guide.matchAll(/\bcaw (customize(?: catalog| schema)?|layout [a-z]+)/g)) {
+    // the guide prints the command line name of the build, which is `mcs` until the rename
+    const named = [...guide.matchAll(/\b(?:caw|mcs) (customize(?: catalog| schema)?|layout [a-z]+)/g)];
+    expect(named.length).toBeGreaterThan(10);
+    for (const match of named) {
       expect(verbs, match[0]).toContain(match[1]);
     }
     for (const match of guide.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)) expect(flags, match[0]).toContain(match[0]);

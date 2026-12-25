@@ -1,9 +1,9 @@
 // The layout store and its routes in a booted instance (CAW-116, ADR 0121, 0123): the real boot, the real user services over a
-// scripted pseudo terminal, real named pipes and sockets. A user instance serves the built-in layout before anything was
-// written, and reading it writes nothing; a task instance has no layout route; a folder the store cannot use never stops the
+// scripted pseudo terminal, real named pipes and sockets. A user instance serves the built-in layout before any layout file
+// was written (the boot writes the two home documents only, ADR 0128), and reading it writes nothing; a task instance has no layout route; a folder the store cannot use never stops the
 // boot; a shutdown stops the component. Every layout, name and token here is invented test data.
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import {
@@ -158,13 +158,14 @@ const customizeOf = (f: Fixture): string => path.join(f.ws, 'customize');
 const treeOf = (f: Fixture): string => snapshotTree(f.ws, { exclude: ['data/**', 'logs/**'] });
 
 describe('LAY-L2e: a booted user instance serves the layout', () => {
-  it('serves the built-in layout at seq 0, and a read creates no customize/', async () => {
+  it('serves the built-in layout at seq 0, and a read writes nothing', async () => {
     const f = await fixture('user');
     let services: UserServices | undefined;
     const { port } = await booted(f, (built) => {
       services = built;
     });
-    expect(existsSync(customizeOf(f))).toBe(false);
+    const homeOnly = ['AGENTS.md', 'CLAUDE.md'];
+    expect(readdirSync(customizeOf(f)).sort()).toEqual(homeOnly);
     const cookie = await signIn(f, port);
     const before = treeOf(f);
 
@@ -189,7 +190,7 @@ describe('LAY-L2e: a booted user instance serves the layout', () => {
     }
     await services?.customize?.tickNow();
 
-    expect(existsSync(customizeOf(f))).toBe(false);
+    expect(readdirSync(customizeOf(f)).sort()).toEqual(homeOnly);
     expect(treeOf(f)).toBe(before);
   });
 
