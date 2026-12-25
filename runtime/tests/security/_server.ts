@@ -34,7 +34,6 @@ import { expect } from 'vitest';
 
 const run = promisify(execFile);
 
-/** `<runtime>/`: this file sits in `tests/security`, two levels below it. */
 /** The skill folder of the checkout, with the committed bundle. */
 const SKILL_DIR = skillFolder();
 

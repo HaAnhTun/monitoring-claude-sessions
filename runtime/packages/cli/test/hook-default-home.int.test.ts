@@ -34,7 +34,6 @@ const SID = '11111111-2222-4333-8444-555555555555';
 const INSTANCE = '6a0f3c1e-1b2c-4d3e-8f40-0123456789ab';
 const win32 = process.platform === 'win32';
 const fwd = (p: string): string => p.split(sep).join('/');
-/** `<skill>/`: this file sits in `<skill>/runtime/packages/cli/test`. */
 
 let buildRoot = '';
 let bundledHook = '';

@@ -1,5 +1,6 @@
 // Pure planning half of the Docker POSIX harness (ADR 0065 item 4): targets, derived image Dockerfiles and tags, gate lists,
-// the in-container shell script and the `docker` argument lists. No I/O here, so the tests can check every command line.
+// the in-container shell script and the `docker` argument lists. The only I/O is finding the name of the skill folder
+// (`skillDir` in lib.mjs), so the tests can check every command line.
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
