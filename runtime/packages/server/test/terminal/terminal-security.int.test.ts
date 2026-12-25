@@ -1217,6 +1217,63 @@ describe('the restore routes (ADR 0113): the session cookie, the page and nothin
   });
 });
 
+// The rows of agent control (design 11.3 of the control group), explicit over the same matrix: the scripted plane records every
+// operation, so each refusal is shown to have asked it for nothing.
+describe('agent control in the access matrix (TC-SEC-70, TC-SEC-72, TC-SEC-93)', () => {
+  const nothingAsked = (s: Stack): void => {
+    expect(s.plane.calls).toEqual([]);
+    expect(s.plane.principals).toEqual([]);
+  };
+
+  it('TC-SEC-70: no cookie state opens a route of an agent: every one is 401 grant_required', async () => {
+    const s = await startStack();
+    const states = await cookieStates(s);
+    s.plane.verdict = { ok: false, reason: 'invalid' };
+    for (const id of GRANT_ROUTES) {
+      for (const [state, cookie] of Object.entries(states)) {
+        const reply = await send(s, methodOf(id), pathOf(id), { cookie, origin: null });
+        expect([reply.status, codeOf(reply)], `${id} with a ${state} cookie`).toEqual([401, 'grant_required']);
+      }
+    }
+    nothingAsked(s);
+  });
+
+  it('TC-SEC-72: a foreign Host reaches no route of agent control, valid cookie and bearer or not', async () => {
+    const s = await startStack();
+    const { valid } = await cookieStates(s);
+    for (const id of [...GRANT_ROUTES, ...CONTROL_HUMAN_ROUTES]) {
+      const reply = await send(s, methodOf(id), pathOf(id), {
+        cookie: valid,
+        bearer: NEVER_ISSUED,
+        host: `rebound.example:${String(s.port)}`,
+      });
+      expect([reply.status, codeOf(reply)], id).toEqual([403, 'host_not_allowed']);
+    }
+    nothingAsked(s);
+  });
+
+  it('TC-SEC-93: every write of a person refuses a foreign or missing Origin, cross-site and a missing custom header', async () => {
+    const s = await startStack();
+    const { valid } = await cookieStates(s);
+    for (const id of CONTROL_HUMAN_ROUTES.filter((route) => methodOf(route) === 'POST')) {
+      const call = { cookie: valid, body: writeBodyOf(id) };
+      const refusals: [Call, ErrorCode][] = [
+        [{ ...call, origin: 'http://evil.example' }, 'origin_not_allowed'],
+        [{ ...call, origin: null }, 'origin_not_allowed'],
+        [{ ...call, headers: { 'Sec-Fetch-Site': 'cross-site' } }, 'cross_site_request'],
+        [{ ...call, contentHeaders: false, headers: { 'Content-Type': 'application/json' } }, 'csrf_rejected'],
+        [{ ...call, cookie: undefined, bearer: NEVER_ISSUED }, 'access_required'],
+      ];
+      for (const [wrong, code] of refusals) {
+        const reply = await send(s, 'POST', pathOf(id), wrong);
+        expect(codeOf(reply), `${id}: ${code}`).toBe(code);
+        expect(reply.status, id).toBeGreaterThanOrEqual(401);
+      }
+    }
+    nothingAsked(s);
+  });
+});
+
 describe('the log file', () => {
   it('holds no code, credential, cookie, session name, folder or token after a run of all of the above', async () => {
     const s = await startStack();

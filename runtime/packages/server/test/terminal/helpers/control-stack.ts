@@ -18,7 +18,7 @@ import {
   type ControlPlaneDeps,
 } from '@mcs/engine';
 import { FakeMonitor, FakePty, FakeTerminals } from '@mcs/engine/testing';
-import { RUNTIME_VERSION, routes, systemClock, type ControlVerb, type RouteId } from '@mcs/shared';
+import { RUNTIME_VERSION, routes, systemClock, type Clock, type ControlVerb, type RouteId } from '@mcs/shared';
 import { allocatePort, assertPortClosed, httpRequest, makeTempDir } from '@mcs/testkit';
 
 import { createApp, createHttpServer } from '../../../src/app.ts';
@@ -62,6 +62,14 @@ export interface ControlStack {
   readonly monitor: FakeMonitor;
   /** The folder that a grant of the tests covers. */
   readonly work: string;
+  /** The Claude home of the plane: its `settings.json` names a mode that asks. */
+  readonly claudeHome: string;
+  /** The instance folder: the audit file and the state of the instance lie below it. */
+  readonly instanceDir: string;
+  /** The session id that the link of a terminal holds. */
+  sessionIdOf(name: string): string;
+  /** The entries of the transcript of a terminal, and the monitor told of them. */
+  writeTranscript(name: string, entries: readonly FakeEntry[]): void;
   /** The failures of the server error ring. */
   errorRing(): number;
   /** The log of the instance so far. */
@@ -85,6 +93,14 @@ export interface ControlStack {
 export interface ControlStackOptions {
   /** `server.requestTimeoutMs` of the HTTP server. */
   readonly requestTimeoutMs?: number;
+  /** The clock of the plane and of its terminals (the HTTP side keeps the real one); a test that moves time gives its own. */
+  readonly clock?: Clock;
+  /** `terminal.args` of the instance. */
+  readonly args?: readonly string[];
+  /** Replaces the append of the audit file: a test makes it fail. */
+  readonly appendAudit?: ControlPlaneDeps['appendAudit'];
+  /** An instance where no terminal can run: the control side is built without a plane. */
+  readonly noPlane?: boolean;
 }
 
 const open: ControlStack[] = [];
@@ -119,6 +135,7 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
   mkdirSync(claudeHome);
   writeFileSync(path.join(claudeHome, 'settings.json'), ASKING);
   const logFile = path.join(root, 'runtime.log');
+  const clock = options.clock ?? systemClock;
   const ctx = await buildInstanceContext({
     instanceDir: ws.dir,
     env: { MCS_HOME: path.join(root, 'mcs-home'), CLAUDE_CONFIG_DIR: claudeHome },
@@ -129,14 +146,14 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
     logger: createLogger({ file: logFile, level: 'debug', rotate: false, clock: systemClock }),
   });
 
-  const terminals = new FakeTerminals({ clock: systemClock, createPty: (pid) => new FakePty({ pid }) });
+  const terminals = new FakeTerminals({ clock, createPty: (pid) => new FakePty({ pid }) });
   const monitor = new FakeMonitor();
   const words = new Map<string, Word>();
   const turnsDone = new Map<string, number>();
   const transcripts = new Map<string, FakeEntry[]>();
   const sessionIdOf = (name: string): string =>
     `${(/(\d+)$/.exec(name)?.[1] ?? '0').padStart(8, '0')}-1111-4111-8111-111111111111`;
-  const iso = (offsetMs = 0): string => new Date(systemClock.now() + offsetMs).toISOString();
+  const iso = (offsetMs = 0): string => new Date(clock.now() + offsetMs).toISOString();
   const written = (name: string): string => terminals.pty(name).writtenText;
   const crs = (name: string): number => written(name).split('\r').length - 1;
   /** A fresh session at its prompt: linked long enough ago to be settled, and the program asked for bracketed paste. */
@@ -152,7 +169,7 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
   };
 
   const deps: ControlPlaneDeps = {
-    clock: systemClock,
+    clock,
     logger: ctx.logger,
     instanceDir: ctx.instanceDir,
     claudeHome,
@@ -167,7 +184,8 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
       kill: (name) => terminals.kill(name),
       onChange: (listener) => terminals.onChange(listener),
     },
-    config: { maxSessions: 8, args: [] },
+    config: { maxSessions: 8, args: options.args ?? [] },
+    ...(options.appendAudit === undefined ? {} : { appendAudit: options.appendAudit }),
     linker: terminals.links,
     monitor,
     folders: { find: (key) => Promise.resolve(key === FOLDER_KEY ? work : null) },
@@ -183,7 +201,7 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
   await plane.start();
 
   const access = createAccessService({ clock: systemClock });
-  const control = createControlServer({ plane, now: () => systemClock.now() });
+  const control = createControlServer({ plane: options.noPlane === true ? null : plane, now: () => systemClock.now() });
   const terminal = createTerminalServer({ ctx, ports: null, access, control: control.feed, logger: ctx.logger });
   const port = await allocatePort();
   const app = createApp({
@@ -260,6 +278,14 @@ export async function startControlStack(options: ControlStackOptions = {}): Prom
     terminals,
     monitor,
     work,
+    claudeHome,
+    instanceDir: ctx.instanceDir,
+    sessionIdOf,
+    writeTranscript: (name, entries) => {
+      transcripts.set(name, [...entries]);
+      monitor.setTranscript(sessionIdOf(name), entries);
+      monitor.changed();
+    },
     errorRing: () => ctx.errors.list().length,
     readLog: () => readFileSync(logFile, 'utf8'),
     written,

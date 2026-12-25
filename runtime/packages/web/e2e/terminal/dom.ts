@@ -708,3 +708,43 @@ function commonStart(a: string, b: string): string {
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+// ---- agent control (ADR 0116) --------------------------------------------------------------------------------------------------
+
+/** The header chip, the drawer, the dialog that creates a grant and the strip over a terminal, in one language. */
+export function agentControl(page: Page, locale: Locale = 'en') {
+  const t = translator(locale);
+  const dialog = (title: string): Locator =>
+    page.locator('dialog[open]').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  const drawer = dialog(t('control.drawer.title'));
+  const create = dialog(t('control.create'));
+  const strip = page.getByRole('region', { name: t('control.drawer.title') });
+  return {
+    chip: page.locator('button.control-chip'),
+    chipText: {
+      off: t('control.chip.off'),
+      on: t('control.chip.on'),
+      oneGrant: t('control.chip.onGrants', { count: 1 }),
+      paused: t('control.chip.paused'),
+    },
+    drawer,
+    allow: drawer.getByRole('checkbox', { name: t('control.switch'), exact: true }),
+    newGrant: drawer.getByRole('button', { name: t('control.create'), exact: true }),
+    pauseAll: drawer.getByRole('button', { name: t('control.pause'), exact: true }),
+    resume: drawer.getByRole('button', { name: t('control.resume'), exact: true }),
+    paused: drawer.getByText(t('control.paused.human'), { exact: true }),
+    closeDrawer: drawer.getByRole('button', { name: t('common.close'), exact: true }),
+    create,
+    label: create.getByRole('textbox', { name: t('control.create.label'), exact: true }),
+    session: (name: string): Locator => create.getByRole('checkbox', { name, exact: true }),
+    confirm: create.getByRole('button', { name: t('control.create.confirm'), exact: true }),
+    cancel: create.getByRole('button', { name: t('workspace.dialog.cancel'), exact: true }),
+    closeCreate: create.getByRole('button', { name: t('common.close'), exact: true }),
+    secret: page.locator('.control-secret'),
+    strip,
+    controlledBy: strip.getByText(t('control.strip.by')),
+    takeOver: (name: string): Locator =>
+      strip.getByRole('button', { name: t('control.strip.takeOver.name', { name }), exact: true }),
+    takenOver: strip.getByText(t('control.strip.takenOver'), { exact: true }),
+  };
+}

@@ -42,6 +42,11 @@ const TERMINAL_ONLY_STRIPPED: ReadonlySet<string> = new Set([
  * `terminal.envKeep` says, so it never names another terminal. It is a hint for scripts and never an authorization signal.
  */
 const MARKERS: readonly string[] = ['CAW_ENV', 'CAW_TERMINAL'];
+/**
+ * Never inherited, whatever `terminal.envKeep` says: the bearer of a grant of agent control. A child starts with no control
+ * (ADR 0116), also when the server itself was started from a shell that holds one.
+ */
+const NEVER_INHERITED: readonly string[] = ['CAW_GRANT'];
 
 /** Set last, replacing a value of the same name (any case on win32). */
 const NO_DEFAULT_CWD: readonly [string, string] = ['NoDefaultCurrentDirectoryInExePath', '1'];
@@ -67,9 +72,9 @@ export function envValue(env: EnvSource, name: string, platform: HostPlatform): 
 
 /**
  * The one loop of both builders. Removed, unless named in `keep`: the `CLAUDE_CODE_*` family, `STRIPPED_NAMES` and `extraStripped`
- * (case-insensitive on win32). The `MARKERS` are removed always. Dropped because no child can receive them: an undefined value,
- * a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins. `fixed` is set
- * last over any value of the same name.
+ * (case-insensitive on win32). The `MARKERS` and `NEVER_INHERITED` are removed always. Dropped because no child can receive
+ * them: an undefined value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only
+ * in case wins. `fixed` is set last over any value of the same name.
  */
 function buildEnv(
   source: EnvSource,
@@ -82,7 +87,7 @@ function buildEnv(
 ): Record<string, string> {
   const fold = foldsCase(o.platform) ? (name: string) => name.toUpperCase() : (name: string) => name;
   const keep = new Set(o.keep.map(fold));
-  const replaced = new Set([...MARKERS, ...o.fixed.map(([name]) => name)].map(fold));
+  const replaced = new Set([...MARKERS, ...NEVER_INHERITED, ...o.fixed.map(([name]) => name)].map(fold));
   const seen = new Set<string>();
   const entries = new Map<string, string>();
   for (const name of Object.keys(source)) {
@@ -105,7 +110,8 @@ function buildEnv(
 /**
  * The environment for a new `claude` session in the in-app terminal. Removed, unless named in `keep`: `CLAUDE_CODE_*`, `CLAUDECODE`,
  * `CLAUDE_SESSION_ID`, `NO_COLOR`, `FORCE_COLOR`, `MCS_HOOK_DISABLE` and the identity of the parent terminal (`WT_SESSION`, `TMUX`
- * and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere. Set: the terminal variables,
+ * and the others of `TERMINAL_ONLY_STRIPPED`), case-insensitive on win32 and exact elsewhere; `CAW_GRANT` always. Set: the
+ * terminal variables,
  * `CAW_ENV=1`, and `CAW_TERMINAL` when `terminalName` is a session name. Dropped because no child can receive them: an undefined
  * value, a NUL, a name that is empty or holds `=`. On win32 the first spelling of two keys that differ only in case wins, because
  * node-pty builds the environment block from the keys and would pass both. Everything else passes through. The input is not
