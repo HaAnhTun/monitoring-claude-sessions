@@ -659,7 +659,10 @@ export function faviconHref(page: Page): Promise<string | null> {
  */
 export async function signIn(page: Page, loginUrl: string, locale: Locale = 'en'): Promise<void> {
   await openLoginLink(page, loginUrl);
-  await expect(workspace(page, locale).sidebar, 'the project column of a signed-in browser').toBeVisible();
+  const ui = workspace(page, locale);
+  await expect(ui.sidebar, 'the project column of a signed-in browser').toBeVisible();
+  // the column also shows while the session is still unknown: the pane says loading or locked until the sign-in is read
+  await expect(ui.pane, 'the pane of a signed-in browser').toHaveAttribute('data-pane', /^(?!loading$|locked$)/);
 }
 
 /** Loads a login link. A failure never repeats the link: it carries the access code. */
