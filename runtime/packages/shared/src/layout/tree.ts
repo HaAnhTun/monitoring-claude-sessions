@@ -50,6 +50,11 @@ export function placements(root: LayoutNode): Placement[] {
   });
 }
 
+/** The panel ids of each tab group of the tree. */
+export function tabGroupsOf(root: LayoutNode): string[][] {
+  return walkNodes(root).flatMap(({ node }) => (node.type === 'tabs' ? [[...node.items]] : []));
+}
+
 export function placedIds(root: LayoutNode): string[] {
   return [...new Set(placements(root).map((placement) => placement.id))];
 }

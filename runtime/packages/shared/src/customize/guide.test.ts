@@ -42,6 +42,11 @@ describe('the guide', () => {
     for (const { code, meaning } of CLI_EXIT_CODES) expect(guide).toContain(` ${String(code)} ${meaning}\n`);
   });
 
+  it('AUD-23 says which ops need a place, and what to do with a row that is too wide', () => {
+    expect(guide).toContain('"add" and "move" need a place');
+    expect(guide).toMatch(/^ min_width_overflow +Too wide for 1024 px: .*side "top" or "bottom".*"into"/m);
+  });
+
   it('uses no marker it does not have, and every marker renders', () => {
     const values = markerValues(CURRENT_GUIDE_CONTEXT);
     for (const [name, value] of Object.entries(values)) expect(value.length, name).toBeGreaterThan(0);

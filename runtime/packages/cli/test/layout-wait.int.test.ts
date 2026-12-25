@@ -172,6 +172,29 @@ describe('verify against posted reports', () => {
   });
 });
 
+describe('verify and a tab group', () => {
+  it('AUD-24 is ok although the panel behind the tab is not mounted', async () => {
+    const op = JSON.stringify({ op: 'add', use: 'caw.errors', into: 'projects' });
+    const staged = await caw(['layout', 'propose', '--op', op, '--request', 'errors as a tab', '--json']);
+    expect(staged.code, staged.stderr).toBe(0);
+    const { proposal } = dataOf(staged.stdout, LayoutStageDataSchema);
+    if (proposal === null) throw new Error('nothing staged');
+    const applied = await api.post(`/api/v3/layout/proposals/${proposal.id}/apply`, {
+      candidateHash: proposal.candidateHash,
+    });
+    expect(applied.status).toBe(200);
+    const hash = await activeHash();
+    const projects = { id: 'projects', use: 'caw.projects', status: 'mounted' as const };
+    const errors = { id: 'errors', use: 'caw.errors', status: 'suspended' as const };
+
+    await postReport(api, hash, { panels: [TERMINAL_MOUNTED, projects, errors] });
+    expect(await verify(['--expect', hash])).toMatchObject({ code: 0, data: { verdict: 'ok', problems: [] } });
+
+    await postReport(api, hash, { panels: [TERMINAL_MOUNTED, { ...projects, status: 'suspended' as const }, errors] });
+    expect(await verify()).toMatchObject({ code: 1, data: { verdict: 'degraded' } });
+  });
+});
+
 describe('what the command line did', () => {
   it('made reader GETs only', () => {
     const made = requests();

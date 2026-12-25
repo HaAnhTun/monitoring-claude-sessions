@@ -88,6 +88,8 @@ export type PanelField = z.infer<typeof PanelFieldSchema>;
 export interface FieldIssue {
   readonly issue: string;
   readonly allowed?: readonly string[];
+  /** The bound a number broke. */
+  readonly limit?: number;
 }
 
 const issue = (name: string, allowed?: readonly string[]): FieldIssue => ({
@@ -98,8 +100,8 @@ const issue = (name: string, allowed?: readonly string[]): FieldIssue => ({
 function numberIssue(value: unknown, integer: boolean, min?: number, max?: number): FieldIssue | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return issue('not_a_number');
   if (integer && !Number.isSafeInteger(value)) return issue('not_an_integer');
-  if (min !== undefined && value < min) return issue('too_small');
-  return max !== undefined && value > max ? issue('too_big') : null;
+  if (min !== undefined && value < min) return { issue: 'too_small', limit: min };
+  return max !== undefined && value > max ? { issue: 'too_big', limit: max } : null;
 }
 
 function stringIssue(value: unknown, maxLength: number = STRING_VALUE_MAX): FieldIssue | null {

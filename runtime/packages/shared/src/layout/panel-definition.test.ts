@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BOOTSTRAP_PANEL_FACTS } from './builtin-facts.ts';
+import { BUILTIN_PANELS } from './builtin-panels.generated.ts';
 import { createStaticCatalogue, type PanelBinding } from './catalogue.ts';
 import { PANEL_FIELD_TYPES, type PanelField } from './fields.ts';
 import type { JsonValue } from './json.ts';
@@ -485,5 +486,18 @@ describe('catalogueFromDefinitions', () => {
     it('is read from the default of the field when the config says nothing', () => {
       expect(viewer({ source: 'context' })?.bindingOf({})).toEqual({ kind: 'selected' });
     });
+  });
+});
+
+describe('AUD-22: the bound a number broke', () => {
+  it('is in the hint, so that the next try can be right', () => {
+    const definition = BUILTIN_PANELS.find((one) => one.id === 'monitor');
+    if (definition === undefined) throw new Error('no monitor panel');
+    expect(validatePanelConfig(definition, { limit: 100 }).findings).toMatchObject([
+      { code: 'config_invalid', path: '/limit', hint: { issue: 'too_big', limit: 50 } },
+    ]);
+    expect(validatePanelConfig(definition, { limit: 0 }).findings).toMatchObject([
+      { hint: { issue: 'too_small', limit: 1 } },
+    ]);
   });
 });

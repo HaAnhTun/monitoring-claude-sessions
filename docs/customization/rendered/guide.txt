@@ -52,6 +52,7 @@ OPS (their schema: mcs customize schema ops)
  hide   panel: Takes the panel out of the layout and keeps it with its settings.
  show   panel beside? side? into? size?: Places a hidden panel again; without a place, at the right edge of the window.
  set    panel config? title?: Changes settings key by key and the title.
+ "add" and "move" need a place; "show" may go without one.
  A place is "into":ID (a tab of that panel's group), or "side" (left, right, top, bottom) with or without "beside":ID.
  A size is {"weight":3}, relative to the siblings (bigger means more room), or {"px":240}, fixed. A resize with "up":1
  sizes the split that holds the panel. A null in the config of set removes that key.
@@ -86,6 +87,7 @@ FINDINGS AND WHAT TO DO (all codes: mcs customize schema findings)
  config_invalid           Read the fields with: customize catalog panels TYPE
  terminals_visible_limit  Put terminals in a tabs group, or hide one.
  terminal_bind_duplicate  Give the second terminal {"bind":"slot","slot":"a"}.
+ min_width_overflow       Too wide for 1024 px: use side "top" or "bottom", or a tab ("into").
  op_invalid               Compare with: customize schema ops
  op_target_missing        Use a panel id from: layout show --json
  op_id_taken              Choose another id.

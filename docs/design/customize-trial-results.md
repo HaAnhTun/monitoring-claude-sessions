@@ -95,3 +95,7 @@ goes into both.
 ## Trial log
 
 No run yet. After each run: the date, the model id, what was changed in the guide, and which tasks were run again.
+
+- 2026-12-25 (CAW-134): the re-run on the final guide was due and was not made (0 calls): the config folder for the evals is not
+  logged in. Without a model, the audit changed the guide: `add` and `move` need a place, and `min_width_overflow` is in the
+  finding table (`docs/design/layout-agent-audit.md`).

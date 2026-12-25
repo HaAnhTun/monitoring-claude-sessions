@@ -59,6 +59,24 @@ export type ReportSummary = z.infer<typeof ReportSummarySchema>;
 
 export type ReportVerdict = 'ok' | 'degraded' | 'mismatch' | 'no_client';
 
+/**
+ * The panels of one report that are behind a tab, so not mounted by design (ADR 0125): suspended without an error, in a tab
+ * group of which the page drew another panel. Which tab that is, is the person's choice and not the document's.
+ */
+export function behindTab(
+  panels: readonly PanelReport[],
+  tabGroups: readonly (readonly string[])[],
+): ReadonlySet<string> {
+  const waiting = new Set<string>();
+  const drawn = new Set<string>();
+  for (const { id, status, error } of panels) {
+    if (status !== 'suspended') drawn.add(id);
+    else if (error === undefined) waiting.add(id);
+  }
+  const groups = tabGroups.filter((group) => group.some((id) => drawn.has(id)));
+  return new Set(groups.flatMap((group) => group.filter((id) => waiting.has(id))));
+}
+
 export interface EvaluateReportOptions {
   /** The hash of the applied layout. */
   readonly activeHash: string;
@@ -66,11 +84,14 @@ export interface EvaluateReportOptions {
   readonly expect?: string | undefined;
   /** Says which panel types are session-class. */
   readonly catalogue: PanelCatalogue;
+  /** The tab groups of the layout that is judged; without them every panel has to be mounted. */
+  readonly tabGroups?: readonly (readonly string[])[] | undefined;
 }
 
 /**
  * Only visible clients with a fresh report count: none gives `no_client`. `mismatch`: one shows another layout, or a
- * mounted session-class panel has not exactly one socket. `degraded`: a page fell back, or a panel is not mounted.
+ * mounted session-class panel has not exactly one socket. `degraded`: a page fell back, or a panel that is not behind a tab
+ * is not mounted.
  */
 export function evaluateReport(summary: ReportSummary, options: EvaluateReportOptions): ReportVerdict {
   const counted = summary.clients.filter(
@@ -85,7 +106,9 @@ export function evaluateReport(summary: ReportSummary, options: EvaluateReportOp
       panel.status === 'mounted' && options.catalogue.get(panel.use)?.sessionClass === true && panel.attached !== 1,
   );
   if (unattached) return 'mismatch';
-  return counted.every((client) => client.ok) && panels.every((panel) => panel.status === 'mounted')
-    ? 'ok'
-    : 'degraded';
+  const whole = counted.every((client) => {
+    const behind = behindTab(client.panels, options.tabGroups ?? []);
+    return client.ok && client.panels.every((panel) => panel.status === 'mounted' || behind.has(panel.id));
+  });
+  return whole ? 'ok' : 'degraded';
 }

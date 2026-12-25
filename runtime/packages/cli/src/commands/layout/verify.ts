@@ -17,7 +17,7 @@ function exitCodeOf({ verdict, timedOut }: Verified): 0 | 1 | 4 {
 }
 
 export function makeVerifyCommand(
-  ops: Pick<LayoutOps, 'reports'> = REAL_LAYOUT_OPS,
+  ops: Pick<LayoutOps, 'reports' | 'state'> = REAL_LAYOUT_OPS,
   sleep: Timing['sleep'] = sleepFor,
 ): CommandDefinition {
   return {

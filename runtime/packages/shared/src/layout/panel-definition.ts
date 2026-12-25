@@ -206,8 +206,12 @@ export function validatePanelConfig(
   if (definition.configKind === 'data') return dataConfigResult(config);
   const keys = definition.fields.map((field) => field.key);
   const findings: Finding[] = [];
-  const refuse = (key: string, { issue, allowed }: FieldIssue): void => {
-    const hint = { issue, ...(allowed === undefined ? {} : { allowed: [...allowed] }) };
+  const refuse = (key: string, { issue, allowed, limit }: FieldIssue): void => {
+    const hint = {
+      issue,
+      ...(allowed === undefined ? {} : { allowed: [...allowed] }),
+      ...(limit === undefined ? {} : { limit }),
+    };
     findings.push(makeFinding('config_invalid', safePointer([key]), { hint }));
   };
   for (const key of Object.keys(config)) {

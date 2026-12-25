@@ -97,6 +97,18 @@ describe('verdictOf', () => {
     ]);
   });
 
+  it('AUD-21 names no problem for a panel behind a tab', () => {
+    const behind = tokens({ id: 'other', status: 'suspended' });
+    const clients = [client({ panels: [terminal(), tokens(), behind] })];
+    const input = { activeHash: ACTIVE, clients, catalogue };
+    expect(verdictOf({ ...input, tabGroups: [['tokens', 'other']] })).toMatchObject({
+      verdict: 'ok',
+      problems: [],
+      settled: true,
+    });
+    expect(verdictOf(input)).toMatchObject({ verdict: 'degraded', problems: [{ code: 'panel_not_mounted' }] });
+  });
+
   it('judges against an expected hash or a prefix of it', () => {
     expect(judge([client({ layoutHash: OTHER })], OTHER.slice(0, 19)).verdict).toBe('ok');
     expect(judge([client()], OTHER).verdict).toBe('mismatch');

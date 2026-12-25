@@ -3,6 +3,7 @@
 // problems, and whether another look could still change the answer. Pure: a report holds no user data, so neither does this.
 import {
   REPORT_TTL_MS,
+  behindTab,
   evaluateReport,
   matchHash,
   type ClientReport,
@@ -36,6 +37,8 @@ export interface VerdictInput {
   readonly clients: readonly ClientReport[];
   /** Says which panel types hold a terminal. */
   readonly catalogue: PanelCatalogue;
+  /** The tab groups of the layout that is judged: a panel behind a tab is not mounted, and that is no problem. */
+  readonly tabGroups?: readonly (readonly string[])[] | undefined;
 }
 
 export interface Verdict {
@@ -74,7 +77,11 @@ function panelProblem(panel: PanelReport, client: string, catalogue: PanelCatalo
   }
 }
 
-function problemsOf(client: ClientReport, expected: string, catalogue: PanelCatalogue): VerifyProblem[] {
+function problemsOf(
+  client: ClientReport,
+  expected: string,
+  { catalogue, tabGroups = [] }: VerdictInput,
+): VerifyProblem[] {
   // what another layout shows says nothing about this one
   if (!matchHash(client.layoutHash, expected)) {
     const message = `client ${client.clientId} shows another layout (${client.layoutHash.slice(0, 19)})`;
@@ -83,17 +90,19 @@ function problemsOf(client: ClientReport, expected: string, catalogue: PanelCata
   const root: VerifyProblem[] = client.ok
     ? []
     : [{ code: 'root_failed', panel: null, message: `client ${client.clientId} could not render the layout` }];
-  return [...root, ...client.panels.flatMap((panel) => panelProblem(panel, client.clientId, catalogue) ?? [])];
+  const behind = behindTab(client.panels, tabGroups);
+  const drawn = client.panels.filter((panel) => !behind.has(panel.id));
+  return [...root, ...drawn.flatMap((panel) => panelProblem(panel, client.clientId, catalogue) ?? [])];
 }
 
 const ignored = (count: number, what: string): string[] =>
   count === 0 ? [] : [`${String(count)} ${what} client${count === 1 ? '' : 's'} ignored`];
 
 export function verdictOf(input: VerdictInput): Verdict {
-  const { activeHash, expect, clients, catalogue } = input;
+  const { activeHash, expect, clients, catalogue, tabGroups } = input;
   const expected = expect ?? activeHash;
-  const verdict = evaluateReport({ clients: [...clients] }, { activeHash, expect, catalogue });
-  const problems = clients.filter(counts).flatMap((client) => problemsOf(client, expected, catalogue));
+  const verdict = evaluateReport({ clients: [...clients] }, { activeHash, expect, catalogue, tabGroups });
+  const problems = clients.filter(counts).flatMap((client) => problemsOf(client, expected, input));
   const notes = [
     ...ignored(clients.filter((client) => client.visibility === 'hidden' && fresh(client)).length, 'hidden'),
     ...ignored(clients.filter((client) => !fresh(client)).length, 'stale'),

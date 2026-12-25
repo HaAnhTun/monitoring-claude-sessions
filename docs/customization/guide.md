@@ -50,6 +50,7 @@ PROPOSE: exactly one source, always with --request and --assume
 
 OPS (their schema: {{cli}} customize schema ops)
 {{table:ops}}
+ "add" and "move" need a place; "show" may go without one.
  A place is "into":ID (a tab of that panel's group), or "side" (left, right, top, bottom) with or without "beside":ID.
  A size is {"weight":3}, relative to the siblings (bigger means more room), or {"px":240}, fixed. A resize with "up":1
  sizes the split that holds the panel. A null in the config of set removes that key.

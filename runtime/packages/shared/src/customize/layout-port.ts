@@ -18,4 +18,10 @@ export { nearNames } from '../layout/parse.ts';
 export type { PanelCatalogue } from '../layout/catalogue.ts';
 export { matchHash } from '../layout/ids.ts';
 export { REPORT_TTL_MS } from '../layout/limits.ts';
-export { evaluateReport, type ClientReport, type PanelReport, type ReportVerdict } from '../layout/report.ts';
+export {
+  behindTab,
+  evaluateReport,
+  type ClientReport,
+  type PanelReport,
+  type ReportVerdict,
+} from '../layout/report.ts';
