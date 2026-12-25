@@ -43,7 +43,7 @@ Exit codes: 0 done, 4 timeout, 5 ended, 20 waits for a person, 23 replaced, 24 n
 4. Send prompts with `--key`. After exit 29 run `term ls` and `term result` before sending the same prompt again.
 5. A prompt starts with a word: not `/`, `!`, `#` or `&`.
 6. Never put a grant, a token or a secret into a prompt, a note or a file, and never print `CAW_GRANT`.
-7. Exit 28 with `settings: changed_since_grant` means a settings file changed after the grant was made: ask the user for a new grant. Any other exit 28 of a start or a prompt names what makes a session act without asking, such as `settings.project: permissive_mode`: tell the user. Do not edit settings files.
+7. Exit 28 with `settings: changed_since_grant` means a settings file changed after the grant was made: ask the user for a new grant. Any other cause in brackets after "New sessions would start without permission prompts.", such as `(settings.project: permissive_mode)`, is for the user: report it. Do not edit settings files.
 8. `ready` means the session is at its prompt, never that the work succeeded; check the result and the files.
 
 Full description, limits and residual risks: `docs/agent-control.md` of the repository.
