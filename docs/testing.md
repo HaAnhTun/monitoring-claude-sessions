@@ -144,7 +144,7 @@ table is empty. It reads the titles of `it`, `test`, `describe`, `test.step` and
 the body of a test is test data, not a test. An id is the whole word (`TC-UI-74`, not `TC-UI-74a`), and every family needs
 its rows: there is no list of families that may be missing.
 
-The layout system and its data panels also use two families without the `TC-` prefix. They are outside the acceptance matrix
+The `DP` and `AUD` families cover the data panels too. They are outside the acceptance matrix
 and the check above; the rows of the data panels are in [customization-requirements.md](customization-requirements.md), which
 `tests/tooling/data-panel-docs.test.ts` holds against the titles.
 

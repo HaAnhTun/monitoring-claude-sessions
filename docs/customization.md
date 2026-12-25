@@ -113,7 +113,7 @@ the browser probes of the security audit are not done.
 
 ## Change together
 
-- A new page about the customization and a row of the table above.
+- A new page about the customization and a row of the table in [Where to read more](#where-to-read-more).
 
 ## Invariants
 
