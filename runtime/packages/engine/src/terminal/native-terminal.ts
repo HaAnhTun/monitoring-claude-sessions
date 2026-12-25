@@ -190,7 +190,7 @@ export function createNativeTerminal(deps: NativeTerminalDeps): NativeTerminal {
       // Node quotes an element only when it holds a space: without one, `=` or `,` would cut the path into words
       if (CMD_DELIMITER.test(resolved.path) && !resolved.path.includes(' ')) throw new TerminalError('ARGS_UNSAFE');
       program = launch.file;
-      // `call` stands first on purpose (ADR 0120): a line that starts with a quote loses its outer quotes in cmd.exe when the
+      // `call` stands first on purpose (ADR 0138): a line that starts with a quote loses its outer quotes in cmd.exe when the
       // path holds `@` or an argument is quoted too, and cmd.exe then runs whatever file the path up to its first space names
       programArgs = ['/d', '/k', 'call', resolved.path, ...allArgs];
     }

@@ -1,4 +1,4 @@
-# 0120 The native window starts a `.cmd` shim through `call`
+# 0138 The native window starts a `.cmd` shim through `call`
 
 Status: Accepted (CAW, 2026-12-25). Owner: terminal host (CAW-88, security audit). Amends 0136 decision 3 (the arguments of `cmd.exe` for a shim). Related: 0083
 (the in-app shim line, which is not changed).

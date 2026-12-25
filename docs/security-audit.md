@@ -49,7 +49,7 @@ No critical finding. Two high findings, both fixed.
   or `=` or `,` without a space. A profile folder with a space and no such argument was not affected, and neither was the in-app terminal.
 - **Evidence:** `cmd.exe` 10.0.26200, shim in `...\fake tools@x\`: `...\fake.cmd` ran instead of the shim.
 - **Fix:** `engine/src/terminal/native-terminal.ts` puts `call` before the shim and refuses an unquoted path with a delimiter (ADR
-  [0120](decisions/0120-native-shim-through-call.md)).
+  [0138](decisions/0138-native-shim-through-call.md)).
 - **Tests:** TC-AUDSEC-20, 21 and 22 (`packages/engine/test/terminal/security-audit.pty.test.ts`), 20 and 21 red before the fix.
 - **Residual:** the Windows Terminal window was not opened again; it receives the same elements after `--`.
 

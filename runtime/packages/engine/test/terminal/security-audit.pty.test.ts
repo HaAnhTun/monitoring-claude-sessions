@@ -1,6 +1,6 @@
 // Probes of the security audit on real programs (CAW-88, `docs/security-audit.md`, ids TC-AUDSEC): where `claude` is an npm
 // `.cmd` shim, cmd.exe reads the command line again. The in-app terminal hands it `/d /s /c ""<shim>" <args>"`; the window of
-// the person's own terminal (ADR 0136, ADR 0120) is started from an argument array that Node quotes. The question of every case
+// the person's own terminal (ADR 0136, ADR 0138) is started from an argument array that Node quotes. The question of every case
 // here is which program cmd.exe ran: the shim, or a file that somebody else planted where an unquoted or stripped path ends.
 // Every case ends with file system facts and has a positive control: the plant does run when the line is built the naive way.
 // Windows only; a missing addon FAILS the run.
