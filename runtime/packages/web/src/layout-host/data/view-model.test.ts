@@ -95,6 +95,19 @@ describe('buildViewModel: table', () => {
     expect(model).toMatchObject({ empty: true, emptyText: 'Khong co', rows: [] });
   });
 
+  it.each([8, 20])('DP-07 reads a time whole, whatever the length of the cell (maxChars %i)', (maxChars) => {
+    const times = table('agents', [
+      column('startedAt', 'time', { maxChars }),
+      column('lastActivityAt', 'relative-time', { maxChars }),
+    ]);
+    expect(cellsOf(buildViewModel(times, page([agent]), 'en'))).toEqual([
+      [
+        { kind: 'time', iso: agent.startedAt },
+        { kind: 'rel', iso: agent.lastActivityAt },
+      ],
+    ]);
+  });
+
   it('DP-07 draws a value of the wrong type as none', () => {
     const wrong = {
       id: 'x',

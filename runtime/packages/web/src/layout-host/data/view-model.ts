@@ -122,7 +122,8 @@ function valueCell(value: unknown, render: DataRender, maxChars: number): Cell {
       return typeof value === 'number' && Number.isFinite(value) ? { kind: NUMBER_CELLS[render], value } : NONE;
     case 'relative-time':
     case 'time': {
-      const iso = typeof value === 'string' ? cleanText(value, maxChars) : null;
+      // the length of a cell is for its text: a cut time does not parse, or parses to another time
+      const iso = typeof value === 'string' ? cleanText(value, DATA_LIMITS.cellCharsMax) : null;
       if (iso === null || Number.isNaN(Date.parse(iso))) return NONE;
       return { kind: render === 'time' ? 'time' : 'rel', iso };
     }
