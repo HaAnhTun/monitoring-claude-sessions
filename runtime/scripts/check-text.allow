@@ -9,6 +9,7 @@ vietnamese runtime/packages/web/src/i18n/messages/vi.ts the Vietnamese message c
 vietnamese runtime/packages/web/src/i18n/messages/vi.test.ts expected strings of the Vietnamese catalogue
 vietnamese runtime/packages/web/src/panels-registry/*/i18n.ts the Vietnamese catalogues of the panels
 vietnamese runtime/packages/web/src/layout-host/i18n.ts the Vietnamese catalogue of the layout host
+vietnamese runtime/packages/shared/src/layout/builtin-panels.generated.ts the Vietnamese names of the panels, generated from their catalogues
 vietnamese runtime/packages/shared/src/api/cursor.test.ts non-ASCII sample of a cursor round trip
 vietnamese runtime/packages/shared/src/api/filters.test.ts non-ASCII samples of search folding
 vietnamese skills/*/bundle/web/** compiled web assets, which hold the Vietnamese catalogue

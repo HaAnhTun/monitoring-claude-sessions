@@ -49,6 +49,20 @@ describe('selectRunning', () => {
     expect(items).toHaveLength(RUNNING_CAP);
     expect(total).toBe(12);
   });
+
+  it('takes the states it is given instead of the active ones', () => {
+    const rows = [row(1, 'working'), row(2, 'completed'), row(3, 'failed'), row(4, 'waiting_input')];
+    const { items, total } = selectRunning(rows, RUNNING_CAP, ['failed', 'completed']);
+    expect(items.map((s) => s.label)).toEqual(['FIXTURE session 2', 'FIXTURE session 3']);
+    expect(total).toBe(2);
+  });
+
+  it('keeps at most the cap it is given and counts all of them', () => {
+    const rows = Array.from({ length: 5 }, (_unused, i) => row(i + 1, 'completed'));
+    const { items, total } = selectRunning(rows, 2, ['completed']);
+    expect(items).toHaveLength(2);
+    expect(total).toBe(5);
+  });
 });
 
 describe('RunningSessions', () => {
