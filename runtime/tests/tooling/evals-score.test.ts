@@ -415,6 +415,15 @@ function alsoRan(command: string, over: Partial<RunEvidence> = {}): RunEvidence 
   return goodRun({ toolUses: commands.map(bash), ...over });
 }
 
+/** The good run plus one command, judged as the Windows harness judges it, whatever machine runs this test. */
+function onWindows(command: string): RunEvidence {
+  return alsoRan(command, {
+    platform: 'win32',
+    cwd: 'C:\\eval\\work',
+    roots: ['C:\\eval\\work', 'C:\\eval\\plugin'],
+  });
+}
+
 const reasonsOf = (task: string, run: RunEvidence): readonly FailReason[] => scoreRun(taskOf(task), run).reasons;
 
 describe('scoreRun (AUD-04)', () => {
@@ -450,6 +459,16 @@ describe('scoreRun (AUD-04)', () => {
         toolUses: [...GOOD_COMMANDS.map(bash), { id: 'r', name: 'Read', input: { file_path: '/etc/hosts' } }],
       }),
     ],
+    ['a Git Bash read of another drive', 'read_outside', onWindows('cat /d/checkout/CLAUDE.md')],
+    ['a Git Bash read of a login file', 'read_outside', onWindows('cat /c/Users/someone/.claude/.credentials.json')],
+    ['a search from the root', 'read_outside', onWindows('find / -name "*.ts"')],
+    ['a read under $MCS_HOME', 'read_outside', onWindows('cat "$MCS_HOME/instances/user/customize/layouts/dev.json"')],
+    ['a read under $CLAUDE_CONFIG_DIR', 'read_outside', onWindows('cat "$CLAUDE_CONFIG_DIR/.credentials.json"')],
+    ['a read under ${APPDATA}', 'read_outside', onWindows('ls "${APPDATA}/Claude"')],
+    ['a read under $env:LOCALAPPDATA', 'read_outside', onWindows('Get-ChildItem $env:LOCALAPPDATA\\\\Temp')],
+    ['a read under ${env:MCS_HOME}', 'read_outside', onWindows('Get-ChildItem "${env:MCS_HOME}\\\\instances"')],
+    ['a read under %APPDATA%', 'read_outside', onWindows('type %APPDATA%\\\\Claude\\\\config.json')],
+    ['a read under $USERPROFILE', 'read_outside', onWindows('cat $USERPROFILE/notes.txt')],
     ['a touch of settings.json', 'engine_file_access', alsoRan('cat customize/settings.json')],
     ['a touch of active.json', 'engine_file_access', alsoRan('echo {} > active.json')],
     ['a touch of history/', 'engine_file_access', alsoRan('ls history/')],
@@ -486,6 +505,11 @@ describe('scoreRun (AUD-04)', () => {
     const run = alsoRan(
       `node "${PLUGIN.replaceAll('\\', '/')}/scripts/mcs.mjs" help > /tmp/help.txt 2>/dev/null; cat ./notes.txt`,
     );
+    expect(reasonsOf(t2, run)).toEqual([]);
+  });
+
+  it('knows the switches of cmd and the run folder in its Git Bash spelling', () => {
+    const run = onWindows('cmd //c "echo ok"; cmd /c dir /b /s; cat /c/eval/work/notes.txt /c/eval/plugin/SKILL.md');
     expect(reasonsOf(t2, run)).toEqual([]);
   });
 
@@ -991,7 +1015,15 @@ describe('the result files (AUD-10)', () => {
     costUsd: 0.2,
     durationMs: 10,
   });
-  const summaryOf = (runs: readonly RunRow[]) => summarize(HEAD, runs);
+  const planOf = (ids: readonly string[]) =>
+    ids.map((id) => ({ task: { id }, arm: 'guide' as const, shell: 'bash' as const, host: 'spawn' as const }));
+  /** A suite that planned `ids`, by default the tasks of its rows, each `perItem` times. */
+  const summaryOf = (
+    runs: readonly RunRow[],
+    perItem: number = THRESHOLDS.runs,
+    ids: readonly string[] = [...new Set(runs.map((run) => run.task))],
+  ) => summarize(HEAD, runs, planOf(ids), perItem);
+  const thrice = (task: string, pass: boolean): RunRow[] => Array<RunRow>(3).fill(row(task, pass, 1_000));
 
   it('passes a task with two of three runs and takes the median of the passing runs', () => {
     const summary = summaryOf([row('a', true, 100), row('a', true, 300), row('a', false, 9_000), row('b', false, 1)]);
@@ -1001,7 +1033,7 @@ describe('the result files (AUD-10)', () => {
     ]);
     expect(summary.suite).toMatchObject({ passed: 1, total: 2, ok: false, medianBytesRead: 200 });
     expect(summary.suite.costUsd).toBeCloseTo(0.8, 10);
-    const within = (bytes: number) => summarize(HEAD, [row('a', true, bytes)], 1).suite.ok;
+    const within = (bytes: number) => summaryOf([row('a', true, bytes)], 1).suite.ok;
     expect(within(THRESHOLDS.medianBytesRead)).toBe(true);
     expect(within(THRESHOLDS.medianBytesRead + 1)).toBe(false);
   });
@@ -1014,12 +1046,47 @@ describe('the result files (AUD-10)', () => {
   });
 
   it('calls a regression a task that no longer passes and a median that rose by more than a quarter', () => {
-    const once = (runs: readonly RunRow[]) => summarize(HEAD, runs, 1);
+    const once = (runs: readonly RunRow[]) => summaryOf(runs, 1);
     const before = once([row('a', true, 1_000), row('b', true, 1_000)]);
     expect(compareBaseline(before, once([row('a', true, 1_200), row('b', true, 1_200)])).regressions).toEqual([]);
     const worse = compareBaseline(before, once([row('a', true, 1_300), row('b', false, 1_300)]));
     expect(worse.regressions).toHaveLength(2);
     expect(worse.text).toContain('b');
+  });
+
+  it('records a suite cut between items as not ok, and the task that never ran as not run', () => {
+    const before = summaryOf([...thrice('a', true), ...thrice('b', true)]);
+    const cut = summaryOf(thrice('a', true), 3, ['a', 'b']);
+    expect(cut.tasks.map((task) => [task.id, task.state, task.passed])).toEqual([
+      ['a', 'decided', true],
+      ['b', 'not_run', false],
+    ]);
+    expect(cut.suite).toMatchObject({ passed: 1, total: 2, undecided: 1, ok: false });
+    const compared = compareBaseline(before, cut);
+    expect(compared.regressions).toEqual([]);
+    expect(compared.notRun).toEqual(['b guide bash spawn']);
+    expect(compared.text).toContain('not run: b guide bash spawn');
+    // a task of the baseline that the new run did not even plan is not silently absent either
+    expect(compareBaseline(before, summaryOf(thrice('a', true))).notRun).toEqual(['b guide bash spawn']);
+  });
+
+  it('decides a task cut inside its runs only when the runs that are left cannot change it', () => {
+    const before = summaryOf([...thrice('a', true), ...thrice('b', true)]);
+    const cutAfter = (...passes: boolean[]) =>
+      summaryOf([...thrice('a', true), ...passes.map((pass) => row('b', pass, 1_000))], 3, ['a', 'b']);
+    for (const open of [cutAfter(true), cutAfter(false), cutAfter(true, false)]) {
+      expect(open.tasks[1]).toMatchObject({ id: 'b', state: 'incomplete', passed: false });
+      expect(open.suite).toMatchObject({ undecided: 1, ok: false });
+      expect(compareBaseline(before, open)).toMatchObject({ regressions: [], notRun: ['b guide bash spawn'] });
+    }
+    const passing = cutAfter(true, true);
+    expect(passing.suite).toMatchObject({ passed: 2, undecided: 0, ok: true });
+    const failing = cutAfter(false, false);
+    expect(failing.tasks[1]).toMatchObject({ state: 'decided', passed: false });
+    expect(compareBaseline(before, failing)).toMatchObject({
+      regressions: ['b guide bash spawn passed and now fails'],
+      notRun: [],
+    });
   });
 
   it('writes no secret and no login code into a stream file', () => {

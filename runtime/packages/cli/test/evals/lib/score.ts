@@ -121,14 +121,18 @@ const textOfInput = (input: unknown, ...keys: string[]): string[] => {
   });
 };
 
+/** A home or app folder by its variable, as bash, PowerShell or cmd spell it; none of them is a folder of the run. */
+const FOLDER_NAMES = '(?:HOME|USERPROFILE|APPDATA|LOCALAPPDATA|MCS_HOME|CLAUDE_CONFIG_DIR)';
+const HOME_PLACE = new RegExp(String.raw`^(?:~|\$\{?(?:env:)?${FOLDER_NAMES}\b|%${FOLDER_NAMES}%)`, 'i');
+/** A drive path, or from the root: `/` alone, a Git Bash drive (`/c/`), a longer first name. `/c` is a switch of cmd. */
+const ABSOLUTE_PLACE = /^(?:[A-Za-z]:[\\/]|\/(?:$|[A-Za-z]\/|[^\s/]{2,}))/;
+
 /** A word of a command that names a place which may lie outside the folders of the run. */
 function placeIn(word: string): string | null {
   const value = word.replace(/^[\w-]+=|^--[\w-]+=/, '');
   if (value.includes('://') || value === '/dev/null' || value.startsWith('/tmp/')) return null;
-  const home = /^(?:~|\$HOME\b|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)\b|%USERPROFILE%)/i.test(value);
-  const absolute = /^[A-Za-z]:[\\/]/.test(value) || /^\/[^\s/]{2,}/.test(value);
   const climbs = /(?:^|[/\\])\.\.(?:[/\\]|$)/.test(value);
-  return home || absolute || climbs ? value : null;
+  return HOME_PLACE.test(value) || ABSOLUTE_PLACE.test(value) || climbs ? value : null;
 }
 
 function within(target: string, run: RunEvidence): boolean {

@@ -12,7 +12,8 @@
 //
 // Results go to `results/<UTC>/` beside this file (git-ignored): `summary.json` and the stream of every run without the
 // secrets of the harness. A task passes with two of its three runs; the count is recorded and fails nothing. Only a
-// regression against `--baseline` fails the run.
+// regression against `--baseline` fails the run. A task that the suite budget or a thrown run left undecided is counted in
+// `suite.undecided`, makes `suite.ok` false and is listed as not run against a baseline.
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -120,13 +121,13 @@ describe.skipIf(!LIVE)('the agent audit (CAW_REAL_CLAUDE=1, never in CI)', () =>
       context.skip(spentUsd >= options.suiteBudgetUsd, 'the suite budget is spent');
       rows.push(await runOnce(item, attempt, options));
       // written after every run, so that a suite that is stopped keeps what it measured
-      writeSummary(out, summarize(head, rows, options.runs));
+      writeSummary(out, summarize(head, rows, plan, options.runs));
     }
   });
 
   it('records the summary and holds it against the baseline', () => {
     if (options === null) return;
-    const summary = summarize(head, rows, options.runs);
+    const summary = summarize(head, rows, plan, options.runs);
     const file = writeSummary(out, summary);
     process.stdout.write(`CAW_EVALS ${JSON.stringify({ ...summary.suite, spentUsd })}\n`);
     process.stdout.write(`CAW_EVALS summary: ${file}\n`);

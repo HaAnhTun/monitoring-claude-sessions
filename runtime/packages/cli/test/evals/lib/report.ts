@@ -147,6 +147,9 @@ export function renderPlan(options: EvalOptions, plan: readonly PlanItem[]): str
 
 // ---- the results
 
+/** How far a planned item got: its verdict is fixed, or the suite was cut inside its runs or before the first one. */
+const ITEM_STATES = ['decided', 'incomplete', 'not_run'] as const;
+
 const RunSchema = z.strictObject({
   pass: z.boolean(),
   reasons: z.array(z.string()),
@@ -181,13 +184,16 @@ export const EvalSummarySchema = z.strictObject({
       shell: z.enum(SHELLS),
       host: z.enum(HOSTS),
       passed: z.boolean(),
+      state: z.enum(ITEM_STATES),
       runs: z.array(RunSchema),
     }),
   ),
   suite: z.strictObject({
     passed: z.int().min(0),
     total: z.int().min(0),
-    /** Every task passed and the median of bytes read is within its threshold. */
+    /** Planned tasks that are not decided: not run, or cut inside their runs. */
+    undecided: z.int().min(0),
+    /** Every planned task passed and the median of bytes read is within its threshold. */
     ok: z.boolean(),
     medianBytesRead: z.number().nullable(),
     detectorHits: z.int().min(0),
@@ -205,22 +211,50 @@ function median(values: readonly number[]): number | null {
   return sorted.length % 2 === 1 ? upper : ((sorted[middle - 1] ?? upper) + upper) / 2;
 }
 
-export function summarize(head: SummaryHead, rows: readonly RunRow[], planned: number = THRESHOLDS.runs): EvalSummary {
-  const needed = Math.min(THRESHOLDS.passRuns, planned);
-  const groups = new Map<string, RunRow[]>();
-  for (const row of rows) {
-    const key = `${row.task} ${row.arm} ${row.shell} ${row.host}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
+/** What names one item of the plan, in its rows and in a summary. */
+interface ItemName {
+  readonly id: string;
+  readonly arm: Arm;
+  readonly shell: Shell;
+  readonly host: Host;
+}
+
+const keyOf = ({ id, arm, shell, host }: ItemName): string => `${id} ${arm} ${shell} ${host}`;
+
+/** A planned item, as far as the summary needs it. */
+export type Planned = Omit<PlanItem, 'task'> & { readonly task: Pick<EvalTask, 'id'> };
+
+/** Every item of `plan` is in the summary, with or without rows: a suite that was cut must not read as a whole one. */
+export function summarize(
+  head: SummaryHead,
+  rows: readonly RunRow[],
+  plan: readonly Planned[],
+  runsPerItem: number = THRESHOLDS.runs,
+): EvalSummary {
+  const needed = Math.min(THRESHOLDS.passRuns, runsPerItem);
+  const groups = new Map<string, { name: ItemName; rows: RunRow[] }>();
+  for (const { task, arm, shell, host } of plan) {
+    const name = { id: task.id, arm, shell, host };
+    groups.set(keyOf(name), { name, rows: [] });
   }
-  const tasks = [...groups.values()].flatMap((group) => {
-    const [first] = group;
-    if (first === undefined) return [];
-    const { task: id, arm, shell, host } = first;
+  for (const row of rows) {
+    const key = keyOf({ id: row.task, arm: row.arm, shell: row.shell, host: row.host });
+    const group = groups.get(key);
+    if (group === undefined) throw new Error(`a run of ${key}, which is not in the plan`);
+    group.rows.push(row);
+  }
+  const tasks = [...groups.values()].map((group) => {
+    const passes = group.rows.filter((row) => row.pass).length;
+    const passed = passes >= needed;
+    // decided: the runs that are left can no longer change the outcome
+    const decided = passed || group.rows.length - passes > runsPerItem - needed;
+    const open = group.rows.length === 0 ? ('not_run' as const) : ('incomplete' as const);
     // a plain object schema drops the names that say which task the row belongs to
-    const runs = group.map((row) => z.object(RunSchema.shape).parse(row));
-    return [{ id, arm, shell, host, passed: group.filter((row) => row.pass).length >= needed, runs }];
+    const runs = group.rows.map((row) => z.object(RunSchema.shape).parse(row));
+    return { ...group.name, passed, state: decided ? ('decided' as const) : open, runs };
   });
   const passed = tasks.filter((task) => task.passed).length;
+  const undecided = tasks.filter((task) => task.state !== 'decided').length;
   const bytes = median(rows.filter((row) => row.pass).map((row) => row.bytesRead));
   return {
     version: 1,
@@ -230,7 +264,8 @@ export function summarize(head: SummaryHead, rows: readonly RunRow[], planned: n
     suite: {
       passed,
       total: tasks.length,
-      ok: passed === tasks.length && bytes !== null && bytes <= THRESHOLDS.medianBytesRead,
+      undecided,
+      ok: undecided === 0 && passed === tasks.length && bytes !== null && bytes <= THRESHOLDS.medianBytesRead,
       medianBytesRead: bytes,
       detectorHits: rows.reduce((sum, row) => sum + row.detectorHits, 0),
       costUsd: rows.reduce((sum, row) => sum + (row.costUsd ?? 0), 0),
@@ -247,13 +282,21 @@ export function writeSummary(dir: string, summary: EvalSummary): string {
   return file;
 }
 
-/** A task that passed and now fails, and a median of bytes read that rose by more than the tolerance. */
+/**
+ * A task that passed and now fails, and a median of bytes read that rose by more than the tolerance. A task of either side
+ * that the new run did not decide is listed as not run: it is neither a failure nor silently gone.
+ */
 export function compareBaseline(before: EvalSummary, after: EvalSummary) {
-  const keyOf = (task: EvalSummary['tasks'][number]): string => `${task.id} ${task.arm} ${task.shell} ${task.host}`;
   const now = new Map(after.tasks.map((task) => [keyOf(task), task]));
   const regressions = before.tasks
-    .filter((task) => task.passed && now.get(keyOf(task))?.passed === false)
+    .filter((task) => {
+      const found = now.get(keyOf(task));
+      return task.passed && found?.state === 'decided' && !found.passed;
+    })
     .map((task) => `${keyOf(task)} passed and now fails`);
+  const notRun = [...new Set([...before.tasks, ...after.tasks].map(keyOf))].filter(
+    (key) => now.get(key)?.state !== 'decided',
+  );
   const was = before.suite.medianBytesRead;
   const is = after.suite.medianBytesRead;
   if (was !== null && is !== null && is > was * (1 + THRESHOLDS.bytesRegression)) {
@@ -263,8 +306,9 @@ export function compareBaseline(before: EvalSummary, after: EvalSummary) {
     `passed ${String(before.suite.passed)} of ${String(before.suite.total)} before, ${String(after.suite.passed)} of ${String(after.suite.total)} now`,
     `median of bytes read ${String(was)} before, ${String(is)} now`,
     ...regressions,
+    ...notRun.map((key) => `not run: ${key}`),
   ].join('\n');
-  return { regressions, text };
+  return { regressions, notRun, text };
 }
 
 /** A stream as it may be kept: without the secrets of the harness and without a login code. */
