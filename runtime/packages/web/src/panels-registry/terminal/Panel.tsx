@@ -18,6 +18,7 @@ import { SlotPicker } from '../../layout-host/SlotPicker.tsx';
 import { useSlotBindings } from '../../layout-host/useSlotBindings.ts';
 import { TerminalPane, type TerminalPaneProps } from '../../pages/workspace/TerminalPane.tsx';
 import { useWorkspaceSessionContext } from '../../pages/workspace/WorkspaceSessionContext.tsx';
+import { terminalSocketUrl } from '../../terminal/protocol.ts';
 import { TerminalSeamsContext, useTerminalSeams, type TerminalSeams } from '../../terminal/seams.ts';
 import type { TerminalViewHandle } from '../../terminal/TerminalView.tsx';
 import type { TerminalSocket } from '../../terminal/ws-client.ts';
@@ -31,9 +32,12 @@ export interface TerminalConfig {
   readonly slot?: string | undefined;
 }
 
-const NO_SOCKETS: ReadonlySet<TerminalSocket> = new Set();
+/** The open sockets with the address each one was made for, which says the session it is of. */
+type OpenSockets = ReadonlyMap<TerminalSocket, string>;
 
-/** The seams of the views below, with a count of their sockets that are open now. The same object as long as the seams are. */
+const NO_SOCKETS: OpenSockets = new Map();
+
+/** The seams of the views below, with the list of their sockets that are open now. The same object as long as the seams are. */
 function useCountedSeams() {
   const seams = useTerminalSeams();
   const [open, setOpen] = useState(NO_SOCKETS);
@@ -46,8 +50,8 @@ function useCountedSeams() {
           const isOpen = socket.snapshot().status === 'open';
           setOpen((last) => {
             if (last.has(socket) === isOpen) return last;
-            const next = new Set(last);
-            if (isOpen) next.add(socket);
+            const next = new Map(last);
+            if (isOpen) next.set(socket, options.url);
             else next.delete(socket);
             return next;
           });
@@ -57,13 +61,13 @@ function useCountedSeams() {
     }),
     [seams],
   );
-  return { seams: counted, attached: open.size };
+  return { seams: counted, open };
 }
 
 interface Instance {
   readonly instanceId: string;
-  /** The open sockets of the view of this instance. */
-  readonly attached: number;
+  /** The open sockets of the views of this instance. */
+  readonly open: OpenSockets;
 }
 
 interface Shown {
@@ -75,11 +79,24 @@ interface Shown {
   readonly closed: boolean;
 }
 
+/** The socket of a session shown before stays open until its view is cleaned up, so only those of `session` count. */
+function attachedTo(open: OpenSockets, session: string | null): number {
+  if (session === null) return 0;
+  const url = terminalSocketUrl(session, window.location);
+  return [...open.values()].filter((of) => of === url).length;
+}
+
 /** A view that has not had its socket yet is loading; one that lost it says so by the count of zero. */
-function useViewReport({ instanceId, attached }: Instance, { session, pending, closed }: Shown): void {
+function useViewReport({ instanceId, open }: Instance, { session, pending, closed }: Shown): void {
+  // the session of the mounted view: none, or a pane kept unmounted, has none
+  const viewed = closed ? null : session;
+  const attached = attachedTo(open, viewed);
+  // kept only while the view stays on that session: another one, or a view mounted anew, waits for its own socket
   const [opened, setOpened] = useState<string | null>(null);
-  if (session !== null && attached > 0 && opened !== session) setOpened(session);
-  let state: ViewFact['state'] = session !== null && opened !== session && attached === 0 ? 'loading' : 'shown';
+  const had = viewed !== null && (attached > 0 || opened === viewed);
+  const nextOpened = had ? viewed : null;
+  if (opened !== nextOpened) setOpened(nextOpened);
+  let state: ViewFact['state'] = had ? 'shown' : 'loading';
   if (session === null || closed) state = 'empty';
   if (pending) state = 'loading';
   useRenderView(instanceId, state, state === 'shown' ? attached : 0);
@@ -311,8 +328,8 @@ function SlotTerminal({ slot, host, instance }: { slot: string; host: PanelHost;
 }
 
 export default function TerminalPanel({ instanceId, config, host }: PanelProps<TerminalConfig>) {
-  const { seams, attached } = useCountedSeams();
-  const instance = { instanceId, attached };
+  const { seams, open } = useCountedSeams();
+  const instance = { instanceId, open };
   return (
     <TerminalSeamsContext value={seams}>
       {config.bind === 'slot' ? (

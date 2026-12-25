@@ -19,7 +19,7 @@ import { qk } from '../data/query-keys.ts';
 import { useWorkspaceSessionContext } from '../pages/workspace/WorkspaceSessionContext.tsx';
 import { errorResponse, etagged, type FakeHandlers } from '../test/fake-api.ts';
 import { handshake, stubTerminalGates } from '../test/fake-terminal.ts';
-import { makeInstance } from '../test/fixtures/index.ts';
+import { makeInstance, makeTerminalSession } from '../test/fixtures/index.ts';
 import { layoutHash, makeLayoutList, makeLayoutSnapshot, makeMutationResponse } from '../test/fixtures/layout.ts';
 import { renderWithIntl } from '../test/render.tsx';
 import { scopedMsg } from '../test/scoped-msg.ts';
@@ -282,6 +282,57 @@ describe('LH-26 the render report of the host', () => {
     // the next socket stays closed: nothing answers its handshake
     await advance(1500);
     expect(lastPanels(rig)?.[1]).toEqual({ id: 'terminal', use: 'caw.terminal', status: 'mounted', attached: 0 });
+  });
+
+  it('says loading for the session switched to until its own socket is open', async () => {
+    const { rig } = renderHost();
+    await live(rig);
+    await advance(2000);
+    act(() => {
+      rig.session().restore.onSelect(makeTerminalSession(2), { focus: false });
+    });
+    // nothing answers the handshake of the new socket
+    await advance(1500);
+    expect(rig.fake.sockets.instances).toHaveLength(2);
+    expect(lastPanels(rig)?.[1]).toEqual({ id: 'terminal', use: 'caw.terminal', status: 'loading', attached: 0 });
+    await live(rig);
+    await advance(2000);
+    expect(lastPanels(rig)?.[1]).toEqual({ id: 'terminal', use: 'caw.terminal', status: 'mounted', attached: 1 });
+  });
+
+  it('says loading again for a session that is shown anew after the pane showed none', async () => {
+    const { rig } = renderHost();
+    await live(rig);
+    await advance(2000);
+    act(() => {
+      rig.session().restore.onSelect(makeTerminalSession(9), { focus: false });
+    });
+    await advance(1500);
+    expect(lastPanels(rig)?.[1]).toEqual({ id: 'terminal', use: 'caw.terminal', status: 'suspended', attached: 0 });
+    act(() => {
+      rig.session().restore.onSelect(makeTerminalSession(1), { focus: false });
+    });
+    await advance(1500);
+    expect(lastPanels(rig)?.[1]).toEqual({ id: 'terminal', use: 'caw.terminal', status: 'loading', attached: 0 });
+  });
+
+  it('says loading for a pane that comes back over the size floor until its new socket is open', async () => {
+    const { rig } = renderHost();
+    await live(rig);
+    await advance(2000);
+    stubTerminalGates(100, 40);
+    act(() => {
+      rig.observer.trigger();
+    });
+    await advance(1500);
+    expect(lastPanels(rig)?.[1]).toEqual({ id: 'terminal', use: 'caw.terminal', status: 'suspended', attached: 0 });
+    stubTerminalGates();
+    act(() => {
+      rig.observer.trigger();
+    });
+    await advance(1500);
+    expect(rig.fake.sockets.instances).toHaveLength(2);
+    expect(lastPanels(rig)?.[1]).toEqual({ id: 'terminal', use: 'caw.terminal', status: 'loading', attached: 0 });
   });
 
   it('says suspended for a terminal that shows no session, and for a panel behind a tab', async () => {

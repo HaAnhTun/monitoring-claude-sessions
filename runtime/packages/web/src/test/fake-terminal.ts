@@ -511,10 +511,10 @@ export interface ResizeObserverStub {
 
 /** Replaces the global `ResizeObserver` for the current test (Vitest restores it: `unstubGlobals`). */
 export function stubResizeObserver(): ResizeObserverStub {
-  const observers = new Set<{ callback: () => void }>();
+  const observers = new Set<{ callback: (entries: never[]) => void }>();
   class FakeResizeObserver {
-    private readonly entry: { callback: () => void };
-    constructor(callback: () => void) {
+    private readonly entry: { callback: (entries: never[]) => void };
+    constructor(callback: (entries: never[]) => void) {
       this.entry = { callback };
       observers.add(this.entry);
     }
@@ -532,7 +532,8 @@ export function stubResizeObserver(): ResizeObserverStub {
   return {
     active: () => observers.size,
     trigger() {
-      for (const observer of [...observers]) observer.callback();
+      // a real observer always passes a list: the splitters of the layout iterate theirs
+      for (const observer of [...observers]) observer.callback([]);
     },
   };
 }
