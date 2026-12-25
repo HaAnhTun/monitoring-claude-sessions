@@ -12914,7 +12914,7 @@ var init_control = __esmMin((() => {
 		/** Sessions a person took back: no grant can use them. */
 		takenOver: array(TerminalNameSchema).max(MAX_LISTED$2),
 		notes: array(ControlNoteSchema).max(MAX_LISTED$2),
-		/** New sessions would start without permission prompts. */
+		/** New sessions would start without permission prompts, or with hooks off (ADR 0137). */
 		launchUnprompted: boolean(),
 		auditHealthy: boolean(),
 		/** Sign-in links made since the instance started, so that a person sees one that they did not ask for. */
@@ -13007,7 +13007,7 @@ var init_control = __esmMin((() => {
 		bytes: CountSchema$1.nullable(),
 		/** A keyed fingerprint of a prompt; the key lives in memory only. */
 		fp: HexSchema.nullable(),
-		/** How many calls the line stands for: read-only verbs are counted per grant and minute. */
+		/** How many calls the line stands for: read-only and refused calls are counted per grant, verb, outcome and minute. */
 		count: number$1().int().min(1),
 		/** The start of the SHA-256 of the line before, so that a removed line shows; `null` on the first line of a log. */
 		prev: HexSchema.nullable()
@@ -13145,7 +13145,7 @@ var init_control = __esmMin((() => {
 
 //#endregion
 //#region packages/shared/src/cli/term-results.ts
-var TermStatusDataSchema, TermWaitDataSchema, TermNewDataSchema, TermPromptDataSchema, TermResultDataSchema, TermPauseDataSchema, TERM_WAIT_EXIT_CODES, TERM_API_ERROR_CLI_CODES;
+var TermStatusDataSchema, TermWaitDataSchema, TermNewDataSchema, TermPromptDataSchema, TermResultDataSchema, AuditChainSchema, TermAuditDataSchema, TermPauseDataSchema, TERM_WAIT_EXIT_CODES, TERM_API_ERROR_CLI_CODES;
 var init_term_results = __esmMin((() => {
 	init_zod();
 	init_control();
@@ -13176,6 +13176,17 @@ var init_term_results = __esmMin((() => {
 		name: TerminalNameSchema,
 		...ControlResultResponseSchema.shape
 	});
+	AuditChainSchema = strictObject({
+		checked: CountSchema$1,
+		/** Lines that are unreadable or do not follow the line before them: a removed or changed line, or a cut write. */
+		broken: CountSchema$1,
+		/** The oldest of them. */
+		first: strictObject({
+			file: string().regex(/^control(\.[1-9])?\.jsonl$/),
+			line: number$1().int().min(1)
+		}).nullable()
+	});
+	TermAuditDataSchema = ControlAuditResponseSchema.extend({ chain: AuditChainSchema.nullable() });
 	TermPauseDataSchema = strictObject({ mode: literal("paused") });
 	TERM_WAIT_EXIT_CODES = {
 		ready: 0,
@@ -51812,6 +51823,8 @@ var init_errors$3 = __esmMin((() => {
 	};
 	TerminalError = class extends Error {
 		code;
+		/** True when `create` failed after it had spawned the process: it ran, and it can still run. */
+		spawned = false;
 		constructor(code, options) {
 			super(MESSAGES[code], options);
 			this.name = "TerminalError";
@@ -51920,6 +51933,14 @@ function isCmdSafeArg(arg) {
 	return CMD_SAFE_ARG.test(arg);
 }
 /**
+* The flags among these arguments with which a session does not run the hook that holds it to its settings, each once. Empty
+* when none of them does.
+*/
+function launchHooksOffFlags(args) {
+	const names = new Set(args.map((arg) => arg.split("=", 1)[0]));
+	return HOOKS_OFF_FLAGS.filter((flag) => names.has(flag));
+}
+/**
 * Reads the configured arguments (`terminal.args`) and tells whether a session started with them can act without asking. Pure;
 * it reads the arguments before any quoting of the launch. Every position is read, also after `--`: a false alarm only asks a
 * person to tick a box.
@@ -51963,10 +51984,11 @@ function buildLaunch(resolved, args, o) {
 		if (o.fork === true) all.push("--fork-session");
 	} else if (o.fork === true) throw new TerminalError("ARGS_UNSAFE");
 	if (all.some((arg) => CONTROL_CHARACTER$1.test(arg))) throw new TerminalError("ARGS_UNSAFE");
+	const held = o.holdSettings === true ? ["--settings", HELD_SETTINGS] : [];
 	const direct = () => ({
 		kind: "exe",
 		file: resolved.path,
-		args: all,
+		args: [...all, ...held],
 		display: resolved.path
 	});
 	if (o.platform !== "win32") return direct();
@@ -51976,7 +51998,7 @@ function buildLaunch(resolved, args, o) {
 	if (UNSAFE_SHIM_PATH.test(resolved.path)) throw new TerminalError("COMMAND_UNSUPPORTED");
 	const file = cmdExeOf(o.env, o.fs);
 	if (!all.every(isCmdSafeArg)) throw new TerminalError("ARGS_UNSAFE");
-	const tail = all.map((arg) => ` ${quoteWindowsArg(arg)}`).join("");
+	const tail = [...all, ...held].map((arg) => ` ${quoteWindowsArg(arg)}`).join("");
 	return {
 		kind: "shim",
 		file,
@@ -51984,7 +52006,7 @@ function buildLaunch(resolved, args, o) {
 		display: resolved.path
 	};
 }
-var DEFAULT_PATHEXT, PATHEXT_ENTRY, FULLY_QUALIFIED, PATH_FORM, NOT_A_COMMAND, CONTROL_CHARACTER$1, UNSAFE_SHIM_PATH, DOUBLE_QUOTE$1, CMD_SAFE_ARG, ASKING_PERMISSION_MODES, UNPROMPTED_FLAGS, PERMISSION_MODE_FLAG$1;
+var DEFAULT_PATHEXT, PATHEXT_ENTRY, FULLY_QUALIFIED, PATH_FORM, NOT_A_COMMAND, CONTROL_CHARACTER$1, UNSAFE_SHIM_PATH, DOUBLE_QUOTE$1, CMD_SAFE_ARG, ASKING_PERMISSION_MODES, UNPROMPTED_FLAGS, PERMISSION_MODE_FLAG$1, HOOKS_OFF_FLAGS, HELD_SETTINGS;
 var init_command = __esmMin((() => {
 	init_env();
 	init_errors$3();
@@ -52013,6 +52035,11 @@ var init_command = __esmMin((() => {
 		"--permission-prompt-tool"
 	]);
 	PERMISSION_MODE_FLAG$1 = "--permission-mode";
+	HOOKS_OFF_FLAGS = ["--bare", "--safe-mode"];
+	HELD_SETTINGS = JSON.stringify({ hooks: { ConfigChange: [{ hooks: [{
+		type: "command",
+		command: "exit 2"
+	}] }] } });
 }));
 
 //#endregion
@@ -53479,7 +53506,8 @@ function createTerminalService(deps) {
 			platform,
 			fs: deps.fs,
 			...req.resume === void 0 ? {} : { resume: req.resume },
-			...req.fork === void 0 ? {} : { fork: req.fork }
+			...req.fork === void 0 ? {} : { fork: req.fork },
+			...req.holdSettings === void 0 ? {} : { holdSettings: req.holdSettings }
 		});
 		const size = clampSessionSize(req.cols !== void 0 && Number.isFinite(req.cols) ? req.cols : 120, req.rows !== void 0 && Number.isFinite(req.rows) ? req.rows : 30) ?? {
 			cols: 120,
@@ -53515,6 +53543,7 @@ function createTerminalService(deps) {
 			starting.delete(name);
 			abandon(name, child);
 			const failure = startFailure(error);
+			failure.spawned = true;
 			logSpawnFailure(failure);
 			throw failure;
 		}
@@ -54448,7 +54477,10 @@ function createTerminalHost(deps) {
 			const session = service.get(name);
 			return session === void 0 ? null : portOf(name, session);
 		},
-		create: (input) => createTracked({ folder: input.path }),
+		create: ({ path: folder, ...options }) => createTracked({
+			folder,
+			...options
+		}),
 		kill: (name) => service.kill(name),
 		subscribe: (listener) => {
 			listeners.add(listener);
@@ -55597,6 +55629,62 @@ function parseLine(text) {
 		return null;
 	}
 }
+/** The indexes of the lines that are not readable or do not follow the line before them: a removed or a changed line. */
+function brokenChainLines(lines) {
+	const broken = [];
+	for (let index = 1; index < lines.length; index += 1) if (parseLine(lines[index] ?? "")?.prev !== hashOf(lines[index - 1] ?? "")) broken.push(index);
+	return broken;
+}
+/** One read of the kept files, oldest first, as one chain. */
+async function readChain(folder, read) {
+	assertNotLink(folder);
+	const older = Array.from({ length: 6 }, (_, index) => olderName(6 - index));
+	const lines = [];
+	const places = [];
+	for (const name of [...older, AUDIT_FILE]) {
+		const file = path.join(folder, name);
+		assertNotLink(file);
+		let text;
+		try {
+			text = await read(file);
+		} catch (error) {
+			if (isMissingFileError(error)) continue;
+			throw error;
+		}
+		const pieces = text.split("\n");
+		if (name === "control.jsonl" && parseLine(pieces.at(-1) ?? "") === null) pieces.pop();
+		for (const [index, piece] of pieces.entries()) {
+			if (piece === "") continue;
+			lines.push(piece);
+			places.push({
+				file: name,
+				line: index + 1
+			});
+		}
+	}
+	const broken = brokenChainLines(lines);
+	if (lines.length > 0 && parseLine(lines[0] ?? "") === null) broken.unshift(0);
+	const [first] = broken;
+	return {
+		checked: lines.length,
+		broken: broken.length,
+		first: first === void 0 ? null : places[first] ?? null
+	};
+}
+/**
+* Checks the chain over every kept file of the audit of an instance folder; null when the files cannot be read. The chain
+* has no key: it shows a removed or changed middle line, not a cut at either end or a log that was written again. `read` is
+* for tests.
+*/
+async function checkAuditChain(dir, read = (file) => readFile(file, "utf8")) {
+	const folder = path.join(dir, "audit");
+	try {
+		const chain = await readChain(folder, read);
+		return chain.broken === 0 ? chain : await readChain(folder, read);
+	} catch {
+		return null;
+	}
+}
 /** The complete and the half written lines at the end of a file, or null when there is no file. */
 async function readEnd(file) {
 	assertNotLink(file);
@@ -55644,7 +55732,7 @@ function createControlAudit(o) {
 	const salt = (o.random ?? randomBytes)(SALT_BYTES);
 	const folder = path.join(o.dir, "audit");
 	const live = path.join(folder, AUDIT_FILE);
-	const older = (index) => path.join(folder, `control.${String(index)}.jsonl`);
+	const older = (index) => path.join(folder, olderName(index));
 	const listeners = /* @__PURE__ */ new Set();
 	const counted = /* @__PURE__ */ new Map();
 	let position = null;
@@ -55756,13 +55844,15 @@ function createControlAudit(o) {
 			...entry.draft,
 			session: same(entry.draft.session, draft.session),
 			subject: same(entry.draft.subject, draft.subject),
+			bytes: same(entry.draft.bytes, draft.bytes),
+			fp: same(entry.draft.fp, draft.fp),
 			count: entry.draft.count + 1
 		};
 	};
 	const record = (event) => {
 		sweep();
 		const draft = draftOf(event);
-		if (!COUNTED.has(draft.verb)) return write(draft);
+		if (!COUNTED.has(draft.verb) && event.refused !== true) return write(draft);
 		count(draft);
 		return Promise.resolve(true);
 	};
@@ -55809,7 +55899,7 @@ function createControlAudit(o) {
 		}
 	};
 }
-var AUDIT_FILE, AUDIT_MAX_BYTES, AUDIT_KEPT_FILES, AGGREGATE_MS, TAIL_BYTES, FILE_MODE, BUSY_BUDGET_MS, SALT_BYTES, OUTCOME_RE, HEX_RE, COUNTED, hashOf, whenBusy;
+var AUDIT_FILE, AUDIT_MAX_BYTES, AUDIT_KEPT_FILES, olderName, AGGREGATE_MS, TAIL_BYTES, FILE_MODE, BUSY_BUDGET_MS, SALT_BYTES, OUTCOME_RE, HEX_RE, COUNTED, hashOf, whenBusy;
 var init_audit$1 = __esmMin((() => {
 	init_src$1();
 	init_fsx();
@@ -55817,6 +55907,7 @@ var init_audit$1 = __esmMin((() => {
 	AUDIT_FILE = "control.jsonl";
 	AUDIT_MAX_BYTES = 1048576;
 	AUDIT_KEPT_FILES = 6;
+	olderName = (index) => `control.${String(index)}.jsonl`;
 	AGGREGATE_MS = 6e4;
 	TAIL_BYTES = 65536;
 	FILE_MODE = 384;
@@ -56414,6 +56505,45 @@ async function readLaunchSettings(request) {
 	};
 }
 /**
+* The settings files of a folder that turn hooks off: the hook that holds a session to its settings would not run there (ADR
+* 0137, spike B). Any file that says so counts, no precedence is guessed; a file that cannot be read or understood counts too.
+* Empty when hooks stay on. Each finding is two fixed words: no path, no value of a file.
+*/
+async function readHooksOff(request) {
+	const readText = request.readText ?? readSmallFile;
+	return (await Promise.all(settingsFiles(request).map(async ([scope, file]) => {
+		let text;
+		try {
+			text = await readText(file);
+		} catch {
+			return {
+				scope,
+				issue: "unreadable"
+			};
+		}
+		const body = text?.replace(/^\ufeff/u, "").trim() ?? "";
+		if (body === "") return null;
+		let settings;
+		try {
+			settings = JSON.parse(body);
+		} catch {
+			return {
+				scope,
+				issue: "invalid"
+			};
+		}
+		if (!isObject(settings)) return {
+			scope,
+			issue: "invalid"
+		};
+		const off = own(settings, "disableAllHooks");
+		return off === void 0 || off === false ? null : {
+			scope,
+			issue: "hooks_disabled"
+		};
+	}))).filter((finding) => finding !== null);
+}
+/**
 * The fingerprint of each file of a folder: a hash of its text, `unreadable`, or null when there is no such file. It holds no
 * path and no value of a file, and two reads of the same files give the same answer.
 */
@@ -56657,6 +56787,9 @@ function createNoteStore(o) {
 		textOf(name) {
 			sweep();
 			return notes.get(name)?.text ?? null;
+		},
+		removeBySession(name) {
+			notes.delete(name);
 		},
 		removeByGrant(grantId) {
 			for (const [name, note] of notes) if (note.grantId === grantId) notes.delete(name);
@@ -57336,7 +57469,7 @@ function notReady(readiness) {
 	return new ControlError(readiness === "ended" ? "terminal_not_found" : "not_observable");
 }
 /** The session as the prompt sequence writes to it: a lease writes nothing once `stopped` says so. */
-function guardedTarget$1(session, stopped) {
+function guardedTarget$1(session, stopped, wrote) {
 	return {
 		pasteMode: () => session.pasteMode(),
 		lastHumanInputAt: () => session.lastHumanInputAt(),
@@ -57344,7 +57477,11 @@ function guardedTarget$1(session, stopped) {
 			const lease = session.beginControlWrite();
 			if (lease === null) return null;
 			return {
-				write: (data) => !stopped() && lease.write(data),
+				write: (data) => {
+					const written = !stopped() && lease.write(data);
+					if (written) wrote();
+					return written;
+				},
 				end: () => {
 					lease.end();
 				}
@@ -57402,7 +57539,10 @@ function createControlPlane(deps) {
 	let draining = false;
 	let stopped = false;
 	let sweeper = null;
-	/** New sessions would start without permission prompts, as far as the flags and the user settings say. */
+	/**
+	* New sessions would start without permission prompts, or could not be held to their settings, as far as the flags and the
+	* user settings say: the person has something to tick.
+	*/
 	let launchUnprompted = true;
 	function notify() {
 		for (const listener of [...listeners]) try {
@@ -57456,13 +57596,25 @@ function createControlPlane(deps) {
 		...deps.readSettings === void 0 ? {} : { readText: deps.readSettings }
 	});
 	/**
-	* Whether a session started in `folder` acts without asking: a flag or a settings file says so, or nothing names a mode at
-	* all, and the measured client then starts in `auto` mode (spike B).
+	* Why a session started in `folder` would act without asking: a flag or a settings file says so, or nothing names a mode at
+	* all, and the measured client then starts in `auto` mode (spike B). Empty when it asks. Each cause is a fixed word for the
+	* place (a settings scope or `terminal.args`) and one for the reason: no path and no value of a file.
 	*/
-	async function unpromptedIn(folder) {
-		if (launchSafety(config.args).bypassesPermissions) return true;
+	async function unpromptedCauses(folder) {
 		const report = await readLaunchSettings(settingsOf(folder));
-		return report.bypassLike || !namesMode && !report.modeSet;
+		const causes = report.findings.map(({ scope, issue }) => ({
+			path: `settings.${scope}`,
+			issue
+		}));
+		if (launchSafety(config.args).bypassesPermissions) causes.unshift({
+			path: "terminal.args",
+			issue: "permissive_flag"
+		});
+		if (!namesMode && !report.modeSet && report.findings.length === 0) causes.push({
+			path: "settings",
+			issue: "no_mode"
+		});
+		return causes;
 	}
 	/** The fingerprints of the settings files that a session of `folder` reads; the user file is the same for every folder. */
 	async function marksOf(folder) {
@@ -57470,18 +57622,42 @@ function createControlPlane(deps) {
 		const key = folderKey(folder, platform);
 		return marks.map(([file, mark]) => [file === "user" ? file : `${key}\n${file}`, mark]);
 	}
+	/**
+	* Why the hook that holds a child to its settings would not run in `folder` (ADR 0137): a flag of `terminal.args` or a
+	* settings file. Empty when it runs. Fixed words only, as for `unpromptedCauses`.
+	*/
+	async function hooksOffCauses(folder) {
+		const flags = launchHooksOffFlags(config.args).map((flag) => ({
+			path: "terminal.args",
+			issue: HOOKS_OFF_ISSUES[flag]
+		}));
+		const findings = await readHooksOff(settingsOf(folder));
+		return [...flags, ...findings.map(({ scope, issue }) => ({
+			path: `settings.${scope}`,
+			issue
+		}))];
+	}
 	async function refreshLaunch() {
-		launchUnprompted = await unpromptedIn(deps.claudeHome);
+		launchUnprompted = (await unpromptedCauses(deps.claudeHome)).length > 0 || (await hooksOffCauses(deps.claudeHome)).length > 0;
 	}
 	async function assertLaunch(grantId, folder) {
 		if (grants.view(grantId).allowUnpromptedChildren) return;
-		if (await unpromptedIn(folder)) throw new ControlError("spawn_launch_unsafe");
+		const causes = await unpromptedCauses(folder);
+		if (causes.length > 0) throw new ControlError("spawn_launch_unsafe", causes);
 		const marks = await marksOf(folder);
 		const seen = seenSettings.get(grantId);
 		if (marks.some(([file, mark]) => (seen?.get(file) ?? null) !== mark)) throw new ControlError("spawn_launch_unsafe", [{
 			path: "settings",
 			issue: "changed_since_grant"
 		}]);
+	}
+	/**
+	* A child is held to the settings it starts with by a hook (ADR 0137). Where hooks are off the hold would not work, and a
+	* file written while a turn runs would be read: such a child needs the tick of the person.
+	*/
+	async function assertHoldable(folder) {
+		const causes = await hooksOffCauses(folder);
+		if (causes.length > 0) throw new ControlError("spawn_launch_unsafe", causes);
 	}
 	const guard = (grantId, verb, name) => {
 		mode.assertOn();
@@ -57522,17 +57698,21 @@ function createControlPlane(deps) {
 		const trace = {
 			session,
 			bytes: null,
-			fp: null
+			fp: null,
+			acted: false
 		};
 		const line = (outcome) => {
+			const { acted, ...seen } = trace;
+			const grant = {
+				id: principal.grantId,
+				label: principal.label
+			};
 			record({
 				verb,
 				outcome,
-				grant: {
-					id: principal.grantId,
-					label: principal.label
-				},
-				...trace
+				grant,
+				...seen,
+				refused: outcome !== "ok" && !acted
 			});
 		};
 		try {
@@ -57618,6 +57798,8 @@ function createControlPlane(deps) {
 					stop.reason = error;
 					return true;
 				}
+			}, () => {
+				trace.acted = true;
 			});
 			const keysBefore = session.lastHumanInputAt();
 			const keptKeys = () => {
@@ -57751,7 +57933,7 @@ function createControlPlane(deps) {
 				let name;
 				let folder;
 				try {
-					const { folders, used, budgets } = grants.view(id);
+					const { folders, used, budgets, allowUnpromptedChildren } = grants.view(id);
 					folder = await resolveSpawnFolder({
 						requested: body.folder,
 						roots: folders.map((root) => root.path),
@@ -57759,6 +57941,8 @@ function createControlPlane(deps) {
 						realpath: deps.realpath
 					});
 					await assertLaunch(id, folder);
+					const holdSettings = !allowUnpromptedChildren;
+					if (holdSettings) await assertHoldable(folder);
 					if (prompt !== void 0) {
 						requireProfile();
 						encode(prompt, "on");
@@ -57766,8 +57950,12 @@ function createControlPlane(deps) {
 					}
 					guard(id, "spawn");
 					assertRunning();
-					({name} = await terminals.create(folder));
+					({name} = await terminals.create(folder, { holdSettings }).catch((error) => {
+						trace.acted = error instanceof TerminalError && error.spawned;
+						throw error;
+					}));
 					trace.session = name;
+					trace.acted = true;
 					if (!reservation.commit(name)) {
 						mode.assertOn();
 						throw new ControlError("grant_required");
@@ -57851,21 +58039,25 @@ function createControlPlane(deps) {
 				}]);
 				const sessionId = linker.link(name)?.sessionId ?? null;
 				if (sessionId === null) throw new ControlError("not_observable");
-				return underGrant(id, signal, (inner) => readResult({
-					monitor,
-					sessionId,
-					turn,
-					turnEnded: () => {
-						const status = linker.link(name)?.registryStatus;
-						return status !== "busy" && status !== "waiting";
-					},
-					fingerprint: (text) => audit.fingerprint(text),
-					clock,
-					timers,
-					signal: inner
-				}));
+				return underGrant(id, signal, async (inner) => {
+					const answer = await readResult({
+						monitor,
+						sessionId,
+						turn,
+						turnEnded: () => {
+							const status = linker.link(name)?.registryStatus;
+							return status !== "busy" && status !== "waiting";
+						},
+						fingerprint: (text) => audit.fingerprint(text),
+						clock,
+						timers,
+						signal: inner
+					});
+					if (grants.roleOf(id, name) === "taken_over") throw new ControlError("taken_over");
+					return answer;
+				});
 			}),
-			interrupt: (name) => audited(principal, "interrupt", name, async () => {
+			interrupt: (name) => audited(principal, "interrupt", name, async (trace) => {
 				guard(id, "interrupt", name);
 				assertRunning();
 				const session = sessionOf(name);
@@ -57889,6 +58081,7 @@ function createControlPlane(deps) {
 					if (status === "idle") return idle;
 					if (status !== "busy") throw notReady(status === "waiting" ? "blocked" : "not_observable");
 					if (!lease.write(ESC$1)) throw new ControlError("session_busy");
+					trace.acted = true;
 					escAt.set(name, clock.now());
 				} finally {
 					lease.end();
@@ -58030,6 +58223,7 @@ function createControlPlane(deps) {
 			sessionOf(name);
 			const by = lineage.startedBy(name);
 			const count = grants.takeOver(name);
+			notes.removeBySession(name);
 			record({
 				verb: "take_over",
 				outcome: "ok",
@@ -58077,7 +58271,7 @@ function createControlPlane(deps) {
 		}
 	};
 }
-var SPAWN_READY_MS, INTERRUPT_SPACING_MS, SWEEP_MS, SENT_ENTRIES, SENT_TEXT_CHARS, CLIENT_OUTPUT_RE, RECORD_LAG_MS, MAX_LISTED, ESC$1, PERMISSION_MODE_FLAG, isKept, epoch;
+var HOOKS_OFF_ISSUES, SPAWN_READY_MS, INTERRUPT_SPACING_MS, SWEEP_MS, SENT_ENTRIES, SENT_TEXT_CHARS, CLIENT_OUTPUT_RE, RECORD_LAG_MS, MAX_LISTED, ESC$1, PERMISSION_MODE_FLAG, isKept, epoch;
 var init_control_service = __esmMin((() => {
 	init_src$1();
 	init_host$1();
@@ -58101,6 +58295,10 @@ var init_control_service = __esmMin((() => {
 	init_timing();
 	init_turn_watcher();
 	init_view();
+	HOOKS_OFF_ISSUES = {
+		"--bare": "bare_flag",
+		"--safe-mode": "safe_mode_flag"
+	};
 	SPAWN_READY_MS = 6e4;
 	INTERRUPT_SPACING_MS = 3e3;
 	SWEEP_MS = 5e3;
@@ -58474,7 +58672,10 @@ function createUserServices(ctx, services, options = {}) {
 			instanceDir: ctx.instanceDir,
 			claudeHome: ctx.claudeHome,
 			terminals: {
-				create: (folder) => host.sessions.create({ path: folder }),
+				create: (folder, options) => host.sessions.create({
+					path: folder,
+					...options
+				}),
 				get: (name) => terminal.get(name),
 				liveCount: () => terminal.liveCount(),
 				kill: (name) => terminal.kill(name),
@@ -71356,7 +71557,8 @@ function refusalOf(envelope, status) {
 	const { code, message, details } = envelope.error;
 	const known = TERM_API_ERROR_CLI_CODES;
 	const issues = (details ?? []).map(({ path, issue }) => `${path}: ${issue}`);
-	const hint = details?.map((detail) => ISSUE_HINTS[detail.issue]).find((found) => found !== void 0) ?? HINTS[code];
+	const byIssue = code === "spawn_launch_unsafe" ? LAUNCH_HINTS : ISSUE_HINTS;
+	const hint = details?.map((detail) => byIssue[detail.issue]).find((found) => found !== void 0) ?? HINTS[code];
 	return new McsError(known[code] ?? "API_ERROR", issues.length === 0 ? message : `${message} (${issues.join("; ")})`, {
 		...hint === void 0 ? {} : { hint },
 		details: {
@@ -71483,7 +71685,7 @@ function createControlClient(options) {
 		})
 	};
 }
-var GRANT_VARIABLE, GRANT_HINT, BODY_MAX_BYTES, controlHttp, HINTS, ISSUE_HINTS, QUICK_MS, INTERRUPT_MS, PROMPT_MS, SPAWN_MS, RESULT_MS, WAIT_MARGIN_MS;
+var GRANT_VARIABLE, GRANT_HINT, BODY_MAX_BYTES, controlHttp, HINTS, ISSUE_HINTS, SETTINGS_PLACES, REPAIR_HINT, HOOKS_FLAG_HINT, LAUNCH_HINTS, QUICK_MS, INTERRUPT_MS, PROMPT_MS, SPAWN_MS, RESULT_MS, WAIT_MARGIN_MS;
 var init_client = __esmMin((() => {
 	init_src$1();
 	init_probe();
@@ -71564,6 +71766,19 @@ var init_client = __esmMin((() => {
 	ISSUE_HINTS = {
 		leading_mode: "a prompt cannot start with / ! # or &: the program would run it instead of reading it",
 		unsent_input: "text may stand unsent in the input box of the session: a person sends or clears it"
+	};
+	SETTINGS_PLACES = "settings.user is your own settings file; settings.project and settings.local are the shared and the local settings file in .claude of the folder of the session";
+	REPAIR_HINT = `a person repairs the named settings file and creates a new grant (${SETTINGS_PLACES})`;
+	HOOKS_FLAG_HINT = "a person takes --bare and --safe-mode out of terminal.args, restarts the app and creates a new grant";
+	LAUNCH_HINTS = {
+		permissive_mode: `a person sets \`manual\` or \`plan\` as permissions.defaultMode in the named settings file and creates a new grant (${SETTINGS_PLACES})`,
+		unreadable: REPAIR_HINT,
+		invalid: REPAIR_HINT,
+		permissive_flag: "a person takes the permissive flag out of terminal.args, restarts the app and creates a new grant",
+		no_mode: "a person names `manual` or `plan` as permissions.defaultMode in the user settings and creates a new grant",
+		hooks_disabled: `a person removes disableAllHooks from the named settings file and creates a new grant (${SETTINGS_PLACES})`,
+		bare_flag: HOOKS_FLAG_HINT,
+		safe_mode_flag: HOOKS_FLAG_HINT
 	};
 	QUICK_MS = 15e3;
 	INTERRUPT_MS = 3e4;
@@ -71647,10 +71862,14 @@ async function list(ctx, deps = {}) {
 	return (await termClient(ctx, deps)).sessions();
 }
 async function audit(ctx, input) {
-	return createControlAudit({
-		dir: userInstanceDirOf(ctx.env),
-		clock: ctx.clock
-	}).tail(input.last);
+	const dir = userInstanceDirOf(ctx.env);
+	return {
+		...await createControlAudit({
+			dir,
+			clock: ctx.clock
+		}).tail(input.last),
+		chain: await checkAuditChain(dir)
+	};
 }
 /** Stops agent control: every grant is revoked and every wait ends. No session is ended. */
 async function pause(ctx, deps = {}) {
@@ -98433,7 +98652,7 @@ function statusLines(data) {
 	const { budgets, used } = grant;
 	lines.push(`this grant: ${cell(grant.label, 40)}, ${grant.verbs.join(", ")}, ends ${isoShort(grant.expiresAt)}`, `used: sessions ${String(used.children)}/${String(budgets.maxChildren)} (live ${String(used.live)}/${String(budgets.maxLive)}), prompts ${String(used.prompts)}/${String(budgets.maxPrompts)}`);
 	if (!whoami.promptsEnabled) lines.push("typed prompts are not enabled in this build");
-	if (whoami.launchUnprompted) lines.push("new sessions would start without permission prompts");
+	if (whoami.launchUnprompted) lines.push("new sessions would start without permission prompts, or with hooks off");
 	return lines;
 }
 function sessionLines(sessions) {
@@ -98459,6 +98678,23 @@ function auditLines(lines) {
 		if (line.count > 1) parts.push(`${String(line.count)} calls`);
 		return parts.join("  ");
 	});
+}
+/** The line under the audit when its chain holds, or the warning when it does not or was not checked. */
+function chainReport(chain) {
+	if (chain === null) return {
+		text: [],
+		warnings: ["the chain of the audit was not checked: its files could not be read"]
+	};
+	const { checked, broken, first } = chain;
+	if (first === null) return {
+		text: checked === 0 ? [] : [`chain: ${plural(checked, "line")} kept, each follows the line before it`],
+		warnings: []
+	};
+	const where = `line ${String(first.line)} of ${first.file}`;
+	return {
+		text: [],
+		warnings: [`the chain of the audit is broken: ${String(broken)} of ${plural(checked, "line")} are unreadable or do not follow the line before them, the first is ${where}`]
+	};
 }
 function makeCommands$1(ops = term_exports$1) {
 	return {
@@ -98504,9 +98740,11 @@ function makeCommands$1(ops = term_exports$1) {
 			} },
 			async run(ctx) {
 				const data = await ops.audit(ctx.op, { last: ctx.args.int("last") ?? AUDIT_DEFAULT_LINES });
+				const chain = chainReport(data.chain);
 				return {
 					data,
-					text: auditLines(data.lines)
+					text: [...auditLines(data.lines), ...chain.text],
+					warnings: chain.warnings
 				};
 			}
 		},
