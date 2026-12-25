@@ -56,6 +56,11 @@ $MCS stop             # refuses while sessions are live; --force ends them
 - **Environment.** A session does not inherit the identity of the terminal that started the app. It gets `CAW_ENV` and
   `CAW_TERMINAL`, a hint for tools and never an authorization. The app refuses to start from an elevated (Administrator)
   terminal.
+- **Restore.** After a stop, a restart or a reboot the app lists the conversations that were open and offers to resume them.
+  Nothing starts by itself ([docs/session-restore.md](docs/session-restore.md)).
+- **Agent control.** Off at every start. When you turn it on and create a grant, a script or a session can start, prompt and
+  wait for other sessions with `term`, inside budgets and with an audit. It does not protect a session from a
+  prompt-injected agent that runs inside a terminal of the app ([docs/agent-control.md](docs/agent-control.md)).
 
 ## Requirements
 
@@ -182,7 +187,7 @@ More: [docs/development.md](docs/development.md) and [docs/architecture.md](docs
 - The server binds `127.0.0.1` only and checks the `Host` and `Origin` headers. That is a safeguard against other web pages,
   **not authentication**: anyone who can reach the port can read the page.
 - The terminals are the exception: starting, typing into and ending a session need the one-time access code of this start
-  of the app.
+  of the app, or, for agent control while you have it on, the secret of a grant you created.
 - Transcripts hold your prompts, file contents and possibly secrets. Never expose, forward or tunnel the port.
 - The monitor is read-only: it never writes to transcripts or Claude Code settings. Its database holds metadata only;
   transcript text is read from the file when the page asks for it.

@@ -45,6 +45,51 @@
       "replace": "if (census.live > 1000) throw terminalsRefusal(census, guard.purpose, 'counted');",
       "test": "packages/engine/src/ops/lifecycle.test.ts",
       "expect": "TC-UNIT-17"
+    },
+    {
+      "id": "control-off-at-start",
+      "invariant": "Agent control is off at every start.",
+      "file": "runtime/packages/engine/src/terminal-control/mode.ts",
+      "find": "let mode: ControlMode = 'off';",
+      "replace": "let mode: ControlMode = 'on';",
+      "test": "packages/engine/src/terminal-control/mode.test.ts",
+      "expect": "TC-CTL-31"
+    },
+    {
+      "id": "prompt-escape-refusal",
+      "invariant": "A prompt holds no ESC, so it cannot end its own paste.",
+      "file": "runtime/packages/engine/src/terminal-control/prompt-encoder.ts",
+      "find": "\\u000b-\\u001f",
+      "replace": "\\u000b-\\u001a\\u001c-\\u001f",
+      "test": "packages/engine/src/terminal-control/prompt-encoder.test.ts",
+      "expect": "TC-CTL-11"
+    },
+    {
+      "id": "human-typing-guard",
+      "invariant": "Nothing is typed within 8 seconds of a person typing.",
+      "file": "runtime/packages/engine/src/terminal-control/timing.ts",
+      "find": "now - lastHumanInputAt < HUMAN_ACTIVE_MS",
+      "replace": "now - lastHumanInputAt < 0",
+      "test": "packages/engine/src/terminal-control/submit.test.ts",
+      "expect": "TC-CTL-14"
+    },
+    {
+      "id": "audit-fail-closed",
+      "invariant": "An audit line that cannot be written pauses agent control.",
+      "file": "runtime/packages/engine/src/terminal-control/mode.ts",
+      "find": "pause('audit_failed');",
+      "replace": "void 0;",
+      "test": "packages/engine/src/terminal-control/mode.test.ts",
+      "expect": "TC-CTL-31"
+    },
+    {
+      "id": "bearer-not-logged",
+      "invariant": "The bearer of a grant stands in no log line.",
+      "file": "runtime/packages/engine/src/terminal-control/control-service.ts",
+      "find": "logger.info('control.grant', { phase: 'created' });",
+      "replace": "logger.info('control.grant', { phase: created.bearer });",
+      "test": "packages/engine/test/control-canary.int.test.ts",
+      "expect": "TC-SEC-83"
     }
   ]
 }

@@ -1,4 +1,4 @@
-// The requirements audit of the first release (TC-AUDREQ-01): docs/requirements-audit.md has one row per requirement, and
+// The requirements audit of both releases (TC-AUDREQ-01): docs/requirements-audit.md has one row per requirement, and
 // each row names a proof that exists. A proof is a test id that is in the acceptance matrix of docs/testing.md and in the title
 // of a test of one of the files of the row, or a step of docs/manual-acceptance.md. No referenced file may skip, postpone or
 // focus a test. The keys of the requirements are written here, not read from anywhere: a row cannot disappear, and a
@@ -128,14 +128,6 @@ const POSTPONED: readonly string[] = [
 /** Decided against, with the reason in the row. */
 const DROPPED: readonly string[] = ['attention-center.tone', 'events-wait-cli.terminal-selector'];
 
-/** The units of the second stage: their rows settle when that stage closes, which also deletes this list. */
-const GATED_B: readonly string[] = [
-  'session-restore',
-  'control-grants-audit',
-  'control-terminal-ops',
-  'control-adversarial-suite',
-];
-
 const HEADER = ['Key', 'Requirement', 'Status', 'Proof', 'Files', 'Note'];
 
 /** A whole test id, as in the traceability test. */
@@ -169,7 +161,6 @@ interface Expectations {
   readonly keys: readonly string[];
   readonly postponed: readonly string[];
   readonly dropped: readonly string[];
-  readonly gated: readonly string[];
 }
 
 /** The cells of a table line, or `null` for any other line. */
@@ -291,13 +282,11 @@ function problemsOf(rows: readonly Row[], expected: Expectations, facts: Facts):
     };
     if (!expected.keys.includes(row.key)) fail('the key is not in the list of requirements');
     if (row.requirement === '') fail('no requirement');
-    const wanted = expected.gated.includes(row.key)
-      ? 'gated-B'
-      : expected.postponed.includes(row.key)
-        ? 'postponed'
-        : expected.dropped.includes(row.key)
-          ? 'dropped'
-          : 'proven';
+    const wanted = expected.postponed.includes(row.key)
+      ? 'postponed'
+      : expected.dropped.includes(row.key)
+        ? 'dropped'
+        : 'proven';
     if (row.status !== wanted) fail(`the status is "${row.status}", expected "${wanted}"`);
     if (row.status === 'proven') {
       if (row.ids.length + row.steps.length === 0) fail('no proof');
@@ -356,10 +345,10 @@ interface Spot {
   readonly expect: string;
 }
 
-describe('TC-AUDREQ-01 the requirements audit of the first release', () => {
+describe('TC-AUDREQ-01 the requirements audit', () => {
   it('has one row per requirement, each with the status the list gives it and a proof that exists', () => {
     const rows = parseAudit(audit());
-    const expected = { keys: KEYS, postponed: POSTPONED, dropped: DROPPED, gated: GATED_B };
+    const expected = { keys: KEYS, postponed: POSTPONED, dropped: DROPPED };
 
     expect(new Set(KEYS).size, 'a key is listed twice').toBe(KEYS.length);
     expect(problemsOf(rows, expected, repositoryFacts())).toEqual([]);
@@ -369,7 +358,7 @@ describe('TC-AUDREQ-01 the requirements audit of the first release', () => {
     expect(audit()).not.toMatch(/\.dev\b/);
   });
 
-  it('has five mutation spot checks, and each one still applies to the code and names a test that exists', () => {
+  it('has the mutation spot checks of both stages, and each one still applies to the code and names a test that exists', () => {
     const table = JSON.parse(read(join(RUNTIME, 'scripts', 'mutation-spot-check.json'))) as { spots: Spot[] };
     const facts = repositoryFacts();
 
@@ -379,6 +368,11 @@ describe('TC-AUDREQ-01 the requirements audit of the first release', () => {
       'wait-exit-codes',
       'first-snapshot-silent',
       'stop-guard',
+      'control-off-at-start',
+      'prompt-escape-refusal',
+      'human-typing-guard',
+      'audit-fail-closed',
+      'bearer-not-logged',
     ]);
     for (const spot of table.spots) {
       const source = read(join(RUNTIME, '..', spot.file));
@@ -389,7 +383,7 @@ describe('TC-AUDREQ-01 the requirements audit of the first release', () => {
     }
   });
 
-  it('reports a missing row, a missing proof, an open row and a gated row outside its list, each by name', () => {
+  it('reports a missing row, a missing proof, an open row and a row that is still gated, each by name', () => {
     const facts: Facts = {
       matrix: new Set(['TC-UI-01', 'TC-UI-02']),
       steps: new Set(['M1']),
@@ -404,7 +398,7 @@ describe('TC-AUDREQ-01 the requirements audit of the first release', () => {
       '| four | d | proven | | | |',
       '| four | d | proven | step M1 | | |',
     ].join('\n');
-    const expected = { keys: ['one', 'two', 'three', 'four', 'five'], postponed: [], dropped: [], gated: [] };
+    const expected = { keys: ['one', 'two', 'three', 'four', 'five'], postponed: [], dropped: [] };
 
     expect(problemsOf(parseAudit(table), expected, facts)).toEqual([
       'the requirement five has no row',

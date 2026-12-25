@@ -89,7 +89,7 @@ const box = (name: string | RegExp) => screen.getByRole('checkbox', { name });
 const number = (name: string) => screen.getByRole('spinbutton', { name });
 
 describe('CreateGrantDialog', () => {
-  it('TC-UI-74b starts with the least: watch only, four hours, the budgets of the defaults, nothing unprompted', () => {
+  it('TC-UI-74 starts with the least: watch only, four hours, the budgets of the defaults, nothing unprompted', () => {
     render(<CreateGrantDialog {...props()} />);
     expect(screen.getByRole('dialog', { name: msg('control.create') })).toBeTruthy();
     expect(box(msg('control.verb.observe'))).toHaveProperty('checked', true);
@@ -106,12 +106,12 @@ describe('CreateGrantDialog', () => {
     expect(screen.queryByRole('checkbox', { name: msg('control.create.unprompted') })).toBeNull();
   });
 
-  it('TC-UI-74b offers the unprompted box only where new sessions start without prompts, unticked', () => {
+  it('TC-UI-74 offers the unprompted box only where new sessions start without prompts, unticked', () => {
     render(<CreateGrantDialog {...props({ launchUnprompted: true })} />);
     expect(box(msg('control.create.unprompted'))).toHaveProperty('checked', false);
   });
 
-  it('TC-UI-74b waits for a name of the allowed form, an action and budgets inside the hard caps', async () => {
+  it('TC-UI-74 waits for a name of the allowed form, an action and budgets inside the hard caps', async () => {
     const user = userEvent.setup();
     render(<CreateGrantDialog {...props()} />);
     expect(createButton()).toBeDisabled();
@@ -147,7 +147,7 @@ describe('CreateGrantDialog', () => {
     ]);
   });
 
-  it('TC-UI-74b creates the grant, shows the secret once and keeps it in no cache', async () => {
+  it('TC-UI-74 creates the grant, shows the secret once and keeps it in no cache', async () => {
     vi.stubGlobal('isSecureContext', true);
     const user = userEvent.setup();
     const fake = api();
@@ -193,7 +193,7 @@ describe('CreateGrantDialog', () => {
     expect(fake.violations).toEqual([]);
   });
 
-  it('TC-UI-74b says a refusal in the words of the catalogue and keeps the form', async () => {
+  it('TC-UI-74 says a refusal in the words of the catalogue and keeps the form', async () => {
     const user = userEvent.setup();
     const fake = api({ controlCreateGrant: () => errorResponse('control_disabled') });
     render(<Opened onClose={vi.fn()} />, { api: fake, instance: USER });
@@ -206,7 +206,7 @@ describe('CreateGrantDialog', () => {
     expect(createButton()).toBeEnabled();
   });
 
-  it('TC-UI-74b sends no folder and no session that went away while the dialog was open', async () => {
+  it('TC-UI-74 sends no folder and no session that went away while the dialog was open', async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn(() => Promise.resolve({ bearer: FIXTURE_BEARER }));
     const before = props({ onCreate });
@@ -220,7 +220,7 @@ describe('CreateGrantDialog', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ folders: [], named: [] }));
   });
 
-  it('TC-UI-74b counts against the cap only the sessions that are still there', async () => {
+  it('TC-UI-74 counts against the cap only the sessions that are still there', async () => {
     const user = userEvent.setup();
     const names = Array.from({ length: CONTROL_LIMITS.grantNamedMax + 1 }, (_, i) => `fixture-term-${String(i + 1)}`);
     const before = props({ sessions: names });
@@ -233,7 +233,7 @@ describe('CreateGrantDialog', () => {
   });
 
   it.each(['en', 'vi'] as const)(
-    'TC-UI-74b says that a chosen folder or session is gone and reads the sessions again (%s)',
+    'TC-UI-74 says that a chosen folder or session is gone and reads the sessions again (%s)',
     async (locale) => {
       const user = userEvent.setup();
       let live = [makeTerminalSession(4)];
@@ -264,7 +264,7 @@ describe('CreateGrantDialog', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
-  it.each(['en', 'vi'] as const)('TC-UI-74b has no axe violation, form and secret (%s)', async (locale) => {
+  it.each(['en', 'vi'] as const)('TC-UI-74 has no axe violation, form and secret (%s)', async (locale) => {
     const user = userEvent.setup();
     const { container } = render(<CreateGrantDialog {...props({ launchUnprompted: true })} />, { locale });
     const audit = async () =>

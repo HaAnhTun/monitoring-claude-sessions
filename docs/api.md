@@ -8,7 +8,7 @@ registry `runtime/packages/shared/src/api/routes.ts`; the JSON Schemas are under
 
 - A task instance is read-only: every route it serves is a `GET`, except `POST /api/v3/ingest/nudge`, whose body carries no
   data. The user instance adds the routes that start, write to and kill terminals; they are `POST` routes behind the access code
-  (see "Writes and the access code").
+  (see "Writes and the access code") or, for agent control, behind the secret of a grant (see "Agent control").
 - Requests whose `Host` is not a loopback name, or whose `Origin` is foreign, are refused (`host_not_allowed`,
   `origin_not_allowed`, `cross_site_request`). This is a safeguard, not authentication.
 - Responses are JSON; errors use one envelope with a stable `code`. Lists are paged with a keyset cursor. Times are UTC.
@@ -42,7 +42,8 @@ The routes of the terminal and of the access code exist on the user instance onl
 | `open` | any local client that passes the `Host` and `Origin` checks | the monitor routes (lists, counts, health, the stream) and `authSession` |
 | `reader` | a valid session cookie, or, on `GET` and `HEAD` only, the control token of the instance (`run/control.token`) as `Authorization: Bearer <token>`; served open on a task instance | the nine routes that return transcript content: `transcriptWindow`, `transcriptLocate`, `searchTranscript`, `searchTranscripts`, `export`, `getEvent`, `listToolCalls`, `sessionToolCalls`, `sessionTimeline` |
 | `ticket` | the one-time access code in the body | `authExchange` |
-| `session` | a valid session cookie | `authLogout`, `terminalState`, `terminalEvents`, `terminalSocket`, `terminalCreateSession`, `terminalKillSession`, `terminalPickFolder`, `terminalResume`, `listFolders`, `addFolder`, `removeFolder`, `sessionResume` |
+| `session` | a valid session cookie | `authLogout`, `terminalState`, `terminalEvents`, `terminalSocket`, `terminalCreateSession`, `terminalKillSession`, `terminalPickFolder`, `terminalResume`, `listFolders`, `addFolder`, `removeFolder`, `sessionResume`, `terminalRestorable`, `terminalRestorableForget`, the eight `control*` routes of a person |
+| `grant` | the secret of a control grant as `Authorization: Bearer <secret>`, with no `Origin` and no `Sec-Fetch-Site` | the nine routes below `/api/v3/control/` |
 
 Lists, counts, labels and working folders of every project stay `open` to local clients, so the command line, the skill and the
 MCP server keep working; the control token is accepted on `reader` routes and nowhere else, and never on a `POST`.
@@ -67,6 +68,32 @@ it too); `Content-Type: application/json` and `X-MCS-Request: 1` (`403 csrf_reje
 (`413 payload_too_large`, `400 body_invalid_json`) that matches a strict schema (`400 validation_failed`; `details` name the
 path and the issue code, never the value). A refused write closes the connection without reading its body. No route takes a
 command line, arguments or an environment: the host plans and builds `claude` itself.
+
+## Restore list
+
+`GET /api/v3/terminal/restorable` lists the conversations of the last run that can be offered for resume, with why one cannot (`available`, `policy`, `lastRun`,
+`entries`, `spacingMs`, `maxSessions`). `POST /api/v3/terminal/restorable/forget` with `{"ids": [...]}` removes entries and nothing else. Both take the session
+cookie only; there is no route that starts a list of sessions (a restore is `terminalResume`, one at a time). See [session-restore.md](session-restore.md).
+
+## Agent control
+
+Two route families that never mix ([agent-control.md](agent-control.md), ADR 0116). The full shapes are in [api/reference.md](api/reference.md).
+
+| Who | Routes | What |
+|---|---|---|
+| a person (session cookie) | `GET /api/v3/terminal/control/state`, `GET .../control/audit` | the view (mode, grants, controlled sessions, notes) and the newest audit lines |
+| a person | `POST .../control/mode`, `.../pause`, `.../resume` | the switch |
+| a person | `POST .../control/grants`, `.../grants/:id/revoke`, `.../sessions/:name/take-over` | grants |
+| an agent (grant) | `GET /api/v3/control/grant`, `GET`/`POST /api/v3/control/sessions` | what the grant allows; list and start sessions |
+| an agent | `POST .../sessions/:name/prompt`, `GET .../wait`, `GET .../result` | type one prompt, wait, read the answer of a turn |
+| an agent | `POST .../sessions/:name/interrupt`, `.../kill`, `.../note` | interrupt, end a started session, put a note |
+
+A route of an agent is refused in this order: any `Origin` (`403 origin_not_allowed`), any `Sec-Fetch-Site` (`403 cross_site_request`), control not on
+(`403 control_disabled`), the secret (`401 grant_required` with `WWW-Authenticate: CAW-Grant`, or `429`). Its own error codes: `prompt_invalid` (400),
+`grant_required` (401), `control_disabled`, `grant_scope` (403), `grant_not_found` (404), `session_busy`, `session_blocked`, `not_observable`, `human_active`,
+`session_replaced`, `taken_over`, `spawn_launch_unsafe` (409), `control_budget` (429), `prompt_unverified` (503), `prompt_stalled`, `interrupt_stalled` (504). The
+terminal event stream also carries a `control` frame (the latest view). The control channel has `control-status` and `control-pause`; nothing on it turns control
+on. The exit codes of the `term` commands are in [agent-control.md](agent-control.md).
 
 ## Terminal socket
 

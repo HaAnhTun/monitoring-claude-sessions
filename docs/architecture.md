@@ -15,7 +15,7 @@ skills/monitoring-claude-sessions/   the self-contained skill folder that both i
   scripts/mcs-hook.mjs          stable hook entry point (`mcs hooks install` is opt-in)
   bundle/                       committed build: mcs-cli.mjs, mcs-server.mjs, mcs-hook.mjs, web/, migrations/, notices
   config/defaults.json          shared monitor defaults; runtime/defaults.json: runtime section defaults
-  reference/                    agent reference: configuration, troubleshooting, transcript format
+  reference/                    agent reference: configuration, troubleshooting, transcript format, events and wait, delegation
 runtime/                        npm workspace with the TypeScript sources (developers only)
   packages/shared               contracts: zod schemas, API route registry, protocol ids, environment variable list
   packages/engine               configuration, workspaces, transcript ingestion, lifecycle, SQLite, queries, operations
@@ -104,11 +104,25 @@ What a session asks of the person is read from the lifecycle rule that decided i
   (ADR 0109). `CAW_TERMINAL`, the session name that a terminal of the app gets, is a hint for tools and never an authorization
   (ADR 0115).
 
+## Restore and agent control
+
+Sessions die when the instance stops, and are offered for restore from a metadata-only list (ADR 0113, [session-restore.md](session-restore.md)): a session id, its
+folder and two times. `engine/src/terminal/restore-store.ts` holds the file, `restore-recorder.ts` the rules about what is kept, `restore-service.ts` the boot and
+the list, and a restore is the browser's call of the resume route: there is no new way to start a process.
+
+Agent control ([agent-control.md](agent-control.md), ADRs 0116 to 0119 and 0137) is off at every start. `engine/src/terminal-control/` is the plane: the grant store,
+the switch, the audit, the readiness table, the prompt encoder and sequence, the turn watcher, the result reader, the settings check and `control-service.ts`, which
+joins them over the terminal service. The server has two route families that never mix: a person's under `/api/v3/terminal/control/` (session cookie) and an
+agent's under `/api/v3/control/` (the secret of a grant, no `Origin`), guarded by `server/src/http/grant-guard.ts`. The `term` commands of the CLI are clients of
+the second family. None of it gives the monitoring pages or the MCP server a power over a terminal. It does not protect a session from a prompt-injected agent
+inside a terminal of the app.
+
 ## Security posture
 
 Loopback bind; `Host` and `Origin` validation against DNS rebinding and cross-site requests (not authentication); every monitoring route is
 read-only `GET` apart from a body-less ingest nudge. The terminal is the one active part (ADR 0079): it acts only on processes it started, its write routes and its
-WebSocket need the per-start access code, and the MCP server and the skill never touch a terminal; ids are validated and resolved through directory listings, never joined from
+WebSocket need the per-start access code (the routes of an agent need the secret of a grant instead, ADR 0116), the MCP server never touches a terminal, and the skill
+does so only through `term` under a grant a person created; ids are validated and resolved through directory listings, never joined from
 client input; the web UI is served with a strict Content Security Policy and loads nothing from the network; transcript text is
 rendered as text, never as HTML. No outbound network code. See ADR 0045.
 
@@ -129,4 +143,6 @@ built-in `node:sqlite` behind the single driver seam `engine/src/db/driver.ts` (
 | New foreign hook caller | `FOREIGN_CALLER_MARKERS` in `cli/src/hook/main.ts` and `cli/src/hook/foreign-callers.test.ts` |
 | New API route | `shared/src/api/routes.ts`, a handler in `server/src/routes`, `npm run schemas` |
 | New command | `cli/src/commands`, the `CLI_COMMANDS` list of `tests/tooling/plugin-layout.test.ts` when `SKILL.md` teaches it |
+| New control operation or verb | `shared/src/api/control.ts` and `protocol/control-grants.ts`, `engine/src/terminal-control`, the route in `server/src`, an exit code in `shared/src/cli/term-results.ts`, the adversarial cases, `docs/agent-control.md` |
+| What the restore list keeps | `engine/src/terminal/restore-recorder.ts` and its tests, `shared/src/api/restore.ts` |
 | Web UI | `packages/web/src` |

@@ -1,8 +1,8 @@
-# Requirements audit of the first release
+# Requirements audit
 
-Every requirement of the first release of the Claude Agent Workspace, with what proves it. The requirements are the
+Every requirement of the two releases of the Claude Agent Workspace, with what proves it. The requirements are the
 acceptance lines of the product specification, the owner decisions that can be shown, the rules of the program that a test
-can pin, and the features adopted for this release with their scenarios. `runtime/tests/tooling/requirements-audit.test.ts`
+can pin, and the features adopted with their scenarios. `runtime/tests/tooling/requirements-audit.test.ts`
 (TC-AUDREQ-01) reads the tables below and holds them against the tests; its list of keys is the list of requirements.
 
 ## How to read a row
@@ -10,9 +10,8 @@ can pin, and the features adopted for this release with their scenarios. `runtim
 | Status      | Meaning                                                                                                 |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
 | `proven`    | every id of the proof is in the [acceptance matrix](testing.md) and in the title of a test of the files |
-| `postponed` | not part of this release; the note records the decision and what starts the work                        |
+| `postponed` | not built yet; the note records the decision and what starts the work                                   |
 | `dropped`   | decided against; the note says why                                                                      |
-| `gated-B`   | a unit of the second stage, allowed for a fixed list of keys that the closing audit of that stage ends  |
 
 A proof is a test id, or `step <id>` for a step of the [manual script](manual-acceptance.md) that only a person can do. Files
 are relative to `runtime/`. A skipped, postponed or focused test in any listed file fails the audit. A row proves what its
@@ -149,14 +148,21 @@ repository can pin them.
 
 ## Held features
 
-| Key                       | Requirement                                                              | Status    | Proof | Files | Note                                                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------ | --------- | ----- | ----- | --------------------------------------------------------------------------------------------------------------------- |
-| session-switcher          | A palette and chords to reach a session or a folder                      | postponed |       |       | trigger: the owner still scrolls the list after two weeks with the strip, or a layout design wants a navigation panel |
-| session-inspector         | A drawer beside the terminal with what the monitor knows                 | postponed |       |       | trigger: a layout design defines panels, or the owner asks after using the link of the pane header                    |
-| session-restore           | The sessions of the last run are offered for resume after a restart      | gated-B   |       |       | second stage; its rows settle in the closing audit of that stage (CAW-106)                                            |
-| control-grants-audit      | Script grants a person creates, with budgets, a pause and an audit trail | gated-B   |       |       | second stage; its rows settle in CAW-106                                                                              |
-| control-terminal-ops      | An agent starts, prompts and waits for sessions under a grant            | gated-B   |       |       | second stage; its rows settle in CAW-106                                                                              |
-| control-adversarial-suite | The adversarial tests of the control surface                             | gated-B   |       |       | second stage; its rows settle in CAW-106                                                                              |
+| Key               | Requirement                                              | Status    | Proof | Files | Note                                                                                                                  |
+| ----------------- | -------------------------------------------------------- | --------- | ----- | ----- | --------------------------------------------------------------------------------------------------------------------- |
+| session-switcher  | A palette and chords to reach a session or a folder      | postponed |       |       | trigger: the owner still scrolls the list after two weeks with the strip, or a layout design wants a navigation panel |
+| session-inspector | A drawer beside the terminal with what the monitor knows | postponed |       |       | trigger: a layout design defines panels, or the owner asks after using the link of the pane header                    |
+
+## Features of the second release
+
+Restore and agent control, built after the first release under the owner's gates. No unit of it was dropped.
+
+| Key                       | Requirement                                                                                       | Status | Proof                                                      | Files                                                                                                                                                                                                                                                                                    | Note                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| session-restore           | The sessions of the last run are offered for resume after a restart, and nothing starts by itself | proven | TC-RST-01, TC-RST-02, TC-RST-03, TC-RST-04, step TC-RST-07 | `packages/cli/test/restore.pty.test.ts`, `packages/web/e2e/terminal/specs/restore.spec.ts`                                                                                                                                                                                               | a real reboot is the manual step                          |
+| control-grants-audit      | Script grants a person creates, with budgets, a pause and an audit trail                          | proven | TC-CTL-25, TC-CTL-31, TC-CTL-33, TC-SEC-85, TC-E2E-70      | `packages/engine/src/terminal-control/grants.test.ts`, `packages/engine/src/terminal-control/mode.test.ts`, `packages/engine/src/terminal-control/audit.test.ts`, `packages/server/test/terminal/control-security.int.test.ts`, `packages/web/e2e/terminal/specs/control-drawer.spec.ts` |                                                           |
+| control-terminal-ops      | An agent starts, prompts and waits for sessions under a grant                                     | proven | TC-CTL-100, TC-SEC-75, TC-SEC-99, TC-PTY-70                | `packages/cli/test/term-control.int.test.ts`, `packages/server/test/terminal/control-prompt.int.test.ts`, `packages/engine/test/terminal/control-prompt.pty.test.ts`                                                                                                                     |                                                           |
+| control-adversarial-suite | The adversarial tests of the control surface, the residual included                               | proven | TC-SEC-70, TC-SEC-79, TC-SEC-83, TC-SEC-88                 | `packages/server/test/terminal/control-security.int.test.ts`, `packages/engine/test/control-canary.int.test.ts`                                                                                                                                                                          | no test claims protection from an agent inside a terminal |
 
 ## Gaps found and closed
 

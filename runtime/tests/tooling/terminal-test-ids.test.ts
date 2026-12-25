@@ -17,36 +17,10 @@ const ID = /TC-[A-Z0-9]+-(?:W?\d+|[a-z]+(?:-[a-z]+)*)(?![A-Za-z0-9])/g;
 
 const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', 'coverage', 'test-results', 'playwright-report', '.dev']);
 
-/**
- * Families whose features are still being built: an id of theirs may be in a title before it is in the matrix. A reviewed list:
- * the package that finishes a family adds its rows to the matrix and deletes its entry here, and the list ends up empty.
- */
-const PENDING_FAMILIES: readonly { family: string; from?: number; to?: number }[] = [
-  { family: 'AUDSEC' },
-  { family: 'AUDUX' },
-  { family: 'RST' },
-  { family: 'CTL' },
-  { family: 'SEC', from: 70, to: 99 },
-  { family: 'UI', from: 70 },
-  { family: 'PTY', from: 70, to: 73 },
-  { family: 'E2E', from: 70, to: 70 },
-];
-
 interface Row {
   readonly name: string;
   readonly ids: readonly string[];
   readonly files: readonly string[];
-}
-
-/** Whether an id may be missing from the matrix (see {@link PENDING_FAMILIES}). */
-function isPending(id: string): boolean {
-  const [, family = '', rest = ''] = /^TC-([A-Z0-9]+)-(.+)$/.exec(id) ?? [];
-  return PENDING_FAMILIES.some((entry) => {
-    if (entry.family !== family) return false;
-    if (entry.from === undefined) return true;
-    const number = /^\d+$/.test(rest) ? Number(rest) : Number.NaN;
-    return number >= entry.from && number <= (entry.to ?? Number.POSITIVE_INFINITY);
-  });
 }
 
 /** The lines of one `## ` section of a Markdown text, or a failure that names the missing heading. */
@@ -155,7 +129,7 @@ function problemsOf(
   }
   for (const [file, ids] of titles) {
     for (const id of ids) {
-      if (!listed.has(id) && !isPending(id)) problems.push(`${id} (a title in ${file}) is not in the matrix`);
+      if (!listed.has(id)) problems.push(`${id} (a title in ${file}) is not in the matrix`);
     }
   }
   return problems;
@@ -197,14 +171,22 @@ describe('TC-GATE-13 the acceptance matrix of docs/testing.md and the test title
     ]);
   });
 
-  it('accepts an unlisted id only in a pending family and range', () => {
-    const pending = ['TC-AUDSEC-99', 'TC-CTL-3', 'TC-SEC-70', 'TC-SEC-99', 'TC-UI-70', 'TC-UI-120', 'TC-PTY-73'];
-    const required = ['TC-SEC-69', 'TC-SEC-100', 'TC-UI-69', 'TC-PTY-74', 'TC-E2E-71', 'TC-E2E-W2', 'TC-WS-70'];
-    // the families of the first release: a new id of theirs needs its row at once
-    const released = ['TC-ATT-99', 'TC-EVW-99', 'TC-STALE-99', 'TC-ERGO-99', 'TC-SPN-99', 'TC-AUDREQ-99'];
+  it('accepts no unlisted id of any family, the ones that were once being built too', () => {
+    const unlisted = [
+      'TC-AUDSEC-99',
+      'TC-AUDUX-99',
+      'TC-RST-99',
+      'TC-CTL-999',
+      'TC-SEC-70',
+      'TC-UI-70',
+      'TC-PTY-70',
+      'TC-E2E-70',
+    ];
+    const titles = new Map([['a.test.ts', new Set(unlisted)]]);
 
-    expect(pending.filter((id) => !isPending(id))).toEqual([]);
-    expect([...required, ...released].filter(isPending)).toEqual([]);
+    expect(problemsOf([], titles, () => true)).toEqual(
+      unlisted.map((id) => `${id} (a title in a.test.ts) is not in the matrix`),
+    );
   });
 
   it('reads the titles of tests, suites and steps, and not the declarations inside a test', () => {

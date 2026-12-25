@@ -22,7 +22,7 @@ const ROWS = grantRows(
 
 describe('GrantTable', () => {
   it.each(['en', 'vi'] as const)(
-    'TC-UI-74a lists each grant with who holds it, what it may do and what it has used (%s)',
+    'TC-UI-74 lists each grant with who holds it, what it may do and what it has used (%s)',
     async (locale) => {
       const onRevoke = vi.fn();
       const { container } = renderWithIntl(<GrantTable rows={ROWS} busy={false} onRevoke={onRevoke} />, { locale });
@@ -50,7 +50,7 @@ describe('GrantTable', () => {
     },
   );
 
-  it('TC-UI-74a draws each grant as a card in a narrow window, with Revoke beside its name', async () => {
+  it('TC-UI-74 draws each grant as a card in a narrow window, with Revoke beside its name', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === MQ_SHEET,
       addEventListener: () => undefined,
@@ -68,12 +68,12 @@ describe('GrantTable', () => {
     vi.unstubAllGlobals();
   });
 
-  it('TC-UI-74a holds the revoke buttons while a request runs', () => {
+  it('TC-UI-74 holds the revoke buttons while a request runs', () => {
     renderWithIntl(<GrantTable rows={ROWS} busy onRevoke={vi.fn()} />);
     for (const button of screen.getAllByRole('button')) expect(button).toHaveProperty('disabled', true);
   });
 
-  it('TC-UI-74a says that there is no grant', () => {
+  it('TC-UI-74 says that there is no grant', () => {
     renderWithIntl(<GrantTable rows={[]} busy={false} onRevoke={vi.fn()} />);
     expect(screen.getByText(msg('control.grants.empty'))).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();

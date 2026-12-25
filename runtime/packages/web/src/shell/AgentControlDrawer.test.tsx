@@ -102,7 +102,7 @@ describe('AgentControlDrawer', () => {
     expect(screen.queryByText(signInNotice)).toBeNull();
   });
 
-  it('TC-UI-74a lists the grants and revokes the one asked for, and shows a failure as an alert', async () => {
+  it('TC-UI-74 lists the grants and revokes the one asked for, and shows a failure as an alert', async () => {
     const onRevoke = vi.fn();
     const view = makeControlView({ mode: 'on', grants: [makeGrant(1)] });
     renderWithIntl(<AgentControlDrawer {...props(view, { onRevoke, error: 'FIXTURE failure' })} />);
@@ -113,7 +113,7 @@ describe('AgentControlDrawer', () => {
     expect(screen.getByRole('alert').textContent).toBe('FIXTURE failure');
   });
 
-  it('TC-UI-74b offers a new grant only while the switch is on, and keeps the activity in every mode', async () => {
+  it('TC-UI-74 offers a new grant only while the switch is on, and keeps the activity in every mode', async () => {
     const onCreate = vi.fn();
     for (const mode of ['off', 'paused'] as const) {
       const view = makeControlView({ mode, pausedReason: mode === 'paused' ? 'human' : null });
@@ -127,7 +127,7 @@ describe('AgentControlDrawer', () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
-  it('TC-UI-74b opens the dialog beside the drawer, so that Escape in it leaves the drawer open', async () => {
+  it('TC-UI-74 opens the dialog beside the drawer, so that Escape in it leaves the drawer open', async () => {
     const onClose = vi.fn();
     const user = makeInstance({ kind: 'user' });
     const api = createFakeApi({

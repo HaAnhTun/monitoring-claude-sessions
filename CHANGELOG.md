@@ -37,6 +37,14 @@ Work after the 4.0.0 tag. The version number is still 4.0.0.
   (ADR 0110).
 - **Audits of the first release.** [Security](docs/security-audit.md) and [UX and accessibility](docs/ux-accessibility-audit.md)
   reports, with a test for every fix.
+- **Session restore.** After a stop, a restart or a reboot the app lists the conversations that were open and offers to resume
+  them; nothing starts by itself. `terminal.restore` turns it off ([docs/session-restore.md](docs/session-restore.md), ADR 0113).
+- **Agent control.** Off at every start. A person creates a grant in the app window; with it the `term` commands start, prompt,
+  wait for and read sessions, inside budgets, with Pause and an audit. The skill documents the delegation. It does not protect
+  a session from a prompt-injected agent in a terminal of the app ([docs/agent-control.md](docs/agent-control.md), ADRs 0116 to
+  0119 and 0137).
+- **Audits of restore and agent control.** A settings file that changes after a grant was made now refuses the grant's next
+  start and prompt (ADR 0137).
 
 ### Changed
 

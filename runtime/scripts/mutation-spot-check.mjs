@@ -80,7 +80,7 @@ function temporaryWorktree(ref) {
   }
 }
 
-/** Runs one unit test file of the worktree; the outcome of each test, or what stopped the file from running. */
+/** Runs one test file of the worktree (unit, or in-process integration); each outcome, or what stopped the file. */
 function runTests(tree, root, file) {
   const workspace = join(tree, 'runtime');
   const report = join(root, 'report.json');
@@ -91,7 +91,7 @@ function runTests(tree, root, file) {
       join(workspace, 'node_modules', 'vitest', 'vitest.mjs'),
       'run',
       '--project',
-      'unit',
+      file.endsWith('.int.test.ts') ? 'integration' : 'unit',
       file,
       '--reporter=json',
       `--outputFile=${report}`,

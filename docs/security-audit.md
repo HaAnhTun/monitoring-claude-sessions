@@ -183,6 +183,8 @@ Not tried (one account on the audit machine). To verify with a second account B 
 
 Audit of 2026-12-25 (CAW-105). It covers what the first audit left out: the restore list (ADR 0113), the grant routes and the routes of a person for agent control, the
 typed operations of a grant, the audit of control and the untrusted text that comes back (ADRs 0116 to 0119). It adds to the report above; the finding numbers go on.
+What a person is told about these features: [agent-control.md](agent-control.md) (the adversary table and the residual risks) and
+[session-restore.md](session-restore.md) (what the restore file holds).
 
 ## Method
 

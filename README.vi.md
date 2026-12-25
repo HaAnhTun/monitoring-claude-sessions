@@ -56,6 +56,12 @@ $MCS stop             # từ chối khi còn phiên đang chạy; --force sẽ k
   trên bố cục bàn phím không phải chữ Latin.
 - **Môi trường.** Phiên không thừa hưởng danh tính của terminal đã khởi động ứng dụng. Phiên nhận `CAW_ENV` và `CAW_TERMINAL`,
   chỉ là gợi ý cho công cụ, không bao giờ là quyền. Ứng dụng từ chối khởi động từ terminal chạy với quyền Administrator.
+- **Khôi phục.** Sau khi dừng, khởi động lại ứng dụng hoặc khởi động lại máy, ứng dụng liệt kê các cuộc trò chuyện đang mở và
+  đề nghị tiếp tục chúng. Không có gì tự chạy ([docs/session-restore.md](docs/session-restore.md), tiếng Anh).
+- **Điều khiển bằng tác tử.** Luôn tắt khi khởi động. Khi bạn bật lên và tạo một grant (quyền cấp), một script hoặc một phiên
+  có thể dùng `term` để mở, gửi prompt và chờ các phiên khác, trong hạn mức và có nhật ký kiểm tra. Nó không bảo vệ một phiên
+  trước một tác tử bị chèn prompt đang chạy trong terminal của ứng dụng
+  ([docs/agent-control.md](docs/agent-control.md), tiếng Anh).
 
 ## Yêu cầu
 
@@ -181,7 +187,8 @@ Chi tiết: [docs/development.md](docs/development.md) và [docs/architecture.md
 
 - Server chỉ lắng nghe trên `127.0.0.1` và kiểm tra header `Host` và `Origin`. Đó là lớp bảo vệ trước các trang web khác,
   **không phải xác thực**: ai truy cập được cổng thì đọc được trang.
-- Terminal là ngoại lệ: khởi động, gõ vào và kết thúc một phiên đều cần mã truy cập dùng một lần của lần chạy ứng dụng này.
+- Terminal là ngoại lệ: khởi động, gõ vào và kết thúc một phiên đều cần mã truy cập dùng một lần của lần chạy ứng dụng này,
+  hoặc, với điều khiển bằng tác tử khi bạn đang bật, mã bí mật của một grant do bạn tạo.
 - Transcript chứa prompt của bạn, nội dung file và có thể cả thông tin bí mật. Đừng bao giờ mở, chuyển tiếp hay tunnel cổng này
   ra ngoài.
 - Monitor chỉ đọc: không bao giờ ghi vào transcript hay cấu hình của Claude Code. Cơ sở dữ liệu chỉ chứa metadata; nội dung

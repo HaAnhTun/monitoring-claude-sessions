@@ -2,6 +2,7 @@
 
 Status: Accepted (CAW, 2026-11-14). Owner: foundation area (fnd), by decision of the repository owner (spec section 1 and Q2). Amends the "read-only, never starts
 or stops a session" principle of 0026, 0031 and 0045 for the terminal part only. The Status lines of those ADRs are updated by the documentation package of the program.
+Partly amended by 0116 (item 3, CAW, 2026-12-25): the command line and a skill may drive terminals under a grant that a person created.
 
 ## Context
 Until now the product was "a local, read-only monitor": it reads transcripts in place, never starts, stops or signals a session, and every route is a read-only
@@ -15,8 +16,11 @@ Claude Agent Workspace (CAW). The terminal part has to start `claude` processes,
 2. **The terminal part is active, and only there.** The terminal service starts `claude` processes that the application itself launches (through the one PTY seam of
    0080), writes to their input, resizes them and kills them. It acts only on processes it started and registered; it never signals a process it did not start and
    never touches a session that was started elsewhere. A session started in the terminal is observed by the monitor exactly like any other (read-only).
-3. **No other component gains a write power.** The MCP server and the skill never open, write to, resize or kill a terminal: they have no route to the terminal
-   service and no tool that names one. The dashboard pages of the monitor do not either.
+3. **No other component gains a write power, with one exception (amended by 0116).** The command line of the app, and a skill that teaches it, may drive terminals
+   through the control API: only with a grant that a person created, only while a person has turned control on (it is off at every start), and only with typed
+   operations (start, prompt, wait, read a result, interrupt, end a session the grant started, note). Those routes take the secret of the grant where item 4 asks
+   for the access code. The MCP server still never opens, writes to, resizes or kills a terminal: it has no route to the terminal service and no tool that names
+   one. The dashboard pages of the monitor do not either.
 4. **Every write route needs the access code.** A route that starts, writes to or kills a terminal, and the terminal WebSocket, require the per-start random access
    code (spec Q6) in addition to the `Host` and `Origin` checks, which stay a safeguard and not authentication. A request without the code is refused before any
    handler runs. Authorization of the write surface is enforced in the server; the web UI only hides controls.
@@ -28,7 +32,8 @@ Claude Agent Workspace (CAW). The terminal part has to start `claude` processes,
 ## Consequences
 - `CLAUDE.md` and `docs/architecture.md` are reworded in the same change (the product description, the read-only bullet, the security posture).
 - Later packages add the write routes, the access code and the guard tests; each of them cites this ADR for the stance and 0045 for the request checks.
-- A reviewer can reject any change that gives the MCP server, the skill or a monitoring page a power over a terminal by pointing at item 3.
+- A reviewer can reject any change that gives the MCP server or a monitoring page a power over a terminal, or the skill a power beyond the grant of 0116, by
+  pointing at item 3.
 - The tests that assert "all routes are `GET`" are narrowed to the monitoring routes by the packages that add the write routes, never loosened further.
 
 ## Alternatives rejected

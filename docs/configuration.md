@@ -103,6 +103,8 @@ evidence that completes a session, next to a finished daemon job.
 Unknown keys and values out of range are refused, and nothing is written.
 
 The `terminal`, `app` and `projects` sections belong to the user-wide workspace instance; a task instance never reads them. A change needs a restart of the instance.
+Agent control has no configuration key: it is off at every start, and only a person in the app window turns it on and sets what a grant may do
+([agent-control.md](agent-control.md)). The restore list is described in [session-restore.md](session-restore.md).
 
 ### The app settings from the command line
 
@@ -336,7 +338,7 @@ in the repository's `.claude/` folder, which is normally git-ignored (`doctor --
 | `MCS_DEBUG` | `1` adds stacks to launcher and CLI errors |
 | `CAW_NODE_PATH` | the `node.exe` that `start.bat`, `stop.bat` and `install-skill.bat` run instead of the one they find on PATH or in the usual install folders |
 | `CAW_NO_PROMPT` | any value: the batch files never pause or ask a question (`stop.bat` then exits 3 when terminal sessions are live) |
-| `CAW_GRANT` | the bearer of a script grant of agent control, read by the `term` commands only. A person creates the grant in the app window, which shows the bearer once. It is a secret: keep it out of files, logs and command lines ([ADR 0119](decisions/0119-caw-term-cli.md)) |
+| `CAW_GRANT` | the bearer of a script grant of agent control, read by the `term` commands only. A person creates the grant in the app window, which shows the bearer once. It is a secret: keep it out of files, logs and command lines ([agent-control.md](agent-control.md), [ADR 0119](decisions/0119-caw-term-cli.md)) |
 
 ### Set in every terminal session (not read by the server)
 
