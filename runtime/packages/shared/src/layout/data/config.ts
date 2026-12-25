@@ -3,6 +3,8 @@
 // sorting and filtering are the query, which the route does on the server.
 import { z } from 'zod';
 
+import { safeFromQuery, toQuery } from '../../api/filters.ts';
+import { routes } from '../../api/routes.ts';
 import { LocalTextSchema } from '../local-text.ts';
 import { safeText } from '../safe-text.ts';
 import { DATA_RENDERS } from './field-kinds.ts';
@@ -35,15 +37,22 @@ function ruleSchema(rule: QueryRule): z.ZodType {
 }
 
 function querySchema(source: DataSourceId): z.ZodType<Record<string, unknown>> {
-  const entries = Object.entries(DATA_SOURCES[source].query).map(
-    ([key, rule]) => [key, ruleSchema(rule).optional()] as const,
-  );
-  return z.strictObject(Object.fromEntries(entries));
+  const { routeId, query: rules } = DATA_SOURCES[source];
+  const entries = Object.entries(rules).map(([key, rule]) => [key, ruleSchema(rule).optional()] as const);
+  const route: z.ZodType | null = routes[routeId].query;
+  // A rule sees one key; the route also trims a text before its minimum and compares keys with each other. So its own
+  // schema reads the query too, as it will be sent. Piped: `toQuery` takes only values that passed their rules.
+  const asSent = z.custom<Record<string, unknown>>().superRefine((query, ctx) => {
+    if (route === null) return;
+    const sent = safeFromQuery(route, toQuery(query));
+    if (!sent.success) for (const issue of sent.error.issues) ctx.addIssue({ ...issue });
+  });
+  return z.strictObject(Object.fromEntries(entries)).pipe(asSent);
 }
 
 const QUERY_SCHEMAS = new Map(DATA_SOURCE_IDS.map((id) => [id, querySchema(id)]));
 
-/** The strict query of one source: only its allowed keys, each held to its rule. */
+/** The strict query of one source: only its allowed keys, each held to its rule, and together one the route accepts. */
 export function dataQuerySchema(source: DataSourceId): z.ZodType<Record<string, unknown>> {
   const schema = QUERY_SCHEMAS.get(source);
   if (schema === undefined) throw new Error(`unknown data source ${source}`);

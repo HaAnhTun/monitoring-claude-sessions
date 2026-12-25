@@ -16,7 +16,7 @@ without a credential, so a ledger would protect nothing, and the format would be
    `overview`, `health` and `alerts`. Every one reads a `GET` route with the access `open`. A table holds the data class (D1: counts, states, tokens, times; D2: may carry prompt
    text), the collection of rows, the query keys a config may set with their value rules, and the readable fields.
 3. **Default deny.** A leaf of a response is readable only if the table lists it; every other leaf is excluded with a reason. No source takes `session`, `project`, `workItem`,
-   `agent`, a cursor or an absolute time. `usage` groups by `model` or `none` only, because the labels of the other groups are D2; `events` takes no `q` or `tool`.
+   `agent`, a cursor or an absolute time. `usage` groups by `model` or `none` only, because the labels of the other groups are D2; `events` takes no `q` or `tool`. A query that passes its rules is then read by the route's own query schema, as it will be sent: a text is trimmed before its minimum and two keys can contradict each other.
 4. **A closed view grammar:** `table` (at most 8 columns), `list` and `stats` (at most 8 tiles, one equality `where`). There is no sort, group, filter or arithmetic in a
    view (that is the query, which the route does), no configuration reference and no free text view. A refresh is 5 to 300 seconds, 10 by default.
 5. **Printed forms** for people and agents: `describeSources` (at most 3,600 bytes), `describeSource` (at most 4,000 bytes) and `describeDataPanel`, which says what a panel

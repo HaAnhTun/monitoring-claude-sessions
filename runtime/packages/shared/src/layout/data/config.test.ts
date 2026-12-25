@@ -126,6 +126,23 @@ describe('DP-02 the config of a data panel', () => {
     expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['query', 'limit']]);
   });
 
+  it('DP-02k refuses a query that each rule takes but the route refuses', () => {
+    const refusedAt = (source: (typeof DATA_SOURCE_IDS)[number], query: unknown): PropertyKey[][] =>
+      DataPanelConfigSchema.safeParse({ source, query, view: stats.view }).error?.issues.map((issue) => issue.path) ??
+      [];
+    // the route trims a text before it counts the minimum of 2
+    for (const source of ['sessions', 'agents', 'work-items'] as const) {
+      for (const q of ['  ', 'a ', ' a ']) {
+        expect(refusedAt(source, { q }), `${source} "${q}"`).toEqual([['query', 'q']]);
+        expect(dataQuerySchema(source).safeParse({ q }).success, `${source} "${q}"`).toBe(false);
+      }
+      expect(refusedAt(source, { q: ' ab ' }), source).toEqual([]);
+    }
+    expect(refusedAt('sessions', { tokensMin: 10, tokensMax: 1 })).toEqual([['query', 'tokensMin']]);
+    expect(dataQuerySchema('sessions').safeParse({ tokensMin: 10, tokensMax: 1 }).success).toBe(false);
+    expect(refusedAt('sessions', { tokensMin: 10, tokensMax: 10 })).toEqual([]);
+  });
+
   it('DP-02g takes at most 8 columns and 8 tiles, one equality where', () => {
     expect(ok(withColumns(8))).toBe(true);
     expect(ok(withColumns(9))).toBe(false);
