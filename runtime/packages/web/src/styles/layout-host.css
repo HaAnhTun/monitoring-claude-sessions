@@ -165,3 +165,52 @@
 .lhost-bare[data-status='partial'] > .panel-status {
   color: var(--partial-fg);
 }
+
+/* The host frame (ADR 0126): what stands above the layout, the box of each instance, and the panels that are side by side
+   when the splitter library cannot draw them. */
+.lhost-chrome {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.lhost-chrome:empty {
+  display: none;
+}
+.lhost-host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lhost-host > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.lhost--plain {
+  flex-direction: row;
+  gap: var(--sp-3);
+}
+/* The column of the project list is drawn by its own border; the separator beside it is the line. */
+.lhost .workspace-sidebar {
+  border-inline-end: 0;
+}
+/* A folded panel and the drawer keep their content and take no room: the list is hidden by the page or lies over it. The
+   library writes `display: flex` into the style of a panel, so the rule needs its weight. */
+.lhost-group > :has(> .lhost-slot--folded),
+.lhost-slot--folded,
+.lhost-slot--folded > .lhost-host,
+.lhost-slot--folded .lhost-bare,
+.lhost-drawer,
+.lhost-drawer > .lhost-host,
+.lhost-drawer .lhost-bare {
+  display: contents !important;
+}
+.lhost-separator--folded {
+  display: none;
+}

@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakeApi, type FakeHandlers } from '../test/fake-api.ts';
 import { createFakeEventSources } from '../test/fake-event-source.ts';
-import { stubResizeObserver } from '../test/fake-terminal.ts';
+import { stubResizeObserver, stubTerminalGates } from '../test/fake-terminal.ts';
 import { msg } from '../test/msg.ts';
 import {
   CONTRACT_DETAIL_TABS,
@@ -18,6 +18,7 @@ import {
   matrixInstance,
 } from '../test/page-matrix.ts';
 import { renderWithIntl } from '../test/render.tsx';
+import { preloadWorkspaceChunks } from '../test/workspace-rig.tsx';
 import { DETAIL_TABS, SETTINGS_SECTIONS } from '../lib/url-state.ts';
 import { AppRoutes, ROUTES, type PageKey } from './routes.tsx';
 
@@ -38,9 +39,12 @@ function renderPage(path: string, locale: 'en' | 'vi' = 'en', handlersOf: () => 
   return { ...rendered, api };
 }
 
+beforeAll(preloadWorkspaceChunks, 60_000);
+
 beforeEach(() => {
   // The Workspace reads the size of its pane and opens the event stream of the terminals: jsdom has neither.
   stubResizeObserver();
+  stubTerminalGates();
   const sources = createFakeEventSources();
   function FakeEventSourceConstructor(url: string) {
     return sources.factory(url);

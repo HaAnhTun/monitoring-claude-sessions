@@ -100,3 +100,17 @@ export function workspaceRig(options: WorkspaceRigOptions = {}): WorkspaceRig {
   };
   return { api, fake, observer, prefsStore, toasts, wrap, Session, session };
 }
+
+/**
+ * Loads the chunks of the Workspace before a test renders a route: the page, the layout renderer, the panels of the built-in
+ * layout and the terminal view. A cold first import is transformed by the test run and can take longer than a query waits.
+ */
+export async function preloadWorkspaceChunks(): Promise<void> {
+  await Promise.all([
+    import('../pages/workspace/WorkspacePage.tsx'),
+    import('../layout-host/LayoutRenderer.tsx'),
+    import('../panels-registry/projects/Panel.tsx'),
+    import('../panels-registry/terminal/Panel.tsx'),
+    import('../terminal/TerminalView.tsx'),
+  ]);
+}

@@ -1,7 +1,7 @@
 // Every number and name of the layout host, each written once (design of the workspace host, section 7.8).
 import { MAX_VISIBLE_TERMINALS } from '@mcs/shared/layout';
 
-import { MQ_SHEET } from '../state/use-media-query.ts';
+import { MQ_NARROW_TABLE, MQ_SHEET } from '../state/use-media-query.ts';
 
 export { MAX_VISIBLE_TERMINALS };
 
@@ -24,6 +24,9 @@ export const REPORT_MAX_BYTES = 4096;
 export const TERMINAL_FLOOR_PX = { width: 160, height: 64 } as const;
 /** Below this the whole layout is one tab group. */
 export const NARROW_QUERY = MQ_SHEET;
+/** Below this the column of the project list is at most `LIST_COLUMN_COMPACT_PX`, as before the layout host. */
+export const LIST_COMPACT_QUERY = MQ_NARROW_TABLE;
+export const LIST_COLUMN_COMPACT_PX = 280;
 export const PREVIEW_PARAM = 'preview';
 export const SAFE_PARAM = 'safe';
 export const HOST_ATTR = 'data-instance';

@@ -1,35 +1,20 @@
-/* The Workspace page (CAW design 04 sections 2.4, 6 and 10): the grid of the project column and the terminal pane, the project column
+/* The Workspace page (CAW design 04 sections 2.4, 6 and 10): the page frame, the terminal pane, the project column
    itself (filter, folders, live and recent sessions, footer) and the overlay it becomes below 1024 px. Every selector starts with
    `.workspace`, every colour is a token (no colour literal: tokens-usage.test.ts). Another file's classes are touched only for the room they take inside
    the pane header (the token figures).
    The activity mark is a shape (disc, half disc, ring), never colour alone: its words are `sr-only` in the markup. */
 
-/* ---- the grid: list column and pane ---- */
+/* ---- the page: the frame of the layout host (ADR 0126), which places the column and the pane ---- */
 .workspace {
   position: relative;
-  display: grid;
-  grid-template-columns: var(--list-w) minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-width: 0;
   min-height: 0;
 }
-/* 1024 to 1279 px: a narrower column; the wide column of --list-w is for 1280 px and up */
-@media (max-width: 1279px) {
-  .workspace {
-    grid-template-columns: min(var(--list-w), 280px) minmax(0, 1fr);
-  }
-}
-/* below 1024 px the pane has the whole width and the list is an overlay on top of it */
-@media (max-width: 1023px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 /* from 1024 px the person can fold the column away (the preference `workspaceCollapsed`) */
 @media (min-width: 1024px) {
-  .workspace[data-list='collapsed'] {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .workspace[data-list='collapsed'] .workspace-sidebar {
     display: none;
   }
@@ -516,10 +501,6 @@
   background: var(--bg);
   /* the header follows the width of the pane, which the column and the rail decide, not the width of the window */
   container-type: inline-size;
-}
-/* no project column (no session in the browser, or no terminals on this system): the pane is the only child and takes both tracks */
-.workspace-pane:first-child {
-  grid-column: 1 / -1;
 }
 /* the size floor of a terminal panel: the box takes the size of its slot, never that of what it holds */
 .workspace-gate {

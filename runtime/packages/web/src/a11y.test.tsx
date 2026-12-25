@@ -7,7 +7,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from './app/routes.tsx';
 import { MQ_LIST_OVERLAY, MQ_SHEET } from './state/use-media-query.ts';
@@ -22,11 +22,12 @@ import {
 } from './test/axe-rules.ts';
 import { createFakeApi, errorResponse, type FakeHandlers } from './test/fake-api.ts';
 import { createFakeEventSources } from './test/fake-event-source.ts';
-import { fakeSeams, stubResizeObserver } from './test/fake-terminal.ts';
+import { fakeSeams, stubResizeObserver, stubTerminalGates } from './test/fake-terminal.ts';
 import { makeResumeEligibility } from './test/fixtures/index.ts';
 import { msg } from './test/msg.ts';
 import { CONTRACT_PAGES, PAGE_MATRIX, matrixInstance, type ContractPageSpec } from './test/page-matrix.ts';
 import { renderWithIntl } from './test/render.tsx';
+import { preloadWorkspaceChunks } from './test/workspace-rig.tsx';
 
 type Locale = 'en' | 'vi';
 const LOCALES: readonly Locale[] = ['en', 'vi'];
@@ -263,9 +264,12 @@ const OPEN_STATES: readonly OpenState[] = [
   },
 ];
 
+beforeAll(preloadWorkspaceChunks, 60_000);
+
 beforeEach(() => {
   // The Workspace reads the size of its pane and opens the event stream of the terminals: happy-dom has neither.
   stubResizeObserver();
+  stubTerminalGates();
   const sources = createFakeEventSources();
   function FakeEventSourceConstructor(url: string) {
     return sources.factory(url);

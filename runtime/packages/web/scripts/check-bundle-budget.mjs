@@ -19,7 +19,10 @@ export const LIMITS = {
   // 432 kB (428.0 kB measured) and takes the optional GPU chunk out of the sum: that chunk has its own row below, so the total allowed is
   // all JS plus the GPU cap. ADR 0107 raises it to 446 kB for the attention center (441.4 kB measured plus one percent): the rows, the
   // notifier, the host, the Settings card and the Workspace strip are in every build, and two catalogue blocks in both locales.
-  allJs: 446 * KB,
+  // The Workspace drawn through the layout host (ADR 0126) loads the layout chunk, the panels and the layout rules of
+  // `@mcs/shared/layout`: by the owner decision of 2026-12-25 the limit is what a build then measures (496.5 kB) plus 10 percent,
+  // never above 600 kB (ADR 0101).
+  allJs: 546 * KB,
   // The terminal chunk (every file the terminal page and its loader reach that is not in the initial set and is not the GPU chunk):
   // xterm 6.0.0, `@xterm/addon-fit`, `@xterm/addon-web-links`, `@xterm/addon-unicode11`, the loader and its shims, measured on a
   // fresh build (94.9 kB) plus 10 percent (ADR 0135; 94 kB was the limit before Unicode 11, ADR 0097)

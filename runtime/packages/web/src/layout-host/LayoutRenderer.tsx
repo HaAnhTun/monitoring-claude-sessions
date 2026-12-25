@@ -17,9 +17,13 @@ export interface LayoutRendererProps {
   /** The tabs the person picked, by the id of the group: state of the page, never written to the document. */
   readonly picks: ReadonlyMap<string, string>;
   readonly onPick: (groupId: string, panelId: string) => void;
+  /** Panels that keep their place and take no room: their slot and the separators beside it are not drawn (ADR 0126). */
+  readonly folded?: ReadonlySet<string> | undefined;
 }
 
 type Host = Omit<LayoutRendererProps, 'tree'>;
+
+const SEPARATOR_FOLDED = 'lhost-separator lhost-separator--folded';
 
 /** The library puts its ids into the page, so they carry the path of their group: unique, and never an id of the app. */
 const libraryId = (group: RenderGroupNode, child: RenderChild): string =>
@@ -38,10 +42,16 @@ function SplitGroup({ node, host }: { node: RenderGroupNode; host: Host }) {
   const [sizes, setSizes] = useState<Layout>();
   const frame = useRef(0);
 
+  const isFolded = (child: RenderChild | undefined): boolean =>
+    child?.node.kind === 'panel' && host.folded?.has(child.node.id) === true;
+  const anyFolded = node.children.some(isFolded);
+  // a group that mounted with a folded panel was measured without it, so its sizes are set once every panel is drawn
+  const [mountedFolded] = useState(anyFolded);
+
   // once, and only when the group has a size: from then on the sizes are the person's. Measured a frame later: the effects
   // of a group run before those of the groups around it, and its length is not final until they have laid out too
   const resolveNextFrame = (): void => {
-    if (!node.weighted || sizes !== undefined) return;
+    if (!(node.weighted || mountedFolded) || anyFolded || sizes !== undefined) return;
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       const shares = resolveSizes(node.children, measuredLength(element.current, node.orientation === 'horizontal'));
@@ -49,13 +59,13 @@ function SplitGroup({ node, host }: { node: RenderGroupNode; host: Host }) {
       setSizes(Object.fromEntries(node.children.map((child) => [libraryId(node, child), shares[child.id] ?? 0])));
     });
   };
-  const resolveOnMount = useEffectEvent(resolveNextFrame);
+  const resolveWhenDrawn = useEffectEvent(resolveNextFrame);
   useLayoutEffect(() => {
-    resolveOnMount();
+    resolveWhenDrawn();
     return () => {
       cancelAnimationFrame(frame.current);
     };
-  }, []);
+  }, [anyFolded]);
   // applied a render later: the library registers a group again once its panels are known, and would lose an earlier layout
   useLayoutEffect(() => {
     if (sizes !== undefined) groupRef.current?.setLayout(sizes);
@@ -77,13 +87,13 @@ function SplitGroup({ node, host }: { node: RenderGroupNode; host: Host }) {
         <Fragment key={child.id}>
           {index === 0 ? null : (
             <Separator
-              className="lhost-separator"
+              className={isFolded(child) || isFolded(node.children[index - 1]) ? SEPARATOR_FOLDED : 'lhost-separator'}
               aria-label={t('separator.label', { first: node.children[index - 1]?.title ?? '', second: child.title })}
             />
           )}
           <Panel
             id={libraryId(node, child)}
-            className="lhost-slot"
+            className={isFolded(child) ? 'lhost-slot lhost-slot--folded' : 'lhost-slot'}
             groupResizeBehavior={child.resizeBehavior}
             {...(child.defaultSize === undefined ? {} : { defaultSize: child.defaultSize })}
             {...(child.minSize === undefined ? {} : { minSize: child.minSize })}
@@ -119,10 +129,10 @@ function LayoutNodeView({ node, host }: { node: RenderNode; host: Host }) {
   }
 }
 
-export function LayoutRenderer({ tree, renderPanel, picks, onPick }: LayoutRendererProps) {
+export function LayoutRenderer({ tree, renderPanel, picks, onPick, folded }: LayoutRendererProps) {
   return (
     <div className="lhost">
-      <LayoutNodeView node={tree} host={{ renderPanel, picks, onPick }} />
+      <LayoutNodeView node={tree} host={{ renderPanel, picks, onPick, folded }} />
     </div>
   );
 }

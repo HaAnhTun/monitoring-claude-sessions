@@ -137,9 +137,15 @@ export function toRenderTree(node: LayoutNode, ctx: AdapterContext): RenderNode 
   return renderNode(node, 'root', ctx);
 }
 
+/** What a child takes of what the fixed children leave: its weight, else its percentage, else as much as its neighbours. */
+function relativeShare(child: RenderChild): number {
+  if (child.defaultSize?.endsWith('px') === true) return 0;
+  return child.weight ?? Number(child.defaultSize ?? 1);
+}
+
 /**
- * The shares, in percent by child id, of a weighted group of `lengthPx` pixels (its length without the separators): a fixed
- * child keeps its pixels and the weights share the rest. Nothing while the length leaves no room for them.
+ * The shares, in percent by child id, of a group of `lengthPx` pixels (its length without the separators): a fixed child
+ * keeps its pixels and the others share the rest. Nothing while the length leaves no room for them.
  */
 export function resolveSizes(
   children: readonly RenderChild[],
@@ -147,14 +153,14 @@ export function resolveSizes(
 ): Readonly<Record<string, number>> | undefined {
   if (!Number.isFinite(lengthPx) || lengthPx <= 0) return undefined;
   const shareOfFixed = (child: RenderChild): number => (Number.parseFloat(child.defaultSize ?? '0') / lengthPx) * 100;
-  const total = children.reduce((sum, child) => sum + (child.weight ?? 0), 0);
-  const rest = children.reduce((left, child) => left - (child.weight === undefined ? shareOfFixed(child) : 0), 100);
+  const total = children.reduce((sum, child) => sum + relativeShare(child), 0);
+  const rest = children.reduce((left, child) => left - (relativeShare(child) === 0 ? shareOfFixed(child) : 0), 100);
   if (total <= 0 || rest <= 0) return undefined;
   return Object.fromEntries(
-    children.map((child) => [
-      child.id,
-      child.weight === undefined ? shareOfFixed(child) : (rest * child.weight) / total,
-    ]),
+    children.map((child) => {
+      const share = relativeShare(child);
+      return [child.id, share === 0 ? shareOfFixed(child) : (rest * share) / total];
+    }),
   );
 }
 

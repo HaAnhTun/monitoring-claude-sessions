@@ -487,6 +487,21 @@ export function giveHostSize(element: HTMLElement, width: number, height: number
   Object.defineProperty(element, 'clientHeight', { configurable: true, value: height });
 }
 
+/**
+ * happy-dom lays nothing out, so every size gate of a terminal panel would read a box of zero: this gives the gates a box, as
+ * in a window, and leaves every other element alone. Restored by Vitest (`restoreMocks`).
+ */
+export function stubTerminalGates(width = 900, height = 500): void {
+  for (const [property, value] of [
+    ['clientWidth', width],
+    ['clientHeight', height],
+  ] as const) {
+    vi.spyOn(HTMLElement.prototype, property, 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('workspace-gate') ? value : 0;
+    });
+  }
+}
+
 export interface ResizeObserverStub {
   /** Every observer that was created and not disconnected. */
   readonly active: () => number;

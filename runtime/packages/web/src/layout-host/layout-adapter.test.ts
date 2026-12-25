@@ -207,6 +207,11 @@ describe('resolveSizes', () => {
     expect(resolveSizes(children, 1600)).toEqual({ projects: 20, 'agent-a': 50, 's.monitor': 30 });
   });
 
+  it('gives what the fixed child leaves to a child that was told no size, as in the built-in layout', () => {
+    const builtin = groupOf(treeOf(DEFAULT_LAYOUT)).children;
+    expect(resolveSizes(builtin, 1600)).toEqual({ projects: 20, terminal: 80 });
+  });
+
   it.each([
     ['not measured yet', 0],
     ['no number', Number.NaN],

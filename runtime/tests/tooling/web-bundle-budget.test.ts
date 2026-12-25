@@ -189,15 +189,15 @@ describe('LIMITS', () => {
     // measured on a fresh build plus ten percent for the two chunks (ADR 0135); all JS leaves the optional GPU chunk out
     expect(budget.LIMITS.terminalJs).toBe(TERMINAL_LIMIT_KB * KB);
     expect(budget.LIMITS.terminalGpuJs).toBe(GPU_LIMIT_KB * KB);
+    // 496.5 kB measured with the Workspace drawn through the layout host, plus ten percent (ADR 0101, ADR 0126)
     expect(budget.LIMITS.allJs).toBe(ALL_JS_LIMIT_KB * KB);
     // 17.5 kB measured on a build that loads the renderer, plus ten percent (ADR 0125)
     expect(budget.LIMITS.layoutJs).toBe(LAYOUT_LIMIT_KB * KB);
   });
 
-  // 475 kB was the sum of ADR 0135, question 1; the owner raised it to 480 kB for the attention center (ADR 0107, 2026-11-23)
-  it('keeps all JS plus the GPU chunk within the sum the owner accepted (ADR 0107, bundle budget)', () => {
-    expect(budget.LIMITS.allJs).toBeLessThan(450 * KB);
-    expect(budget.LIMITS.allJs + budget.LIMITS.terminalGpuJs).toBeLessThanOrEqual(480 * KB);
+  // the sum of 480 kB of ADR 0107 is replaced by the owner decision of 2026-12-25: all JS never above 600 kB (ADR 0101)
+  it('keeps all JS plus the GPU chunk within the ceiling the owner set (ADR 0101)', () => {
+    expect(budget.LIMITS.allJs + budget.LIMITS.terminalGpuJs).toBeLessThanOrEqual(ALL_JS_CEILING_KB * KB);
   });
 
   it('names the module path that marks the GPU chunk, and the text only its code carries', () => {
@@ -219,7 +219,8 @@ describe('LIMITS', () => {
 });
 
 const INITIAL_JS_LIMIT_KB = 221;
-const ALL_JS_LIMIT_KB = 446;
+const ALL_JS_LIMIT_KB = 546;
+const ALL_JS_CEILING_KB = 600;
 const TERMINAL_LIMIT_KB = 105;
 const GPU_LIMIT_KB = 34;
 const LAYOUT_LIMIT_KB = 20;

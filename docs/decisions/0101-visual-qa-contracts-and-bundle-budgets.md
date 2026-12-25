@@ -2,7 +2,7 @@
 
 Status: Accepted (CAW, 2026-12-24). Owner: web design system. Closes ADR 0071 decision 12 (budgets, to be reviewed when the last UI work
 had landed) and ADR 0073 decision 12 (the executable responsive contract). Amends the bundle budget numbers of ADR 0039, 0097, 0107 and
-0135 (only the initial JS limit changes). Related: 0100 (the visual system), 0096 (the workspace layout), 0099 (the access flow). The
+0135 (only the initial JS limit changed then; the All JS limit changed with CAW-123, decision 7). Related: 0100 (the visual system), 0096 (the workspace layout), 0099 (the access flow), 0126 (the layout host). The
 tokens, the contrast figures and the how-to of the harness are in [`docs/design-system.md`](../design-system.md).
 
 ## Context
@@ -60,7 +60,7 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
    | Row                            | Measured | Limit      | Change          |
    | ------------------------------ | -------- | ---------- | --------------- |
    | Initial JS                     | 191.2 kB | **221 kB** | from 200 kB     |
-   | All JS (without the GPU chunk) | 441.3 kB | 446 kB     | none (ADR 0107) |
+   | All JS (without the GPU chunk) | 496.5 kB | **546 kB** | from 446 kB     |
    | Terminal chunk                 | 94.9 kB  | 105 kB     | none (ADR 0135) |
    | Terminal GPU chunk             | 30.6 kB  | 34 kB      | none (ADR 0135) |
    | Layout chunk                   | 17.5 kB  | 20 kB      | new (ADR 0125)  |
@@ -68,19 +68,23 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
    - **Initial JS.** The rule: keep 200 kB only while the measured value is at most 170 kB; otherwise the limit is the measured value plus
      30 kB, never above 230 kB. The attention center (ADR 0107: its host, stores and strip load with the shell) is part of the initial set,
      and this stage of the program needs the headroom.
-   - **All JS** stays at 446 kB by owner decision (2026-12-24). It is not set to the measured value plus 10 percent.
+   - **All JS.** The limit was 446 kB (owner decision 2026-12-24). On 2026-12-25 the owner allowed a ticket that needs more room to
+     raise it to its measured size plus 10 percent, never above 600 kB. CAW-123 draws the Workspace through the layout host (ADR 0126),
+     which loads the layout chunk, one chunk per panel and the layout rules: 496.5 kB measured, so the limit is **546 kB**. The other
+     rows of the table above are those of 2026-12-24.
    - **Per-chunk cap.** The cap on the terminal is the "Terminal chunk" row at 105 kB, computed from the module graph of the build manifest.
      An earlier plan named 110 kB on files called `terminal-*`; the tighter limit in force is kept, and no rule reads file names. The build
      also fails when xterm.js or its WebGL renderer reaches the initial set.
-   - **No later change of a limit.** A later package that goes over a limit does not raise it: it splits the code with `React.lazy` (which
-     helps the initial set) or removes code. Splitting does not lower All JS.
+   - **No later change of a limit**, except All JS by the rule above. A later package that goes over another limit does not raise
+     it: it splits the code with `React.lazy` (which helps the initial set) or removes code. Splitting does not lower All JS.
 
 8. **Tests of the gate.** `packages/web/src/test/bundle-budget.test.ts` feeds `checkBudget` a synthetic `dist` (over budget, over a chunk
    cap, no manifest); `tests/tooling/web-bundle-budget.test.ts` pins the limits and covers the manifest graph and the page audit.
 
 ## Consequences
 
-- All JS has 4.7 kB (about 1 percent) of room. The next feature of any size has to make room or bring a new owner decision.
+- All JS has 49.5 kB (about 10 percent) of room since CAW-123. A package that needs more raises the limit by the same rule, up to
+  600 kB.
 - Room made later without a new limit (CAW-195): the restore UI (ADR 0113) took All JS to 446.3 kB. The web build now replaces zod's two
   JSON Schema generator modules, which the browser never calls for a JSON Schema, with stubs (`zodWithoutJsonSchema` in
   `vite.config.ts`): 441.2 kB, initial JS 187.8 kB. One function of those modules, `aggregateChecks`, stays real, because zod reads the
@@ -98,7 +102,8 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
 
 ## Alternatives rejected
 
-- **All JS = measured plus 10 percent** (about 485 kB): above the total with the GPU chunk that the owner accepted in ADR 0107.
+- **All JS = measured plus 10 percent** (about 485 kB) was rejected on 2026-12-24: above the total with the GPU chunk that the owner
+  accepted in ADR 0107. The owner decision of 2026-12-25 replaced that total with a ceiling of 600 kB for All JS (decision 7).
 - **Initial JS kept at 200 kB:** 8.8 kB of room for the rest of the stage.
 - **A second cap on chunks named `terminal-*`:** the build has no chunk of that name, so the rule would pass on everything; the manifest
   graph already measures the terminal whatever the bundler calls its files.
@@ -107,5 +112,6 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
 ## Evidence
 
 - `packages/web/e2e/qa/contract.ts` (`MEASURED`, `LIMITS`, `KNOWN_DEFECTS`), the four specs and `e2e/qa/measure-script.ts`.
-- `packages/web/scripts/check-bundle-budget.mjs` and the table of the build of 2026-12-24 quoted in decision 7.
+- `packages/web/scripts/check-bundle-budget.mjs` and the table of the build of 2026-12-24 quoted in decision 7; the All JS row is the
+  build of 2026-12-25 with CAW-123.
 - ADR 0039, 0071, 0073, 0097, 0100, 0107, 0135.

@@ -1,0 +1,313 @@
+// The layout host of the Workspace page (ADR 0126). It takes a layout document, checks it, decides what is shown (the narrow
+// rule, the project list drawer, the visibility policy), draws it through the lazy renderer and gives each instance its host.
+// A layout only places panels: nothing here starts, stops or writes to a process. When the drawn layout fails, the last one
+// that worked is drawn, else the built-in default, and at last the panels side by side without the splitter library.
+import {
+  catalogueFromDefinitions,
+  localize,
+  placedIds,
+  validateLayout,
+  type LayoutDocument,
+  type LayoutNode,
+} from '@mcs/shared/layout';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
+
+import { Skeleton } from '../components/Skeleton.tsx';
+import { useInstance } from '../data/hooks/useInstance.ts';
+import { useI18n, useT } from '../i18n/context.ts';
+import { WorkspaceSessionContext, useWorkspaceSessionContext } from '../pages/workspace/WorkspaceSessionContext.tsx';
+import { registry } from '../panels-registry/registry.ts';
+import { MQ_LIST_OVERLAY, useMediaQuery } from '../state/use-media-query.ts';
+import { LIST_COLUMN_COMPACT_PX, LIST_COMPACT_QUERY, NARROW_QUERY } from './constants.ts';
+import { createCrashLedger, type CrashLedger } from './crash-ledger.ts';
+import { ListDrawerContext } from './drawer-context.ts';
+import { flattenForNarrow } from './flatten.ts';
+import { HostChrome } from './HostChrome.tsx';
+import { HostedPanel } from './HostedPanel.tsx';
+import { messages } from './i18n.ts';
+import { toRenderTree, type RenderNode } from './layout-adapter.ts';
+import { EMBEDDED_LAYOUT, useActiveLayout, type LayoutCandidate } from './layout-source.ts';
+import { createPanelStateStore, type PanelStateStore } from './panel-state.ts';
+import { resolveInstances, type InstanceState } from './resolve-instances.ts';
+import { RootBoundary } from './RootBoundary.tsx';
+import { useScopedT } from './scoped-i18n.ts';
+import { shownPanels, visibilityOf, type PanelFacts, type Verdict } from './visibility.ts';
+
+/** The renderer brings the splitter library, so it is a chunk of its own (ADR 0125). */
+const LayoutRenderer = lazy(async () => {
+  const { LayoutRenderer: component } = await import('./LayoutRenderer.tsx');
+  return { default: component };
+});
+
+/** Both outlive a route change and are gone on reload: a panel that keeps crashing stays off until then. */
+const PAGE_LEDGER = createCrashLedger();
+const PAGE_STATE = createPanelStateStore();
+
+const PROJECTS_TYPE = 'caw.projects';
+const NO_PICKS: ReadonlyMap<string, string> = new Map();
+const NO_PANELS: ReadonlySet<string> = new Set();
+
+const identityOf = (candidate: LayoutCandidate): string => JSON.stringify(candidate.document);
+
+/** The tree without the placements of one panel; `null` when nothing is left. A split of one child is that child. */
+function withoutPanel(node: LayoutNode, panelId: string): LayoutNode | null {
+  switch (node.type) {
+    case 'panel':
+      return node.id === panelId ? null : node;
+    case 'tabs': {
+      const items = node.items.filter((item) => item !== panelId);
+      const [first] = items;
+      if (first === undefined) return null;
+      return { type: 'tabs', active: items.includes(node.active) ? node.active : first, items };
+    }
+    case 'split': {
+      const children = node.children.flatMap((child) => {
+        const kept = withoutPanel(child.node, panelId);
+        return kept === null ? [] : [{ ...child, node: kept }];
+      });
+      const [first, second] = children;
+      if (first === undefined) return null;
+      return second === undefined ? first.node : { ...node, children };
+    }
+  }
+}
+
+/** Between 1024 and 1279 px the column of the project list is narrower, as the design of the Workspace has it. */
+function withCompactList(tree: RenderNode, listId: string): RenderNode {
+  if (tree.kind !== 'group') return tree;
+  return {
+    ...tree,
+    children: tree.children.map((child) => {
+      const size = Number.parseFloat(child.defaultSize ?? '');
+      const list =
+        child.node.kind === 'panel' && child.node.id === listId && child.resizeBehavior === 'preserve-pixel-size';
+      return list && size > LIST_COLUMN_COMPACT_PX
+        ? { ...child, defaultSize: `${String(LIST_COLUMN_COMPACT_PX)}px` }
+        : { ...child, node: withCompactList(child.node, listId) };
+    }),
+  };
+}
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (typeof ref === 'function') void ref(value);
+  else if (ref !== null && ref !== undefined) ref.current = value;
+}
+
+/**
+ * The one `h1` of the page while its panel is not there yet: the chunks of the renderer and of the panels load after the page,
+ * so a hidden heading takes the ref of the page first, and gives the focus it was given to the heading that replaces it.
+ */
+function useHeadingHandover(pageRef: Ref<HTMLHeadingElement>) {
+  const placeholder = useRef<HTMLHeadingElement | null>(null);
+  const [attached, setAttached] = useState(false);
+  const headingRef = useCallback(
+    (node: HTMLHeadingElement | null) => {
+      const focused = placeholder.current !== null && document.activeElement === placeholder.current;
+      assignRef(pageRef, node);
+      setAttached(node !== null);
+      if (focused) node?.focus();
+    },
+    [pageRef],
+  );
+  const placeholderRef = useCallback(
+    (node: HTMLHeadingElement | null) => {
+      placeholder.current = node;
+      if (node !== null) assignRef(pageRef, node);
+    },
+    [pageRef],
+  );
+  return { attached, headingRef, placeholderRef };
+}
+
+/** Tells the host that the drawn layout committed: it is the one to go back to. */
+function Committed({ onCommit }: { onCommit: () => void }) {
+  useEffect(() => {
+    onCommit();
+  });
+  return null;
+}
+
+export interface LayoutHostProps {
+  readonly context: { readonly session: string | null; readonly folder: string | null };
+  /** The layout to draw; that of the server or the built-in default when left out. */
+  readonly source?: LayoutCandidate | undefined;
+  /** A preview of a proposed layout: the panels that may act are frames. */
+  readonly preview?: boolean;
+  /** The layout bar. */
+  readonly bar?: React.ReactNode;
+  readonly ledger?: CrashLedger;
+  readonly state?: PanelStateStore;
+}
+
+export function LayoutHost({
+  context,
+  source,
+  preview = false,
+  bar,
+  ledger = PAGE_LEDGER,
+  state = PAGE_STATE,
+}: LayoutHostProps) {
+  const t = useScopedT(messages);
+  const tShared = useT();
+  const { locale } = useI18n();
+  const session = useWorkspaceSessionContext();
+  const instance = useInstance().data;
+  const kind = instance?.kind ?? 'user';
+  const hooks = instance?.features.hooks ?? false;
+  const overlay = useMediaQuery(MQ_LIST_OVERLAY);
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const compact = useMediaQuery(LIST_COMPACT_QUERY);
+  const active = useActiveLayout();
+  const candidate = source ?? active;
+
+  // ---- which document: the candidate, else the last one that worked, else the built-in default ----------------------------
+  const catalogue = useMemo(() => catalogueFromDefinitions(registry.list().map((entry) => entry.definition)), []);
+  const sound = useMemo(
+    () =>
+      candidate.origin === 'embedded' ||
+      // `base`: a type this version does not know keeps its placeholder instead of refusing the whole document
+      validateLayout(candidate.document, catalogue, { base: candidate.document }).every(
+        (finding) => finding.severity !== 'error',
+      ),
+    [candidate, catalogue],
+  );
+  const [crashed, setCrashed] = useState<ReadonlySet<string>>(NO_PANELS);
+  const [lastGood, setLastGood] = useState<LayoutCandidate | null>(null);
+  const usable = (layout: LayoutCandidate): boolean => !crashed.has(identityOf(layout));
+  const fallback = lastGood !== null && usable(lastGood) ? lastGood : EMBEDDED_LAYOUT;
+  const shown = sound && usable(candidate) ? candidate : fallback;
+  const identity = identityOf(shown);
+  const plain = !usable(shown);
+  const onCrash = useCallback(() => {
+    setCrashed((last) => new Set(last).add(identity));
+  }, [identity]);
+  const onCommit = useCallback(() => {
+    setLastGood((last) => (last !== null && identityOf(last) === identity ? last : shown));
+  }, [identity, shown]);
+
+  // ---- the instances -----------------------------------------------------------------------------------------------------
+  const doc: LayoutDocument = shown.document;
+  const states = useMemo(
+    () =>
+      resolveInstances(
+        doc,
+        registry,
+        { kind, hooks, terminalAvailable: session.pane.state.kind !== 'unavailable', locale },
+        shown.availability,
+      ),
+    [doc, kind, hooks, session.pane.state.kind, locale, shown.availability],
+  );
+  const factsOf = (id: string): PanelFacts => {
+    const instance = states.get(id);
+    if (instance?.kind !== 'ready') return { terminal: false, binding: null, inert: false };
+    const { registration, config } = instance;
+    return {
+      terminal: registration.definition.sessionClass,
+      binding: catalogue.get(registration.type)?.bindingOf(config) ?? null,
+      inert: preview && registration.web.preview === 'inert',
+    };
+  };
+
+  // ---- the tree: the project list may be a drawer beside the terminal, and a narrow window is one tab group -----------------
+  const [picks, setPicks] = useState(NO_PICKS);
+  const onPick = useCallback((groupId: string, panelId: string) => {
+    setPicks((last) => new Map(last).set(groupId, panelId));
+  }, []);
+  const adapter = {
+    documentKey: JSON.stringify(doc.root),
+    minOf: (id: string, axis: 'w' | 'h'): number => {
+      const instance = states.get(id);
+      return instance?.kind === 'ready' ? (instance.registration.definition.size?.min[axis] ?? 0) : 0;
+    },
+    titleOf: (id: string): string => states.get(id)?.title ?? id,
+  };
+  const listId = placedIds(doc.root).find((id) => {
+    const instance = states.get(id);
+    return instance?.kind === 'ready' && instance.registration.type === PROJECTS_TYPE;
+  });
+  const followsSelection = (id: string): boolean => {
+    const facts = factsOf(id);
+    return facts.terminal && facts.binding?.kind === 'selected';
+  };
+  const unfolded = shownPanels(toRenderTree(doc.root, adapter), picks);
+  const drawer = overlay && listId !== undefined && unfolded.includes(listId) && unfolded.some(followsSelection);
+  // the drawer of a narrow window is no tab: it is drawn beside the layout
+  const beside = drawer && narrow ? listId : undefined;
+  const root = beside === undefined ? doc.root : (withoutPanel(doc.root, beside) ?? doc.root);
+  const drawn = toRenderTree(flattenForNarrow(root, narrow), adapter);
+  const tree = compact && listId !== undefined ? withCompactList(drawn, listId) : drawn;
+
+  // ---- what is shown -----------------------------------------------------------------------------------------------------
+  const visible = [...shownPanels(tree, picks), ...(beside === undefined ? [] : [beside])];
+  const verdicts = visibilityOf(visible, factsOf, ledger.isOff);
+  const owner = visible.find((id) => verdicts.get(id) === 'mounted' && followsSelection(id));
+  const listShown = listId !== undefined && visible.includes(listId);
+
+  // ---- the session, as this layout can use it ------------------------------------------------------------------------------
+  const columnPresent = session.pane.list !== null;
+  // the list draws nothing only then; while the page does not know yet, it shows its skeleton in its column
+  const noColumn = session.pane.state.kind === 'locked' || session.pane.state.kind === 'unavailable';
+  // a list that is neither a column nor a drawer has no button to open or fold it
+  const hasList = listShown && (drawer || !overlay);
+  const { attached, headingRef, placeholderRef } = useHeadingHandover(session.pane.headingRef);
+  const provided = {
+    ...session,
+    pane: {
+      ...session.pane,
+      headingRef,
+      list: hasList ? session.pane.list : null,
+      onOpenList: hasList ? session.pane.onOpenList : undefined,
+      onOtherFolder: hasList ? session.pane.onOtherFolder : session.projects.onOtherFolder,
+    },
+  };
+  const folded = new Set(
+    listId !== undefined && (drawer || session.listState === 'collapsed' || noColumn) ? [listId] : [],
+  );
+
+  const renderPanel = (id: string) => {
+    const instance: InstanceState | undefined = states.get(id);
+    if (instance === undefined) return null;
+    const verdict: Verdict = verdicts.get(id) ?? 'mounted';
+    const owns = id === owner;
+    return (
+      <HostedPanel
+        key={`${id}:${instance.kind === 'ready' ? instance.registration.type : instance.use}`}
+        state={instance}
+        verdict={verdict}
+        headingLevel={owns ? 1 : 2}
+        domId={owns ? 'terminal' : `lhost-${id}`}
+        context={context}
+        ledger={ledger}
+        store={state}
+      />
+    );
+  };
+
+  return (
+    <WorkspaceSessionContext value={provided}>
+      <ListDrawerContext value={drawer}>
+        <HostChrome
+          bar={bar}
+          strip={!listShown}
+          onNewSession={!listShown && columnPresent ? session.projects.onOtherFolder : undefined}
+        />
+        {owner !== undefined && attached ? null : (
+          <h1 ref={placeholderRef} tabIndex={-1} className="sr-only">
+            {owner === undefined ? localize(doc.title, locale) : tShared('route.workspace.title')}
+          </h1>
+        )}
+        {beside === undefined ? null : <div className="lhost-drawer">{renderPanel(beside)}</div>}
+        {plain ? (
+          <div className="lhost lhost--plain">{visible.filter((id) => id !== beside).map(renderPanel)}</div>
+        ) : (
+          <RootBoundary key={identity} onCrash={onCrash}>
+            <Suspense fallback={<Skeleton rows={6} variant="list" label={t('loading')} />}>
+              <LayoutRenderer tree={tree} renderPanel={renderPanel} picks={picks} onPick={onPick} folded={folded} />
+              <Committed onCommit={onCommit} />
+            </Suspense>
+          </RootBoundary>
+        )}
+      </ListDrawerContext>
+    </WorkspaceSessionContext>
+  );
+}
