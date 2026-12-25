@@ -86,3 +86,12 @@ describe('ADR 0077 point 4, the SEC-24 row and the SEC-24 test', () => {
     expect(row).not.toContain('hash');
   });
 });
+
+describe('the right click hint of the terminal', () => {
+  it('promises a paste only when the page may read the clipboard, which the server can forbid', () => {
+    const catalogue = read('runtime/packages/web/src/i18n/messages/en.ts');
+    const hint = /'settings\.prefs\.rightClick\.hint':\s*'([^']*)'/.exec(catalogue)?.[1] ?? '';
+    expect(hint).toContain('pastes only when the page may read the clipboard');
+    expect(hint).toContain('browser menu, which has Paste');
+  });
+});

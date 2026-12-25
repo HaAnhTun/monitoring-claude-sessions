@@ -454,7 +454,7 @@ export const enMessages = {
   'settings.prefs.rightClick.smart': 'Copy the selection, or paste',
   'settings.prefs.rightClick.menu': 'Browser menu',
   'settings.prefs.rightClick.hint':
-    'Smart: a right click copies the selected text, and pastes when nothing is selected. Shift and right click always opens the browser menu.',
+    'Smart: a right click copies the selected text. With nothing selected it pastes only when the page may read the clipboard; otherwise it opens the browser menu, which has Paste. Shift and right click always opens the browser menu.',
   'settings.prefs.copyOnSelect': 'Copy on select',
   'settings.prefs.copyOnSelect.hint':
     'Selecting text copies it at once, as in Windows Terminal. Ctrl+C with a selection still copies.',

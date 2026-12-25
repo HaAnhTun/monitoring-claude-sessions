@@ -471,7 +471,7 @@ export const viMessages: Record<MessageKey, string> = {
   'settings.prefs.rightClick.smart': 'Sao chép vùng chọn, hoặc dán',
   'settings.prefs.rightClick.menu': 'Menu của trình duyệt',
   'settings.prefs.rightClick.hint':
-    'Thông minh: nhấp chuột phải sao chép đoạn đang chọn, và dán khi chưa chọn gì. Shift và nhấp chuột phải luôn mở menu của trình duyệt.',
+    'Thông minh: nhấp chuột phải sao chép đoạn đang chọn. Khi chưa chọn gì, chỉ dán nếu trang được phép đọc bộ nhớ tạm; nếu không thì mở menu của trình duyệt, trong đó có mục Dán. Shift và nhấp chuột phải luôn mở menu của trình duyệt.',
   'settings.prefs.copyOnSelect': 'Sao chép khi chọn',
   'settings.prefs.copyOnSelect.hint':
     'Chọn chữ là sao chép ngay, như Windows Terminal. Ctrl+C khi đang chọn vẫn sao chép.',
