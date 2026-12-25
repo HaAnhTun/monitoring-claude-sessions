@@ -109,7 +109,10 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
   'packages/shared/src/layout': [
     'zod',
     '../api/entities.ts',
+    // a data source of a panel reads its query keys from the schema of the route it asks (ADR 0131)
+    '../api/filters.ts',
     '../api/ids.ts',
+    '../api/routes.ts',
     '../api/terminal.ts',
     '../api/time.ts',
     '../ids.ts',
@@ -139,8 +142,6 @@ const LAYOUT_CODE: Readonly<Record<string, readonly string[]>> = {
     '../layout/parse.ts',
   ],
 };
-/** A module of the same folder; a generated one is a source of the folder too, and is scanned like the others. */
-const OWN_MODULE = /^\.\/[\w-]+(?:\.generated)?\.ts$/;
 const IMPORTED = /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"]([^'"]+)['"]/g;
 /**
  * What code needs to find a Claude config directory without an import (the environment, its name, a loader that hides the
@@ -476,14 +477,23 @@ describe('secrets and real settings are never read (SEC-24)', () => {
       [],
     );
     for (const [folder, allowed] of Object.entries(LAYOUT_CODE)) {
-      const sources = sourcesBelow(join(RUNTIME_DIR, folder));
+      const root = join(RUNTIME_DIR, folder);
+      const sources = sourcesBelow(root);
       expect(sources.length, folder).toBeGreaterThan(5);
+      // a module of the folder or of a folder below it is one of the sources, and is scanned like the others
+      const own = new Set(sources.map((source) => resolve(source)));
+      /** A relative import as the folder itself would write it, so the list above holds for every depth. */
+      const fromFolder = (file: string, from: string): string | null => {
+        if (!from.startsWith('.')) return from;
+        const target = resolve(dirname(file), from);
+        return own.has(target) ? null : relative(root, target).split(sep).join('/');
+      };
       for (const file of sources) {
         const text = readFileSync(file, 'utf8');
         expect(FINDS_CLAUDE_HOME.exec(text)?.[0], fromRuntime(file)).toBeUndefined();
         const outside = [...text.matchAll(IMPORTED)]
-          .map((match) => match[1] ?? '')
-          .filter((from) => !OWN_MODULE.test(from) && !allowed.includes(from));
+          .map((match) => fromFolder(file, match[1] ?? ''))
+          .filter((from) => from !== null && !allowed.includes(from));
         expect(outside, fromRuntime(file)).toEqual([]);
       }
     }
