@@ -38,7 +38,7 @@ control channel you have. The decision and its alternatives: [ADR 0116](decision
 | Sessions alive at once | of those | 3 | 6 |
 | Prompts | over the life of the grant | 50 | 200 |
 | Prompts per minute | | 6 | 12 |
-| Let it start sessions that skip permission prompts | offered only when a new session would start without them | off | |
+| Let it start sessions that skip permission prompts | offered only when `terminal.args` or your user settings already make a new session start without them; project settings files do not count | off | |
 
 At most 8 grants live at once. The secret of the grant (`cawg_` and 43 characters) is **shown once**. Put it in the environment of the script as `CAW_GRANT`.
 Never paste it into a prompt, a file or a chat. Grants live in memory: every one ends when the app stops, and nothing can widen one after it was created.
@@ -56,7 +56,7 @@ None of them starts the app.
 | `mcs term prompt NAME TEXT\|- [--key KEY] [--wait] [--timeout DURATION]` | type one prompt into a session that is ready | yes |
 | `mcs term wait NAME [--until ready,blocked,ended] [--after TOKEN] [--timeout DURATION]` | wait for a session | yes |
 | `mcs term result NAME [--turn TOKEN\|last]` | the answer of one turn, read from the transcript | yes |
-| `mcs term interrupt NAME` | interrupt a running turn | yes |
+| `mcs term interrupt NAME` | interrupt a running turn (writes one ESC) | yes |
 | `mcs term kill NAME` | end a session this grant started | yes |
 | `mcs term note TEXT --name NAME [--ttl DURATION]` | a short note on the session row, shown as untrusted text | yes |
 | `mcs term audit [--last N]` | the newest audit lines; works while the app is stopped | no |
@@ -70,19 +70,24 @@ you send it again). `--timeout` is a deadline of at most 24 hours (30 minutes by
 
 ## What is typed, and when
 
-Only a prompt is typed, never a key, a command, an argument or an environment value, and never the answer to a dialog or a permission question. The rules
-([ADR 0117](decisions/0117-typed-prompt-submission.md)):
+The app writes a prompt, with the Enter that submits it, and for `term interrupt` one ESC. It writes no other key, no command, argument or environment value,
+and never the answer to a dialog or a permission question. The ESC is sent only while a turn is observed as running (never at a dialog), not within 8 seconds of
+a person typing, and at most once per 3 seconds per session. The rules for a prompt ([ADR 0117](decisions/0117-typed-prompt-submission.md)):
 
 - Refused text: empty, more than 16384 bytes of UTF-8, any control character except line break and tab (an escape could end the paste early), bidirectional
   control characters, a first visible character `/`, `!`, `#` or `&` (`!` runs a shell command without asking), a backslash at the end, and several lines when
   the session does not take a paste.
 - A prompt is typed only when the app observed the session as ready, the registry of the process says `idle`, nobody typed in it during the last 8 seconds,
   and, as far as the app can tell, nothing unsent stands in its input box. It cannot read the screen, so half a line that a person typed can still be merged.
-- A start and every typed prompt are judged by how a new session would start in the folder of the session. A flag in `terminal.args` or a settings file that
-  names a permission mode which acts without asking (`bypassPermissions`, `acceptEdits`, `auto`), or **no mode named at all** (the measured client then starts
-  in `auto`), refuses every start and every typed prompt with `spawn_launch_unsafe` (exit 28), also a prompt into a running session that you chose, unless
-  the grant has the tick. The tick is labelled for starting sessions, and it covers prompts too: with no mode named anywhere, a grant without it cannot run
-  `term prompt` at all. To start sessions and type prompts without the tick, name a mode that asks in your settings (`manual` or `plan`).
+- A start and every typed prompt are judged by how a new session would start in the folder of the session. A flag in `terminal.args`, a settings file that
+  names a permission mode which acts without asking (`bypassPermissions`, `acceptEdits`, `auto`) or that cannot be read or understood, or **no mode named at
+  all** (the measured client then starts in `auto`), refuses every start and every typed prompt with `spawn_launch_unsafe` (exit 28), also a prompt into a
+  running session that you chose, unless the grant has the tick. The tick is labelled for starting sessions, and it covers prompts too: with no mode named
+  anywhere, a grant without it cannot run `term prompt` at all.
+- To start sessions and type prompts without the tick, set a mode that asks (`manual` or `plan`) in whichever settings file names the other one, the
+  `.claude/settings.json` and `.claude/settings.local.json` of the folder included; repair a file that cannot be read; take a permissive flag out of
+  `terminal.args`; when no file names a mode, name one in your user settings. Then create a new grant. The tick is offered only when `terminal.args` or your
+  user settings already make new sessions start without prompts: a setting in a project file alone never brings it up.
 
 The measurements behind these rules were made with one version of `claude` ([ADR 0117](decisions/0117-typed-prompt-submission.md)); another version can change them.
 
