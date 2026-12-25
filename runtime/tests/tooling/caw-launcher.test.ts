@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { DOCUMENTED_ENV_VARS } from '@mcs/shared';
+import { CLI_NAME, DOCUMENTED_ENV_VARS } from '@mcs/shared';
 import { skillFolder } from '@mcs/testkit';
 import { Linter } from 'eslint';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -200,7 +200,7 @@ describe('the two entry points', () => {
       for (const args of [['--version'], ['version', '--short']]) {
         expect(await runNode([entry, ...args], cleanEnv(), root), `${entry} ${args.join(' ')}`).toEqual({
           code: 0,
-          stdout: 'mcs 8.8.8\n',
+          stdout: `${CLI_NAME} 8.8.8\n`,
           stderr: '',
         });
       }

@@ -19,6 +19,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, parse, resolve } from 'node:path';
 
+import { CLI_NAME } from '@mcs/shared';
 import { hermeticEnv, makeJunction, skillFolder, snapshotTree } from '@mcs/testkit';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -47,7 +48,7 @@ const SKILL_MD = `---\nname: ${NAME}\ndescription: Synthetic test skill.\n---\n\
 
 function launcherSource(code: number, version: string): string {
   return code === 0
-    ? `process.stdout.write('mcs ${version}\\n');\n`
+    ? `process.stdout.write('${CLI_NAME} ${version}\\n');\n`
     : `process.stderr.write('ERROR: broken launcher\\n');\nprocess.exitCode = ${String(code)};\n`;
 }
 
@@ -137,7 +138,7 @@ describe('install.mjs: install', () => {
         windowsHide: true,
       });
       expect(version.status, file).toBe(0);
-      expect(version.stdout.trim(), file).toBe(`mcs ${marker.version}`);
+      expect(version.stdout.trim(), file).toBe(`${CLI_NAME} ${marker.version}`);
     }
     expect(siblingsOf(skills)).toEqual([NAME]);
     // nothing outside the destination: the temp state folders stay empty or absent

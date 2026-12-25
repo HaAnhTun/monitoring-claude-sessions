@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { CliEnvelopeSchema, DiagnosticsBundleSchema, type DiagnosticsBundle } from '@mcs/shared';
+import { CLI_NAME, CliEnvelopeSchema, DiagnosticsBundleSchema, type DiagnosticsBundle } from '@mcs/shared';
 import {
   CANARY,
   allocatePort,
@@ -105,7 +105,7 @@ afterEach(async () => {
   await killAllTracked();
 });
 
-describe('mcs diagnostics', () => {
+describe(`${CLI_NAME} diagnostics`, () => {
   it('writes a valid, canary-free bundle to --out for a stopped task and changes nothing else', async () => {
     const sb = await sandbox(await allocatePort());
     const out = join(sb.root, 'bundle.json');

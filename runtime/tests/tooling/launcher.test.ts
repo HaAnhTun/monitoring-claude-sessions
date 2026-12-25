@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { CLI_ALIAS, CLI_NAME } from '@mcs/shared';
 import { allocatePort, hermeticEnv, skillFolder, snapshotTree } from '@mcs/testkit';
 import { Linter } from 'eslint';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -161,8 +162,8 @@ describe('launcher helpers', () => {
   });
 
   it('builds the version line from the build stamp or the package file', () => {
-    expect(launcher.versionLine('bundle', '{"runtimeVersion":"4.0.0"}')).toBe('mcs 4.0.0');
-    expect(launcher.versionLine('dev', '{"version":"4.1.0"}')).toBe('mcs 4.1.0');
+    expect(launcher.versionLine('bundle', '{"runtimeVersion":"4.0.0"}')).toBe(`${CLI_NAME} 4.0.0`);
+    expect(launcher.versionLine('dev', '{"version":"4.1.0"}')).toBe(`${CLI_NAME} 4.1.0`);
     expect(launcher.versionLine('bundle', '{"version":"4.1.0"}')).toBeNull();
     expect(launcher.versionLine('dev', 'not json')).toBeNull();
     expect(launcher.versionLine('dev', 'null')).toBeNull();
@@ -194,7 +195,7 @@ describe('launcher hand-over (fake runtimes)', () => {
     });
   });
 
-  it('gives the CLI the canonical caw.mjs path and the program mcs when it is started through the alias', async () => {
+  it(`gives the CLI the canonical caw.mjs path and the program ${CLI_ALIAS} when it is started through the alias`, async () => {
     const root = tempRoot('alias');
     const fake = fakeCheckout(root, { bundle: fakeCli('bundle', 7) });
     const record = join(root, 'record.json');
@@ -218,7 +219,7 @@ describe('launcher hand-over (fake runtimes)', () => {
     const fake = fakeCheckout(root, { bundle: "throw new Error('must not load');\n" });
     for (const args of [['--version'], ['version', '--short']]) {
       const run = await runNode([fake.launcher, ...args], cleanEnv(), root);
-      expect(run).toEqual({ code: 0, stdout: 'mcs 8.8.8\n', stderr: '' });
+      expect(run).toEqual({ code: 0, stdout: `${CLI_NAME} 8.8.8\n`, stderr: '' });
     }
   });
 
@@ -236,7 +237,7 @@ describe('launcher hand-over (fake runtimes)', () => {
     expect(recorded.tag).toBe('dev');
     expect(recorded.paths.runtimeDir).toBe(join(root, 'repo', 'runtime'));
     const version = await runNode([fake.launcher, '--version'], cleanEnv({ MCS_LAUNCHER_MODE: 'dev' }), root);
-    expect(version.stdout).toBe('mcs 9.9.9\n');
+    expect(version.stdout).toBe(`${CLI_NAME} 9.9.9\n`);
     const byDefault = await runNode([fake.launcher, 'help'], cleanEnv({ FAKE_RECORD: record }), root);
     expect(byDefault.code).toBe(3);
     expect((JSON.parse(readFileSync(record, 'utf8')) as { tag: string }).tag).toBe('bundle');
@@ -332,7 +333,7 @@ describe('launcher with the committed bundle', () => {
       runtimeVersion: string;
     };
 
-    expect(await mcs('--version')).toEqual({ code: 0, stdout: `mcs ${stamp.runtimeVersion}\n`, stderr: '' });
+    expect(await mcs('--version')).toEqual({ code: 0, stdout: `${CLI_NAME} ${stamp.runtimeVersion}\n`, stderr: '' });
     const init = await mcs('init', '--slug', 'demo', '--name', 'FIXTURE demo', '--repo', repo, '--port', String(port));
     expect(init.code, init.stderr || init.stdout).toBe(0);
     let started = false;
@@ -401,7 +402,7 @@ describe('alias parity with the committed bundle', () => {
     }
     expect(await runNode([alias, '--version'], env, root)).toEqual({
       code: 0,
-      stdout: `mcs ${stamp.runtimeVersion}\n`,
+      stdout: `${CLI_NAME} ${stamp.runtimeVersion}\n`,
       stderr: '',
     });
     // the CLI is handed the canonical launcher path, so the registration command names caw.mjs whichever entry point ran

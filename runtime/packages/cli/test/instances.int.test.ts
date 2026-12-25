@@ -3,7 +3,7 @@
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { CliEnvelopeSchema, InstanceRowSchema } from '@mcs/shared';
+import { CLI_NAME, CliEnvelopeSchema, InstanceRowSchema } from '@mcs/shared';
 import {
   allocatePort,
   assertPortClosed,
@@ -66,7 +66,7 @@ function copyWorkspace(sb: Sandbox, from: string, to: string): void {
   writeFileSync(task, readFileSync(task, 'utf8').replace(`"id": "${from}"`, `"id": "${to}"`));
 }
 
-describe('mcs instances', () => {
+describe(`${CLI_NAME} instances`, () => {
   it('lists running, stopped and broken workspaces, and repairs the copy', async () => {
     const sb = sandbox('instances-int');
     const port = await allocatePort();

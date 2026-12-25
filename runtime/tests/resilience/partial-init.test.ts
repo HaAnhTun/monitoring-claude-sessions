@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
+import { CLI_NAME } from '@mcs/shared';
 import { initWorkspace, opsDoctor } from '@mcs/engine';
 import { buildRepo, hermeticEnv, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it } from 'vitest';
@@ -80,7 +81,7 @@ describe('a workspace without instance.json', () => {
     const broken = await instanceCheck(r);
     expect(broken.ok).toBe(false);
     expect(broken.detail).toContain('no instance.json');
-    expect(broken.fix).toBe(`mcs init --slug ${SLUG}`);
+    expect(broken.fix).toBe(`${CLI_NAME} init --slug ${SLUG}`);
 
     const rerun = await init(r);
     expect(rerun).toMatchObject({ created: false, adopted: true });

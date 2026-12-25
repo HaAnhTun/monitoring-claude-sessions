@@ -8,6 +8,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 
+import { CLI_NAME } from '@mcs/shared';
 import { allocatePort, assertPortClosed, hermeticEnv, skillFolder } from '@mcs/testkit';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -316,7 +317,7 @@ describe('lifecycle', () => {
           'stop',
           'port-closed',
         ]);
-        expect(records[0]!.output.trim()).toMatch(/^mcs \d+\.\d+\.\d+$/);
+        expect(records[0]!.output.trim()).toMatch(new RegExp(`^${CLI_NAME} \\d+\\.\\d+\\.\\d+$`));
         await assertPortClosed(port);
         expect(pid).toBeGreaterThan(0);
         expect(() => process.kill(pid!, 0)).toThrow();

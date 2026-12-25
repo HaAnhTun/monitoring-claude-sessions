@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { StateFileSchema } from '@mcs/shared';
+import { CLI_NAME, StateFileSchema } from '@mcs/shared';
 import { allocatePort, assertPortClosed, httpRequest, spawnTracked, waitFor } from '@mcs/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -44,7 +44,7 @@ async function serving(rig: Rig, port: number): Promise<ReturnType<typeof spawnT
   return command;
 }
 
-describe.skipIf(process.platform === 'win32')('mcs serve under a signal (POSIX)', () => {
+describe.skipIf(process.platform === 'win32')(`${CLI_NAME} serve under a signal (POSIX)`, () => {
   it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
     '%s: exit 0, the server is gone, state.json is removed and the port is closed',
     async (signal) => {

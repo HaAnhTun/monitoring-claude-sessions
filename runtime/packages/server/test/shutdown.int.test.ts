@@ -17,7 +17,7 @@ import {
   type RuntimeFactories,
 } from '@mcs/engine';
 import { FakePtyBackend } from '@mcs/engine/testing';
-import { RUNTIME_VERSION, routes } from '@mcs/shared';
+import { CLI_NAME, RUNTIME_VERSION, routes } from '@mcs/shared';
 import {
   allocatePort,
   assertPortClosed,
@@ -444,7 +444,7 @@ describe('a shutdown that arrives while the server is still starting (01 4.3)', 
   });
 });
 
-describe('the real process (dist, started like `mcs start` starts it)', () => {
+describe(`the real process (dist, started like \`${CLI_NAME} start\` starts it)`, () => {
   it('exits 0 after a control shutdown and leaves no file, port or name behind', async () => {
     expect(existsSync(REAL_BOOT), 'build the runtime first (npm run build): the child runs dist/boot.js').toBe(true);
     const f = await fixture();

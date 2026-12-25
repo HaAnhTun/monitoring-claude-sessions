@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CliEnvelopeSchema } from '@mcs/shared';
+import { CLI_NAME, CliEnvelopeSchema } from '@mcs/shared';
 import {
   CANARY,
   allocatePort,
@@ -78,7 +78,7 @@ function dataOf(stdout: string): Record<string, unknown> {
   return envelope.data as Record<string, unknown>;
 }
 
-describe('mcs migrate-workspace', () => {
+describe(`${CLI_NAME} migrate-workspace`, () => {
   it('prints the dry run as text and as a --json envelope, and writes nothing', async () => {
     const sb = sandbox();
     const ws = buildShape(sb.repo, 'D');
@@ -89,7 +89,7 @@ describe('mcs migrate-workspace', () => {
     expect(lines[0]).toBe("task 'shape-d': needs-migration (dry run, nothing written)");
     expect(lines).toContain('  would translate attempts.start to the JavaScript dialect');
     expect(lines.at(-1)).toBe(
-      'run `mcs migrate-workspace --task shape-d --apply` to convert it (a backup is written first)',
+      `run \`${CLI_NAME} migrate-workspace --task shape-d --apply\` to convert it (a backup is written first)`,
     );
     const json = await mcs(sb, ['migrate-workspace', '--task', 'shape-d', '--json']);
     expect(json.code, json.stderr).toBe(0);
@@ -170,7 +170,7 @@ function buildBlocked(repo: string): string {
   });
 }
 
-describe('mcs migrate-workspace --all', () => {
+describe(`${CLI_NAME} migrate-workspace --all`, () => {
   it('the dry run prints one block per workspace and a tally, exits 1 because one is blocked, and writes nothing', async () => {
     const sb = sandbox();
     buildShape(sb.repo, 'A');
@@ -189,9 +189,9 @@ describe('mcs migrate-workspace --all', () => {
     expect(lines.some((l) => l.startsWith('  blocked: REGEX_UNSUPPORTED: session_rules[0].match '))).toBe(true);
     expect(lines).toContain('3 task workspaces: 2 needing migration, 0 current, 1 blocked (dry run, nothing written)');
     expect(lines.at(-1)).toBe(
-      'run `mcs migrate-workspace --all --apply --yes` to convert them (a backup is written first)',
+      `run \`${CLI_NAME} migrate-workspace --all --apply --yes\` to convert them (a backup is written first)`,
     );
-    expect(lines.filter((l) => l.startsWith('run `mcs migrate-workspace --task'))).toEqual([]);
+    expect(lines.filter((l) => l.startsWith(`run \`${CLI_NAME} migrate-workspace --task`))).toEqual([]);
     expect(text.stdout + text.stderr).not.toContain(CANARY.key);
 
     const json = await mcs(sb, ['migrate-workspace', '--all', '--json']);
@@ -282,7 +282,7 @@ describe('mcs migrate-workspace --all', () => {
     expect(snapshotTree(tasksRoot)).toBe(tree);
     const dry = await mcs(sb, ['migrate-workspace', '--all']);
     expect(dry.code, dry.stderr).toBe(0);
-    expect(dry.stdout).not.toContain('run `mcs migrate-workspace');
+    expect(dry.stdout).not.toContain(`run \`${CLI_NAME} migrate-workspace`);
   });
 
   it('over zero workspaces it exits 0 and says so, with and without --apply --yes', async () => {
@@ -312,9 +312,9 @@ describe('mcs migrate-workspace --all', () => {
     expect(run.code, run.stderr).toBe(1);
     const lines = run.stdout.split(/\r?\n/u);
     expect(lines).toContain("task 'live': blocked (applied)");
-    expect(lines.some((l) => l.startsWith('  blocked: INSTANCE_RUNNING: ') && l.includes('mcs stop --task live'))).toBe(
-      true,
-    );
+    expect(
+      lines.some((l) => l.startsWith('  blocked: INSTANCE_RUNNING: ') && l.includes(`${CLI_NAME} stop --task live`)),
+    ).toBe(true);
     expect(lines).toContain("task 'shape-a': needs-migration (applied)");
     expect(existsSync(join(a, 'instance.json'))).toBe(true);
     expect(snapshotTree(live, { exclude: mutable })).toBe(before);
@@ -348,7 +348,7 @@ describe('mcs migrate-workspace --all', () => {
   });
 });
 
-describe('mcs doctor: workspace.format', () => {
+describe(`${CLI_NAME} doctor: workspace.format`, () => {
   it('warns on an old-format workspace with the fix, and says ok once it is converted', async () => {
     const sb = sandbox();
     const ws = buildShape(sb.repo, 'D');
@@ -358,7 +358,7 @@ describe('mcs doctor: workspace.format', () => {
     const at = oldLines.findIndex((l) => l.startsWith('[warn] workspace.format: '));
     expect(at, old.stdout + old.stderr).toBeGreaterThanOrEqual(0);
     expect(oldLines[at]).toContain('written before 4.0');
-    expect(oldLines[at + 1]).toBe('  fix: mcs migrate-workspace --task shape-d');
+    expect(oldLines[at + 1]).toBe(`  fix: ${CLI_NAME} migrate-workspace --task shape-d`);
     expect(snapshotTree(ws)).toBe(before);
 
     const applied = await mcs(sb, ['migrate-workspace', '--task', 'shape-d', '--apply']);

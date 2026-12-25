@@ -3,6 +3,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { CLI_NAME } from '@mcs/shared';
 import { waitFor } from '@mcs/testkit';
 
 const CLI = fileURLToPath(new URL('../../packages/cli/dist/main.js', import.meta.url));
@@ -95,7 +96,7 @@ export async function startMcp(start: McpStart): Promise<{ client: McpClient; in
     const id = (nextId += 1);
     send({ id, method, params });
     return waitFor(() => replies.get(id), {
-      what: `the answer to ${method} of mcs mcp`,
+      what: `the answer to ${method} of ${CLI_NAME} mcp`,
       timeoutMs: ANSWER_TIMEOUT_MS,
       intervalMs: 10,
     });

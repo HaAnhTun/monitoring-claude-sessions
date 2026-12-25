@@ -19,7 +19,7 @@ import {
   requestControl,
   waitForExit,
 } from '@mcs/engine';
-import { CliEnvelopeSchema, RUNTIME_VERSION, StateFileSchema, type CliEnvelope } from '@mcs/shared';
+import { CLI_NAME, CliEnvelopeSchema, RUNTIME_VERSION, StateFileSchema, type CliEnvelope } from '@mcs/shared';
 import {
   allocatePort,
   assertPortClosed,
@@ -141,7 +141,9 @@ function mcs(
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
     child.once('error', (error) => {
-      reject(new Error(`mcs ${args.join(' ')} did not finish within ${String(timeoutMs)} ms: ${error.message}`));
+      reject(
+        new Error(`${CLI_NAME} ${args.join(' ')} did not finish within ${String(timeoutMs)} ms: ${error.message}`),
+      );
     });
     child.once('close', (code) => {
       resolve({
@@ -410,7 +412,7 @@ describe('T-LC-09: the port scan (01 4.11)', () => {
     expect(run.code).toBe(1);
     expect(run.stderr.split(LF)[0]).toBe('ERROR: runtime exited during start (PORT_EXHAUSTED)');
     expect(run.stderr).toContain('no free port');
-    expect(run.stderr).toContain('mcs doctor --task demo');
+    expect(run.stderr).toContain(`${CLI_NAME} doctor --task demo`);
     expect(exists(sb, 'state.json')).toBe(false);
     expect(await listRuntimeProcesses(sb.runtimeDir)).toEqual([]);
   }, 180_000);

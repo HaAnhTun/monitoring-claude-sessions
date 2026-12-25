@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { defaultSkillDir, forceKill, listRuntimeProcesses, pidAlive, waitForExit } from '@mcs/engine';
-import { CliEnvelopeSchema, RUNTIME_VERSION, StateFileSchema, type CliEnvelope } from '@mcs/shared';
+import { CLI_NAME, CliEnvelopeSchema, RUNTIME_VERSION, StateFileSchema, type CliEnvelope } from '@mcs/shared';
 import {
   allocatePort,
   assertPortClosed,
@@ -125,7 +125,9 @@ function mcs(sb: Sandbox, args: readonly string[], timeoutMs = 90_000): Promise<
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
     child.once('error', (error) => {
-      reject(new Error(`mcs ${args.join(' ')} did not finish within ${String(timeoutMs)} ms: ${error.message}`));
+      reject(
+        new Error(`${CLI_NAME} ${args.join(' ')} did not finish within ${String(timeoutMs)} ms: ${error.message}`),
+      );
     });
     child.once('close', (code) => {
       resolve({
@@ -259,7 +261,7 @@ describe('status of a running instance', () => {
     const report = JSON.parse(run.stdout) as Record<string, unknown>;
     expect(report).toMatchObject({ running: true, outdated: true, outdated_reason: 'code_stamp_changed' });
     expect(report['hint']).toBe(
-      'the runtime code changed since this instance started: run `mcs restart --task demo` (or `mcs upgrade --task demo --restart` when the database needs an upgrade)',
+      `the runtime code changed since this instance started: run \`${CLI_NAME} restart --task demo\` (or \`${CLI_NAME} upgrade --task demo --restart\` when the database needs an upgrade)`,
     );
     writeStamp(sb.runtimeDir, 'ffffffffff', '9.9.9');
     const version = JSON.parse((await mcs(sb, ['status', '--task', SLUG])).stdout) as Record<string, unknown>;

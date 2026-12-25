@@ -28,6 +28,8 @@ import { basename, delimiter, dirname, join, parse, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { isInside, realOf, SKILL_NAME } from '../../install.mjs';
+// The source file itself (Node strips its types): this script needs no build and no installed package.
+import { CLI_NAME } from '../packages/shared/src/product.ts';
 import { RUNTIME_ROOT } from './lib.mjs';
 import { assertNoNpm, lifecycle, runCommand, scrubbedEnv, tailOf, tripwireLogOf } from './smoke-flow.mjs';
 
@@ -299,7 +301,7 @@ function stepsOf({ options, source, manifest, id, box, port, claude }) {
           );
         }
         const version = records[0].output.trim();
-        if (version !== `mcs ${manifest.version}`) {
+        if (version !== `${CLI_NAME} ${manifest.version}`) {
           throw new Error(`--version printed "${version}", the plugin version is ${manifest.version}`);
         }
         return `${records.map((record) => record.step).join(', ')} on port ${String(port)}`;

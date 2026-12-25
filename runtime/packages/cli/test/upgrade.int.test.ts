@@ -33,6 +33,7 @@ import {
   waitForExit,
 } from '@mcs/engine';
 import {
+  CLI_NAME,
   CliEnvelopeSchema,
   DbMigrateResultSchema,
   RUNTIME_VERSION,
@@ -170,7 +171,9 @@ function mcs(sb: Sandbox, args: readonly string[], timeoutMs = 90_000): Promise<
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
     child.once('error', (error) => {
-      reject(new Error(`mcs ${args.join(' ')} did not finish within ${String(timeoutMs)} ms: ${error.message}`));
+      reject(
+        new Error(`${CLI_NAME} ${args.join(' ')} did not finish within ${String(timeoutMs)} ms: ${error.message}`),
+      );
     });
     child.once('close', (code) => {
       resolve({
@@ -323,7 +326,7 @@ describe('T-UP-06: start refuses an older database, upgrade --restart migrates a
     const refused = await mcs(sb, ['start', '--task', SLUG, '--json']);
     expect(refused.code).toBe(1);
     expect(envelope(refused).error).toMatchObject({ code: 'DB_UPGRADE_REQUIRED' });
-    expect(envelope(refused).error?.hint).toBe(`mcs upgrade --task ${SLUG} --restart`);
+    expect(envelope(refused).error?.hint).toBe(`${CLI_NAME} upgrade --task ${SLUG} --restart`);
     expect(versionsOf(db)).toEqual([1]);
 
     const upgraded = await mcs(sb, ['upgrade', '--task', SLUG, '--yes', '--restart'], 150_000);
@@ -430,7 +433,7 @@ describe('workspaces and monitors that upgrade must not touch', () => {
       expect(run.code, words.join(' ')).toBe(1);
       const error = envelope(run).error;
       expect(error?.code, words.join(' ')).toBe('INSTANCE_NOT_INITIALIZED');
-      expect(error?.hint, words.join(' ')).toContain(`mcs migrate-workspace --task ${SLUG}`);
+      expect(error?.hint, words.join(' ')).toContain(`${CLI_NAME} migrate-workspace --task ${SLUG}`);
     }
     expect(snapshotTree(sb.ws)).toBe(before);
     expect(existsSync(path.join(sb.ws, 'instance.json'))).toBe(false);

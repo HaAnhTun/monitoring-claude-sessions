@@ -20,6 +20,7 @@ import path from 'node:path';
 
 import { defaultSkillDir } from '@mcs/engine';
 import {
+  CLI_NAME,
   CliEnvelopeSchema,
   HooksApplyResultSchema,
   HooksStatusResultSchema,
@@ -163,7 +164,7 @@ function runCli(
     child.stdin.on('error', () => undefined);
     child.stdin.end(stdin);
     child.once('error', (error) => {
-      reject(new Error(`mcs ${args.join(' ')} did not finish: ${error.message}`));
+      reject(new Error(`${CLI_NAME} ${args.join(' ')} did not finish: ${error.message}`));
     });
     child.once('close', (code) => {
       resolve({
@@ -276,7 +277,7 @@ describe('T-IN-10: the full cycle of the hooks commands in temporary folders', (
     expect(state.script.state).toBe('current');
     expect(typeof state.lastEnvelopeAt[instanceId(sb)]).toBe('number');
     const statusText = await sb.mcs(['hooks', 'status']);
-    expect(statusText.stdout).toContain('mcs hooks uninstall');
+    expect(statusText.stdout).toContain(`${CLI_NAME} hooks uninstall`);
 
     // a plugin update changes the bundled script: settings stay, the copy is refreshed only by the next install
     const settingsBefore = readFileSync(sb.localSettings);

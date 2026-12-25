@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { CLI_ERROR_CODES, CliEnvelopeSchema, cliExitCode, type CliEnvelope } from '@mcs/shared';
+import { CLI_ERROR_CODES, CLI_NAME, CliEnvelopeSchema, cliExitCode, type CliEnvelope } from '@mcs/shared';
 import {
   buildRepo,
   buildTaskWorkspace,
@@ -125,7 +125,7 @@ describe('T-CLI-01 every command: --help lists its options, an unknown option is
       for (const option of [...options, ...GLOBAL_OPTIONS]) {
         expect(run.stdout, `${command} lists ${option}`).toContain(option);
       }
-      expect(run.stdout).toContain(`mcs ${command}`);
+      expect(run.stdout).toContain(`${CLI_NAME} ${command}`);
     });
 
     it(`${command} --bogus exits 2 with USAGE in the --json envelope and ERROR on stderr in text mode`, async () => {
@@ -148,7 +148,7 @@ describe('T-CLI-01 every command: --help lists its options, an unknown option is
   it('init-task is an alias of init', async () => {
     const run = await mcs(sb, ['init-task', '--help']);
     expect(run.code).toBe(0);
-    expect(run.stdout).toContain('mcs init');
+    expect(run.stdout).toContain(`${CLI_NAME} init`);
   });
 
   it('--help in --json mode is one envelope with the option table', async () => {
@@ -255,17 +255,17 @@ describe('exit codes and streams', () => {
     expect(envelope.error?.code).toBe('TASK_NOT_FOUND');
   });
 
-  it('the hint of TASK_NOT_FOUND is a command that works: mcs init --slug <slug> (WP-101)', async () => {
+  it(`the hint of TASK_NOT_FOUND is a command that works: ${CLI_NAME} init --slug <slug> (WP-101)`, async () => {
     const sb = sandbox();
     const failed = await mcs(sb, ['inspect', '--task', 'nope', '--json']);
     expect(failed.code).toBe(1);
     const envelope = parseEnvelope(failed);
     expect(envelope.error?.code).toBe('TASK_NOT_FOUND');
     const hint = envelope.error?.hint ?? '';
-    expect(hint).toBe('mcs init --slug nope');
+    expect(hint).toBe(`${CLI_NAME} init --slug nope`);
     // run the hint as written, plus the --repo and --port that every test call carries
     const words = hint.split(' ');
-    expect(words.slice(0, 2)).toEqual(['mcs', 'init']);
+    expect(words.slice(0, 2)).toEqual([CLI_NAME, 'init']);
     const ran = await mcs(sb, [...words.slice(1), '--port', '18151']);
     expect(ran.code, ran.stderr).toBe(0);
     expect(existsSync(join(sb.tasksRoot, 'nope', 'task.json'))).toBe(true);
@@ -416,13 +416,13 @@ describe('TC-AUDREQ-13 T-CLI-02 --json: one envelope per command, validated agai
     const full = await mcs(sb, ['version']);
     expect(full.code).toBe(0);
     const line = full.stdout.trimEnd();
-    expect(line.startsWith('mcs 4.0.0 (code ')).toBe(true);
+    expect(line.startsWith(`${CLI_NAME} 4.0.0 (code `)).toBe(true);
     expect(line).toContain(', node ');
     expect(line.endsWith('build current)') || line.endsWith('build stale)') || line.endsWith('build unknown)')).toBe(
       true,
     );
     const short = await mcs(sb, ['version', '--short']);
-    expect(short.stdout).toBe(`mcs 4.0.0${LF}`);
+    expect(short.stdout).toBe(`${CLI_NAME} 4.0.0${LF}`);
     const json = parseEnvelope(await mcs(sb, ['version', '--json']));
     expect(json.data).toMatchObject(VersionData);
     const stamps = dataOf(json);
@@ -478,7 +478,7 @@ describe('legacy-shaped default output (01 6.2): pretty JSON for inspect, config
     const at = (prefix: string): number => lines.findIndex((l) => l.startsWith(prefix));
     expect(at('transcripts: ')).toBe(1);
     expect(at('tasks: ')).toBeGreaterThan(1);
-    expect(at('runtime: mcs 4.0.0')).toBeGreaterThan(at('tasks: '));
+    expect(at(`runtime: ${CLI_NAME} 4.0.0`)).toBeGreaterThan(at('tasks: '));
     expect(at('legacy engine')).toBe(-1);
     expect(at('hooks: ')).toBeGreaterThan(at('runtime: '));
     expect(at('instances:')).toBeGreaterThan(at('hooks: '));

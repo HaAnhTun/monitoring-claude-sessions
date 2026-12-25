@@ -18,7 +18,7 @@ import {
   resolveExecutable,
   waitForExit,
 } from '@mcs/engine';
-import { CliEnvelopeSchema, RUNTIME_VERSION, StateFileSchema } from '@mcs/shared';
+import { CLI_NAME, CliEnvelopeSchema, RUNTIME_VERSION, StateFileSchema } from '@mcs/shared';
 import {
   allocatePort,
   assertPortClosed,
@@ -142,7 +142,9 @@ function mcs(
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
     child.once('error', (error) => {
-      reject(new Error(`mcs ${args.join(' ')} did not finish within ${String(timeoutMs)} ms: ${error.message}`));
+      reject(
+        new Error(`${CLI_NAME} ${args.join(' ')} did not finish within ${String(timeoutMs)} ms: ${error.message}`),
+      );
     });
     child.once('close', (code) => {
       resolve({
@@ -281,7 +283,7 @@ describe('T-LC-08: a start that never becomes healthy', () => {
     expect(envelope).toMatchObject({ command: 'start', ok: false, exitCode: 1, data: null });
     expect(envelope.error?.code).toBe('START_TIMEOUT');
     expect(envelope.error?.message.split(LF)[0]).toBe('runtime did not become healthy within 1.5 s');
-    expect(envelope.error?.hint).toBe('mcs doctor --task demo');
+    expect(envelope.error?.hint).toBe(`${CLI_NAME} doctor --task demo`);
     const pid = envelope.error?.details?.['pid'];
     expect(typeof pid).toBe('number');
     if (typeof pid !== 'number') return;
@@ -379,7 +381,7 @@ async function visibleConsoleProgram(): Promise<number> {
 describe.runIf(process.platform === 'win32')(
   'T-LC-13: the detached server has no console (Windows, 01 4.15, ADR 0004)',
   () => {
-    it('a server started by `mcs start` has no console and no window, and the detector sees a console that exists', async () => {
+    it(`a server started by \`${CLI_NAME} start\` has no console and no window, and the detector sees a console that exists`, async () => {
       const p = await prepare('lc13');
       const started = await mcs(p.sb, ['start', '--task', SLUG]);
       expect(started.code, started.stderr).toBe(0);

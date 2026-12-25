@@ -6,6 +6,7 @@
 import { mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { CLI_NAME } from '@mcs/shared';
 import { TranscriptBuilder, snapshotTree } from '@mcs/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -147,7 +148,7 @@ async function callAll(client: McpClient, names: readonly string[]): Promise<Map
 /** A parameter name that would take a location. */
 const LOCATION_NAME = /path|file|dir|folder|url|uri|host|port|repo|root|cwd|out$|dest|target/i;
 
-describe('the tools of mcs mcp (SEC-29)', () => {
+describe(`the tools of ${CLI_NAME} mcp (SEC-29)`, () => {
   it.each([
     { includeText: false, names: METADATA_TOOLS },
     { includeText: true, names: [...METADATA_TOOLS, ...TEXT_TOOLS] },
@@ -244,7 +245,7 @@ describe('the tools of mcs mcp (SEC-29)', () => {
 const actions = (records: readonly ProbeRecord[], op: ProbeRecord['op']): string[] =>
   records.filter((entry) => entry.op === op).map((entry) => entry.target);
 
-describe('the process of mcs mcp (SEC-32)', () => {
+describe(`the process of ${CLI_NAME} mcp (SEC-32)`, () => {
   it('connects only to its own instance, listens nowhere and writes nothing while the instance runs', async () => {
     const probe = join(task.root, 'probe-running.ndjson');
     const { client } = await start({ includeText: true, probe });

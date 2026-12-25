@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { CliEnvelopeSchema, DoctorReportSchema, type DoctorReport } from '@mcs/shared';
+import { CLI_NAME, CliEnvelopeSchema, DoctorReportSchema, type DoctorReport } from '@mcs/shared';
 import {
   allocatePort,
   buildRepo,
@@ -51,7 +51,7 @@ afterEach(async () => {
   await killAllTracked();
 });
 
-describe('mcs doctor', () => {
+describe(`${CLI_NAME} doctor`, () => {
   it('without --task runs the machine-wide checks; a missing Claude home is a warning, not a failure', async () => {
     const sb = sandbox();
     const run = await sb.mcs(['doctor']);

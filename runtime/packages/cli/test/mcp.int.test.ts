@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { RUNTIME_MUTABLE_PATHS } from '@mcs/engine';
-import { McpConfigResultSchema, routes } from '@mcs/shared';
+import { CLI_NAME, McpConfigResultSchema, routes } from '@mcs/shared';
 import {
   TranscriptBuilder,
   allocatePort,
@@ -361,7 +361,7 @@ function expectNoTranscriptText(text: string): void {
 }
 
 // Each test spawns real processes at about a second apiece, so the 10 s project default is too short.
-describe('mcs mcp over a real instance', { timeout: 120_000 }, () => {
+describe(`${CLI_NAME} mcp over a real instance`, { timeout: 120_000 }, () => {
   beforeAll(async () => {
     live = await startLive();
   }, 300_000);
@@ -379,7 +379,7 @@ describe('mcs mcp over a real instance', { timeout: 120_000 }, () => {
           const reply = await server.initialize(version);
           expect(reply.error).toBeUndefined();
           expect(reply.result?.['protocolVersion']).toBe(version);
-          expect(reply.result?.['serverInfo']).toMatchObject({ name: 'mcs' });
+          expect(reply.result?.['serverInfo']).toMatchObject({ name: CLI_NAME });
           expect(reply.result?.['capabilities']).toEqual({ tools: {} });
           expect(String(reply.result?.['instructions'])).toContain(NOTICE_START);
           expect(String(reply.result?.['instructions'])).toMatch(/Read-only/);
@@ -670,8 +670,8 @@ describe('mcs mcp over a real instance', { timeout: 120_000 }, () => {
       const json = await live.mcs(['mcp', '--task', SLUG, '--print-config', '--include-text', '--json']);
       expect(json.code, json.stderr).toBe(0);
       const data = McpConfigResultSchema.parse((JSON.parse(json.stdout) as { data: unknown }).data);
-      expect(data).toMatchObject({ task: SLUG, serverName: `mcs-${SLUG}`, includeText: true });
-      const args = data.mcpJson.mcpServers[`mcs-${SLUG}`]?.args ?? [];
+      expect(data).toMatchObject({ task: SLUG, serverName: `${CLI_NAME}-${SLUG}`, includeText: true });
+      const args = data.mcpJson.mcpServers[`${CLI_NAME}-${SLUG}`]?.args ?? [];
       expect(args.slice(1)).toEqual([
         'mcp',
         '--task',
@@ -694,8 +694,8 @@ describe('mcs mcp over a real instance', { timeout: 120_000 }, () => {
       expect(run.code, run.stderr).toBe(0);
       const data = McpConfigResultSchema.parse((JSON.parse(run.stdout) as { data: unknown }).data);
       const words = tokenize(data.command);
-      expect(words.slice(0, 7)).toEqual(['claude', 'mcp', 'add', '--transport', 'stdio', 'mcs-spacey', '--']);
-      expect(words.slice(7)).toEqual(['node', ...(data.mcpJson.mcpServers['mcs-spacey']?.args ?? [])]);
+      expect(words.slice(0, 7)).toEqual(['claude', 'mcp', 'add', '--transport', 'stdio', `${CLI_NAME}-spacey`, '--']);
+      expect(words.slice(7)).toEqual(['node', ...(data.mcpJson.mcpServers[`${CLI_NAME}-spacey`]?.args ?? [])]);
       expect(words[words.length - 1]).toBe(repo.split(path.sep).join('/'));
       const bad = await runCli(['mcp', '--task', 'has space', '--print-config', '--repo', repo], {
         mcsHome: live.mcsHome,
@@ -777,7 +777,7 @@ describe('mcs mcp over a real instance', { timeout: 120_000 }, () => {
         const reply = await server.call('mcs_list_sessions');
         expect(reply.isError).toBe(true);
         expect(reply.envelope.error?.code).toBe('DB_ERROR');
-        expect(reply.envelope.error?.message).toMatch(/mcs start/);
+        expect(reply.envelope.error?.message).toContain(`${CLI_NAME} start`);
       } finally {
         expect((await server.close()).code).toBe(0);
         server.assertPureStdout();

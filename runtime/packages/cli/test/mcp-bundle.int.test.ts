@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path, { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { McpConfigResultSchema, routes } from '@mcs/shared';
+import { CLI_NAME, McpConfigResultSchema, routes } from '@mcs/shared';
 import {
   allocatePort,
   buildDemo,
@@ -315,13 +315,13 @@ describe('the MCP server from a fresh bundle', { timeout: 180_000 }, () => {
       expect(plain.code, plain.stderr).toBe(0);
       const data = McpConfigResultSchema.parse((JSON.parse(plain.stdout) as { data: unknown }).data);
       const shown = launcher.split(path.sep).join('/');
-      expect(data.mcpJson.mcpServers[`mcs-${SLUG}`]?.args[0]).toBe(shown);
+      expect(data.mcpJson.mcpServers[`${CLI_NAME}-${SLUG}`]?.args[0]).toBe(shown);
       expect(data.command).toContain(shown.includes(' ') ? `"${shown}"` : shown);
       expect(snapshotTree(repo)).toBe(before);
       expect(existsSync(path.join(skillDir, 'bundle', 'mcs-cli.mjs'))).toBe(true);
     });
 
-    it('starts `mcs version` quickly from the fresh bundle, which holds the SDK but does not evaluate it for another command', () => {
+    it(`starts \`${CLI_NAME} version\` quickly from the fresh bundle, which holds the SDK but does not evaluate it for another command`, () => {
       // median of 5 runs against a generous budget; the comparison with the committed bundle (within 25 ms) is made by the verifier
       const times: number[] = [];
       for (let i = 0; i < 5; i += 1) {

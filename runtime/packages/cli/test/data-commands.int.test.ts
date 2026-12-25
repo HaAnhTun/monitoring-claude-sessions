@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import {
+  CLI_NAME,
   CliEnvelopeSchema,
   ErrorsResultSchema,
   SessionsListResultSchema,
@@ -597,7 +598,7 @@ describe('TC-AUDREQ-15 the data commands over a real instance', { timeout: 120_0
       const run = await live.mcs(['sessions', 'list', '--task', 'never', '--json']);
       expect(run.code).toBe(1);
       expect(envelopeOf(run.stdout).error).toMatchObject({ code: 'DB_ERROR' });
-      expect(envelopeOf(run.stdout).error?.hint).toContain('mcs start');
+      expect(envelopeOf(run.stdout).error?.hint).toContain(`${CLI_NAME} start`);
     });
   });
 });

@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { CLI_NAME } from '@mcs/shared';
 import { LOG_FIELD_NAMES, openSqlite, projectFolderName } from '@mcs/engine';
 import { CANARY, TranscriptBuilder, scanFilesFor, scanForCanaries, waitFor, writeRegistryEntry } from '@mcs/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -49,7 +50,7 @@ function hear(place: string, text: string, allowed: readonly Kind[]): void {
 
 async function cli(args: readonly string[], allowed: readonly Kind[], codes: readonly number[] = [0]): Promise<string> {
   const run = await task.mcs(args);
-  const place = `mcs ${args.join(' ')}`;
+  const place = `${CLI_NAME} ${args.join(' ')}`;
   expect(codes, `${place}: ${run.stderr}`).toContain(run.code);
   hear(`stdout of ${place}`, run.stdout, allowed);
   hear(`stderr of ${place}`, run.stderr, NOTHING);
@@ -204,8 +205,8 @@ async function mcpCalls(): Promise<void> {
   }
   await client.request('tools/call', { name: 'mcs_search_transcripts', arguments: { q: CANARY.query } });
   const { stdout, stderr } = await client.close();
-  hear('stdout of mcs mcp', stdout, LABEL);
-  hear('stderr of mcs mcp', stderr, NOTHING);
+  hear(`stdout of ${CLI_NAME} mcp`, stdout, LABEL);
+  hear(`stderr of ${CLI_NAME} mcp`, stderr, NOTHING);
 }
 
 /** Every entry of the workspace that is not under `data/`, then those of `data/` that are neither the database nor a backup. */

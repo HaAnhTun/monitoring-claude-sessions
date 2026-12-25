@@ -7,6 +7,7 @@ import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
+import { CLI_NAME } from '@mcs/shared';
 import { skillFolder } from '@mcs/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -69,7 +70,7 @@ function launcherSource(version: string, extra: string): string {
     "import { execSync } from 'node:child_process';",
     'const [command] = process.argv.slice(2);',
     extra,
-    `if (command === '--version') console.log('mcs ${version}');`,
+    `if (command === '--version') console.log('${CLI_NAME} ${version}');`,
     "if (command === 'status') console.log(JSON.stringify({ running: true }));",
     '',
   ].join('\n');
@@ -383,7 +384,7 @@ describe('plugin-flow', () => {
       const run = await flow();
       expect(run.code).toBe(1);
       expect(run.failed).toEqual(['launcher']);
-      expect(run.detail).toContain('mcs 1.0.0');
+      expect(run.detail).toContain(`${CLI_NAME} 1.0.0`);
     },
     TIMEOUT,
   );

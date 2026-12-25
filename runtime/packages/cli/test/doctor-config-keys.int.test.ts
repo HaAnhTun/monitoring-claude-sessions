@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { CliEnvelopeSchema, DoctorReportSchema } from '@mcs/shared';
+import { CLI_NAME, CliEnvelopeSchema, DoctorReportSchema } from '@mcs/shared';
 import { allocatePort, buildRepo, hermeticEnv, runCli, useTempDirs } from '@mcs/testkit';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -34,7 +34,7 @@ function keysLine(stdout: string): string[] {
   return stdout.split(LF).filter((line) => line.includes('config.keys'));
 }
 
-describe('mcs doctor: config.keys', () => {
+describe(`${CLI_NAME} doctor: config.keys`, () => {
   it('prints [ok] for a default configuration', async () => {
     const sb = await sandbox();
     const run = await sb.mcs(['doctor', '--task', SLUG]);
