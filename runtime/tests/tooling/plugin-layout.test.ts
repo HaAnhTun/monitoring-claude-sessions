@@ -13,7 +13,7 @@ const SKILLDIR = join(REPO, 'skills', SKILL_NAME);
 /** Files `SKILL.md` may reference before the work packages that create them land (none left since the launcher, WP-21). */
 const PENDING: readonly string[] = [];
 
-/** The fixed top-level file set of the committed bundle (ADR 0062 item 1, ADR 0063). */
+/** The fixed top-level file set of the committed bundle (ADR 0062 item 1, ADR 0063, `native/` of ADR 0082). */
 const BUNDLE_ENTRIES = [
   '.mcs-build.json',
   'THIRD-PARTY-NOTICES.txt',
@@ -21,6 +21,7 @@ const BUNDLE_ENTRIES = [
   'mcs-hook.mjs',
   'mcs-server.mjs',
   'migrations',
+  'native',
   'web',
 ];
 
@@ -340,6 +341,8 @@ describe('TC-GATE-07 skill folder', () => {
     expect(readdirSync(bundle).sort()).toEqual(BUNDLE_ENTRIES);
     expect(existsSync(join(bundle, 'web', 'index.html'))).toBe(true);
     expect(readdirSync(join(bundle, 'migrations')).every((name) => name.endsWith('.sql'))).toBe(true);
+    const pins = readJson(join(RUNTIME, 'scripts', 'native-pins.json'));
+    expect(readdirSync(join(bundle, 'native')).sort()).toEqual(Object.keys(pins['targets'] as object).sort());
     const files: string[] = [];
     const walk = (dir: string, prefix: string): void => {
       for (const entry of readdirSync(dir)) {
