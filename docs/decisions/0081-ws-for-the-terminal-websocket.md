@@ -1,6 +1,6 @@
 # 0081 ws for the terminal WebSocket
 
-Status: Accepted (CAW, 2026-11-14). Owner: foundation area (fnd), server design (design 02, section 5.1). Amends 0041 (adds one exact-pinned dependency to
+Status: Accepted (CAW, 2026-11-14); amended by 0139 (CAW). Owner: foundation area (fnd), server design (design 02, section 5.1). Amends 0041 (adds one exact-pinned dependency to
 `@mcs/server`, and lifts the avoid-list entry `ws` for the terminal code only). Related: 0079, 0080.
 
 ## Context

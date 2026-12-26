@@ -93,5 +93,5 @@ format, and only the web build uses 1.2.18 through Vite. A later upgrade of the 
 
 ## Left for later
 
-Newer releases exist and were not taken (among them `vite` 8.4, `hono` 5, `@hono/node-server` 2.2, `cross-spawn` 8, `minimatch`
-11.0.11 and later, `ws` above this line). None was needed for an advisory known on 2026-12-26.
+Newer releases exist and were not taken (among them `vite` 8.4, `hono` 5, `@hono/node-server` 2.2, `cross-spawn` 8 and `minimatch`
+11.0.11 and later). None was needed for an advisory known on 2026-12-26.
