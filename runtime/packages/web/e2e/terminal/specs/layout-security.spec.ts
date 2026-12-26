@@ -492,14 +492,12 @@ for (const locale of ['en', 'vi'] as const) {
     await expect(newSession).toBeVisible();
     await expect(terminalHost(page)).toBeVisible();
     await expect(workspace(page, locale).region(session)).toBeVisible();
-    expect(
-      reports()
-        .at(-1)
-        ?.panels.find((entry) => entry.id === 'terminal'),
-    ).toMatchObject({
-      status: 'mounted',
-      attached: 1,
-    });
+    // a report is debounced (ADR 0122), so the last one may be older than the page: wait for one that has seen the last panel
+    // give up, and read the terminal in that same report
+    const off = { status: 'suspended', error: { code: 'panel_crash_loop' } };
+    await expect
+      .poll(() => Object.fromEntries((reports().at(-1)?.panels ?? []).map((entry) => [entry.id, entry])))
+      .toMatchObject({ projects: off, rows: off, terminal: { status: 'mounted', attached: 1 } });
     expect({ open: traffic.open(), opened: traffic.opened(), resizes: traffic.resizes().length }).toEqual({
       open: 1,
       opened: sockets,
