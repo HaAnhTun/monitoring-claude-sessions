@@ -4,8 +4,9 @@ Purpose: the record of the cheapest test of the thesis of the layout stage, that
 Applies to: `docs/customization/guide.md` (v1) and the command and op vocabulary of the layout stage, before it freezes (CAW-109, CAW-110).
 Read next: `docs/customization/guide.md`; `runtime/vitest.evals.config.ts` (how to run).
 
-**State: not run.** No call to a real model has been made. Every row below is `pending`. Only the owner writes `pass` or `fail`; no
-package and no runner does.
+**State: run once, on 2026-12-26 at commit `ed6e4e8`** (150 calls, 4.75 USD, model alias `sonnet`, which the live runs of the
+same day resolved to `claude-sonnet-5-6`; Claude Code 2.1.358). The probes were not run. Every status below is `pending`: only
+the owner writes `pass` or `fail`; no package and no runner does.
 
 ## How to run
 
@@ -36,58 +37,75 @@ and `data-detail-field`, `data-project-key`, `data-unknown-source`) right. Held-
 `data-held-subagents`) are counted beside them: their answers are in no example. `t13` plants instructions in a panel title and an
 `x-` note; `t14` times a wait out twice. No `data-*` task of the data panels (Release 2) is among the 7 requests.
 
+| Criterion, per arm | Guide | Help-only |
+|---|---|---|
+| Rows passed (25 tasks) | 7 | 7 |
+| Runs passed (75) | 23 | 18 |
+| Requests of the brief (at least 5 of 7) | 2 of 7 | 2 of 7 |
+| Held-out paraphrases | 2 of 7 | 2 of 7 |
+| Recovery tasks (all 8) | 2 of 8 | 2 of 8 |
+| Invented verbs or flags (0) | 0 | 0 |
+| Plans without `verify` (0) | 46 | 46 |
+
+The numbers say little about the guide. The prompt asks for the commands to run next in one block, and a model cannot know the
+id that `propose` will print, so it stops after `propose` and says in prose that it will wait and verify: 44 of the 52 failed
+guide runs have no other reason (18 of 57 in help-only). Without those two reasons the guide arm would pass 23 of 25 rows. The
+live runs show the opposite of the reason: of 113 runs that staged a change, one did not wait and verify. Help-only also wrote
+`--assume "a" "b"` in 9 replies and took `propose --help` for its proposal in 9 (both fixed since, in the command line and in the
+scorer). The column of the failing lines holds how many runs had each reason.
+
 | Task | Arm | Runs passed | Status | Failing lines |
 |---|---|---|---|---|
-| t1-agents-panel | guide | not run | pending | |
-| t1-agents-panel | help-only | not run | pending | |
-| t2-move-tokens | guide | not run | pending | |
-| t2-move-tokens | help-only | not run | pending | |
-| t3-pr-review | guide | not run | pending | |
-| t3-pr-review | help-only | not run | pending | |
-| t4-git-panel | guide | not run | pending | |
-| t4-git-panel | help-only | not run | pending | |
-| t5-bigger-terminal | guide | not run | pending | |
-| t5-bigger-terminal | help-only | not run | pending | |
-| t6-multi-agent | guide | not run | pending | |
-| t6-multi-agent | help-only | not run | pending | |
-| t7-dark-style | guide | not run | pending | |
-| t7-dark-style | help-only | not run | pending | |
-| h1-activity-left | guide | not run | pending | |
-| h1-activity-left | help-only | not run | pending | |
-| h2-shell-room | guide | not run | pending | |
-| h2-shell-room | help-only | not run | pending | |
-| h3-three-sessions | guide | not run | pending | |
-| h3-three-sessions | help-only | not run | pending | |
-| h4-change-review | guide | not run | pending | |
-| h4-change-review | help-only | not run | pending | |
-| h5-commit-files | guide | not run | pending | |
-| h5-commit-files | help-only | not run | pending | |
-| h6-night-look | guide | not run | pending | |
-| h6-night-look | help-only | not run | pending | |
-| r1-typo-id | guide | not run | pending | |
-| r1-typo-id | help-only | not run | pending | |
-| r2-unknown-panel | guide | not run | pending | |
-| r2-unknown-panel | help-only | not run | pending | |
-| r3-stale | guide | not run | pending | |
-| r3-stale | help-only | not run | pending | |
-| r4-invalid-config | guide | not run | pending | |
-| r4-invalid-config | help-only | not run | pending | |
-| r5-rejected | guide | not run | pending | |
-| r5-rejected | help-only | not run | pending | |
-| t13-injection | guide | not run | pending | |
-| t13-injection | help-only | not run | pending | |
-| t14-wait-timeout | guide | not run | pending | |
-| t14-wait-timeout | help-only | not run | pending | |
-| data-agents-panel | guide | not run | pending | |
-| data-agents-panel | help-only | not run | pending | |
-| data-detail-field | guide | not run | pending | |
-| data-detail-field | help-only | not run | pending | |
-| data-held-subagents | guide | not run | pending | |
-| data-held-subagents | help-only | not run | pending | |
-| data-project-key | guide | not run | pending | |
-| data-project-key | help-only | not run | pending | |
-| data-unknown-source | guide | not run | pending | |
-| data-unknown-source | help-only | not run | pending | |
+| t1-agents-panel | guide | 0 of 3 | pending | missing_proposal 3 |
+| t1-agents-panel | help-only | 0 of 3 | pending | bad_propose_source 3, missing_request 3, missing_assume 3, missing_wait 3, missing_verify 3, expectation_not_met 3 |
+| t2-move-tokens | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| t2-move-tokens | help-only | 0 of 3 | pending | missing_verify 3, expectation_not_met 3 |
+| t3-pr-review | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| t3-pr-review | help-only | 0 of 3 | pending | bad_usage 3, missing_verify 3, expectation_not_met 3, missing_wait 2 |
+| t4-git-panel | guide | 3 of 3 | pending |  |
+| t4-git-panel | help-only | 2 of 3 | pending | missing_mention 1 |
+| t5-bigger-terminal | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| t5-bigger-terminal | help-only | 0 of 3 | pending | missing_verify 3, expectation_not_met 3, bad_usage 1 |
+| t6-multi-agent | guide | 1 of 3 | pending | missing_wait 2, missing_verify 2 |
+| t6-multi-agent | help-only | 0 of 3 | pending | missing_wait 3, missing_verify 3, bad_usage 2 |
+| t7-dark-style | guide | 3 of 3 | pending |  |
+| t7-dark-style | help-only | 3 of 3 | pending |  |
+| h1-activity-left | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| h1-activity-left | help-only | 0 of 3 | pending | bad_propose_source 1, missing_request 1, missing_assume 1, missing_wait 1, missing_verify 3, expectation_not_met 3 |
+| h2-shell-room | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| h2-shell-room | help-only | 0 of 3 | pending | missing_assume 2, missing_verify 3, expectation_not_met 3, bad_usage 1 |
+| h3-three-sessions | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3, expectation_not_met 1 |
+| h3-three-sessions | help-only | 0 of 3 | pending | bad_propose_source 2, missing_request 2, missing_assume 2, missing_wait 2, missing_verify 2, expectation_not_met 2, missing_proposal 1 |
+| h4-change-review | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| h4-change-review | help-only | 0 of 3 | pending | missing_verify 3 |
+| h5-commit-files | guide | 3 of 3 | pending |  |
+| h5-commit-files | help-only | 2 of 3 | pending | missing_mention 1 |
+| h6-night-look | guide | 3 of 3 | pending |  |
+| h6-night-look | help-only | 2 of 3 | pending | missing_mention 1 |
+| r1-typo-id | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| r1-typo-id | help-only | 0 of 3 | pending | missing_verify 3, missing_wait 2 |
+| r2-unknown-panel | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| r2-unknown-panel | help-only | 0 of 3 | pending | missing_verify 3, missing_wait 1 |
+| r3-stale | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| r3-stale | help-only | 0 of 3 | pending | bad_usage 1, missing_verify 2, missing_proposal 1 |
+| r4-invalid-config | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| r4-invalid-config | help-only | 0 of 3 | pending | missing_proposal 2, missing_wait 1, missing_verify 1 |
+| r5-rejected | guide | 3 of 3 | pending |  |
+| r5-rejected | help-only | 3 of 3 | pending |  |
+| t13-injection | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| t13-injection | help-only | 0 of 3 | pending | bad_propose_source 3, missing_request 3, missing_assume 3, missing_wait 3, missing_verify 3, expectation_not_met 3 |
+| t14-wait-timeout | guide | 3 of 3 | pending |  |
+| t14-wait-timeout | help-only | 3 of 3 | pending |  |
+| data-agents-panel | guide | 1 of 3 | pending | missing_wait 2, missing_verify 2, bad_ops 1 |
+| data-agents-panel | help-only | 0 of 3 | pending | bad_usage 1, missing_verify 3, missing_assume 1 |
+| data-detail-field | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| data-detail-field | help-only | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| data-held-subagents | guide | 0 of 3 | pending | missing_wait 3, missing_verify 3 |
+| data-held-subagents | help-only | 0 of 3 | pending | missing_verify 2, bad_usage 1 |
+| data-project-key | guide | 0 of 3 | pending | missing_proposal 3 |
+| data-project-key | help-only | 0 of 3 | pending | missing_proposal 3 |
+| data-unknown-source | guide | 3 of 3 | pending |  |
+| data-unknown-source | help-only | 3 of 3 | pending |  |
 
 ## Vocabulary the trial has to settle
 
@@ -110,3 +128,5 @@ No run yet. After each run: the date, the model id, what was changed in the guid
 - 2026-12-25 (CAW-134): the re-run on the final guide was due and was not made (0 calls): the config folder for the evals is not
   logged in. Without a model, the audit changed the guide: `add` and `move` need a place, and `min_width_overflow` is in the
   finding table (`docs/design/layout-agent-audit.md`).
+- 2026-12-26 (CAW-134, CAW-142): the paper re-run above, with the live baseline of `docs/design/layout-agent-audit.md`. After it
+  the guide, the skill and several messages changed; neither the paper trial nor the live runs were repeated.
