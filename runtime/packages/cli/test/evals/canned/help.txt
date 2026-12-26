@@ -4,7 +4,7 @@ caw layout <command> [--json] [--help]
   validate FILE|ID [--resolved]
   status
   propose (--op JSON... | --ops-file FILE|- | --doc FILE|- | --example NAME)
-          [--request TEXT] [--assume TEXT...] [--fix] [--viewport WxH] [--wait [SECONDS]]
+          [--request TEXT] [--assume TEXT]... [--fix] [--viewport WxH] [--wait [SECONDS]]
   proposals [PID] [--status pending|all]
   wait PID [--timeout SECONDS]
   verify [--expect HASH] [--wait SECONDS]

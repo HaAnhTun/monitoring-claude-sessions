@@ -1,7 +1,7 @@
 proposal: 3 errors, 0 warnings, 1 info
   error   panel_type_unknown       /panels/tokens/use  "caw.token-analytics" is not a panel type
   error   min_width_overflow       /root  The minimum widths of a row do not fit the reference width.
-          hint {"minWidthPx":2400,"referenceWidthPx":1024}
+          hint {"minWidthPx":2400,"referenceWidthPx":1024,"overPx":1376,"columns":["projects 0","a 600","b 600","c 600","d 600","tokens 0"]}
   error   terminals_visible_limit  /root  Too many terminals are visible at the same time.
           hint {"maxVisible":2,"panels":["a","b","c","d"]}
   info    i18n_missing             /title  A title has no text for one of the languages.

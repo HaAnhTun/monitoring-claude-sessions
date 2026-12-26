@@ -8,7 +8,8 @@ import type { CommandDefinition } from '../main.ts';
 export const command: CommandDefinition = {
   name: 'init',
   aliases: ['init-task'],
-  summary: 'create a task workspace (or reuse the existing one, adding the Node runtime files when they are missing)',
+  summary:
+    'create a monitor task workspace, not a screen layout (or reuse the existing one, adding missing Node runtime files)',
   synopsis: '(--name NAME | --slug SLUG) [--slug SLUG] [--description TEXT] [--port N] [--config FILE]',
   options: {
     name: { type: 'string', valueName: 'NAME', description: 'task name (required unless --slug is given)' },

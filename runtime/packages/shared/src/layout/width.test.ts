@@ -118,4 +118,18 @@ describe('layout minimum width', () => {
       ['/root/children/1/node', 1_200],
     ]);
   });
+
+  it('AUD-96 names the columns of a row that is too wide, the panels that set each width and the px to free', () => {
+    // a and b set nothing by themselves: the columns take their width from the min of the child or from a terminal
+    const inner = column(child(row(child(panel('t1')), child(panel('b'), 280))), child(panel('c')));
+    const side: LayoutNode = { type: 'tabs', active: 'd', items: ['d', 't2'] };
+    const doc = sample(row(child(panel('a')), child(inner), child(side)), ['a', 'b', 'c', 'd', 't1', 't2']);
+    const [finding] = validateLayout(doc, catalogue).filter((f) => f.code === 'min_width_overflow');
+    expect(finding?.hint).toEqual({
+      minWidthPx: 1_480,
+      referenceWidthPx: 1_024,
+      overPx: 456,
+      columns: ['a 0', 't1+b 880', 't2 600'],
+    });
+  });
 });

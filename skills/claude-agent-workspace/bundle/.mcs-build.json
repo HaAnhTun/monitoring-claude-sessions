@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
   "runtimeVersion": "4.0.0",
-  "buildStamp": "cc2c1302ca5e6e1f18d1ba160ada04052cd49f3ecd47e30d1cbd9ecd054e24da",
-  "codeStamp": "cc2c1302ca",
+  "buildStamp": "10565303944ef6662dd86ca28410083da588462ce7e2bf67a70d30f0c94a255e",
+  "codeStamp": "1056530394",
   "files": {
     "THIRD-PARTY-NOTICES.txt": {
       "bytes": 117979,
       "sha256": "c33320b7d04124fd0ce9af5462150269de76f952832bea4a8fa5c7a206b47750"
     },
     "mcs-cli.mjs": {
-      "bytes": 3892261,
-      "sha256": "809a372fe73283d730c77ecd913fe9cc352d265e05cc140e59f0f534934b5dc0"
+      "bytes": 3894030,
+      "sha256": "be8f2cf5007db14106416e1dc0ac2ae43b5d360ceec64a37bd35e62bf0addfee"
     },
     "mcs-hook.mjs": {
       "bytes": 61192,
       "sha256": "e3fd35a425c13e9acd6ed5b8d327fc3e769bc8a047ca6df038df240cbce96e9f"
     },
     "mcs-server.mjs": {
-      "bytes": 3348843,
-      "sha256": "3cd97c20c11ae6b7a62030a341fdb493076610d1a3807a3b6d636db413938850"
+      "bytes": 3350099,
+      "sha256": "0f37fb86bc2e89e1e6e75a0e6e253483f08cc94bddd53512090a222473845d13"
     },
     "migrations/0001_initial.sql": {
       "bytes": 44602,

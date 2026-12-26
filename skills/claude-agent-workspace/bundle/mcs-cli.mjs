@@ -55402,6 +55402,31 @@ function minWidths(doc, catalogue, root = doc.root) {
 	for (const { node } of walkNodes(root).reverse()) widths.set(node, widthOf(node));
 	return widths;
 }
+/**
+* What each column of a row needs, as `ids width`: the ids are the panels that set the width, joined with `+` when they stand
+* side by side. A column that needs nothing names its first panel: it may hold a fixed px size, which does not count.
+*/
+function columnWidths(doc, catalogue, row) {
+	const widthOf = (node) => minWidthPx(doc, catalogue, node);
+	const setters = (node) => {
+		if (node.type === "panel") return [node.id];
+		const inside = node.type === "tabs" ? node.items.map((id) => ({
+			type: "panel",
+			id
+		})) : node.children.map((child) => child.node);
+		if (node.type === "split" && node.dir === "row") return inside.flatMap(setters);
+		return setters(inside.reduce((best, item) => widthOf(item) > widthOf(best) ? item : best));
+	};
+	return row.children.map(({ node, min }) => {
+		const need = Math.max(widthOf(node), min?.px ?? 0);
+		const ids = setters(node);
+		return `${(need === 0 ? ids.slice(0, 1) : ids).join("+")} ${String(need)}`;
+	});
+}
+/** The narrowest the node can be drawn; the whole tree when no node is given. */
+function minWidthPx(doc, catalogue, node = doc.root) {
+	return minWidths(doc, catalogue, node).get(node) ?? 0;
+}
 var REFERENCE_WIDTH_PX;
 var init_width = __esmMin((() => {
 	init_tree();
@@ -55543,7 +55568,9 @@ function widthFindings(doc, catalogue) {
 		reported.add(node);
 		const hint = {
 			minWidthPx: width,
-			referenceWidthPx: REFERENCE_WIDTH_PX
+			referenceWidthPx: REFERENCE_WIDTH_PX,
+			overPx: width - REFERENCE_WIDTH_PX,
+			columns: columnWidths(doc, catalogue, node)
 		};
 		return [makeFinding("min_width_overflow", jsonPointer(path), { hint })];
 	});
@@ -56648,7 +56675,7 @@ var init_finding_actions = __esmMin((() => {
 		terminals_visible_limit: common("Put terminals in a tabs group, or hide one."),
 		terminal_bind_duplicate: common("Give the second terminal {\"bind\":\"slot\",\"slot\":\"a\"}."),
 		slot_duplicate: rare("Give each slot terminal its own slot."),
-		min_width_overflow: common("Too wide for 1024 px: use side \"top\" or \"bottom\", or a tab (\"into\")."),
+		min_width_overflow: common("Too wide for 1024 px: see hint.columns; side \"top\" or \"bottom\", or \"into\"."),
 		no_session_entry: rare("Keep the caw.projects panel visible."),
 		i18n_missing: rare("Nothing, or add the other language."),
 		source_unknown: rare("Use a source of: customize catalog sources"),
@@ -56943,19 +56970,20 @@ var init_templates_generated = __esmMin((() => {
 		"           Ops name ids, never types.",
 		" slot      the name a terminal panel waits under until the person puts a session in it.",
 		" proposal  a staged change. Nothing is live until the person applies it.",
-		" wireframe the ASCII picture of the result that propose prints.",
+		" wireframe the ASCII picture that propose prints.",
 		"",
 		"GOLDEN PATH (keep this order)",
-		" 1 {{cli}} customize --json                  state of the app",
+		" 1 {{cli}} customize --json                  optional: state of the app",
 		" 2 {{cli}} layout show --json                the active layout; panel ids are the keys of its \"panels\"",
 		" 3 {{cli}} customize catalog panels [ID]     panel types, availability; with an ID: its settings and an example op",
 		" 4 {{cli}} layout propose ...                stages the change and prints a wireframe: show it to the person",
 		" 5 {{cli}} layout wait PID --timeout 90      the person applies or rejects it in the browser",
-		" 6 {{cli}} layout verify --wait 15           what the browser rendered. Report it; never say \"done\" without verdict ok.",
-		" Before you stage a document file you may check it: {{cli}} layout validate FILE",
+		" 6 {{cli}} layout verify --wait 15           what the browser rendered. Name the verdict (\"verify: ok\"); no ok, no \"done\".",
+		" To check a document file first: {{cli}} layout validate FILE",
 		"",
 		"PICK THE SMALLEST CHANGE",
 		" change the current screen (move, resize, hide, show, add, settings): ops on the active layout",
+		" a number over a setting's maximum: set the maximum and say so; keep the panel",
 		" a new or separate workspace: a whole document with a new id",
 		" a panel shows the data asked for, even only partly: use it; say in --assume what it lacks",
 		" a table, list or figures over sessions, agents, events, usage, tools, work items, health or alerts that no panel",
@@ -56971,7 +56999,7 @@ var init_templates_generated = __esmMin((() => {
 		" --doc FILE        a whole document; \"-\" reads stdin. This is how you make a new layout.",
 		" --example NAME    a shipped layout, only a name of kind \"layout\" in: {{cli}} customize catalog examples",
 		" --request \"...\"   the person's words     --assume \"...\"  what you decided yourself (repeat for more)",
-		" --fix             apply the certain repairs of the findings to the proposal",
+		" --fix             apply the certain repairs of the findings",
 		" {{cli}} layout propose --op '{\"op\":\"hide\",\"panel\":\"health\"}' --request \"hide health\" --assume \"the health panel\"",
 		"",
 		"OPS (their schema: {{cli}} customize schema ops)",
@@ -56981,7 +57009,7 @@ var init_templates_generated = __esmMin((() => {
 		" A size is {\"weight\":3}, relative to the siblings (bigger means more room), or {\"px\":240}, fixed. A resize with \"up\":1",
 		" sizes the split that holds the panel. A null in the config of set removes that key.",
 		"",
-		"DOCUMENT (for --doc; this one is only an illustration of the shape)",
+		"DOCUMENT (for --doc; only an illustration)",
 		" {\"schema\":\"caw.layout/1\",\"id\":\"ops-desk\",\"title\":\"Ops desk\",",
 		"  \"root\":{\"type\":\"split\",\"dir\":\"row\",\"children\":[",
 		"    {\"size\":{\"px\":300},\"node\":{\"type\":\"panel\",\"id\":\"projects\"}},",
@@ -57010,6 +57038,7 @@ var init_templates_generated = __esmMin((() => {
 		" wait: stale, expired    the layout moved on: propose again",
 		" wait: exit 4            the person has not decided. Run the same wait once more; after a second exit 4, stop and",
 		"                         ask the person. A timeout is never a reason to propose again.",
+		" min_width_overflow      if only moving panels the person did not name helps, ask first",
 		" verify: no_client       no browser is open: ask the person to open the app; do not claim the change is visible",
 		" verify: degraded        report it; the person can undo in the layout menu of the browser",
 		"",
@@ -57022,7 +57051,7 @@ var init_templates_generated = __esmMin((() => {
 		" - A layout never starts, stops or reads a terminal. An empty terminal slot stays empty.",
 		" - Inside a CAW terminal your own pane may move; your process keeps running. If `{{cli}}` is not on PATH there, run the",
 		"   launcher of the monitoring skill.",
-		" - Say what you assumed. If something is not available, say so; do not invent panels, fields or commands.",
+		" - Say what you assumed; never invent panels, fields or commands.",
 		";; The section about data panels that `customize --section data` prints (ADR 0128, 0131). Lines that start with ;; are",
 		";; comments and are dropped; a marker in double braces is replaced by a name or by text generated from the source tables,",
 		";; the limits, the examples and the finding actions.",
@@ -83397,7 +83426,7 @@ var init_init = __esmMin((() => {
 	command$51 = {
 		name: "init",
 		aliases: ["init-task"],
-		summary: "create a task workspace (or reuse the existing one, adding the Node runtime files when they are missing)",
+		summary: "create a monitor task workspace, not a screen layout (or reuse the existing one, adding missing Node runtime files)",
 		synopsis: "(--name NAME | --slug SLUG) [--slug SLUG] [--description TEXT] [--port N] [--config FILE]",
 		options: {
 			name: {
@@ -109752,7 +109781,7 @@ var customize_exports = /* @__PURE__ */ __exportAll({
 function makeCustomizeCommand(facts = (op) => gatherManifestFacts(op)) {
 	return {
 		name: "customize",
-		summary: "how an agent changes the app: the guide, or the facts with --json",
+		summary: "change the app's panels and layouts, a new workspace too: the guide, or the facts with --json",
 		synopsis: `[--section ${GUIDE_SECTIONS.join("|")}]`,
 		options: { section: {
 			type: "string",
@@ -110868,8 +110897,11 @@ var propose_exports = /* @__PURE__ */ __exportAll({
 });
 /** `--wait` alone is the default; a number after it is the seconds. */
 function waitSecondsOf(ctx) {
-	const [given] = ctx.args.positionals;
-	if (!ctx.args.flag("wait")) {
+	const [given, ...more] = ctx.args.positionals;
+	const waits = ctx.args.flag("wait");
+	if ((more.length > 0 || given !== void 0 && !(waits && SECONDS.test(given))) && ctx.args.strings("assume").length > 0) throw new McsError("USAGE", "--assume takes one text: repeat the flag for each thing you decided");
+	if (more.length > 0) throw new McsError("USAGE", `unexpected argument '${more[0] ?? ""}'`);
+	if (!waits) {
 		if (given === void 0) return null;
 		throw new McsError("USAGE", "layout propose takes no argument; the change is given with an option");
 	}
@@ -110904,7 +110936,7 @@ function makeProposeCommand(ops = REAL_LAYOUT_OPS, deps = {}) {
 	return {
 		name: "layout propose",
 		summary: "stage a change that the person applies or rejects in the browser (no apply, undo, reset, switch, edit, amend or rebase: propose again)",
-		synopsis: "(--op JSON ... | --ops-file FILE|- | --doc FILE|- | --example NAME) --request TEXT [--assume TEXT ...] [--fix] [--viewport WxH] [--wait [SECONDS]]",
+		synopsis: "(--op JSON ... | --ops-file FILE|- | --doc FILE|- | --example NAME) --request TEXT [--assume TEXT]... [--fix] [--viewport WxH] [--wait [SECONDS]]",
 		options: {
 			op: {
 				type: "string",
@@ -110915,7 +110947,7 @@ function makeProposeCommand(ops = REAL_LAYOUT_OPS, deps = {}) {
 					"doc",
 					"example"
 				],
-				description: "one operation on the applied layout"
+				description: "one operation on the applied layout; repeat the flag for more"
 			},
 			"ops-file": {
 				type: "string",
@@ -110943,7 +110975,7 @@ function makeProposeCommand(ops = REAL_LAYOUT_OPS, deps = {}) {
 				type: "string",
 				valueName: "TEXT",
 				multiple: true,
-				description: "what you decided yourself"
+				description: "what you decided yourself; repeat the flag for more"
 			},
 			fix: {
 				type: "boolean",
@@ -110960,7 +110992,7 @@ function makeProposeCommand(ops = REAL_LAYOUT_OPS, deps = {}) {
 				description: `then wait for the person; seconds may follow (default ${String(90)}, at most ${String(900)})`
 			}
 		},
-		positionals: { max: 1 },
+		positionals: { max: 16 },
 		defaultScope: "user",
 		userOnly: true,
 		async run(ctx) {

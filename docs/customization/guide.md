@@ -19,19 +19,20 @@ WORDS
            Ops name ids, never types.
  slot      the name a terminal panel waits under until the person puts a session in it.
  proposal  a staged change. Nothing is live until the person applies it.
- wireframe the ASCII picture of the result that propose prints.
+ wireframe the ASCII picture that propose prints.
 
 GOLDEN PATH (keep this order)
- 1 {{cli}} customize --json                  state of the app
+ 1 {{cli}} customize --json                  optional: state of the app
  2 {{cli}} layout show --json                the active layout; panel ids are the keys of its "panels"
  3 {{cli}} customize catalog panels [ID]     panel types, availability; with an ID: its settings and an example op
  4 {{cli}} layout propose ...                stages the change and prints a wireframe: show it to the person
  5 {{cli}} layout wait PID --timeout 90      the person applies or rejects it in the browser
- 6 {{cli}} layout verify --wait 15           what the browser rendered. Report it; never say "done" without verdict ok.
- Before you stage a document file you may check it: {{cli}} layout validate FILE
+ 6 {{cli}} layout verify --wait 15           what the browser rendered. Name the verdict ("verify: ok"); no ok, no "done".
+ To check a document file first: {{cli}} layout validate FILE
 
 PICK THE SMALLEST CHANGE
  change the current screen (move, resize, hide, show, add, settings): ops on the active layout
+ a number over a setting's maximum: set the maximum and say so; keep the panel
  a new or separate workspace: a whole document with a new id
  a panel shows the data asked for, even only partly: use it; say in --assume what it lacks
  a table, list or figures over sessions, agents, events, usage, tools, work items, health or alerts that no panel
@@ -47,7 +48,7 @@ PROPOSE: exactly one source, always with --request and --assume
  --doc FILE        a whole document; "-" reads stdin. This is how you make a new layout.
  --example NAME    a shipped layout, only a name of kind "layout" in: {{cli}} customize catalog examples
  --request "..."   the person's words     --assume "..."  what you decided yourself (repeat for more)
- --fix             apply the certain repairs of the findings to the proposal
+ --fix             apply the certain repairs of the findings
  {{cli}} layout propose --op '{"op":"hide","panel":"health"}' --request "hide health" --assume "the health panel"
 
 OPS (their schema: {{cli}} customize schema ops)
@@ -57,7 +58,7 @@ OPS (their schema: {{cli}} customize schema ops)
  A size is {"weight":3}, relative to the siblings (bigger means more room), or {"px":240}, fixed. A resize with "up":1
  sizes the split that holds the panel. A null in the config of set removes that key.
 
-DOCUMENT (for --doc; this one is only an illustration of the shape)
+DOCUMENT (for --doc; only an illustration)
  {"schema":"caw.layout/1","id":"ops-desk","title":"Ops desk",
   "root":{"type":"split","dir":"row","children":[
     {"size":{"px":300},"node":{"type":"panel","id":"projects"}},
@@ -86,6 +87,7 @@ WHEN SOMETHING GOES WRONG
  wait: stale, expired    the layout moved on: propose again
  wait: exit 4            the person has not decided. Run the same wait once more; after a second exit 4, stop and
                          ask the person. A timeout is never a reason to propose again.
+ min_width_overflow      if only moving panels the person did not name helps, ask first
  verify: no_client       no browser is open: ask the person to open the app; do not claim the change is visible
  verify: degraded        report it; the person can undo in the layout menu of the browser
 
@@ -98,4 +100,4 @@ RULES
  - A layout never starts, stops or reads a terminal. An empty terminal slot stays empty.
  - Inside a CAW terminal your own pane may move; your process keeps running. If `{{cli}}` is not on PATH there, run the
    launcher of the monitoring skill.
- - Say what you assumed. If something is not available, say so; do not invent panels, fields or commands.
+ - Say what you assumed; never invent panels, fields or commands.

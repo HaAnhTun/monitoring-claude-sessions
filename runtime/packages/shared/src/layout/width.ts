@@ -39,6 +39,29 @@ export function minWidths(
   return widths;
 }
 
+/**
+ * What each column of a row needs, as `ids width`: the ids are the panels that set the width, joined with `+` when they stand
+ * side by side. A column that needs nothing names its first panel: it may hold a fixed px size, which does not count.
+ */
+export function columnWidths(doc: LayoutDocument, catalogue: PanelCatalogue, row: SplitNode): string[] {
+  const widthOf = (node: LayoutNode): number => minWidthPx(doc, catalogue, node);
+  const setters = (node: LayoutNode): string[] => {
+    if (node.type === 'panel') return [node.id];
+    const inside =
+      node.type === 'tabs'
+        ? node.items.map((id): LayoutNode => ({ type: 'panel', id }))
+        : node.children.map((child) => child.node);
+    if (node.type === 'split' && node.dir === 'row') return inside.flatMap(setters);
+    // a tab group and a column are as wide as their widest item: the first one of that width names it
+    return setters(inside.reduce((best, item) => (widthOf(item) > widthOf(best) ? item : best)));
+  };
+  return row.children.map(({ node, min }) => {
+    const need = Math.max(widthOf(node), min?.px ?? 0);
+    const ids = setters(node);
+    return `${(need === 0 ? ids.slice(0, 1) : ids).join('+')} ${String(need)}`;
+  });
+}
+
 /** The narrowest the node can be drawn; the whole tree when no node is given. */
 export function minWidthPx(doc: LayoutDocument, catalogue: PanelCatalogue, node: LayoutNode = doc.root): number {
   return minWidths(doc, catalogue, node).get(node) ?? 0;

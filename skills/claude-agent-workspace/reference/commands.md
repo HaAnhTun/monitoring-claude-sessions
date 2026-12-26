@@ -182,7 +182,7 @@ caw configure --task SLUG [--set KEY=JSON]... [--unset KEY]... [--reason TEXT] [
 
 ## `customize`
 
-how an agent changes the app: the guide, or the facts with --json
+change the app's panels and layouts, a new workspace too: the guide, or the facts with --json
 
 ```text
 caw customize [--section core|data]
@@ -465,7 +465,7 @@ caw ingest replay --task SLUG [--from SEGMENT] [--yes]
 
 ## `init`
 
-create a task workspace (or reuse the existing one, adding the Node runtime files when they are missing)
+create a monitor task workspace, not a screen layout (or reuse the existing one, adding missing Node runtime files)
 
 Alias: `init-task`.
 
@@ -545,16 +545,16 @@ caw layout proposals [PID] [--status pending|all]
 stage a change that the person applies or rejects in the browser (no apply, undo, reset, switch, edit, amend or rebase: propose again)
 
 ```text
-caw layout propose (--op JSON ... | --ops-file FILE|- | --doc FILE|- | --example NAME) --request TEXT [--assume TEXT ...] [--fix] [--viewport WxH] [--wait [SECONDS]]
+caw layout propose (--op JSON ... | --ops-file FILE|- | --doc FILE|- | --example NAME) --request TEXT [--assume TEXT]... [--fix] [--viewport WxH] [--wait [SECONDS]]
 ```
 
 | Option       | Value | Required | Description                                                                       |
 | ------------ | ----- | -------- | --------------------------------------------------------------------------------- |
-| `--assume`   | yes   | no       | what you decided yourself (repeatable)                                            |
+| `--assume`   | yes   | no       | what you decided yourself; repeat the flag for more (repeatable)                  |
 | `--doc`      | yes   | no       | a whole layout document; - reads standard input                                   |
 | `--example`  | yes   | no       | a shipped example (customize catalog examples)                                    |
 | `--fix`      | no    | no       | apply the certain repairs of the findings to the proposal                         |
-| `--op`       | yes   | no       | one operation on the applied layout (repeatable)                                  |
+| `--op`       | yes   | no       | one operation on the applied layout; repeat the flag for more (repeatable)        |
 | `--ops-file` | yes   | no       | a JSON array of operations; - reads standard input                                |
 | `--request`  | yes   | no       | the person's words; shown to them                                                 |
 | `--viewport` | yes   | no       | the window of the picture (default 1440x900) (one of 1440x900, 1024x768, 800x600) |

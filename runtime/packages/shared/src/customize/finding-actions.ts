@@ -38,7 +38,7 @@ export const FINDING_ACTIONS: Readonly<Record<FindingCode, FindingAction>> = {
   terminals_visible_limit: common('Put terminals in a tabs group, or hide one.'),
   terminal_bind_duplicate: common('Give the second terminal {"bind":"slot","slot":"a"}.'),
   slot_duplicate: rare('Give each slot terminal its own slot.'),
-  min_width_overflow: common('Too wide for 1024 px: use side "top" or "bottom", or a tab ("into").'),
+  min_width_overflow: common('Too wide for 1024 px: see hint.columns; side "top" or "bottom", or "into".'),
   no_session_entry: rare('Keep the caw.projects panel visible.'),
   i18n_missing: rare('Nothing, or add the other language.'),
   source_unknown: rare('Use a source of: customize catalog sources'),

@@ -38,8 +38,15 @@ const SECONDS = /^[0-9]{1,3}$/;
 
 /** `--wait` alone is the default; a number after it is the seconds. */
 function waitSecondsOf(ctx: CommandContext): number | null {
-  const [given] = ctx.args.positionals;
-  if (!ctx.args.flag('wait')) {
+  const [given, ...more] = ctx.args.positionals;
+  const waits = ctx.args.flag('wait');
+  // `--assume "a" "b"` reads "b" as an argument of its own: the usage error says how to give several
+  const stray = more.length > 0 || (given !== undefined && !(waits && SECONDS.test(given)));
+  if (stray && ctx.args.strings('assume').length > 0) {
+    throw new McsError('USAGE', '--assume takes one text: repeat the flag for each thing you decided');
+  }
+  if (more.length > 0) throw new McsError('USAGE', `unexpected argument '${more[0] ?? ''}'`);
+  if (!waits) {
     if (given === undefined) return null;
     throw new McsError('USAGE', 'layout propose takes no argument; the change is given with an option');
   }
@@ -96,14 +103,14 @@ export function makeProposeCommand(ops: LayoutOps = REAL_LAYOUT_OPS, deps: Propo
     summary:
       'stage a change that the person applies or rejects in the browser (no apply, undo, reset, switch, edit, amend or rebase: propose again)',
     synopsis:
-      '(--op JSON ... | --ops-file FILE|- | --doc FILE|- | --example NAME) --request TEXT [--assume TEXT ...] [--fix] [--viewport WxH] [--wait [SECONDS]]',
+      '(--op JSON ... | --ops-file FILE|- | --doc FILE|- | --example NAME) --request TEXT [--assume TEXT]... [--fix] [--viewport WxH] [--wait [SECONDS]]',
     options: {
       op: {
         type: 'string',
         valueName: 'JSON',
         multiple: true,
         conflictsWith: ['ops-file', 'doc', 'example'],
-        description: 'one operation on the applied layout',
+        description: 'one operation on the applied layout; repeat the flag for more',
       },
       'ops-file': {
         type: 'string',
@@ -119,7 +126,12 @@ export function makeProposeCommand(ops: LayoutOps = REAL_LAYOUT_OPS, deps: Propo
       },
       example: { type: 'string', valueName: 'NAME', description: 'a shipped example (customize catalog examples)' },
       request: { type: 'string', valueName: 'TEXT', description: "the person's words; shown to them" },
-      assume: { type: 'string', valueName: 'TEXT', multiple: true, description: 'what you decided yourself' },
+      assume: {
+        type: 'string',
+        valueName: 'TEXT',
+        multiple: true,
+        description: 'what you decided yourself; repeat the flag for more',
+      },
       fix: { type: 'boolean', description: 'apply the certain repairs of the findings to the proposal' },
       viewport: {
         type: 'string',
@@ -132,7 +144,8 @@ export function makeProposeCommand(ops: LayoutOps = REAL_LAYOUT_OPS, deps: Propo
         description: `then wait for the person; seconds may follow (default ${String(WAIT_DEFAULT_SECONDS)}, at most ${String(WAIT_MAX_SECONDS)})`,
       },
     },
-    positionals: { max: 1 },
+    // more than the seconds of `--wait`, so that `--assume "a" "b"` gets the message that names the flag
+    positionals: { max: 16 },
     defaultScope: 'user',
     userOnly: true,
     async run(ctx): Promise<CommandResult> {

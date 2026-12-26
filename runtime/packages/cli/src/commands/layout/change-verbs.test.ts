@@ -147,6 +147,25 @@ describe('layout propose: the options', () => {
     expect(await usageOf({ strings, lists: { assume: ['x'.repeat(201)] } })).toMatch(/--assume/);
   });
 
+  it('AUD-98 tells an --assume with several texts to repeat the flag, with --wait and without it', async () => {
+    const strings = { op: TITLE };
+    const lists = { assume: ['the only terminal'] };
+    const repeat = /--assume takes one text: repeat the flag/;
+    expect(await usageOf({ strings, lists, positionals: ['the second'] })).toMatch(repeat);
+    expect(await usageOf({ strings, lists, positionals: ['the second', 'the third'] })).toMatch(repeat);
+    expect(await usageOf({ strings, lists, flags: ['wait'], positionals: ['the second'] })).toMatch(repeat);
+    expect(await usageOf({ strings, lists, flags: ['wait'], positionals: ['30', 'the second'] })).toMatch(repeat);
+    expect(await usageOf({ strings, positionals: ['one', 'two'] })).toMatch(/unexpected argument 'two'/);
+    expect(makeProposeCommand().synopsis).toContain('[--assume TEXT]...');
+    const { data } = await propose(staged(), {
+      strings: { op: TITLE, ...WORDS },
+      lists,
+      flags: ['wait'],
+      positionals: ['5'],
+    });
+    expect(data.staged).toBe(true);
+  });
+
   it('takes seconds only after --wait, from 1 to 900', async () => {
     const strings = { op: TITLE };
     expect(await usageOf({ strings, positionals: ['90'] })).toMatch(/takes no argument/);

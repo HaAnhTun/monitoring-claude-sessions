@@ -48,6 +48,13 @@ describe('the guide', () => {
     expect(guide).toMatch(/^ min_width_overflow +Too wide for 1024 px: .*side "top" or "bottom".*"into"/m);
   });
 
+  it('AUD-99 says what to do with a number over a maximum, a row that only unnamed panels can free, and the verdict', () => {
+    expect(guide).toContain("a number over a setting's maximum: set the maximum and say so; keep the panel");
+    expect(guide).toMatch(/^ min_width_overflow +if only moving panels the person did not name helps, ask first$/m);
+    expect(guide).toContain('Name the verdict ("verify: ok")');
+    expect(guide).toMatch(/^ 1 \S+ customize --json +optional: /m);
+  });
+
   it('uses no marker it does not have, and every marker renders', () => {
     const values = markerValues(CURRENT_GUIDE_CONTEXT);
     for (const [name, value] of Object.entries(values)) expect(value.length, name).toBeGreaterThan(0);

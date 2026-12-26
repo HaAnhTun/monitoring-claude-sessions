@@ -252,6 +252,15 @@ describe('SKILL.md', () => {
     expect(utf8ByteLength(router)).toBeLessThanOrEqual(CUSTOMIZE_BUDGETS.router);
   });
 
+  it('AUD-100 names the example list command, and keeps app panels apart from the sections of a task page', () => {
+    const router = /^## Customizing the workspace[^\n]*\n[\s\S]*?(?=^## )/m.exec(body)?.[0] ?? '';
+    expect(router).toContain('$CAW customize catalog examples');
+    expect(router.replaceAll(/\s+/g, ' ')).toContain('`reference/configuration.md` do not apply to them');
+    // the generated index carries a digest of every file: several times the list the command prints
+    expect(body).not.toContain('examples/index.json');
+    expect(field('description')).toContain('not Claude Code mods');
+  });
+
   it('keeps the body under 500 lines', () => {
     expect(body.split('\n').length).toBeLessThan(500);
   });

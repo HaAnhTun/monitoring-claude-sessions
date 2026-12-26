@@ -17,7 +17,7 @@ export function makeCustomizeCommand(
 ): CommandDefinition {
   return {
     name: 'customize',
-    summary: 'how an agent changes the app: the guide, or the facts with --json',
+    summary: "change the app's panels and layouts, a new workspace too: the guide, or the facts with --json",
     synopsis: `[--section ${GUIDE_SECTIONS.join('|')}]`,
     options: {
       section: {

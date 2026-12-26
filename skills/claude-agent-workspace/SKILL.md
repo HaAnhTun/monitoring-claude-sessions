@@ -1,6 +1,6 @@
 ---
 name: claude-agent-workspace
-description: Use when the user wants to watch, monitor or get a live view of running Claude Code sessions, unattended `claude -p` runs, subagents or workflows (what each is doing now, token use, which have finished or failed, progress of a long chain) without interrupting them, or asks to set up, change, inspect, check, open or stop such a monitor, or to start, open, check or stop the Claude Agent Workspace app. Also use when the user wants to move, resize, add or hide CAW panels, build a workspace layout or change CAW's look.
+description: Use when the user wants to watch, monitor or get a live view of running Claude Code sessions, unattended `claude -p` runs, subagents or workflows (what each is doing now, token use, which have finished or failed, progress of a long chain) without interrupting them, or asks to set up, change, inspect, check, open or stop such a monitor, or to start, open, check or stop the Claude Agent Workspace app. Also use when the user wants to move, resize, add or hide CAW panels, build a workspace layout or change CAW's look. That includes an error list, an agents list or a larger terminal on the app's screen: these are panels of a web page, not Claude Code mods.
 ---
 
 # Claude Agent Workspace
@@ -163,7 +163,7 @@ a session returns as data. Inside one task, Claude Code's own subagents are the 
 | PASS or FAIL per run | `chain_log` and `attempts` (named groups `time part n model effort exit status`, see `reference/configuration.md`); a finished attempt is external evidence, like a finished daemon job |
 | another port | `port` (or `start --task <slug> --port N`) |
 | log files on the page | `live_log_globs` (paths relative to `repo`) and `panels.logs` |
-| other panels | `panels` (`machine git logs ledger chain_log attempts`), `ledger`, `stop_file`, `watched_processes`, `docker` |
+| other sections of a monitor task page (not app layout panels) | `panels` (`machine git logs ledger chain_log attempts`), `ledger`, `stop_file`, `watched_processes`, `docker` |
 | keep less or more history | `retention.sessionsDays`, `retention.eventsDays` (nothing is deleted by setting them: `reference/consent.md`) |
 | a cost estimate | `pricing.models`, with prices the person gives you (none ships) |
 
@@ -190,7 +190,8 @@ a session returns as data. Inside one task, Claude Code's own subagents are the 
 
 ## Customizing the workspace (layout, panels)
 
-For panels and data panels of the app and new workspaces; `configure` above is about task settings only. These commands act
+For panels and data panels of the app and new workspaces; `configure` above is about task settings only. The panels are
+those of `$CAW customize catalog panels`: a task's `panels` key and `reference/configuration.md` do not apply to them. These commands act
 on the app, so they take no `--repo`, `--root` or `--task`.
 
 1. Run `$CAW customize` first. It prints the guide of this exact version: follow it, not memory of another version.
@@ -200,7 +201,7 @@ on the app, so they take no `--repo`, `--root` or `--task`.
 4. Finish with `$CAW layout verify --wait 15` and report its verdict, failures included.
 5. If a panel, its data or a theme is not available, tell the person; do not invent it.
 
-Recipes and layouts to copy are listed in `${CLAUDE_SKILL_DIR}/examples/index.json`.
+`$CAW customize catalog examples` lists the recipes and layouts to copy; their files are in `${CLAUDE_SKILL_DIR}/examples/`.
 
 ## Common mistakes
 

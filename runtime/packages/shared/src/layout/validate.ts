@@ -8,7 +8,7 @@ import { FINDINGS_MAX, MAX_VISIBLE_TERMINALS } from './limits.ts';
 import { nearNames, parseLayoutValue } from './parse.ts';
 import { checkStructure } from './structure.ts';
 import { placedIds, walkNodes } from './tree.ts';
-import { REFERENCE_WIDTH_PX, minWidths } from './width.ts';
+import { REFERENCE_WIDTH_PX, columnWidths, minWidths } from './width.ts';
 
 export interface ValidateOptions {
   /**
@@ -160,7 +160,12 @@ function widthFindings(doc: LayoutDocument, catalogue: PanelCatalogue): Finding[
     if (node.type !== 'split' || node.dir !== 'row' || width <= REFERENCE_WIDTH_PX) return [];
     if (ancestors.some(({ split }) => reported.has(split))) return [];
     reported.add(node);
-    const hint = { minWidthPx: width, referenceWidthPx: REFERENCE_WIDTH_PX };
+    const hint = {
+      minWidthPx: width,
+      referenceWidthPx: REFERENCE_WIDTH_PX,
+      overPx: width - REFERENCE_WIDTH_PX,
+      columns: columnWidths(doc, catalogue, node),
+    };
     return [makeFinding('min_width_overflow', jsonPointer(path), { hint })];
   });
 }

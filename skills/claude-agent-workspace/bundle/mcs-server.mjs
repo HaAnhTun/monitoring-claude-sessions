@@ -49480,6 +49480,31 @@ function minWidths(doc, catalogue, root = doc.root) {
 	for (const { node } of walkNodes(root).reverse()) widths.set(node, widthOf(node));
 	return widths;
 }
+/**
+* What each column of a row needs, as `ids width`: the ids are the panels that set the width, joined with `+` when they stand
+* side by side. A column that needs nothing names its first panel: it may hold a fixed px size, which does not count.
+*/
+function columnWidths(doc, catalogue, row) {
+	const widthOf = (node) => minWidthPx(doc, catalogue, node);
+	const setters = (node) => {
+		if (node.type === "panel") return [node.id];
+		const inside = node.type === "tabs" ? node.items.map((id) => ({
+			type: "panel",
+			id
+		})) : node.children.map((child) => child.node);
+		if (node.type === "split" && node.dir === "row") return inside.flatMap(setters);
+		return setters(inside.reduce((best, item) => widthOf(item) > widthOf(best) ? item : best));
+	};
+	return row.children.map(({ node, min }) => {
+		const need = Math.max(widthOf(node), min?.px ?? 0);
+		const ids = setters(node);
+		return `${(need === 0 ? ids.slice(0, 1) : ids).join("+")} ${String(need)}`;
+	});
+}
+/** The narrowest the node can be drawn; the whole tree when no node is given. */
+function minWidthPx(doc, catalogue, node = doc.root) {
+	return minWidths(doc, catalogue, node).get(node) ?? 0;
+}
 
 //#endregion
 //#region packages/shared/src/layout/validate.ts
@@ -49621,7 +49646,9 @@ function widthFindings(doc, catalogue) {
 		reported.add(node);
 		const hint = {
 			minWidthPx: width,
-			referenceWidthPx: REFERENCE_WIDTH_PX
+			referenceWidthPx: REFERENCE_WIDTH_PX,
+			overPx: width - REFERENCE_WIDTH_PX,
+			columns: columnWidths(doc, catalogue, node)
 		};
 		return [makeFinding("min_width_overflow", jsonPointer(path), { hint })];
 	});
@@ -49911,7 +49938,7 @@ const FINDING_ACTIONS = {
 	terminals_visible_limit: common("Put terminals in a tabs group, or hide one."),
 	terminal_bind_duplicate: common("Give the second terminal {\"bind\":\"slot\",\"slot\":\"a\"}."),
 	slot_duplicate: rare("Give each slot terminal its own slot."),
-	min_width_overflow: common("Too wide for 1024 px: use side \"top\" or \"bottom\", or a tab (\"into\")."),
+	min_width_overflow: common("Too wide for 1024 px: see hint.columns; side \"top\" or \"bottom\", or \"into\"."),
 	no_session_entry: rare("Keep the caw.projects panel visible."),
 	i18n_missing: rare("Nothing, or add the other language."),
 	source_unknown: rare("Use a source of: customize catalog sources"),
