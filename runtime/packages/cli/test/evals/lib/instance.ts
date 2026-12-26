@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { runClaude, type ClaudeProgram } from './claude-run.ts';
 import { createFakeBrowser } from './fake-browser.ts';
 import { claudeChildEnv, type Env } from './guard.ts';
+import { PRODUCT, stopInstancesInside, type LeftoverDeps } from './leftovers.ts';
 import type { Arm } from './paper-score.ts';
 import { createPersonBot, startLoop, type PersonAct } from './person.ts';
 import { redact, type PlanItem } from './report.ts';
@@ -416,10 +417,16 @@ export async function startEvalInstance(options: EvalInstanceOptions): Promise<E
 }
 
 /**
- * The throw-away folder of one run: `project/` for the agent, its `caw` command and the plugin copy. A folder that cannot be
- * removed (Windows keeps one a process still sits in) stays behind with a line on stderr: it must not lose the measured run.
+ * The throw-away folder of one run: `project/` for the agent, its `caw` command and the plugin copy. An instance the agent
+ * started inside it is stopped before it is removed. A folder that cannot be removed (Windows keeps one a process still sits
+ * in) stays behind with a line on stderr: it must not lose the measured run.
  */
-export function makeWorkFolder(target: EvalTarget, mangle: boolean, temp: TempDir = makeTempDir('eval-agent')) {
+export function makeWorkFolder(
+  target: EvalTarget,
+  mangle: boolean,
+  temp: TempDir = makeTempDir('eval-agent'),
+  leftovers: LeftoverDeps = PRODUCT,
+) {
   const cwd = path.join(temp.path, 'project');
   mkdirSync(cwd);
   const shim: ShimOptions = {
@@ -427,12 +434,15 @@ export function makeWorkFolder(target: EvalTarget, mangle: boolean, temp: TempDi
     mangle,
     env: { CAW_LAUNCHER_MODE: target.mode, MCS_LAUNCHER_MODE: target.mode },
   };
+  const stopInstances = (): Promise<void> => stopInstancesInside(temp.path, target, leftovers);
   return {
     cwd,
     dir: temp.path,
     shimDir: installShims(path.join(temp.path, 'bin'), shim).dir,
     pluginDir: installPlugin(path.join(temp.path, 'plugin'), { ...shim, skill: SKILL_SOURCE }),
-    remove: () => {
+    stopInstances,
+    remove: async () => {
+      await stopInstances();
       try {
         temp.remove();
       } catch (error) {
@@ -611,9 +621,11 @@ export async function runEval({ task, arm, shell, host }: PlanItem, settings: Ev
         stream: redact(stdout, secrets),
       };
     } finally {
+      // before the app goes: a server the agent started keeps its route file in the home of the app
+      await work.stopInstances();
       await app.stop();
     }
   } finally {
-    work.remove();
+    await work.remove();
   }
 }

@@ -13,6 +13,12 @@ import { describe, expect, it } from 'vitest';
 import { findClaude, runClaude, trialArgs } from '../../packages/cli/test/evals/lib/claude-run.ts';
 import { claudeChildEnv, realClaudeRefusal, requireRealClaude } from '../../packages/cli/test/evals/lib/guard.ts';
 import {
+  stopInstancesInside,
+  type InstanceProcess,
+  type LeftoverDeps,
+  type StopCall,
+} from '../../packages/cli/test/evals/lib/leftovers.ts';
+import {
   ARMS,
   GRAMMAR,
   LayoutDocumentShape,
@@ -795,5 +801,85 @@ describe('the documents', () => {
     }
     const live = readdirSync(EVALS_DIR).filter((name) => name.endsWith('.live.test.ts'));
     expect(live.sort()).toEqual(['paper.live.test.ts', 'probes.live.test.ts', 'suite.live.test.ts']);
+  });
+});
+
+describe('the instances an agent leaves in its work folder (AUD-105)', () => {
+  const target = { launcher: 'the-launcher', mode: 'dev' as const };
+
+  /** An instance folder below `root` whose `instance.json` names `id`, and the process that serves it. */
+  function instance(root: string, pid: number, id: string, parts: readonly string[], kind?: string): InstanceProcess {
+    const instanceDir = join(root, ...parts);
+    mkdirSync(instanceDir, { recursive: true });
+    writeFileSync(join(instanceDir, 'instance.json'), JSON.stringify({ instanceId: id, kind }));
+    return { pid, instanceId: id, instanceDir };
+  }
+
+  /** A machine with these processes, where a `stop` ends the pids that `ends` names for its arguments. */
+  function machine(running: InstanceProcess[], ends: (call: StopCall) => number | null) {
+    const calls: StopCall[] = [];
+    const warnings: string[] = [];
+    let alive = running;
+    const deps: LeftoverDeps = {
+      list: () => Promise.resolve(alive),
+      stop: (launcher, call) => {
+        expect(launcher).toBe('the-launcher');
+        calls.push(call);
+        const pid = ends(call);
+        if (pid === null) return Promise.reject(new Error('STOP_FAILED:\nstill alive'));
+        alive = alive.filter((one) => one.pid !== pid);
+        return Promise.resolve();
+      },
+      warn: (line) => warnings.push(line),
+    };
+    return { calls, warnings, deps };
+  }
+
+  it('stops the task and the app inside the folder with `stop`, and no instance outside it', async () => {
+    const root = temp('leftovers').path;
+    const folder = join(root, 'work');
+    const task = instance(folder, 11, 'id-task', ['project', '.claude', 'monitor', 'tasks', 'three-sessions']);
+    const app = instance(folder, 12, 'id-app', ['home', 'instances', 'user'], 'user');
+    const others = [
+      instance(root, 13, 'id-sandbox', ['app', 'instances', 'user'], 'user'),
+      instance(root, 14, 'id-beside', ['work-2', 'tasks', 'beside']),
+      { pid: 15, instanceId: 'id-unknown', instanceDir: null },
+    ];
+    const { calls, warnings, deps } = machine([task, app, ...others], (call) => (call.args[1] === '--user' ? 12 : 11));
+    await stopInstancesInside(folder, target, deps);
+    expect(calls.map((call) => call.args)).toEqual([
+      ['stop', '--task', 'three-sessions', '--root', join(folder, 'project', '.claude', 'monitor', 'tasks')],
+      ['stop', '--user', '--force'],
+    ]);
+    expect(calls[1]?.env).toMatchObject({ CAW_HOME: join(folder, 'home'), MCS_HOME: join(folder, 'home') });
+    expect(calls[0]?.env['CAW_HOME']).toBe(join(folder, 'stop-home'));
+    expect(warnings).toEqual([]);
+  });
+
+  it('runs no `stop` that could reach another instance, and names the pid it leaves', async () => {
+    const root = temp('leftovers-copy').path;
+    const folder = join(root, 'work');
+    const original = instance(root, 21, 'id-copied', ['repo', 'tasks', 'original']);
+    const copy = instance(folder, 22, 'id-copied', ['tasks', 'copy']);
+    const rewritten = instance(folder, 23, 'id-own', ['tasks', 'rewritten']);
+    writeFileSync(join(rewritten.instanceDir ?? '', 'instance.json'), JSON.stringify({ instanceId: 'id-other' }));
+    const { calls, warnings, deps } = machine([original, copy, rewritten], () => null);
+    await stopInstancesInside(folder, target, deps);
+    expect(calls).toEqual([]);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain('pid 22 (an instance outside the folder has the same id)');
+    expect(warnings[1]).toContain('pid 23 (instance.json names another instance than the process)');
+  });
+
+  it('names the pid of an instance that cannot be stopped, and never throws', async () => {
+    const root = temp('leftovers-stuck').path;
+    const stuck = instance(root, 31, 'id-stuck', ['tasks', 'stuck']);
+    const { warnings, deps } = machine([stuck], () => null);
+    await stopInstancesInside(root, target, deps);
+    expect(warnings).toEqual([expect.stringContaining('pid 31 (STOP_FAILED: | still alive)')]);
+
+    const blind = { ...deps, list: () => Promise.reject(new Error('no listing')) };
+    await expect(stopInstancesInside(root, target, blind)).resolves.toBeUndefined();
+    expect(warnings[1]).toContain('were not checked (no listing)');
   });
 });

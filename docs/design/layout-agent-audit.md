@@ -190,6 +190,10 @@ Harness (tests `AUD-101` to `AUD-104`), none of which changes a pass criterion, 
 | H4 | `"$C"/examples` was read as the path `/examples` from the root | a quoted variable and the path after it are one word (by itself this turns no recorded run into a pass) |
 | H5 | the paper scorer took `propose --help` for the proposal and split `<id from the new proposal>` | both read as what they are (9 and 1 replies; they still fail, for the right reason) |
 
+H2 had a cause that stayed (`AUD-105`): a run can start a server inside its work folder, so the harness now stops every
+instance whose instance folder lies inside it, with the product's own `stop` and no other instance, before it removes the
+folder, and names on stderr the pid of one it cannot stop.
+
 Not changed: 125 runs staged a change. In 10 the person rejected it or never decided, so there was nothing to verify; of the
 other 115, one ended without `wait` and `verify`, against a guide and an output that both say to do it.
 

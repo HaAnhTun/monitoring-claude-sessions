@@ -972,7 +972,7 @@ describe('the agent environment (AUD-07)', () => {
 });
 
 describe('the work folder and the memory of a run', () => {
-  it('AUD-102 keeps the measured run when its work folder cannot be removed', () => {
+  it('AUD-102 keeps the measured run when its work folder cannot be removed', async () => {
     const stuck = {
       path: temp('stuck-work').path,
       remove: (): void => {
@@ -980,10 +980,12 @@ describe('the work folder and the memory of a run', () => {
       },
     };
     const target = { launcher: 'no-launcher', mode: 'dev' as const, codeStamp: '0000000000' };
-    const work = makeWorkFolder(target, false, stuck);
-    expect(() => {
-      work.remove();
-    }).not.toThrow();
+    const work = makeWorkFolder(target, false, stuck, {
+      list: () => Promise.resolve([]),
+      stop: () => Promise.resolve(),
+      warn: () => undefined,
+    });
+    await expect(work.remove()).resolves.toBeUndefined();
   });
 
   it('AUD-103 gives no run the auto memory of the config folder', () => {
