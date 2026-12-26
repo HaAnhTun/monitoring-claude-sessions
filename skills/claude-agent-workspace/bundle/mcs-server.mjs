@@ -47633,6 +47633,8 @@ const EXCLUDED_REASONS = {
 	from: "absolute_time",
 	to: "absolute_time"
 };
+/** Said beside the refusal of a project or a session: the word `identity` alone does not tell what to do instead. */
+const NO_IDENTITY = ": a layout names no project or session";
 const reasonOf = (key) => {
 	const excluded = EXCLUDED_QUERY_KEYS.find((name) => name === key);
 	return excluded === void 0 ? void 0 : EXCLUDED_REASONS[excluded];
@@ -47715,7 +47717,7 @@ function checkQuery$1(source, query) {
 		const repair = repairs.find((entry) => entry.key === key);
 		const near = repair?.near ?? [];
 		return makeFinding("query_key_not_allowed", safePointer(["query", key]), {
-			message: `the source ${source} takes no query key "${shortToken(key)}"`,
+			message: `the source ${source} takes no query key "${shortToken(key)}"${reasonOf(key) === "identity" ? NO_IDENTITY : ""}`,
 			hint: {
 				reason: reasonOf(key) ?? "not_listed",
 				allowed: Object.keys(rules),

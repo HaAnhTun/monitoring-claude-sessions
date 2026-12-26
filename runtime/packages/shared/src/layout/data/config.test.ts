@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PanelConfigSchema } from '../document.ts';
 import { DataPanelConfigSchema, dataQuerySchema } from './config.ts';
 import { EXCLUDED_QUERY_KEYS, DATA_SOURCE_IDS } from './source-types.ts';
+import { validateDataPanelConfig } from './validate.ts';
 
 // written as code points: the characters themselves would be invisible in this file
 const RIGHT_TO_LEFT_OVERRIDE = String.fromCodePoint(0x202e);
@@ -90,6 +91,19 @@ describe('DP-02 the config of a data panel', () => {
         expect(ok({ source, query: { [key]: 'x1' }, view: stats.view }), `${source}.${key}`).toBe(false);
       }
     }
+  });
+
+  it('AUD-97 says why a project or session key is refused, and nothing of it for a paging key', () => {
+    const said = (key: string): string | undefined =>
+      validateDataPanelConfig({ source: 'agents', query: { [key]: 'x1' }, view: stats.view }).findings.find(
+        (finding) => finding.code === 'query_key_not_allowed',
+      )?.message;
+    for (const key of ['project', 'session', 'workItem', 'agent']) {
+      expect(said(key), key).toBe(
+        `the source agents takes no query key "${key}": a layout names no project or session`,
+      );
+    }
+    expect(said('cursor')).toBe('the source agents takes no query key "cursor"');
   });
 
   it('DP-02e holds each query value to the rule of its source', () => {

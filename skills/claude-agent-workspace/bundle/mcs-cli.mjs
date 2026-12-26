@@ -53557,7 +53557,7 @@ function checkQuery$1(source, query) {
 		const repair = repairs.find((entry) => entry.key === key);
 		const near = repair?.near ?? [];
 		return makeFinding("query_key_not_allowed", safePointer(["query", key]), {
-			message: `the source ${source} takes no query key "${shortToken(key)}"`,
+			message: `the source ${source} takes no query key "${shortToken(key)}"${reasonOf(key) === "identity" ? NO_IDENTITY : ""}`,
 			hint: {
 				reason: reasonOf(key) ?? "not_listed",
 				allowed: Object.keys(rules),
@@ -53586,7 +53586,7 @@ function checkQuery$1(source, query) {
 	}
 	return findings;
 }
-var EXCLUDED_REASONS, reasonOf;
+var EXCLUDED_REASONS, NO_IDENTITY, reasonOf;
 var init_validate_query = __esmMin((() => {
 	init_findings();
 	init_config();
@@ -53607,6 +53607,7 @@ var init_validate_query = __esmMin((() => {
 		from: "absolute_time",
 		to: "absolute_time"
 	};
+	NO_IDENTITY = ": a layout names no project or session";
 	reasonOf = (key) => {
 		const excluded = EXCLUDED_QUERY_KEYS.find((name) => name === key);
 		return excluded === void 0 ? void 0 : EXCLUDED_REASONS[excluded];

@@ -1,5 +1,5 @@
 proposal: 1 error, 0 warnings, 1 info
-  error   query_key_not_allowed    /panels/data/config/query/project  the source agents takes no query key "project"
+  error   query_key_not_allowed    /panels/data/config/query/project  the source agents takes no query key "project": a layout names no project or session
           hint {"reason":"identity","allowed":["state","kind","hasErrors","range","sort","dir","limit","includeInternal","q"]}
   info    i18n_missing             /title  A title has no text for one of the languages.
 nothing was staged
