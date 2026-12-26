@@ -282,6 +282,38 @@ describe('1 loading and opening (TC-UI-06)', () => {
   });
 });
 
+describe('a session that is being ended (Lock terminals, here or in another tab)', () => {
+  function ending(value: boolean): { rig: Rig } {
+    const rig = mount();
+    // the engine is still loading: the flag is up before the socket would be asked for
+    rig.queryClient.setQueryData(qk.sessionEnding(IID), value);
+    return { rig };
+  }
+
+  it('asks for no socket while it is ending, and none at all once it has ended', async () => {
+    const { rig } = ending(true);
+    await settle();
+    expect(rig.fake.sockets.instances).toHaveLength(0);
+    await act(async () => {
+      rig.queryClient.setQueryData(qk.authSession(IID), { authenticated: false });
+      rig.queryClient.setQueryData(qk.sessionEnding(IID), false);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(rig.fake.sockets.instances).toHaveLength(0);
+  });
+
+  it('connects after all when the server kept the session', async () => {
+    const { rig } = ending(true);
+    await settle();
+    expect(rig.fake.sockets.instances).toHaveLength(0);
+    await act(async () => {
+      rig.queryClient.setQueryData(qk.sessionEnding(IID), false);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(rig.fake.sockets.instances).toHaveLength(1);
+  });
+});
+
 describe('2 ready: reset and adopt the size of the process (TC-UI-06)', () => {
   it('resets the screen, adopts the size of the process without echoing it back, and does not fit while the replay arrives', async () => {
     const rig = mount();

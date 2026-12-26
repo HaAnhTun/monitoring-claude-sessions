@@ -7,7 +7,7 @@ import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from 
 import { liveSessionOf, type LiveSession } from '../../lib/workspace-view.ts';
 import { ApiError } from '../api-errors.ts';
 import { qk } from '../query-keys.ts';
-import { markLocked, useAuthSession } from './useAuth.ts';
+import { markLocked, useAuthSession, useSessionEnding } from './useAuth.ts';
 import { useDataEnv } from './useInstance.ts';
 
 /** What the terminal area of the page reads: the capabilities, the live sessions and the epoch of the server that said so. */
@@ -35,10 +35,14 @@ export function lockOnAccessRequired(queryClient: QueryClient, iid: string, erro
   }
 }
 
-/** Whether the requests of the terminal area may be sent: the caller wants them and the browser holds the session cookie. */
+/**
+ * Whether the requests of the terminal area may be sent: the caller wants them, the browser holds the session cookie and the
+ * session is not being ended.
+ */
 export function useSessionGate(enabled: boolean): boolean {
   const session = useAuthSession();
-  return enabled && session.data?.authenticated === true;
+  const ending = useSessionEnding();
+  return enabled && session.data?.authenticated === true && !ending;
 }
 
 export interface UseTerminalStateOptions {

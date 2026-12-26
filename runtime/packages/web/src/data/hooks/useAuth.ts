@@ -1,7 +1,8 @@
 // The session of the browser with the terminal side of the app (ADR 0099, design 04 4.2 and 4.5): whether it holds the cookie,
-// how a 401 anywhere locks the terminal area, the logout, and the access flow of the page with its real dependencies.
+// how a 401 anywhere locks the terminal area, the logout (in this tab and in the other tabs of the browser), and the access
+// flow of the page with its real dependencies.
 import { routes } from '@mcs/shared';
-import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { createContext, useCallback, useEffect, useMemo } from 'react';
 
 import { useT } from '../../i18n/context.ts';
@@ -10,6 +11,7 @@ import { usePrefsStore } from '../../state/prefs-store.ts';
 import { createAccessFlow, type AccessFlow } from '../access-flow.ts';
 import { ApiError } from '../api-errors.ts';
 import { qk } from '../query-keys.ts';
+import { announceSessionEnding, listenToPeers } from '../session-peers.ts';
 import { useDataEnv } from './useInstance.ts';
 
 /** What `GET /auth/session` answers. */
@@ -71,11 +73,81 @@ function removeProtectedQueries(queryClient: QueryClient, iid: string): void {
   queryClient.removeQueries({ queryKey: ['mcs', iid, 'resume'] });
 }
 
+/** Whether the session is being ended: while it is, no request the session protects is made. */
+export function useSessionEnding(): boolean {
+  const { iid } = useDataEnv();
+  return useQuery<boolean>({ queryKey: qk.sessionEnding(iid), queryFn: skipToken }).data === true;
+}
+
+/**
+ * For what is about to be opened (the socket of a terminal): `null` when the session is not being ended, so it opens at once.
+ * Otherwise a promise of whether it may still be opened once that is over: `false` when the session ended.
+ */
+export function sessionEndingOf(queryClient: QueryClient, iid: string): Promise<boolean> | null {
+  const ending = (): boolean => queryClient.getQueryData<boolean>(qk.sessionEnding(iid)) === true;
+  if (!ending()) return null;
+  return new Promise((resolve) => {
+    const stop = queryClient.getQueryCache().subscribe(() => {
+      if (ending()) return;
+      stop();
+      resolve(queryClient.getQueryData<AuthSession>(qk.authSession(iid))?.authenticated !== false);
+    });
+  });
+}
+
+/**
+ * Stops the reads the session protects before the server ends it: one that arrives after that is answered 401, and the browser
+ * writes such an answer to its console. The gate closes (nothing new starts, the polls stop) and what is under way is aborted.
+ */
+async function holdProtectedReads(queryClient: QueryClient, iid: string): Promise<void> {
+  queryClient.setQueryData<boolean>(qk.sessionEnding(iid), true);
+  // The observers apply the closed gate, and drop their poll timers, on a later turn. A hidden tab does not poll, and its
+  // timers are slowed by the browser.
+  if (document.visibilityState !== 'hidden') {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+  const keys = [qk.terminalState(iid), qk.folders(iid), ['mcs', iid, 'resume'], qk.layout(iid)];
+  await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+}
+
+function releaseProtectedReads(queryClient: QueryClient, iid: string): void {
+  queryClient.setQueryData<boolean>(qk.sessionEnding(iid), false);
+}
+
+/** The page is locked and what the session protected is gone from the cache; the gate opens again for a later session. */
+function finishLock(queryClient: QueryClient, iid: string): void {
+  markLocked(queryClient, iid);
+  removeProtectedQueries(queryClient, iid);
+  releaseProtectedReads(queryClient, iid);
+}
+
+/** Follows a lock made in another tab of the browser (`session-peers.ts`). Mounted once per tab, by the shell. */
+export function useSessionPeers(): void {
+  const { iid } = useDataEnv();
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      listenToPeers({
+        ending: () => holdProtectedReads(queryClient, iid),
+        ended: () => {
+          finishLock(queryClient, iid);
+        },
+        kept: () => {
+          releaseProtectedReads(queryClient, iid);
+        },
+      }),
+    [queryClient, iid],
+  );
+}
+
 /**
  * Ends the session: `POST /auth/logout`, then the page is locked, what the session protected is dropped from the cache, the
  * last selected terminal and the seen marks of the attention center are forgotten and the change is announced. A failed
  * request changes nothing and rejects with its `ApiError` (the server still holds the session); one that answers
- * `access_required` finishes the lock (it was already over).
+ * `access_required` finishes the lock (it was already over). No protected read of any tab is under way when the request is
+ * sent.
  */
 export function useLogout(): () => Promise<void> {
   const { api, iid } = useDataEnv();
@@ -84,13 +156,18 @@ export function useLogout(): () => Promise<void> {
   const announce = useAnnounce();
   const t = useT();
   return useCallback(async () => {
+    const [peers] = await Promise.all([announceSessionEnding(), holdProtectedReads(queryClient, iid)]);
     try {
       await api.post('authLogout', routes.authLogout.path, {}, routes.authLogout.response);
     } catch (error) {
-      if (!isAccessRequired(error)) throw error;
+      if (!isAccessRequired(error)) {
+        releaseProtectedReads(queryClient, iid);
+        peers.kept();
+        throw error;
+      }
     }
-    markLocked(queryClient, iid);
-    removeProtectedQueries(queryClient, iid);
+    finishLock(queryClient, iid);
+    peers.ended();
     prefsStore.setPref('lastTerminal', '');
     // What the person has seen says which sessions ran here: it goes with the lock (ADR 0107).
     prefsStore.setPref('attentionSeen', {});

@@ -77,18 +77,24 @@ function parsed(text: string | null): unknown {
 test('an old hash link opens the session page', async ({ page }) => {
   const { demo } = running();
   const a = demo.sessions.A.sessionId;
+  // The redirect goes to `?tab=transcript`, and the page at once writes the canonical address, which leaves defaults out
+  // (04-ui.md 3.2). The address that stays is the one to expect; the chosen view is read from the tab bar.
+  const transcriptTab = page
+    .getByRole('navigation', { name: visibleText('detail.tabs.label') })
+    .getByRole('link', { name: visibleText('detail.tab.transcript'), exact: true });
   await open(page, `/#sid=${a}&agent=`);
-  await expect(page).toHaveURL(`${running().baseUrl}/sessions/${a}?tab=transcript`, { timeout: PAGE_MS });
+  await expect(page).toHaveURL(`${running().baseUrl}/sessions/${a}`, { timeout: PAGE_MS });
   await expectPage(page, (await sessionOf(a)).label);
+  await expect(transcriptTab).toHaveAttribute('aria-current', 'page');
 
   const f = demo.sessions.F.sessionId;
   const agent = demo.sessions.F.agents[0]?.agentId ?? '';
+  expect(agent, 'the fixture session F has a subagent').not.toBe('');
   await open(page, `/#sid=${f}&agent=${agent}`);
-  await expect(page).toHaveURL(`${running().baseUrl}/sessions/${f}?tab=transcript&agent=${agent}`, {
-    timeout: PAGE_MS,
-  });
+  await expect(page).toHaveURL(`${running().baseUrl}/sessions/${f}?agent=${agent}`, { timeout: PAGE_MS });
   // the page of an agent names the session and then the agent
   await expect(page.getByRole('heading', { level: 1 })).toContainText((await sessionOf(f)).label, { timeout: PAGE_MS });
+  await expect(transcriptTab).toHaveAttribute('aria-current', 'page');
 });
 
 test('theme, density, columns and language are still chosen after a reload', async ({ page }) => {

@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef } from 'react';
 
 import { readAccessCode, redeemFragment, stripAccessFragment, type AccessOutcome } from '../data/access-flow.ts';
 import { describeApiError } from '../data/api-errors.ts';
-import { AccessFlowContext, useAuthSession, useCreateAccessFlow } from '../data/hooks/useAuth.ts';
+import { AccessFlowContext, useAuthSession, useCreateAccessFlow, useSessionPeers } from '../data/hooks/useAuth.ts';
 import { useT } from '../i18n/context.ts';
 import type { TFunction } from '../i18n/types.ts';
 import { useAnnounce } from '../state/announcer.tsx';
@@ -36,7 +36,8 @@ function announcementOf(outcome: AccessOutcome, t: TFunction): string | null {
  * when that request has settled, and announces the outcome through the one live region. A browser that is already signed in
  * only loses the fragment. The code is read from the address bar and goes to the one request; it is never rendered, announced
  * or stored, and the gate draws nothing of its own (the locked state of the Workspace shows the paste field and the failures).
- * The flow is the one of `AccessFlowContext`, so a code pasted into the Workspace is announced here too.
+ * The flow is the one of `AccessFlowContext`, so a code pasted into the Workspace is announced here too. It is also the one
+ * place of a tab that follows a lock made in another tab.
  */
 export function AccessGate() {
   const t = useT();
@@ -44,6 +45,7 @@ export function AccessGate() {
   const ownFlow = useCreateAccessFlow();
   const flow = useContext(AccessFlowContext) ?? ownFlow;
   const session = useAuthSession();
+  useSessionPeers();
   const authenticated = session.data?.authenticated;
   const announced = useRef<AccessOutcome['kind']>('idle');
 

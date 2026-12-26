@@ -5,9 +5,9 @@
 import { DEFAULT_LAYOUT, type LayoutDocument, type LayoutGetResponse, type Proposal } from '@mcs/shared/layout';
 import { useMemo } from 'react';
 
+import { useAuthSession } from '../data/hooks/useAuth.ts';
 import { usePreviewProposal } from '../data/hooks/usePreviewProposal.ts';
 import { useLayoutServed, useServerLayout } from '../data/hooks/useServerLayout.ts';
-import { useSessionGate } from '../data/hooks/useTerminalState.ts';
 import type { ServerAvailability } from './resolve-instances.ts';
 
 export interface LayoutCandidate {
@@ -44,7 +44,9 @@ export interface ActiveLayout {
 /** `pid`: of `?preview=`; it is ignored while customization is off and where the layout routes cannot be asked. */
 export function useActiveLayout(pid: string | null): ActiveLayout {
   const { layout } = useServerLayout();
-  const allowed = useSessionGate(useLayoutServed());
+  const served = useLayoutServed();
+  // What is drawn follows the session, not the gate of the requests: that closes while the session is being ended
+  const allowed = useAuthSession().data?.authenticated === true && served;
   const previewed = allowed && layout?.enabled !== false ? pid : null;
   const { data, isError } = usePreviewProposal(previewed);
   // a stale proposal can still be looked at; an applied or rejected one is over

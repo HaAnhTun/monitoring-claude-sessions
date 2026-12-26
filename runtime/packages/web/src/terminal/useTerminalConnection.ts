@@ -24,7 +24,7 @@ import { clampTerminalSize, TERMINAL_CLOSE_CODES, type TerminalServerMessage } f
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefCallback, type RefObject } from 'react';
 
-import { markLocked } from '../data/hooks/useAuth.ts';
+import { markLocked, sessionEndingOf } from '../data/hooks/useAuth.ts';
 import { useIid } from '../data/hooks/useInstance.ts';
 import { qk } from '../data/query-keys.ts';
 import { useT } from '../i18n/context.ts';
@@ -843,6 +843,9 @@ export function useTerminalConnection(o: UseTerminalConnectionOptions): Terminal
         if (!cancelled) setStatus({ kind: 'engine-failed' });
         return;
       }
+      // a socket asked for while the session is being ended is refused, and the browser writes that to its console
+      const ending = sessionEndingOf(queryClient, iid);
+      if (ending !== null && !(await ending)) return;
       if (cancelled || host === null) return;
       let instance: TerminalInstance | null = null;
       try {

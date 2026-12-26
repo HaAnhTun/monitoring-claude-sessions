@@ -2,10 +2,16 @@ import { routes } from '@mcs/shared';
 import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query';
 import { act, screen, waitFor } from '@testing-library/react';
 import { useContext, type ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { msg } from '../../test/msg.ts';
-import { createFakeApi, errorResponse, type FakeApi, type FakeHandlers } from '../../test/fake-api.ts';
+import {
+  createFakeApi,
+  errorResponse,
+  type FakeApi,
+  type FakeHandler,
+  type FakeHandlers,
+} from '../../test/fake-api.ts';
 import {
   accessCode,
   FIXTURE_INSTANCE_ID,
@@ -27,7 +33,15 @@ import { AnnouncerProvider } from '../../state/announcer.tsx';
 import { createPrefsStore, type PrefsStore } from '../../state/prefs-store.ts';
 import { ApiError } from '../api-errors.ts';
 import { qk } from '../query-keys.ts';
-import { AccessFlowContext, markLocked, useAuthSession, useCreateAccessFlow, useLogout } from './useAuth.ts';
+import {
+  AccessFlowContext,
+  markLocked,
+  useAuthSession,
+  useCreateAccessFlow,
+  useLogout,
+  useSessionPeers,
+} from './useAuth.ts';
+import { useFolders } from './useFolders.ts';
 import { useApi, useIid } from './useInstance.ts';
 
 const IID = FIXTURE_INSTANCE_ID;
@@ -297,6 +311,160 @@ describe('useLogout', () => {
       await result.current();
     });
     expect(prefsStore.getSnapshot().lastTerminal).toBe('');
+  });
+});
+
+describe('useLogout: no read the session protects meets the session it ends', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'locks');
+  });
+
+  /** The Web Locks of one browser, as far as the tabs use them to count each other: shared locks, held until released. */
+  function browserWithLocks(): void {
+    const held: { name: string }[] = [];
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        async request(name: string, _options: unknown, run: () => Promise<unknown>) {
+          const lock = { name };
+          held.push(lock);
+          try {
+            return await run();
+          } finally {
+            held.splice(held.indexOf(lock), 1);
+          }
+        },
+        query: () => Promise.resolve({ held: [...held] }),
+      },
+    });
+  }
+
+  /** The folder list answers once; every later read stays under way until the page gives it up. */
+  function foldersThenNothing(signals: (AbortSignal | null)[]): FakeHandler {
+    return (_query, request) => {
+      signals.push(request.signal);
+      return signals.length === 1 ? makeFolderList() : new Promise<never>(() => undefined);
+    };
+  }
+
+  function signedIn(queryClient: QueryClient): void {
+    act(() => {
+      queryClient.setQueryData(qk.authSession(IID), { authenticated: true });
+    });
+  }
+
+  /** A tab with a folder list on the page and one poll of it under way. */
+  async function tabThatReads(handlers: FakeHandlers = {}) {
+    const signals: (AbortSignal | null)[] = [];
+    const api = fakeApi({ listFolders: foldersThenNothing(signals), ...handlers });
+    const tab = renderHookWithProviders(
+      () => {
+        useSessionPeers();
+        return { folders: useFolders(), logout: useLogout() };
+      },
+      { api, wrap: announcer },
+    );
+    signedIn(tab.queryClient);
+    await waitFor(() => {
+      expect(tab.result.current.folders.data).toBeDefined();
+    });
+    act(() => {
+      void tab.result.current.folders.refetch();
+    });
+    await waitFor(() => {
+      expect(api.callsTo('listFolders')).toHaveLength(2);
+    });
+    /** Whether the page has given up the poll under way. */
+    const givenUp = (): boolean => signals[1]?.aborted === true;
+    return { ...tab, api, givenUp };
+  }
+
+  it('gives up the read under way, and starts no other, before it asks the server to end the session', async () => {
+    let givenUp: boolean | undefined;
+    let answer: () => void = () => undefined;
+    const tab = await tabThatReads({
+      authLogout: () => {
+        givenUp = tab.givenUp();
+        return new Promise((resolve) => {
+          answer = () => {
+            resolve(makeLogoutResponse());
+          };
+        });
+      },
+    });
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = tab.result.current.logout();
+    });
+    await waitFor(() => {
+      expect(givenUp).toBeDefined();
+    });
+    expect(givenUp).toBe(true);
+    await act(async () => {
+      await tab.queryClient.invalidateQueries({ queryKey: qk.folders(IID) });
+    });
+    expect(tab.api.callsTo('listFolders')).toHaveLength(2);
+    await act(async () => {
+      answer();
+      await done;
+    });
+    expect(authOf(tab.queryClient)).toEqual({ authenticated: false });
+    expect(tab.api.callsTo('listFolders')).toHaveLength(2);
+  });
+
+  it('makes another tab give up its read before the request, and locks it afterwards', async () => {
+    browserWithLocks();
+    const other = await tabThatReads();
+    let givenUp: boolean | undefined;
+    const locking = renderHookWithProviders(
+      () => {
+        useSessionPeers();
+        return useLogout();
+      },
+      {
+        api: fakeApi({
+          authLogout: () => {
+            givenUp = other.givenUp();
+            return makeLogoutResponse();
+          },
+        }),
+        wrap: announcer,
+      },
+    );
+    await act(async () => {
+      await locking.result.current();
+    });
+    expect(givenUp).toBe(true);
+    await waitFor(() => {
+      expect(authOf(other.queryClient)).toEqual({ authenticated: false });
+    });
+    expect(other.queryClient.getQueryData(qk.folders(IID))).toBeUndefined();
+    expect(other.api.callsTo('listFolders')).toHaveLength(2);
+  });
+
+  it('lets another tab read again when the server did not end the session', async () => {
+    browserWithLocks();
+    const other = await tabThatReads();
+    const locking = renderHookWithProviders(
+      () => {
+        useSessionPeers();
+        return useLogout();
+      },
+      { api: fakeApi({ authLogout: () => errorResponse('internal_error') }), wrap: announcer },
+    );
+    await act(async () => {
+      await locking.result.current().catch(() => undefined);
+    });
+    await waitFor(() => {
+      expect(other.queryClient.getQueryData(qk.sessionEnding(IID))).toBe(false);
+    });
+    act(() => {
+      void other.queryClient.invalidateQueries({ queryKey: qk.folders(IID) });
+    });
+    await waitFor(() => {
+      expect(other.api.callsTo('listFolders')).toHaveLength(3);
+    });
+    expect(authOf(other.queryClient)).toEqual({ authenticated: true });
   });
 });
 

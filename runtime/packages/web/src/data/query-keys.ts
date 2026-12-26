@@ -30,6 +30,8 @@ export const qk = {
   // ---- access, terminal, folders and resume (ADR 0099, design 04 4.2) ---------------------------------------------------
   /** `GET /auth/session`: whether this browser holds the session cookie. Set to `false` by `markLocked`. */
   authSession: (iid: string) => ['mcs', iid, 'auth'] as const,
+  /** Set while the session is being ended: the gate of the session-protected reads is closed. No request fills it. */
+  sessionEnding: (iid: string) => ['mcs', iid, 'ending'] as const,
   terminalState: (iid: string) => ['mcs', iid, 'terminal'] as const,
   folders: (iid: string) => ['mcs', iid, 'folders'] as const,
   /** The restore list (ADR 0113). Under `terminal`: what refreshes or drops the terminals does the same to it. */

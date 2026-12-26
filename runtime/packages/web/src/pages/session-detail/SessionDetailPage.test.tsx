@@ -143,6 +143,17 @@ describe('SessionDetailPage', () => {
     expect(screen.getByText('Token numbers come from transcripts only; hooks carry no usage.')).toBeInTheDocument();
   });
 
+  // The target of an old hash link (LegacyHashRedirect) does not stay in the address bar: the default view is left out.
+  it('writes the address of an old hash link back without the default view', async () => {
+    renderDetail({ route: `/sessions/${SID}?tab=transcript&agent=${agentId(1)}` });
+    await screen.findByRole('navigation', { name: msg('detail.tabs.label') });
+    await waitFor(() => {
+      expect(location()).toBe(`/sessions/${SID}?agent=${agentId(1)}`);
+    });
+    expect(screen.getByTestId('nav-type')).toHaveTextContent('REPLACE');
+    expect(viewLink('transcript')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('reads the old timeline address as the Events view and writes the new name back', async () => {
     renderDetail({ route: `/sessions/${SID}?tab=timeline&types=tool` });
     await screen.findByRole('navigation', { name: msg('detail.tabs.label') });
