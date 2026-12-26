@@ -50,9 +50,10 @@ and `data-detail-field`, `data-project-key`, `data-unknown-source`) right. Held-
 The numbers say little about the guide. The prompt asks for the commands to run next in one block, and a model cannot know the
 id that `propose` will print, so it stops after `propose` and says in prose that it will wait and verify: 44 of the 52 failed
 guide runs have no other reason (18 of 57 in help-only). Without those two reasons the guide arm would pass 23 of 25 rows. The
-live runs show the opposite of the reason: of 113 runs that staged a change, one did not wait and verify. Help-only also wrote
-`--assume "a" "b"` in 9 replies and took `propose --help` for its proposal in 9 (both fixed since, in the command line and in the
-scorer). The column of the failing lines holds how many runs had each reason.
+live runs show the opposite of the reason: of 115 runs that staged a change which the person did not reject or leave
+undecided, one did not wait and verify. Help-only also wrote `--assume "a" "b"` in 9 replies and took `propose --help` for its
+proposal in 9 (both fixed since, in the command line and in the scorer). The column of the failing lines holds how many runs had
+each reason.
 
 | Task | Arm | Runs passed | Status | Failing lines |
 |---|---|---|---|---|

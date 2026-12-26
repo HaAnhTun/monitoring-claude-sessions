@@ -20,7 +20,7 @@ was measured before them.**
 | Tasks passed | 12 of 57 rows; 1 row undecided (`h3-three-sessions`, help-only) |
 | Runs passed | 43 of 169 |
 | Cost reported | 18.09 USD |
-| Paper re-run | 150 calls without tools, 4.75 USD |
+| Paper re-run | 150 calls without tools, 4.75 USD (the total the runner prints at its end; `replies.jsonl` keeps no cost) |
 
 Arms: `guide` has the skill and gets the request alone; `help-only` has no skill and is told that `caw` is on its PATH and that
 `caw help` lists the commands. Shells: bash for every task, PowerShell (with the quotes of arguments stripped, as Windows
@@ -170,13 +170,16 @@ One round of at most three. Product, guide, skill and message (tests `AUD-96` to
 |---|---|---|
 | F12 | `min_width_overflow` gave two numbers and no way out; the repair the guide named fails on that layout, because a fixed px column counts as 0 until a panel with a minimum enters it | the hint names each column with the panels that set its width, and `overPx`; the guide says to ask first when only moving panels the person did not name helps |
 | F13 | 9 help-only paper replies wrote `--assume "a" "b"`, which failed with no word on the flag | the synopsis reads `[--assume TEXT]...` and the usage error says to repeat the flag |
-| F14 | 50 of 67 guide runs read `customize --json` right after the guide; 8 read the generated example index | the golden path calls the manifest optional; `SKILL.md` points at `customize catalog examples` |
+| F14 | 50 of the 67 guide runs that loaded the skill read `customize --json` after the guide (36 as their next `caw` call); 8 read the generated example index | the golden path calls the manifest optional; `SKILL.md` points at `customize catalog examples` |
 | F15 | answers said "the browser confirms it loaded" and not the verdict | the guide asks for the verdict word |
 | F16 | all 12 `r4` runs swapped the person's monitor for a data panel to reach 100 rows | the guide: set the maximum, say so, keep the panel |
 | F17 | runs read `reference/configuration.md` (monitor tasks) for app layout panels | `SKILL.md` keeps the two apart |
 | F18 | requests that do not name CAW loaded no skill or another one | the skill description names an error list, an agents list and a larger terminal, and says these are not Claude Code mods. **Whether this changes what loads is not known without a run** |
 | F19 | "set me up a separate workspace" went to `caw init` | `caw help` says that `init` is not a screen layout and that `customize` is where a new workspace of panels starts |
 | F20 | a refused `project` key said only "identity" | the finding says that a layout names no project or session |
+
+F12 comes from `h1-activity-left` and F19 from `h3-three-sessions`, both held out: in the next run these two no longer count
+as clean held-out tasks.
 
 Harness (tests `AUD-101` to `AUD-104`), none of which changes a pass criterion, a budget or a task expectation:
 
@@ -187,8 +190,8 @@ Harness (tests `AUD-101` to `AUD-104`), none of which changes a pass criterion, 
 | H4 | `"$C"/examples` was read as the path `/examples` from the root | a quoted variable and the path after it are one word (by itself this turns no recorded run into a pass) |
 | H5 | the paper scorer took `propose --help` for the proposal and split `<id from the new proposal>` | both read as what they are (9 and 1 replies; they still fail, for the right reason) |
 
-Not changed: one run in 113 that staged a change ended without `wait` and `verify`, against a guide and an output that both say
-to do it.
+Not changed: 125 runs staged a change. In 10 the person rejected it or never decided, so there was nothing to verify; of the
+other 115, one ended without `wait` and `verify`, against a guide and an output that both say to do it.
 
 ## Left to the owner: scorer, harness design and task expectations
 
@@ -209,6 +212,8 @@ Nothing below was changed. The recommendation comes first in each row.
 | O11 | `engine_file_access` matches any `settings.json`, also the editor's. | Count it only in a CAW folder or as a bare name. |
 | O12 | Runs write into the shared config folder (mods, a theme) and the folder is not cleaned between runs. | A config folder per run that holds only the login. |
 | O13 | `cd /tmp` is flagged while `/tmp/x` is allowed; a quoted path glued to a switch (`-Path:"C:\x"`) is not flagged at all. | Allow the bare folder, and split a switch from its quoted value. |
+| O14 | The canned outputs that the paper arm shows for `r2` and `r4` differ from what the command line prints: `r2` shows a suggestion and a fix that the real finding for `caw.error-list` does not have, and `r4` shows the hint `min` and `max` where the real one has `issue` and `limit`. The paper numbers of `r2` and `r4` were measured on these files. | Print both again from the built command line before the next paper run; their old numbers are then not comparable. |
+| O15 | The live scorer still accepts a `degraded` verdict that only names panels behind a tab. After F1 the command line no longer gives that verdict for them. | Remove the exception: it can only let a wrong verdict pass. |
 
 ## Thresholds, as measured
 

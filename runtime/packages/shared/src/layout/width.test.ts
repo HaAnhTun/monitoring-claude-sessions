@@ -132,4 +132,12 @@ describe('layout minimum width', () => {
       columns: ['a 0', 't1+b 880', 't2 600'],
     });
   });
+
+  it('AUD-96 does not name a panel that adds no width to the panels beside it', () => {
+    const beside = row(child(panel('a')), child(panel('t1')));
+    const none = row(child(panel('b')), child(panel('c')));
+    const doc = sample(row(child(beside), child(none, 500)), ['a', 'b', 'c', 't1']);
+    const [finding] = validateLayout(doc, catalogue).filter((f) => f.code === 'min_width_overflow');
+    expect(finding?.hint?.['columns']).toEqual(['t1 600', 'b 500']);
+  });
 });

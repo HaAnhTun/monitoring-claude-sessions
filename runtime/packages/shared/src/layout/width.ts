@@ -41,25 +41,26 @@ export function minWidths(
 
 /**
  * What each column of a row needs, as `ids width`: the ids are the panels that set the width, joined with `+` when they stand
- * side by side. A column that needs nothing names its first panel: it may hold a fixed px size, which does not count.
+ * side by side. Side by side, only what adds width counts, by the floor of its panels or the `min` of its place. A column
+ * that needs nothing names its first panel: it may hold a fixed px size, which does not count.
  */
 export function columnWidths(doc: LayoutDocument, catalogue: PanelCatalogue, row: SplitNode): string[] {
   const widthOf = (node: LayoutNode): number => minWidthPx(doc, catalogue, node);
+  const inRow = ({ node, min }: SplitNode['children'][number]): number => Math.max(widthOf(node), min?.px ?? 0);
   const setters = (node: LayoutNode): string[] => {
     if (node.type === 'panel') return [node.id];
+    if (node.type === 'split' && node.dir === 'row') {
+      const counted = node.children.filter((child) => inRow(child) > 0);
+      return (counted.length === 0 ? node.children.slice(0, 1) : counted).flatMap((child) => setters(child.node));
+    }
     const inside =
       node.type === 'tabs'
         ? node.items.map((id): LayoutNode => ({ type: 'panel', id }))
         : node.children.map((child) => child.node);
-    if (node.type === 'split' && node.dir === 'row') return inside.flatMap(setters);
     // a tab group and a column are as wide as their widest item: the first one of that width names it
     return setters(inside.reduce((best, item) => (widthOf(item) > widthOf(best) ? item : best)));
   };
-  return row.children.map(({ node, min }) => {
-    const need = Math.max(widthOf(node), min?.px ?? 0);
-    const ids = setters(node);
-    return `${(need === 0 ? ids.slice(0, 1) : ids).join('+')} ${String(need)}`;
-  });
+  return row.children.map((child) => `${setters(child.node).join('+')} ${String(inRow(child))}`);
 }
 
 /** The narrowest the node can be drawn; the whole tree when no node is given. */
