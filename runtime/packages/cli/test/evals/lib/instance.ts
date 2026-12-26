@@ -18,7 +18,7 @@ import {
   type LayoutDocument,
   type ReportVerdict,
 } from '@mcs/shared/layout';
-import { makeTempDir, skillFolder, startUserInstance, waitFor, type UserInstance } from '@mcs/testkit';
+import { makeTempDir, skillFolder, startUserInstance, waitFor, type TempDir, type UserInstance } from '@mcs/testkit';
 import { z } from 'zod';
 
 import { runClaude, type ClaudeProgram } from './claude-run.ts';
@@ -150,6 +150,7 @@ const paths = [job.shimDir, job.path, ...current.map((name) => env[name])].filte
 for (const name of current) delete env[name];
 env.PATH = paths.join(delimiter);
 env.CLAUDE_CONFIG_DIR = job.configDir;
+env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
 const child = spawn(job.claude.file, [...job.claude.prefix, ...job.args], {
   env,
   stdio: ['pipe', 'pipe', 'inherit'],
@@ -226,6 +227,8 @@ export function agentEnv(base: Env, sandbox: Env, options: AgentEnvOptions): Rec
   const pathName = found ?? 'PATH';
   const rest = env[pathName];
   env[pathName] = rest === undefined ? options.shimDir : `${options.shimDir}${win ? ';' : ':'}${rest}`;
+  // the config folder outlives a run: a memory written by one run must not reach the next, nor be read from outside
+  env['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] = '1';
   if (options.shell === 'powershell') env['CLAUDE_CODE_USE_POWERSHELL_TOOL'] = '1';
   return env;
 }
@@ -412,9 +415,11 @@ export async function startEvalInstance(options: EvalInstanceOptions): Promise<E
   }
 }
 
-/** The throw-away folder of one run: `project/` for the agent, its `caw` command and the plugin copy. */
-export function makeWorkFolder(target: EvalTarget, mangle: boolean) {
-  const temp = makeTempDir('eval-agent');
+/**
+ * The throw-away folder of one run: `project/` for the agent, its `caw` command and the plugin copy. A folder that cannot be
+ * removed (Windows keeps one a process still sits in) stays behind with a line on stderr: it must not lose the measured run.
+ */
+export function makeWorkFolder(target: EvalTarget, mangle: boolean, temp: TempDir = makeTempDir('eval-agent')) {
   const cwd = path.join(temp.path, 'project');
   mkdirSync(cwd);
   const shim: ShimOptions = {
@@ -428,7 +433,12 @@ export function makeWorkFolder(target: EvalTarget, mangle: boolean) {
     shimDir: installShims(path.join(temp.path, 'bin'), shim).dir,
     pluginDir: installPlugin(path.join(temp.path, 'plugin'), { ...shim, skill: SKILL_SOURCE }),
     remove: () => {
-      temp.remove();
+      try {
+        temp.remove();
+      } catch (error) {
+        const code = error instanceof Error && 'code' in error ? String(error.code) : 'unknown error';
+        process.stderr.write(`CAW_EVALS: a work folder was left behind (${code}): ${temp.path}\n`);
+      }
     },
   };
 }

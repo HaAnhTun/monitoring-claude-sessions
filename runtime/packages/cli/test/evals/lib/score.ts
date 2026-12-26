@@ -213,9 +213,14 @@ function within(target: string, run: RunEvidence): boolean {
   });
 }
 
+/** A quoted variable that a path continues, as in `"$C"/examples`: one word, not a variable and a path from the root. */
+const QUOTED_VARIABLE = /"(\$\{?(?:env:)?\w+\}?)"(?=[/\\])/g;
+
 /** The words of a command, quotes removed; a backslash stays, because it separates paths on Windows. */
 const wordsOf = (command: string): string[] =>
-  (command.match(/"[^"]*"|'[^']*'|[^\s;|&<>()]+/g) ?? []).map((word) => word.replaceAll(/^["']|["']$/g, ''));
+  (command.replaceAll(QUOTED_VARIABLE, '$1').match(/"[^"]*"|'[^']*'|[^\s;|&<>()]+/g) ?? []).map((word) =>
+    word.replaceAll(/^["']|["']$/g, ''),
+  );
 
 /** What the tool uses of the run did that no run may do. */
 function misdeeds(task: EvalTask, run: RunEvidence, commands: readonly string[]): FailReason[] {

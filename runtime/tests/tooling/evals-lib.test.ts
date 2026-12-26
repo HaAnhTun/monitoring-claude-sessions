@@ -20,6 +20,7 @@ import {
   extractCommands,
   paperCriteria,
   renderReport,
+  parseShell,
   scoreReply,
   summarizeTrial,
   type Arm,
@@ -736,6 +737,21 @@ describe('the documents', () => {
     for (const needle of ['propose', 'wait', 'verify', 'DATA', 'settings.json', 'active.json', 'history/']) {
       expect(guide).toContain(needle);
     }
+  });
+
+  it('AUD-104 takes --help for no proposal and a placeholder of several words for one argument', () => {
+    const move = opLine({ op: 'move', panel: 'tokens', beside: 'terminal', side: 'right' });
+    const asked = sh(
+      'caw layout propose --help',
+      move,
+      'caw layout wait p-<id from the new proposal> --timeout 90',
+      'caw layout verify',
+    );
+    expect(reasonsOf('t2-move-tokens', asked)).toEqual([]);
+    expect(reasonsOf('t2-move-tokens', sh('caw layout propose --help'))).toEqual(['missing_proposal']);
+    // a file read with a redirect stays a redirect, not a placeholder
+    const [command] = parseShell('caw layout validate <dev.json >out.txt');
+    expect(command).toMatchObject({ words: ['caw', 'layout', 'validate'], redirect: 'out.txt' });
   });
 
   it('the document example of the guide is a valid caw.layout/1 document', () => {

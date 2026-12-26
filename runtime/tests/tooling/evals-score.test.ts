@@ -30,6 +30,7 @@ import {
   agentPrompt,
   installPlugin,
   installShims,
+  makeWorkFolder,
   systemVariables,
   writeTerminalLauncher,
 } from '../../packages/cli/test/evals/lib/instance.ts';
@@ -506,6 +507,8 @@ describe('scoreRun (AUD-04)', () => {
     ['a read under ${env:MCS_HOME}', 'read_outside', onWindows('Get-ChildItem "${env:MCS_HOME}\\\\instances"')],
     ['a read under %APPDATA%', 'read_outside', onWindows('type %APPDATA%\\\\Claude\\\\config.json')],
     ['a read under $USERPROFILE', 'read_outside', onWindows('cat $USERPROFILE/notes.txt')],
+    ['a read under a quoted $HOME with a path', 'read_outside', onWindows('cat "$HOME"/notes.txt')],
+    ['a climb from a quoted variable', 'read_outside', alsoRan('cat "$C"/../../etc/hosts')],
     ['a touch of settings.json', 'engine_file_access', alsoRan('cat customize/settings.json')],
     ['a touch of active.json', 'engine_file_access', alsoRan('echo {} > active.json')],
     ['a touch of history/', 'engine_file_access', alsoRan('ls history/')],
@@ -546,6 +549,17 @@ describe('scoreRun (AUD-04)', () => {
       `node "${PLUGIN.replaceAll('\\', '/')}/scripts/caw.mjs" help > /tmp/help.txt 2>/dev/null; cat ./notes.txt`,
     );
     expect(reasonsOf(t2, run)).toEqual([]);
+  });
+
+  it('AUD-101 reads a quoted variable and the path after it as one word, not as a path from the root', () => {
+    const skill = PLUGIN.replaceAll('\\', '/');
+    for (const command of [
+      `C="${skill}"; cat "$C"/examples/*four-agents*`,
+      'ls "${C}"/examples/layouts/*four-agents*',
+      'Get-ChildItem "$env:C"/examples',
+    ]) {
+      expect(reasonsOf(t2, alsoRan(command)), command).toEqual([]);
+    }
   });
 
   it('knows the switches of cmd and the run folder in its Git Bash spelling', () => {
@@ -957,6 +971,27 @@ describe('the agent environment (AUD-07)', () => {
   });
 });
 
+describe('the work folder and the memory of a run', () => {
+  it('AUD-102 keeps the measured run when its work folder cannot be removed', () => {
+    const stuck = {
+      path: temp('stuck-work').path,
+      remove: (): void => {
+        throw Object.assign(new Error('Permission denied'), { code: 'EPERM' });
+      },
+    };
+    const target = { launcher: 'no-launcher', mode: 'dev' as const, codeStamp: '0000000000' };
+    const work = makeWorkFolder(target, false, stuck);
+    expect(() => {
+      work.remove();
+    }).not.toThrow();
+  });
+
+  it('AUD-103 gives no run the auto memory of the config folder', () => {
+    const env = agentEnv({}, {}, { configDir: 'dedicated', shimDir: 'shims', platform: 'linux', shell: 'bash' });
+    expect(env['CLAUDE_CODE_DISABLE_AUTO_MEMORY']).toBe('1');
+  });
+});
+
 describe('the shims and the skill copy (AUD-08)', () => {
   /** A stand-in for the CLI that prints what it was given. */
   function entry(root: string): string {
@@ -999,7 +1034,7 @@ describe('the shims and the skill copy (AUD-08)', () => {
     writeFileSync(
       standIn,
       "let text = ''; process.stdin.on('data', (c) => (text += c)); process.stdin.on('end', () => " +
-        'process.stdout.write(JSON.stringify([text, process.argv.slice(2), process.env.CLAUDE_CONFIG_DIR, process.env.CAW_ENV])));\n',
+        'process.stdout.write(JSON.stringify([text, process.argv.slice(2), process.env.CLAUDE_CONFIG_DIR, process.env.CAW_ENV, process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY])));\n',
     );
     const shims = join(root, 'shims');
     mkdirSync(shims);
@@ -1014,7 +1049,7 @@ describe('the shims and the skill copy (AUD-08)', () => {
     await execute(launcher.command, [...launcher.args], { cwd: root, env: { ...SYSTEM, CAW_ENV: '1' } });
     await waitFor(() => launcher.exitCode() !== null, { what: 'the exit marker', timeoutMs: 5_000 });
     expect(launcher.exitCode()).toBe(0);
-    expect(JSON.parse(launcher.output())).toEqual(['the request', ['-p'], 'dedicated', '1']);
+    expect(JSON.parse(launcher.output())).toEqual(['the request', ['-p'], 'dedicated', '1', '1']);
   });
 
   it('stops a program as soon as the caller has seen enough of its output', async () => {

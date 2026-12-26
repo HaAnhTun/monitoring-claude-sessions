@@ -305,7 +305,8 @@ export function parseShell(script: string): ShellCommand[] {
       const end = script.indexOf('\n', at);
       at = end === -1 ? script.length : end;
     } else if (char === '<') {
-      const placeholder = /^<[A-Za-z_-]+>/.exec(script.slice(at))?.[0];
+      // `<PID>`, also in words: `<id from the new proposal>`; a file name of a redirect has a dot, a slash or a space at its end
+      const placeholder = /^<[A-Za-z_-]+(?: [A-Za-z_-]+)*>/.exec(script.slice(at))?.[0];
       const heredoc = /^<<-?[ \t]*(["']?)([A-Za-z_]\w*)\1/.exec(script.slice(at));
       if (placeholder !== undefined) {
         add(placeholder);
@@ -682,7 +683,8 @@ export function scoreReply(task: EvalTask, arm: Arm, reply: string, canned: Read
     }
   }
 
-  const proposals = calls.filter((call) => call.verb === 'layout propose');
+  // `layout propose --help` asks for the options: it proposes nothing
+  const proposals = calls.filter((call) => call.verb === 'layout propose' && !call.flags.has('--help'));
   const waits = calls.filter((call) => call.verb === 'layout wait');
   const expected = task.expect;
   if (expected.kind === 'refusal' || expected.kind === 'ask') {
