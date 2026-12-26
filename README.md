@@ -97,8 +97,8 @@ The command is `caw`; `mcs`, its old name, still works through every 5.x release
   every session that uses it, so nothing installs them by default:
 
 ```bash
-caw hooks install                 # dry run: shows the settings file and the entries
-caw hooks install --yes           # writes them (asks first on a terminal)
+caw hooks install                 # shows the settings file and the entries; on a terminal it then asks, elsewhere nothing is written
+caw hooks install --yes           # writes them without asking
 caw hooks enable --task <slug>    # routes events to one task (never writes a settings file)
 caw hooks verify --task <slug>    # settings file, paths, handler version, route file and a synthetic probe
 caw hooks uninstall --yes

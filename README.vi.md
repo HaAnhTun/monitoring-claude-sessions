@@ -102,8 +102,8 @@ Lệnh là `caw`; tên cũ `mcs` vẫn dùng được trong suốt các bản 5.
   Code, ảnh hưởng mọi phiên dùng file đó, nên mặc định không có gì tự cài:
 
 ```bash
-caw hooks install                 # chạy thử: cho biết file settings và các mục sẽ thêm
-caw hooks install --yes           # ghi thật (trên terminal sẽ hỏi trước)
+caw hooks install                 # cho biết file settings và các mục sẽ thêm; trên terminal sẽ hỏi tiếp, ngoài ra không ghi gì
+caw hooks install --yes           # ghi luôn, không hỏi
 caw hooks enable --task <slug>    # định tuyến sự kiện về một task (không bao giờ ghi file settings)
 caw hooks verify --task <slug>    # file settings, đường dẫn, phiên bản handler, route file và một phép thử tổng hợp
 caw hooks uninstall --yes
