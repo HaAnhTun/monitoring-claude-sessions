@@ -176,6 +176,8 @@ interface SessionEffects {
   outage(): void;
   /** The browser lost its session (close 4003). */
   locked(): void;
+  /** Non-null while the session is being ended: no connection is made until it says one may be (`ws-client.ts`). */
+  hold(): Promise<boolean> | null;
   /** The release chord: focus leaves the terminal. */
   release(): void;
 }
@@ -434,6 +436,7 @@ function openSession(env: SessionEnv): Session {
 
   const socket: TerminalSocket = env.createSocket({
     url: terminalSocketUrl(env.name, window.location),
+    hold: () => effects.hold(),
     onData: (bytes) => {
       terminal.write(bytes);
     },
@@ -830,6 +833,7 @@ export function useTerminalConnection(o: UseTerminalConnectionOptions): Terminal
       locked: () => {
         markLocked(queryClient, iid);
       },
+      hold: () => sessionEndingOf(queryClient, iid),
       release: () => {
         focusOutsideTerminal();
       },
@@ -843,9 +847,6 @@ export function useTerminalConnection(o: UseTerminalConnectionOptions): Terminal
         if (!cancelled) setStatus({ kind: 'engine-failed' });
         return;
       }
-      // a socket asked for while the session is being ended is refused, and the browser writes that to its console
-      const ending = sessionEndingOf(queryClient, iid);
-      if (ending !== null && !(await ending)) return;
       if (cancelled || host === null) return;
       let instance: TerminalInstance | null = null;
       try {

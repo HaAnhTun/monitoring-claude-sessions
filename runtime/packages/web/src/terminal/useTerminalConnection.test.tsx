@@ -302,6 +302,24 @@ describe('a session that is being ended (Lock terminals, here or in another tab)
     expect(rig.fake.sockets.instances).toHaveLength(0);
   });
 
+  it('does not reconnect a socket that drops while the session is being ended', async () => {
+    const rig = await mountLive();
+    rig.queryClient.setQueryData(qk.sessionEnding(IID), true);
+    act(() => {
+      rig.socket.closeFromServer(1006);
+    });
+    // the first retry has no delay
+    await settle();
+    expect(rig.fake.sockets.instances).toHaveLength(1);
+    await act(async () => {
+      rig.queryClient.setQueryData(qk.authSession(IID), { authenticated: false });
+      rig.queryClient.setQueryData(qk.sessionEnding(IID), false);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(rig.fake.sockets.instances).toHaveLength(1);
+    expect(rig.result.current.status.kind).toBe('locked');
+  });
+
   it('connects after all when the server kept the session', async () => {
     const { rig } = ending(true);
     await settle();

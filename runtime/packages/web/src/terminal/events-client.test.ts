@@ -474,6 +474,27 @@ describe('client-owned reconnect', () => {
   });
 });
 
+describe('a session that is being ended', () => {
+  it('holds a retry, and revokes instead of opening when the session ended', async () => {
+    let answer: (allowed: boolean) => void = () => undefined;
+    let ending: Promise<boolean> | null = null;
+    const h = setup({ hold: () => ending });
+    openStream(h);
+    ending = new Promise((resolve) => {
+      answer = resolve;
+    });
+    h.sources.last().fail();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.sources.instances).toHaveLength(1);
+    expect(h.client.snapshot().status).toBe('waiting');
+    answer(false);
+    await settle();
+    expect(h.sources.instances).toHaveLength(1);
+    expect(h.client.snapshot().status).toBe('revoked');
+    expect(h.revoked).toBe(1);
+  });
+});
+
 describe('stop', () => {
   it('closes the source exactly once, clears every timer and is idempotent', () => {
     const h = setup();

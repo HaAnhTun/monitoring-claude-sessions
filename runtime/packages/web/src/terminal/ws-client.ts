@@ -53,6 +53,11 @@ export interface TerminalSocketOptions {
   visibility?: VisibilityLike | null;
   /** Default: the global `window` when there is one. `null`: no `online` handling. */
   windowTarget?: WindowLike | null;
+  /**
+   * Asked before every connection, the first one and each retry. `null`: connect now. A promise: the session is being ended,
+   * and it resolves to whether the connection may still be made (a refused handshake is written to the browser's console).
+   */
+  hold?: () => Promise<boolean> | null;
   /** A binary frame of the server: bytes for the terminal, in the order they arrived. */
   onData(bytes: Uint8Array): void;
   /** A valid text frame of the server, in the order it arrived relative to the binary frames. */
@@ -136,6 +141,8 @@ export function createTerminalSocket(o: TerminalSocketOptions): TerminalSocket {
   let reconnects = 0;
   let retryTimer: TimerHandle | null = null;
   let environmentAttached = false;
+  /** Bumped by every connection: a held one that a later start replaced does nothing. */
+  let turn = 0;
 
   const listeners = new Set<() => void>();
   let cached: SocketSnapshot | null = null;
@@ -199,6 +206,27 @@ export function createTerminalSocket(o: TerminalSocketOptions): TerminalSocket {
     openedThisConnection = false;
     openedAt = null;
     status = 'connecting';
+    turn += 1;
+    const held = o.hold?.() ?? null;
+    if (held === null) {
+      openConnection();
+      return;
+    }
+    const mine = turn;
+    publish();
+    void held.then((allowed) => {
+      // stopped or started again meanwhile
+      if (mine !== turn || status !== 'connecting') return;
+      if (allowed) {
+        openConnection();
+      } else {
+        status = 'locked';
+        publish();
+      }
+    });
+  }
+
+  function openConnection(): void {
     let created: WebSocketLike;
     try {
       created = factory(o.url, protocols);

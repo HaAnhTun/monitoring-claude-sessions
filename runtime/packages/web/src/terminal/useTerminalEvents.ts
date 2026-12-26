@@ -7,7 +7,7 @@ import { routes, type ControlView, type TerminalState } from '@mcs/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useState } from 'react';
 
-import { markLocked } from '../data/hooks/useAuth.ts';
+import { markLocked, sessionEndingOf } from '../data/hooks/useAuth.ts';
 import { useDataEnv } from '../data/hooks/useInstance.ts';
 import { qk } from '../data/query-keys.ts';
 import { createEventsClient, type EventsClientOptions, type EventsStatus } from './events-client.ts';
@@ -73,6 +73,7 @@ export function useTerminalEvents(o: UseTerminalEventsOptions): TerminalEventsSt
         });
         return session.authenticated;
       },
+      hold: () => sessionEndingOf(queryClient, iid),
       onSessions: (event) => {
         const key = qk.terminalState(iid);
         const before = queryClient.getQueryData<TerminalState>(key);

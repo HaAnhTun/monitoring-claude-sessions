@@ -80,7 +80,7 @@ export function useSessionEnding(): boolean {
 }
 
 /**
- * For what is about to be opened (the socket of a terminal): `null` when the session is not being ended, so it opens at once.
+ * For what is about to be opened (the socket of a terminal, the events stream): `null` when the session is not being ended, so it opens at once.
  * Otherwise a promise of whether it may still be opened once that is over: `false` when the session ended.
  */
 export function sessionEndingOf(queryClient: QueryClient, iid: string): Promise<boolean> | null {
@@ -146,8 +146,10 @@ export function useSessionPeers(): void {
  * Ends the session: `POST /auth/logout`, then the page is locked, what the session protected is dropped from the cache, the
  * last selected terminal and the seen marks of the attention center are forgotten and the change is announced. A failed
  * request changes nothing and rejects with its `ApiError` (the server still holds the session); one that answers
- * `access_required` finishes the lock (it was already over). No protected read of any tab is under way when the request is
- * sent.
+ * `access_required` finishes the lock (it was already over). When the request is sent, every tab has given up the protected
+ * queries of the terminal area, the folders and the layout, and opens no terminal socket or events stream. The reads of a
+ * session page (transcript, timeline, search) are not held: a locked browser asks for them and shows that it is refused
+ * (ADR 0099).
  */
 export function useLogout(): () => Promise<void> {
   const { api, iid } = useDataEnv();

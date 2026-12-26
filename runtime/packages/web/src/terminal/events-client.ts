@@ -93,6 +93,11 @@ export interface EventsClientOptions {
    * A rejection means "unknown": keep trying.
    */
   checkAccess?: () => Promise<boolean>;
+  /**
+   * Asked before every source is opened. `null`: open now. A promise: the session is being ended, and it resolves to whether
+   * the source may still be opened; `false` revokes.
+   */
+  hold?: () => Promise<boolean> | null;
   /** The newest list of the epoch (never an older one). */
   onSessions(event: TerminalSessionsEvent): void;
   /** The newest view of agent control of the epoch. */
@@ -339,8 +344,21 @@ export function createEventsClient(o: EventsClientOptions): EventsClient {
 
   function openSource(): void {
     clearRetry();
-    status = 'connecting';
     nextRetryAt = null;
+    const held = o.hold?.() ?? null;
+    if (held !== null) {
+      const mine = token;
+      status = 'waiting';
+      publish();
+      void held.then((allowed) => {
+        // stopped, paused or revoked meanwhile
+        if (mine !== token) return;
+        if (allowed) openSource();
+        else revoke();
+      });
+      return;
+    }
+    status = 'connecting';
     const source = factory(o.url);
     es = source;
     source.onopen = (): void => {

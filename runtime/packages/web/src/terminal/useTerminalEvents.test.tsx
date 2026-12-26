@@ -95,6 +95,23 @@ function namesOf(state: TerminalState | undefined): string[] {
   return state?.sessions.map((session) => session.name) ?? [];
 }
 
+describe('a session that is being ended (Lock terminals, here or in another tab)', () => {
+  it('opens no stream until it is over, and then the stream when the server kept the session', async () => {
+    const s = fakeSetup();
+    const { queryClient, rerender } = mount(s);
+    rerender({ enabled: false });
+    queryClient.setQueryData(qk.sessionEnding(IID), true);
+    rerender({ enabled: true });
+    expect(s.sources.instances).toHaveLength(1);
+    act(() => {
+      queryClient.setQueryData(qk.sessionEnding(IID), false);
+    });
+    await waitFor(() => {
+      expect(s.sources.instances).toHaveLength(2);
+    });
+  });
+});
+
 describe('opening and closing', () => {
   it('opens one stream at the events path while enabled and none while disabled', () => {
     const s = fakeSetup();
