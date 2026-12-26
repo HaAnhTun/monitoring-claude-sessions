@@ -65,6 +65,8 @@ size, theme and language; below 900 px they are the narrow tab group.
   Layouts menu). It adds about 35 px above the terminal and the project list of every Workspace page, so the contract rules
   `terminalTop` and `listFirstRowTop` (design 05 section 7.4) fail on the Workspace views, old and new alike, and the pins of
   `KD-terminal-top` read as grown. A waiting proposal adds about 123 px more. Where the menu goes is a design decision.
+  Settled later (ADR 0101 decision 5): the tops are counted from under the menu row, and the state of a waiting proposal and
+  the tab list of a narrow window are accepted and pinned.
 - A move gives both sides of a row the same weight, so the project list loses its width in pixels. In a 1280 px window the
   moved terminal then has 76 columns: its floor of 600 px (`TERMINAL_MIN_WIDTH_PX`) is about 75 columns at the default font.
   The lifecycle spec moves the terminal in a 1440 px window, where it keeps 87.

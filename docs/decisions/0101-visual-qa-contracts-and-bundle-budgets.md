@@ -56,11 +56,12 @@ attention center existed, and ADR 0071 asked for them to be reviewed once the UI
    that lies over the page is measured from the top of the page. From the top of the page the two limits are therefore up to 36 px
    more than the numbers of this table.
 
-   Open, and not pinned: with customization on, two states of the layout host (the `layout-*` views) do not meet the tops, so the
-   walks of those columns fail until the product changes. A change that waits stands above the layout at every size (terminal top
+   **Two states of the layout host are accepted and pinned** (owner, 2026-12-26). With customization on, two states do not meet
+   the tops. A change that waits stands above the layout at every size until the person applies or rejects it (terminal top
    253 px and first project row 264 px at 1440 and 1024 px, terminal top 348.5 px at 600 px). At 600 px a layout with more panels
-   than the built-in one is a tab group, and its tab list stands above the terminal (190.5 px under the layout bar). Where the
-   change that waits goes, and what the tab list of a narrow window may cost, are design decisions that are not taken.
+   than the built-in one is a tab group, and its tab list stands above the terminal (190.5 px under the layout bar). Both are
+   pinned for exactly those views and sizes in `KNOWN_DEFECTS` (decision 6), in both languages and themes. The limits of 110 px
+   and 96 px do not change. The alternative, to draw the change that waits so that it moves nothing, was not taken.
 
    The design values have no ratchet: 110 px, 96 px, 80 columns, 10 Tab stops, 3 transcript rows. The same run saw 83 columns at 600 px
    (96 at 1024, 127 at 1280, 150 at 1440, 218 at 1920) and at most 7 Tab stops.

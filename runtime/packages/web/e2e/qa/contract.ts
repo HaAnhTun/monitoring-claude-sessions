@@ -644,6 +644,31 @@ export const KNOWN_DEFECTS: readonly KnownDefect[] = [
       ...pins(['workspace-session', 'workspace-kill-dialog'], OVERLAY_SIZES, 152),
     ],
   },
+  // The two states of the layout host that the owner accepted (ADR 0101 decision 5): pinned here, so the limits of the
+  // Workspace stand for every other page and a change that makes these two worse still fails.
+  {
+    id: 'KD-layout-proposal-terminal',
+    rule: 'terminalTop',
+    defect: 'a change that waits stands above the layout, so the terminal starts lower until it is applied or rejected',
+    pins: [
+      ...pins(['layout-proposal'], ['1440x900', '1024x768'], 253),
+      ...pins(['layout-proposal'], OVERLAY_SIZES, 348.5),
+    ],
+  },
+  {
+    id: 'KD-layout-proposal-list',
+    rule: 'listFirstRowTop',
+    defect:
+      'a change that waits stands above the layout, so the project list starts lower until it is applied or rejected',
+    pins: pins(['layout-proposal'], ['1440x900', '1024x768'], 264),
+  },
+  {
+    id: 'KD-layout-tab-strip',
+    rule: 'terminalTop',
+    defect:
+      'below 900 px a layout with more panels than the built-in one is a tab group: its tab list stands above the terminal',
+    pins: pins(['layout-tabs', 'layout-two-terminals'], OVERLAY_SIZES, 190.5),
+  },
 ];
 
 function pinApplies(pin: DefectPin, place: Place): boolean {
