@@ -995,6 +995,17 @@ function prefixIssues(path, issues) {
 function unwrapMessage(message) {
 	return typeof message === "string" ? message : message?.message;
 }
+/** The leading size checks of `defChecks` that set an upper bound, each paired with it. */
+function sizeCaps(defChecks) {
+	const caps = [];
+	for (const ch of defChecks ?? []) {
+		const d = ch._zod.def;
+		if (!/_(length|size)$|_equals$/.test(d.check)) break;
+		const max = d.maximum ?? d.length ?? d.size;
+		if (max >= 0) caps.push([max, ch]);
+	}
+	return caps;
+}
 function attachSchema(issues, start, inst) {
 	var _a;
 	for (let i = start; i < issues.length; i++) (_a = issues[i]).schema ?? (_a.schema = inst);
@@ -2050,7 +2061,7 @@ var Doc = class {
 const version = {
 	major: 4,
 	minor: 6,
-	patch: 5
+	patch: 6
 };
 
 //#endregion
@@ -2571,6 +2582,26 @@ const $ZodNever = /*@__PURE__*/ $constructor("$ZodNever", (inst, def) => {
 		return payload;
 	};
 });
+function capSize(inst, size) {
+	const caps = sizeCaps(inst._zod.def.checks);
+	if (!caps.length) return;
+	const cap = Math.min(...caps.map((c) => c[0]));
+	const parse = inst._zod.parse;
+	inst._zod.parse = (payload, ctx) => {
+		const n = size(payload.value);
+		if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
+			for (const [max, ch] of sizeCaps(inst._zod.def.checks)) if (n > max && ch._zod.def.when(payload)) {
+				const start = payload.issues.length;
+				ch._zod.check(payload);
+				payload.issues[start].continue = false;
+				attachSchema(payload.issues, start, inst);
+				return payload;
+			}
+		}
+		return parse(payload, ctx);
+	};
+}
+const arraySize = (input) => Array.isArray(input) ? input.length : -1;
 function handleArrayResult(result, final, index) {
 	if (result.issues.length) final.issues.push(...prefixIssues(index, result.issues));
 	final.value[index] = result.value;
@@ -2608,6 +2639,7 @@ const $ZodArray = /*@__PURE__*/ $constructor("$ZodArray", (inst, def) => {
 		if (proms.length) return Promise.all(proms).then(() => payload);
 		return payload;
 	};
+	capSize(inst, arraySize);
 });
 function handlePropertyResult(result, final, key, input, optin, optout) {
 	const isPresent = key in input;
@@ -81551,22 +81583,189 @@ var require_type_is = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 
 //#endregion
-//#region npm/body-parser/lib/utils.js
-var require_utils$2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+//#region npm/body-parser/lib/read.js
+var require_read = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* Module dependencies.
+	* @private
 	*/
-	const bytes = require_bytes();
+	const createError = require_http_errors();
+	const getBody = require_raw_body();
+	const iconv = require_lib$1();
+	const onFinished = require_on_finished();
+	const zlib$1 = __require("node:zlib");
+	const hasBody = require_type_is().hasBody;
 	const contentType = require_dist$2();
-	const typeis = require_type_is();
 	/**
 	* Module exports.
 	*/
-	module.exports = {
-		getCharset,
-		normalizeOptions,
-		passthrough
-	};
+	module.exports = read;
+	/**
+	* @const
+	* whether current node version has zstandard support
+	*/
+	const hasZstandardSupport = "createZstdDecompress" in zlib$1;
+	/**
+	* Read a request into a buffer and parse.
+	*
+	* @param {Object} req
+	* @param {Object} res
+	* @param {Function} next
+	* @param {Function} parse
+	* @param {Function} debug
+	* @param {Object} options
+	* @private
+	*/
+	function read(req, res, next, parse, debug, options) {
+		if (onFinished.isFinished(req)) {
+			debug("body already parsed");
+			next();
+			return;
+		}
+		if (!("body" in req)) req.body = void 0;
+		if (!hasBody(req)) {
+			debug("skip empty body");
+			next();
+			return;
+		}
+		debug("content-type %j", req.headers["content-type"]);
+		if (!options.shouldParse(req)) {
+			debug("skip parsing");
+			next();
+			return;
+		}
+		let encoding = null;
+		if (options?.skipCharset !== true) {
+			encoding = getCharset(req) || options.defaultCharset;
+			if (!!options?.isValidCharset && !options.isValidCharset(encoding)) {
+				debug("invalid charset");
+				next(createError(415, "unsupported charset \"" + encoding.toUpperCase() + "\"", {
+					charset: encoding,
+					type: "charset.unsupported"
+				}));
+				return;
+			}
+		}
+		let length;
+		let stream;
+		const verify = options.verify;
+		if (verify && encoding !== null && !iconv.encodingExists(encoding)) return next(createError(415, "unsupported charset \"" + encoding.toUpperCase() + "\"", {
+			charset: encoding.toLowerCase(),
+			type: "charset.unsupported"
+		}));
+		try {
+			const contentEncoding = (req.headers["content-encoding"] || "identity").toLowerCase();
+			debug("content-encoding \"%s\"", contentEncoding);
+			if (options.inflate === false && contentEncoding !== "identity") throw createError(415, "content encoding unsupported", {
+				encoding: contentEncoding,
+				type: "encoding.unsupported"
+			});
+			if (contentEncoding === "identity") {
+				length = req.headers["content-length"];
+				stream = req;
+			} else {
+				stream = createDecompressionStream(contentEncoding, debug);
+				req.pipe(stream);
+			}
+		} catch (err) {
+			return next(err);
+		}
+		const rawBodyOptions = {
+			length,
+			encoding: verify ? null : encoding,
+			limit: options.limit
+		};
+		debug("read body");
+		getBody(stream, rawBodyOptions, function(error, body) {
+			if (error) {
+				let _error;
+				if (error.type === "encoding.unsupported") _error = createError(415, "unsupported charset \"" + encoding.toUpperCase() + "\"", {
+					charset: encoding.toLowerCase(),
+					type: "charset.unsupported"
+				});
+				else _error = createError(400, error);
+				if (stream !== req) {
+					req.unpipe();
+					stream.destroy();
+				}
+				dump(req, function onfinished() {
+					next(createError(400, _error));
+				});
+				return;
+			}
+			if (stream !== req) {
+				req.unpipe(stream);
+				stream.on("error", () => {});
+				stream.destroy();
+				req.resume();
+			}
+			if (verify) try {
+				debug("verify body");
+				verify(req, res, body, encoding);
+			} catch (err) {
+				next(createError(403, err, {
+					body,
+					type: err.type || "entity.verify.failed"
+				}));
+				return;
+			}
+			let str = body;
+			try {
+				debug("parse body");
+				str = typeof body !== "string" && encoding !== null ? iconv.decode(body, encoding) : body;
+				req.body = parse(str, encoding);
+			} catch (err) {
+				next(createError(400, err, {
+					body: str,
+					type: err.type || "entity.parse.failed"
+				}));
+				return;
+			}
+			next();
+		});
+	}
+	/**
+	* Create a decompression stream for the given encoding.
+	* @param {string} encoding
+	* @param {Function} debug
+	* @returns {Object}
+	* @private
+	*/
+	function createDecompressionStream(encoding, debug) {
+		switch (encoding) {
+			case "deflate":
+				debug("inflate body");
+				return zlib$1.createInflate();
+			case "gzip":
+				debug("gunzip body");
+				return zlib$1.createGunzip();
+			case "br":
+				debug("brotli decompress body");
+				return zlib$1.createBrotliDecompress();
+			case "zstd": if (hasZstandardSupport) {
+				debug("zstd decompress body");
+				return zlib$1.createZstdDecompress();
+			}
+		}
+		throw createError(415, "unsupported content encoding \"" + encoding + "\"", {
+			encoding,
+			type: "encoding.unsupported"
+		});
+	}
+	/**
+	* Dump the contents of a request.
+	*
+	* @param {Object} req
+	* @param {Function} callback
+	* @private
+	*/
+	function dump(req, callback) {
+		if (onFinished.isFinished(req)) callback(null);
+		else {
+			onFinished(req, callback);
+			req.resume();
+		}
+	}
 	/**
 	* Get the charset of a request.
 	*
@@ -81579,6 +81778,23 @@ var require_utils$2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (!header) return void 0;
 		return contentType.parse(header).parameters.charset?.toLowerCase();
 	}
+}));
+
+//#endregion
+//#region npm/body-parser/lib/utils.js
+var require_utils$2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Module dependencies.
+	*/
+	const bytes = require_bytes();
+	const typeis = require_type_is();
+	/**
+	* Module exports.
+	*/
+	module.exports = {
+		normalizeOptions,
+		passthrough
+	};
 	/**
 	* Get the simple type checker.
 	*
@@ -81630,190 +81846,6 @@ var require_utils$2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 
 //#endregion
-//#region npm/body-parser/lib/read.js
-var require_read = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* Module dependencies.
-	* @private
-	*/
-	const createError = require_http_errors();
-	const getBody = require_raw_body();
-	const iconv = require_lib$1();
-	const onFinished = require_on_finished();
-	const zlib$1 = __require("node:zlib");
-	const hasBody = require_type_is().hasBody;
-	const { getCharset } = require_utils$2();
-	/**
-	* Module exports.
-	*/
-	module.exports = read;
-	/**
-	* Read a request into a buffer and parse.
-	*
-	* @param {Object} req
-	* @param {Object} res
-	* @param {Function} next
-	* @param {Function} parse
-	* @param {Function} debug
-	* @param {Object} options
-	* @private
-	*/
-	function read(req, res, next, parse, debug, options) {
-		if (onFinished.isFinished(req)) {
-			debug("body already parsed");
-			next();
-			return;
-		}
-		if (!("body" in req)) req.body = void 0;
-		if (!hasBody(req)) {
-			debug("skip empty body");
-			next();
-			return;
-		}
-		debug("content-type %j", req.headers["content-type"]);
-		if (!options.shouldParse(req)) {
-			debug("skip parsing");
-			next();
-			return;
-		}
-		let encoding = null;
-		if (options?.skipCharset !== true) {
-			encoding = getCharset(req) || options.defaultCharset;
-			if (!!options?.isValidCharset && !options.isValidCharset(encoding)) {
-				debug("invalid charset");
-				next(createError(415, "unsupported charset \"" + encoding.toUpperCase() + "\"", {
-					charset: encoding,
-					type: "charset.unsupported"
-				}));
-				return;
-			}
-		}
-		let length;
-		const opts = options;
-		let stream;
-		const verify = opts.verify;
-		try {
-			stream = contentstream(req, debug, opts.inflate);
-			length = stream.length;
-			stream.length = void 0;
-		} catch (err) {
-			return next(err);
-		}
-		opts.length = length;
-		opts.encoding = verify ? null : encoding;
-		if (opts.encoding === null && encoding !== null && !iconv.encodingExists(encoding)) return next(createError(415, "unsupported charset \"" + encoding.toUpperCase() + "\"", {
-			charset: encoding.toLowerCase(),
-			type: "charset.unsupported"
-		}));
-		debug("read body");
-		getBody(stream, opts, function(error, body) {
-			if (error) {
-				let _error;
-				if (error.type === "encoding.unsupported") _error = createError(415, "unsupported charset \"" + encoding.toUpperCase() + "\"", {
-					charset: encoding.toLowerCase(),
-					type: "charset.unsupported"
-				});
-				else _error = createError(400, error);
-				if (stream !== req) {
-					req.unpipe();
-					stream.destroy();
-				}
-				dump(req, function onfinished() {
-					next(createError(400, _error));
-				});
-				return;
-			}
-			if (verify) try {
-				debug("verify body");
-				verify(req, res, body, encoding);
-			} catch (err) {
-				next(createError(403, err, {
-					body,
-					type: err.type || "entity.verify.failed"
-				}));
-				return;
-			}
-			let str = body;
-			try {
-				debug("parse body");
-				str = typeof body !== "string" && encoding !== null ? iconv.decode(body, encoding) : body;
-				req.body = parse(str, encoding);
-			} catch (err) {
-				next(createError(400, err, {
-					body: str,
-					type: err.type || "entity.parse.failed"
-				}));
-				return;
-			}
-			next();
-		});
-	}
-	/**
-	* Get the content stream of the request.
-	*
-	* @param {Object} req
-	* @param {Function} debug
-	* @param {boolean} inflate
-	* @returns {Object}
-	* @private
-	*/
-	function contentstream(req, debug, inflate) {
-		const encoding = (req.headers["content-encoding"] || "identity").toLowerCase();
-		const length = req.headers["content-length"];
-		debug("content-encoding \"%s\"", encoding);
-		if (inflate === false && encoding !== "identity") throw createError(415, "content encoding unsupported", {
-			encoding,
-			type: "encoding.unsupported"
-		});
-		if (encoding === "identity") {
-			req.length = length;
-			return req;
-		}
-		const stream = createDecompressionStream(encoding, debug);
-		req.pipe(stream);
-		return stream;
-	}
-	/**
-	* Create a decompression stream for the given encoding.
-	* @param {string} encoding
-	* @param {Function} debug
-	* @returns {Object}
-	* @private
-	*/
-	function createDecompressionStream(encoding, debug) {
-		switch (encoding) {
-			case "deflate":
-				debug("inflate body");
-				return zlib$1.createInflate();
-			case "gzip":
-				debug("gunzip body");
-				return zlib$1.createGunzip();
-			case "br":
-				debug("brotli decompress body");
-				return zlib$1.createBrotliDecompress();
-			default: throw createError(415, "unsupported content encoding \"" + encoding + "\"", {
-				encoding,
-				type: "encoding.unsupported"
-			});
-		}
-	}
-	/**
-	* Dump the contents of a request.
-	*
-	* @param {Object} req
-	* @param {Function} callback
-	* @private
-	*/
-	function dump(req, callback) {
-		if (onFinished.isFinished(req)) callback(null);
-		else {
-			onFinished(req, callback);
-			req.resume();
-		}
-	}
-}));
-
-//#endregion
 //#region npm/body-parser/lib/types/json.js
 var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
@@ -81828,7 +81860,7 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*/
 	module.exports = json;
 	/**
-	* RegExp to match the first non-space in a string.
+	* RegExp to match the first non-whitespace character in a string.
 	*
 	* Allowed whitespace is defined in RFC 7159:
 	*
@@ -81838,7 +81870,7 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*            %x0A /              ; Line feed or New line
 	*            %x0D )              ; Carriage return
 	*/
-	const FIRST_CHAR_REGEXP = /^[\x20\x09\x0a\x0d]*([^\x20\x09\x0a\x0d])/;
+	const FIRST_NON_WHITESPACE_REGEXP = /^[\x20\x09\x0a\x0d]*([^\x20\x09\x0a\x0d]|$)/;
 	const JSON_SYNTAX_CHAR = "#";
 	const JSON_SYNTAX_REGEXP = /#+/g;
 	/**
@@ -81870,10 +81902,12 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		const reviver = options?.reviver;
 		if (options?.strict !== false) return function parse(body) {
 			if (body.length === 0) return {};
-			const first = firstchar(body);
-			if (first !== "{" && first !== "[") {
-				debug("strict violation");
-				throw createStrictSyntaxError(body, first);
+			if (body[0] !== "{" && body[0] !== "[") {
+				const first = firstNonWhitespaceChar(body);
+				if (first !== "{" && first !== "[") {
+					debug("strict violation");
+					throw createStrictSyntaxError(body, first);
+				}
 			}
 			try {
 				debug("parse json");
@@ -81929,9 +81963,9 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {string|undefined}
 	* @private
 	*/
-	function firstchar(str) {
-		const match = FIRST_CHAR_REGEXP.exec(str);
-		return match ? match[1] : void 0;
+	function firstNonWhitespaceChar(str) {
+		const match = FIRST_NON_WHITESPACE_REGEXP.exec(str);
+		return match && match[1] ? match[1] : void 0;
 	}
 	/**
 	* Normalize a SyntaxError for JSON.parse.
@@ -83380,6 +83414,17 @@ var require_utils$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var setMaxIndex = function setMaxIndex(obj, maxIndex) {
 		overflowChannel.set(obj, maxIndex);
 	};
+	var conflictChannel = getSideChannel();
+	var markConflict = function markConflict(obj, maxIndex) {
+		conflictChannel.set(obj, maxIndex);
+		return obj;
+	};
+	var isConflict = function isConflict(obj) {
+		return conflictChannel.has(obj);
+	};
+	var getConflictIndex = function getConflictIndex(obj) {
+		return conflictChannel.get(obj);
+	};
 	var hexTable = function() {
 		var array = [];
 		for (var i = 0; i < 256; ++i) array[array.length] = "%" + ((i < 16 ? "0" : "") + i.toString(16)).toUpperCase();
@@ -83410,6 +83455,23 @@ var require_utils$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		});
 		else obj[key] = value;
 	};
+	var maxNumericIndex = function maxNumericIndex(obj, min) {
+		var max = min;
+		var keys = Object.keys(obj);
+		for (var i = 0; i < keys.length; ++i) {
+			var num = parseInt(keys[i], 10);
+			if (String(num) === keys[i] && num > max) max = num;
+		}
+		return max;
+	};
+	var limitedPair = function limitedPair(first, second, options) {
+		var pair = [first, second];
+		if (options && typeof options.arrayLimit === "number" && pair.length > options.arrayLimit) {
+			if (options.throwOnLimitExceeded) throw new RangeError("Array limit exceeded. Only " + options.arrayLimit + " element" + (options.arrayLimit === 1 ? "" : "s") + " allowed in an array.");
+			return markOverflow(arrayToObject(pair, options), 1);
+		}
+		return pair;
+	};
 	var merge = function merge(target, source, options) {
 		if (!source) return target;
 		if (typeof source !== "object" && typeof source !== "function") {
@@ -83425,9 +83487,16 @@ var require_utils$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 					var newIndex = getMaxIndex(target) + 1;
 					target[newIndex] = source;
 					setMaxIndex(target, newIndex);
-				} else if (options && options.strictMerge) return [target, source];
-				else if (options && (options.plainObjects || options.allowPrototypes) || !has.call(Object.prototype, source)) target[source] = true;
-			} else return [target, source];
+				} else if (options && options.strictMerge && isConflict(target)) {
+					var nextConflict = getConflictIndex(target) + 1;
+					if (options.throwOnLimitExceeded && typeof options.arrayLimit === "number" && nextConflict >= options.arrayLimit) throw new RangeError("Array limit exceeded. Only " + options.arrayLimit + " element" + (options.arrayLimit === 1 ? "" : "s") + " allowed in an array.");
+					target[nextConflict] = source;
+					markConflict(target, nextConflict);
+				} else if (options && options.strictMerge) {
+					var conflict = limitedPair(target, source, options);
+					return isArray(conflict) ? markConflict(conflict, 1) : conflict;
+				} else if (options && (options.plainObjects || options.allowPrototypes) || !has.call(Object.prototype, source)) target[source] = true;
+			} else return limitedPair(target, source, options);
 			return target;
 		}
 		if (!target || typeof target !== "object") {
@@ -83451,7 +83520,10 @@ var require_utils$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return combined;
 		}
 		var mergeTarget = target;
-		if (isArray(target) && !isArray(source)) mergeTarget = arrayToObject(target, options);
+		if (isArray(target) && !isArray(source)) {
+			mergeTarget = arrayToObject(target, options);
+			if (isConflict(target)) markConflict(mergeTarget, target.length - 1);
+		}
 		if (isArray(target) && isArray(source)) {
 			source.forEach(function(item, i) {
 				if (has.call(target, i)) {
@@ -83470,10 +83542,14 @@ var require_utils$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			var value = source[key];
 			if (has.call(acc, key)) setProperty(acc, key, merge(acc[key], value, options));
 			else setProperty(acc, key, value);
-			if (isOverflow(source) && !isOverflow(acc)) markOverflow(acc, getMaxIndex(source));
+			if (isOverflow(source) && !isOverflow(acc)) markOverflow(acc, maxNumericIndex(acc, getMaxIndex(source)));
 			if (isOverflow(acc)) {
 				var keyNum = parseInt(key, 10);
 				if (String(keyNum) === key && keyNum >= 0 && keyNum > getMaxIndex(acc)) setMaxIndex(acc, keyNum);
+			}
+			if (isConflict(acc)) {
+				var conflictKey = parseInt(key, 10);
+				if (String(conflictKey) === key && conflictKey > getConflictIndex(acc)) markConflict(acc, conflictKey);
 			}
 			return acc;
 		}, mergeTarget);
@@ -83485,6 +83561,7 @@ var require_utils$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}, target);
 	};
 	var decode = function(str, defaultDecoder, charset) {
+		if (typeof str === "string" && str.indexOf("%") === -1) return str.indexOf("+") === -1 ? str : str.replace(/\+/g, " ");
 		var strWithoutPlus = str.replace(/\+/g, " ");
 		if (charset === "iso-8859-1") return strWithoutPlus.replace(/%[0-9a-f]{2}/gi, unescape);
 		try {
@@ -83493,15 +83570,47 @@ var require_utils$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return strWithoutPlus;
 		}
 	};
+	var hasToPrimitive = typeof Symbol === "function" && typeof Symbol.toPrimitive === "symbol";
+	var arrayJoin = Array.prototype.join;
+	var arrayToString = Array.prototype.toString;
+	var objectToString = Object.prototype.toString;
+	var toCoercible = function toCoercible(value, joining) {
+		if (!value || typeof value !== "object" && typeof value !== "function") return value;
+		if (hasToPrimitive && value[Symbol.toPrimitive] != null) return value;
+		if (isArray(value) && value.toString === arrayToString && value.join === arrayJoin) {
+			var ancestors = joining || getSideChannel();
+			if (ancestors.has(value)) return "";
+			ancestors.set(value, true);
+			var copy;
+			for (var i = 0; i < value.length; i += 1) {
+				var item = value[i];
+				var coerced = toCoercible(item, ancestors);
+				if (!copy && coerced !== item) {
+					copy = [];
+					for (var j = 0; j < i; j += 1) copy[j] = value[j];
+				}
+				if (copy) copy[i] = coerced;
+			}
+			ancestors["delete"](value);
+			return copy || value;
+		}
+		if (typeof value.toString === "function") return value;
+		var valueOf = value.valueOf;
+		if (typeof valueOf === "function") {
+			var primitive = valueOf.call(value);
+			if (!primitive || typeof primitive !== "object" && typeof primitive !== "function") return String(primitive);
+		}
+		return objectToString.call(value);
+	};
 	var limit = 1024;
 	var encode = function encode(str, defaultEncoder, charset, kind, format) {
 		if (str.length === 0) return str;
 		var string = str;
 		if (typeof str === "symbol") string = Symbol.prototype.toString.call(str);
-		else if (typeof str !== "string") string = String(str);
+		else if (typeof str !== "string") string = String(toCoercible(str));
 		if (charset === "iso-8859-1") return escape(string).replace(/%u[0-9a-f]{4}/gi, function($0) {
 			return "%26%23" + parseInt($0.slice(2), 16) + "%3B";
-		});
+		}).replace(/\+/g, "%2B");
 		var out = "";
 		for (var j = 0; j < string.length; j += limit) {
 			var segment = string.length >= limit ? string.slice(j, j + limit) : string;
@@ -83610,7 +83719,8 @@ var require_utils$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		isRegExp,
 		markOverflow,
 		maybeMap,
-		merge
+		merge,
+		toCoercible
 	};
 }));
 
@@ -83702,15 +83812,15 @@ var require_stringify = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		var objKeys;
 		if (generateArrayPrefix === "comma" && isArray(obj)) {
 			if (encodeValuesOnly && encoder) obj = utils.maybeMap(obj, function(v) {
-				return v == null ? v : encoder(v);
+				return v == null ? v : encoder(v, defaults.encoder, charset, "value", format);
 			});
-			objKeys = [{ value: obj.length > 0 ? obj.join(",") || null : void 0 }];
+			objKeys = [{ value: obj.length > 0 ? utils.toCoercible(obj).join(",") || null : void 0 }];
 		} else if (isArray(filter)) objKeys = filter;
 		else {
 			var keys = Object.keys(obj);
 			objKeys = sort ? keys.sort(sort) : keys;
 		}
-		var encodedPrefix = encodeDotInKeys ? String(prefix).replace(/\./g, "%2E") : String(prefix);
+		var encodedPrefix = String(prefix);
 		var adjustedPrefix = commaRoundTrip && isArray(obj) && obj.length === 1 ? encodedPrefix + "[]" : encodedPrefix;
 		if (allowEmptyArrays && isArray(obj) && obj.length === 0 && Object.keys(obj).length === 0) return adjustedPrefix + "[]";
 		for (var j = 0; j < objKeys.length; ++j) {
@@ -83742,7 +83852,7 @@ var require_stringify = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		var filter = defaults.filter;
 		if (typeof opts.filter === "function" || isArray(opts.filter)) filter = opts.filter;
 		var arrayFormat;
-		if (opts.arrayFormat in arrayPrefixGenerators) arrayFormat = opts.arrayFormat;
+		if (has.call(arrayPrefixGenerators, opts.arrayFormat)) arrayFormat = opts.arrayFormat;
 		else if ("indices" in opts) arrayFormat = opts.indices ? "indices" : "repeat";
 		else arrayFormat = defaults.arrayFormat;
 		if ("commaRoundTrip" in opts && typeof opts.commaRoundTrip !== "boolean") throw new TypeError("`commaRoundTrip` must be a boolean, or absent");
@@ -83809,9 +83919,53 @@ var require_stringify = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region npm/qs/lib/parse.js
 var require_parse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var getSideChannel = require_side_channel();
 	var utils = require_utils$1();
 	var has = Object.prototype.hasOwnProperty;
 	var isArray = Array.isArray;
+	var getPrototypeOf = Object.getPrototypeOf;
+	var isPlainContainer = function isPlainContainer(value) {
+		if (!value || typeof value !== "object") return false;
+		if (isArray(value)) return true;
+		var proto = getPrototypeOf(value);
+		return proto === Object.prototype || proto === null;
+	};
+	var emptyCopyOf = function emptyCopyOf(value) {
+		if (isArray(value)) {
+			var arr = [];
+			arr.length = value.length;
+			return arr;
+		}
+		return getPrototypeOf(value) === null ? { __proto__: null } : {};
+	};
+	var copyInput = function copyInput(input) {
+		var copies = getSideChannel();
+		var result = {};
+		var queue = [{
+			source: input,
+			target: result
+		}];
+		for (var i = 0; i < queue.length; ++i) {
+			var source = queue[i].source;
+			var target = queue[i].target;
+			var keys = Object.keys(source);
+			for (var j = 0; j < keys.length; ++j) {
+				var value = source[keys[j]];
+				if (isPlainContainer(value)) {
+					if (!copies.has(value)) {
+						var copy = emptyCopyOf(value);
+						copies.set(value, copy);
+						queue[queue.length] = {
+							source: value,
+							target: copy
+						};
+					}
+					target[keys[j]] = copies.get(value);
+				} else target[keys[j]] = value;
+			}
+		}
+		return result;
+	};
 	var defaults = {
 		allowDots: false,
 		allowEmptyArrays: false,
@@ -83882,6 +84036,7 @@ var require_parse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			var part = parts[i];
 			var bracketEqualsPos = part.indexOf("]=");
 			var pos = bracketEqualsPos === -1 ? part.indexOf("=") : bracketEqualsPos + 1;
+			var isEmptyBracketKey = pos > 1 && part.slice(pos - 2, pos) === "[]";
 			var key;
 			var val;
 			if (pos === -1) {
@@ -83894,11 +84049,11 @@ var require_parse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				});
 			}
 			if (val && options.interpretNumericEntities && charset === "iso-8859-1") val = interpretNumericEntities(String(val));
-			if (part.indexOf("[]=") > -1) val = isArray(val) ? [val] : val;
+			if (isEmptyBracketKey) val = isArray(val) ? [val] : val;
 			if (options.comma && isArray(val) && val.length > options.arrayLimit) val = utils.combine([], val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
 			if (key !== null) {
 				var existing = has.call(obj, key);
-				if (existing && (options.duplicates === "combine" || part.indexOf("[]=") > -1)) obj[key] = utils.combine(obj[key], val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
+				if (existing && (options.duplicates === "combine" || isEmptyBracketKey)) obj[key] = utils.combine(obj[key], val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
 				else if (!existing || options.duplicates === "last") obj[key] = val;
 			}
 		}
@@ -83937,8 +84092,29 @@ var require_parse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return leaf;
 	};
+	var topLevelDotsToBrackets = function topLevelDotsToBrackets(key) {
+		var result = "";
+		var depth = 0;
+		for (var i = 0; i < key.length; i += 1) {
+			var cu = key.charCodeAt(i);
+			if (cu === 91) {
+				depth += 1;
+				result += "[";
+			} else if (cu === 93) {
+				if (depth > 0) depth -= 1;
+				result += "]";
+			} else if (cu === 46 && depth === 0 && i + 1 < key.length && key.charCodeAt(i + 1) !== 46 && key.charCodeAt(i + 1) !== 91) {
+				var start = i + 1;
+				var j = start;
+				while (j < key.length && key.charCodeAt(j) !== 46 && key.charCodeAt(j) !== 91) j += 1;
+				result += "[" + key.slice(start, j) + "]";
+				i = j - 1;
+			} else result += key.charAt(i);
+		}
+		return result;
+	};
 	var splitKeyIntoSegments = function splitKeyIntoSegments(originalKey, options) {
-		var key = options.allowDots ? originalKey.replace(/\.([^.[]+)/g, "[$1]") : originalKey;
+		var key = options.allowDots ? topLevelDotsToBrackets(originalKey) : originalKey;
 		if (options.depth <= 0) {
 			if (!options.plainObjects && has.call(Object.prototype, key)) {
 				if (!options.allowPrototypes) return;
@@ -84031,7 +84207,7 @@ var require_parse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = function(str, opts) {
 		var options = normalizeParseOptions(opts);
 		if (str === "" || str === null || typeof str === "undefined") return options.plainObjects ? { __proto__: null } : {};
-		var tempObj = typeof str === "string" ? parseValues(str, options) : str;
+		var tempObj = typeof str === "string" ? parseValues(str, options) : copyInput(str);
 		var obj = options.plainObjects ? { __proto__: null } : {};
 		var keys = Object.keys(tempObj);
 		for (var i = 0; i < keys.length; ++i) {
@@ -85745,7 +85921,7 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var mime = require_mime_types();
 	var proxyaddr = require_proxy_addr();
 	var qs = require_lib();
-	var querystring = __require("node:querystring");
+	var querystring$1 = __require("node:querystring");
 	const { Buffer: Buffer$2 } = __require("node:buffer");
 	/**
 	* A list of lowercased HTTP methods that are supported by Node.js.
@@ -85863,7 +86039,7 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports) => {
 		switch (val) {
 			case true:
 			case "simple":
-				fn = querystring.parse;
+				fn = querystring$1.parse;
 				break;
 			case false: break;
 			case "extended":
@@ -95091,6 +95267,8 @@ var require_constants = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region npm/ws/lib/buffer-util.js
 var require_buffer_util = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	const { websocketMask, websocketUnmask } = __require("http");
+	const { types: { isAnyArrayBuffer } } = __require("util");
 	const { EMPTY_BUFFER } = require_constants();
 	const FastBuffer = Buffer[Symbol.species];
 	/**
@@ -95105,6 +95283,33 @@ var require_buffer_util = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (list.length === 0) return EMPTY_BUFFER;
 		if (list.length === 1) return list[0];
 		const target = Buffer.allocUnsafe(totalLength);
+		let offset = 0;
+		for (let i = 0; i < list.length; i++) {
+			const buf = list[i];
+			target.set(buf, offset);
+			offset += buf.length;
+		}
+		if (offset < totalLength) return new FastBuffer(target.buffer, target.byteOffset, offset);
+		return target;
+	}
+	/**
+	* Merges an array of buffers into a new unpooled buffer.
+	*
+	* @param {Buffer[]} list The array of buffers to concat
+	* @param {Number} totalLength The total length of buffers in the list
+	* @return {Buffer} The resulting buffer
+	* @public
+	*/
+	function concatSlow(list, totalLength) {
+		if (list.length === 0) return EMPTY_BUFFER;
+		if (list.length === 1) {
+			const buf = list[0];
+			if (buf.length === buf.buffer.byteLength) return buf;
+			const target = Buffer.allocUnsafeSlow(buf.length);
+			target.set(buf);
+			return target;
+		}
+		const target = Buffer.allocUnsafeSlow(totalLength);
 		let offset = 0;
 		for (let i = 0; i < list.length; i++) {
 			const buf = list[i];
@@ -95160,7 +95365,7 @@ var require_buffer_util = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		toBuffer.readOnly = true;
 		if (Buffer.isBuffer(data)) return data;
 		let buf;
-		if (data instanceof ArrayBuffer) buf = new FastBuffer(data);
+		if (isAnyArrayBuffer(data)) buf = new FastBuffer(data);
 		else if (ArrayBuffer.isView(data)) buf = new FastBuffer(data.buffer, data.byteOffset, data.byteLength);
 		else {
 			buf = Buffer.from(data);
@@ -95170,13 +95375,23 @@ var require_buffer_util = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	}
 	module.exports = {
 		concat,
+		concatSlow,
 		mask: _mask,
 		toArrayBuffer,
 		toBuffer,
 		unmask: _unmask
 	};
-	/* istanbul ignore else  */
-	if (!process.env.WS_NO_BUFFER_UTIL) try {
+	/* istanbul ignore else */
+	if (websocketMask) {
+		module.exports.mask = function(source, mask, output, offset, length) {
+			if (length < 24) _mask(source, mask, output, offset, length);
+			else websocketMask(source, mask, output, offset, length);
+		};
+		module.exports.unmask = function(buffer, mask) {
+			if (buffer.length < 24) _unmask(buffer, mask);
+			else websocketUnmask(buffer, mask);
+		};
+	} else if (!process.env.WS_NO_BUFFER_UTIL) try {
 		const bufferUtil = __require("bufferutil");
 		module.exports.mask = function(source, mask, output, offset, length) {
 			if (length < 48) _mask(source, mask, output, offset, length);
@@ -95247,7 +95462,7 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 	const zlib = __require("zlib");
 	const bufferUtil = require_buffer_util();
 	const Limiter = require_limiter();
-	const { kStatusCode } = require_constants();
+	const { kStatusCode, NOOP } = require_constants();
 	const FastBuffer = Buffer[Symbol.species];
 	const TRAILER = Buffer.from([
 		0,
@@ -95259,7 +95474,7 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 	const kTotalLength = Symbol("total-length");
 	const kCallback = Symbol("callback");
 	const kBuffers = Symbol("buffers");
-	const kError = Symbol("error");
+	const windowBitsRegex = /^(?:[89]|1[0-5])$/;
 	let zlibLimiter;
 	/**
 	* permessage-deflate implementation.
@@ -95326,7 +95541,7 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 		/**
 		* Accept an extension negotiation offer/response.
 		*
-		* @param {Array} configurations The extension negotiation offers/reponse
+		* @param {Array} configurations The extension negotiation offers/response
 		* @return {Object} Accepted configuration
 		* @public
 		*/
@@ -95381,17 +95596,22 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 		* @private
 		*/
 		acceptAsClient(response) {
+			if (response.length > 1) throw new Error("Multiple extension negotiation responses");
 			const params = response[0];
-			if (this._options.clientNoContextTakeover === false && params.client_no_context_takeover) throw new Error("Unexpected parameter \"client_no_context_takeover\"");
+			if (!params.client_no_context_takeover) {
+				if (this._options.clientNoContextTakeover) params.client_no_context_takeover = true;
+			} else if (this._options.clientNoContextTakeover === false) throw new Error("Unexpected parameter \"client_no_context_takeover\"");
+			if (this._options.serverNoContextTakeover && !params.server_no_context_takeover) throw new Error("Missing parameter \"server_no_context_takeover\"");
 			if (!params.client_max_window_bits) {
 				if (typeof this._options.clientMaxWindowBits === "number") params.client_max_window_bits = this._options.clientMaxWindowBits;
 			} else if (this._options.clientMaxWindowBits === false || typeof this._options.clientMaxWindowBits === "number" && params.client_max_window_bits > this._options.clientMaxWindowBits) throw new Error("Unexpected or invalid parameter \"client_max_window_bits\"");
+			if (typeof this._options.serverMaxWindowBits === "number" && (!params.server_max_window_bits || params.server_max_window_bits > this._options.serverMaxWindowBits)) throw new Error("Missing or invalid parameter \"server_max_window_bits\"");
 			return params;
 		}
 		/**
 		* Normalize parameters.
 		*
-		* @param {Array} configurations The extension negotiation offers/reponse
+		* @param {Array} configurations The extension negotiation offers/response
 		* @return {Array} The offers/response with normalized parameters
 		* @private
 		*/
@@ -95403,14 +95623,12 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 					value = value[0];
 					if (key === "client_max_window_bits") {
 						if (value !== true) {
-							const num = +value;
-							if (!Number.isInteger(num) || num < 8 || num > 15) throw new TypeError(`Invalid value for parameter "${key}": ${value}`);
-							value = num;
+							if (!windowBitsRegex.test(value)) throw new TypeError(`Invalid value for parameter "${key}": ${value}`);
+							value = +value;
 						} else if (!this._isServer) throw new TypeError(`Invalid value for parameter "${key}": ${value}`);
 					} else if (key === "server_max_window_bits") {
-						const num = +value;
-						if (!Number.isInteger(num) || num < 8 || num > 15) throw new TypeError(`Invalid value for parameter "${key}": ${value}`);
-						value = num;
+						if (!windowBitsRegex.test(value)) throw new TypeError(`Invalid value for parameter "${key}": ${value}`);
+						value = +value;
 					} else if (key === "client_no_context_takeover" || key === "server_no_context_takeover") {
 						if (value !== true) throw new TypeError(`Invalid value for parameter "${key}": ${value}`);
 					} else throw new Error(`Unknown parameter "${key}"`);
@@ -95478,14 +95696,8 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 			this._inflate.write(data);
 			if (fin) this._inflate.write(TRAILER);
 			this._inflate.flush(() => {
-				const err = this._inflate[kError];
-				if (err) {
-					this._inflate.close();
-					this._inflate = null;
-					callback(err);
-					return;
-				}
-				const data = bufferUtil.concat(this._inflate[kBuffers], this._inflate[kTotalLength]);
+				if (!this._inflate) return;
+				const data = (fin ? bufferUtil.concat : bufferUtil.concatSlow)(this._inflate[kBuffers], this._inflate[kTotalLength]);
 				if (this._inflate._readableState.endEmitted) {
 					this._inflate.close();
 					this._inflate = null;
@@ -95555,11 +95767,15 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 			this[kBuffers].push(chunk);
 			return;
 		}
-		this[kError] = /* @__PURE__ */ new RangeError("Max payload size exceeded");
-		this[kError].code = "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH";
-		this[kError][kStatusCode] = 1009;
 		this.removeListener("data", inflateOnData);
-		this.reset();
+		this.removeListener("error", inflateOnError);
+		this.on("error", NOOP);
+		this.close();
+		this[kPerMessageDeflate]._inflate = null;
+		const err = /* @__PURE__ */ new RangeError("Max payload size exceeded");
+		err.code = "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH";
+		err[kStatusCode] = 1009;
+		this[kCallback](err);
 	}
 	/**
 	* The listener of the `zlib.InflateRaw` stream `'error'` event.
@@ -95569,10 +95785,6 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 	*/
 	function inflateOnError(err) {
 		this[kPerMessageDeflate]._inflate = null;
-		if (this[kError]) {
-			this[kCallback](this[kError]);
-			return;
-		}
 		err[kStatusCode] = 1007;
 		this[kCallback](err);
 	}
@@ -95764,6 +95976,7 @@ var require_validation = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		isValidUTF8: _isValidUTF8,
 		tokenChars
 	};
+	/* istanbul ignore else */
 	if (isUtf8$1) module.exports.isValidUTF8 = function(buf) {
 		return buf.length < 24 ? _isValidUTF8(buf) : isUtf8$1(buf);
 	};
@@ -95830,6 +96043,7 @@ var require_receiver = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			this[kWebSocket] = void 0;
 			this._bufferedBytes = 0;
 			this._buffers = [];
+			this._headIndex = 0;
 			this._compressed = false;
 			this._payloadLength = 0;
 			this._mask = void 0;
@@ -95854,7 +96068,10 @@ var require_receiver = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		* @private
 		*/
 		_write(chunk, encoding, cb) {
-			if (this._opcode === 8 && this._state == GET_INFO) return cb();
+			if (this._errored || this._opcode === 8 && this._state === GET_INFO) {
+				cb();
+				return;
+			}
 			if (this._maxBufferedChunks > 0 && this._buffers.length >= this._maxBufferedChunks) {
 				cb(this.createError(RangeError, "Too many buffered chunks", false, 1008, "WS_ERR_TOO_MANY_BUFFERED_PARTS"));
 				return;
@@ -95872,24 +96089,51 @@ var require_receiver = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		*/
 		consume(n) {
 			this._bufferedBytes -= n;
-			if (n === this._buffers[0].length) return this._buffers.shift();
-			if (n < this._buffers[0].length) {
-				const buf = this._buffers[0];
-				this._buffers[0] = new FastBuffer(buf.buffer, buf.byteOffset + n, buf.length - n);
-				return new FastBuffer(buf.buffer, buf.byteOffset, n);
+			const head = this._buffers[this._headIndex];
+			if (n === head.length) {
+				this._headIndex++;
+				if (!this._fin && !this._compressed && this._state === GET_DATA && head.length !== head.buffer.byteLength) {
+					const dst = Buffer.allocUnsafeSlow(n);
+					dst.set(head);
+					return dst;
+				}
+				return head;
 			}
-			const dst = Buffer.allocUnsafe(n);
+			if (n < head.length) {
+				this._buffers[this._headIndex] = new FastBuffer(head.buffer, head.byteOffset + n, head.length - n);
+				if (!this._fin && !this._compressed && this._state === GET_DATA) {
+					const dst = Buffer.allocUnsafeSlow(n);
+					dst.set(new Uint8Array(head.buffer, head.byteOffset, n));
+					return dst;
+				}
+				return new FastBuffer(head.buffer, head.byteOffset, n);
+			}
+			let dst;
+			if (!this._fin && !this._compressed && this._state === GET_DATA) dst = Buffer.allocUnsafeSlow(n);
+			else dst = Buffer.allocUnsafe(n);
 			do {
-				const buf = this._buffers[0];
+				const buf = this._buffers[this._headIndex];
 				const offset = dst.length - n;
-				if (n >= buf.length) dst.set(this._buffers.shift(), offset);
-				else {
+				if (n >= buf.length) {
+					dst.set(buf, offset);
+					this._headIndex++;
+				} else {
 					dst.set(new Uint8Array(buf.buffer, buf.byteOffset, n), offset);
-					this._buffers[0] = new FastBuffer(buf.buffer, buf.byteOffset + n, buf.length - n);
+					this._buffers[this._headIndex] = new FastBuffer(buf.buffer, buf.byteOffset + n, buf.length - n);
 				}
 				n -= buf.length;
 			} while (n > 0);
 			return dst;
+		}
+		/**
+		* Flushes already consumed buffers.
+		*
+		* @private
+		*/
+		flushConsumedBuffers() {
+			if (this._headIndex === 0) return;
+			this._buffers.splice(0, this._headIndex);
+			this._headIndex = 0;
 		}
 		/**
 		* Starts the parsing loop.
@@ -95918,10 +96162,12 @@ var require_receiver = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 						break;
 					case INFLATING:
 					case DEFER_EVENT:
+						this.flushConsumedBuffers();
 						this._loop = false;
 						return;
 				}
 			while (this._loop);
+			this.flushConsumedBuffers();
 			if (!this._errored) cb();
 		}
 		/**
@@ -95935,7 +96181,11 @@ var require_receiver = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				this._loop = false;
 				return;
 			}
-			const buf = this.consume(2);
+			let buf = this._buffers[this._headIndex];
+			if (buf.length > 2) {
+				this._bufferedBytes -= 2;
+				this._buffers[this._headIndex] = new FastBuffer(buf.buffer, buf.byteOffset + 2, buf.length - 2);
+			} else buf = this.consume(2);
 			if ((buf[0] & 48) !== 0) {
 				cb(this.createError(RangeError, "RSV2 and RSV3 must be clear", true, 1002, "WS_ERR_UNEXPECTED_RSV_2_3"));
 				return;
@@ -96076,6 +96326,7 @@ var require_receiver = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				data = this.consume(this._payloadLength);
 				if (this._masked && (this._mask[0] | this._mask[1] | this._mask[2] | this._mask[3]) !== 0) unmask(data, this._mask);
 			}
+			this._mask = void 0;
 			if (this._opcode > 7) {
 				this.controlMessage(data, cb);
 				return;
@@ -96356,12 +96607,13 @@ var require_sender = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				target[2] = target[3] = 0;
 				target.writeUIntBE(dataLength, 4, 6);
 			}
-			if (!options.mask) return [target, data];
+			if (!options.mask) return dataLength ? [target, data] : [target];
 			target[1] |= 128;
 			target[offset - 4] = mask[0];
 			target[offset - 3] = mask[1];
 			target[offset - 2] = mask[2];
 			target[offset - 1] = mask[3];
+			if (!dataLength) return [target];
 			if (skipMasking) return [target, data];
 			if (merge) {
 				applyMask(data, mask, target, offset, dataLength);
@@ -97135,6 +97387,7 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const https = __require("https");
 	const http$1 = __require("http");
 	const net$1 = __require("net");
+	const querystring = __require("querystring");
 	const tls = __require("tls");
 	const { randomBytes: randomBytes$1, createHash: createHash$2 } = __require("crypto");
 	const { Duplex: Duplex$2, Readable } = __require("stream");
@@ -97201,12 +97454,15 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 						else protocols = [options.protocols];
 					} else protocols = [protocols];
 				}
-				initAsClient(this, address, protocols, options);
-			} else {
-				this._autoPong = options.autoPong;
-				this._closeTimeout = options.closeTimeout;
-				this._isServer = true;
+				options = initAsClient(this, address, protocols, options);
+			} else this._isServer = true;
+			if (options.autoPong) {
+				this._autoPong = true;
+				this._autoPongComplete = () => autoPongComplete(this);
+				this._pendingAutoPongs = 0;
+				this._maxPendingAutoPongs = options.maxPendingAutoPongs | 0;
 			}
+			this._closeTimeout = options.closeTimeout;
 		}
 		/**
 		* For historical reasons, the custom "nodebuffer" type is used by the default
@@ -97647,6 +97903,8 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*     fragments
 	* @param {Number} [options.maxPayload=104857600] The maximum allowed message
 	*     size
+	* @param {Number} [options.maxPendingAutoPongs=60] The maximum number of
+	*     pending automatic pongs
 	* @param {Number} [options.maxRedirects=10] The maximum number of redirects
 	*     allowed
 	* @param {String} [options.origin] Value of the `Origin` or
@@ -97657,6 +97915,7 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*     `Sec-WebSocket-Version` header
 	* @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
 	*     not to skip UTF-8 validation for text and close messages
+	* @return {Object} The resolved options object used for initialization
 	* @private
 	*/
 	function initAsClient(websocket, address, protocols, options) {
@@ -97668,6 +97927,7 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			maxBufferedChunks: 262144,
 			maxFragments: 16384,
 			maxPayload: 104857600,
+			maxPendingAutoPongs: 60,
 			skipUTF8Validation: false,
 			perMessageDeflate: true,
 			followRedirects: false,
@@ -97683,8 +97943,6 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			path: void 0,
 			port: void 0
 		};
-		websocket._autoPong = opts.autoPong;
-		websocket._closeTimeout = opts.closeTimeout;
 		if (!protocolVersions.includes(opts.protocolVersion)) throw new RangeError(`Unsupported protocol version: ${opts.protocolVersion} (supported versions: ${protocolVersions.join(", ")})`);
 		let parsedUrl;
 		if (address instanceof URL$1) parsedUrl = address;
@@ -97693,8 +97951,10 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		} catch {
 			throw new SyntaxError(`Invalid URL: ${address}`);
 		}
-		if (parsedUrl.protocol === "http:") parsedUrl.protocol = "ws:";
-		else if (parsedUrl.protocol === "https:") parsedUrl.protocol = "wss:";
+		if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
+			parsedUrl = new URL$1(parsedUrl);
+			parsedUrl.protocol = parsedUrl.protocol === "http:" ? "ws:" : "wss:";
+		}
 		websocket._url = parsedUrl.href;
 		const isSecure = parsedUrl.protocol === "wss:";
 		const isIpcUrl = parsedUrl.protocol === "ws+unix:";
@@ -97747,11 +98007,16 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			if (opts.protocolVersion < 13) opts.headers["Sec-WebSocket-Origin"] = opts.origin;
 			else opts.headers.Origin = opts.origin;
 		}
-		if (parsedUrl.username || parsedUrl.password) opts.auth = `${parsedUrl.username}:${parsedUrl.password}`;
+		if (parsedUrl.username || parsedUrl.password) opts.auth = `${querystring.unescape(parsedUrl.username)}:${querystring.unescape(parsedUrl.password)}`;
 		if (isIpcUrl) {
-			const parts = opts.path.split(":");
-			opts.socketPath = parts[0];
-			opts.path = parts[1];
+			const i = opts.path.indexOf(":");
+			if (i === -1) {
+				opts.socketPath = opts.path;
+				opts.path = "";
+			} else {
+				opts.socketPath = opts.path.slice(0, i);
+				opts.path = opts.path.slice(i + 1);
+			}
 		}
 		let req;
 		if (opts.followRedirects) {
@@ -97775,7 +98040,13 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				}
 			}
 			if (opts.auth && !options.headers.authorization) options.headers.authorization = "Basic " + Buffer.from(opts.auth).toString("base64");
-			req = websocket._req = request(opts);
+			try {
+				req = websocket._req = request(opts);
+			} catch (err) {
+				if (websocket._redirects === 0) throw err;
+				emitErrorAndClose(websocket, err);
+				return;
+			}
 			if (websocket._redirects) websocket.emit("redirect", websocket.url, req);
 		} else req = websocket._req = request(opts);
 		if (opts.timeout) req.on("timeout", () => {
@@ -97786,7 +98057,12 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			req = websocket._req = null;
 			emitErrorAndClose(websocket, err);
 		});
+		req.on("information", (info) => {
+			if (req[kAborted]) return;
+			abortHandshake(websocket, req, `Unexpected server response: ${info.statusCode}`);
+		});
 		req.on("response", (res) => {
+			if (req[kAborted]) return;
 			const location = res.headers.location;
 			const statusCode = res.statusCode;
 			if (location && opts.followRedirects && statusCode >= 300 && statusCode < 400) {
@@ -97806,6 +98082,7 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			} else if (!websocket.emit("unexpected-response", req, res)) abortHandshake(websocket, req, `Unexpected server response: ${res.statusCode}`);
 		});
 		req.on("upgrade", (res, socket, head) => {
+			if (req[kAborted]) return;
 			websocket.emit("upgrade", res);
 			if (websocket.readyState !== WebSocket.CONNECTING) return;
 			req = websocket._req = null;
@@ -97867,12 +98144,13 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		});
 		if (opts.finishRequest) opts.finishRequest(req, websocket);
 		else req.end();
+		return opts;
 	}
 	/**
 	* Emit the `'error'` and `'close'` events.
 	*
 	* @param {WebSocket} websocket The WebSocket instance
-	* @param {Error} The error to emit
+	* @param {Error} err The error to emit
 	* @private
 	*/
 	function emitErrorAndClose(websocket, err) {
@@ -97958,8 +98236,12 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	function receiverOnConclude(code, reason) {
 		const websocket = this[kWebSocket];
 		websocket._closeFrameReceived = true;
-		websocket._closeMessage = reason;
 		websocket._closeCode = code;
+		if (reason.length === 0) websocket._closeMessage = EMPTY_BUFFER;
+		else {
+			websocket._closeMessage = Buffer.allocUnsafeSlow(reason.length);
+			websocket._closeMessage.set(reason);
+		}
 		if (websocket._socket[kWebSocket] === void 0) return;
 		websocket._socket.removeListener("data", socketOnData);
 		process.nextTick(resume, websocket._socket);
@@ -98019,8 +98301,23 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*/
 	function receiverOnPing(data) {
 		const websocket = this[kWebSocket];
-		if (websocket._autoPong) websocket.pong(data, !this._isServer, NOOP);
+		if (websocket._autoPong && websocket.readyState === WebSocket.OPEN) {
+			if (websocket._maxPendingAutoPongs > 0 && websocket._pendingAutoPongs >= websocket._maxPendingAutoPongs) websocket.terminate();
+			else {
+				websocket._pendingAutoPongs++;
+				websocket.pong(data, !this._isServer, websocket._autoPongComplete);
+			}
+		}
 		websocket.emit("ping", data);
+	}
+	/**
+	* The callback for automatic pong responses.
+	*
+	* @param {WebSocket} websocket The WebSocket instance
+	* @private
+	*/
+	function autoPongComplete(websocket) {
+		websocket._pendingAutoPongs--;
 	}
 	/**
 	* The listener of the `Receiver` `'pong'` event.
@@ -98043,7 +98340,7 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* The `Sender` error event handler.
 	*
-	* @param {Error} The error
+	* @param {Error} err The error
 	* @private
 	*/
 	function senderOnError(err) {
@@ -98331,6 +98628,8 @@ var require_websocket_server = /* @__PURE__ */ __commonJSMin(((exports, module) 
 		*     fragments
 		* @param {Number} [options.maxPayload=104857600] The maximum allowed message
 		*     size
+		* @param {Number} [options.maxPendingAutoPongs=60] The maximum number of
+		*     pending automatic pongs
 		* @param {Boolean} [options.noServer=false] Enable no server mode
 		* @param {String} [options.path] Accept only connections matching this path
 		* @param {(Boolean|Object)} [options.perMessageDeflate=false] Enable/disable
@@ -98353,6 +98652,7 @@ var require_websocket_server = /* @__PURE__ */ __commonJSMin(((exports, module) 
 				maxBufferedChunks: 262144,
 				maxFragments: 16384,
 				maxPayload: 104857600,
+				maxPendingAutoPongs: 60,
 				skipUTF8Validation: false,
 				perMessageDeflate: false,
 				handleProtocols: null,
@@ -98373,8 +98673,10 @@ var require_websocket_server = /* @__PURE__ */ __commonJSMin(((exports, module) 
 				this._server = http.createServer((req, res) => {
 					const body = http.STATUS_CODES[426];
 					res.writeHead(426, {
+						Connection: "Upgrade",
 						"Content-Length": body.length,
-						"Content-Type": "text/plain"
+						"Content-Type": "text/plain",
+						Upgrade: "websocket"
 					});
 					res.end(body);
 				});
@@ -98475,9 +98777,9 @@ var require_websocket_server = /* @__PURE__ */ __commonJSMin(((exports, module) 
 			socket.on("error", socketOnError);
 			const key = req.headers["sec-websocket-key"];
 			const upgrade = req.headers.upgrade;
-			const version = +req.headers["sec-websocket-version"];
+			const version = req.headers["sec-websocket-version"];
 			if (req.method !== "GET") {
-				abortHandshakeOrEmitwsClientError(this, req, socket, 405, "Invalid HTTP method");
+				abortHandshakeOrEmitwsClientError(this, req, socket, 405, "Invalid HTTP method", { Allow: "GET" });
 				return;
 			}
 			if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
@@ -98488,7 +98790,7 @@ var require_websocket_server = /* @__PURE__ */ __commonJSMin(((exports, module) 
 				abortHandshakeOrEmitwsClientError(this, req, socket, 400, "Missing or invalid Sec-WebSocket-Key header");
 				return;
 			}
-			if (version !== 13 && version !== 8) {
+			if (version !== "13" && version !== "8") {
 				abortHandshakeOrEmitwsClientError(this, req, socket, 400, "Missing or invalid Sec-WebSocket-Version header", { "Sec-WebSocket-Version": "13, 8" });
 				return;
 			}
@@ -98525,7 +98827,7 @@ var require_websocket_server = /* @__PURE__ */ __commonJSMin(((exports, module) 
 			}
 			if (this.options.verifyClient) {
 				const info = {
-					origin: req.headers[`${version === 8 ? "sec-websocket-origin" : "origin"}`],
+					origin: req.headers[`${version === "8" ? "sec-websocket-origin" : "origin"}`],
 					secure: !!(req.socket.authorized || req.socket.encrypted),
 					req
 				};

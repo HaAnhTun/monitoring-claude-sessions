@@ -296,9 +296,9 @@ describe('buildBundle', () => {
           expect.arrayContaining(['bufferutil', 'utf-8-validate']),
         );
         expect(code).not.toMatch(/node_modules[\\/]/);
-        expect(built.packages).toContain('ws@8.22.0');
+        expect(built.packages).toContain('ws@8.23.4');
         const notices = readFileSync(join(out, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
-        expect(notices).toContain('\nws 8.22.0\nLicense: MIT\n');
+        expect(notices).toContain('\nws 8.23.4\nLicense: MIT\n');
       } finally {
         rmdirSync(junction);
       }

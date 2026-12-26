@@ -1,6 +1,6 @@
 # 0063 Deterministic bundle with rolldown, committed output, bundle check and third-party notices
 
-Status: Accepted (V4, 2026-10-18); amended by 0080 and 0082 (CAW). Owner: platform area (A). Amends 0041 (adds one exact-pinned root devDependency, `rolldown`), 0040
+Status: Accepted (V4, 2026-10-18); amended by 0080, 0082 and 0139 (CAW). Owner: platform area (A). Amends 0041 (adds one exact-pinned root devDependency, `rolldown`), 0040
 (the shipping artefact is the bundle; `tsc -b` stays for development, tests and type information) and 0039 (the web build is served from
 `bundle/web` in the bundle layout). Related: 0062.
 

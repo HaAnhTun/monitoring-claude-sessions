@@ -540,11 +540,11 @@ function fakeDocument(getContext: (kind: string) => unknown): {
 } {
   const state = { doc: undefined as unknown as Pick<Document, 'createElement'>, created: 0 };
   state.doc = {
-    createElement: (() => {
+    createElement: () => {
       state.created += 1;
       return { getContext };
-    }) as unknown as Document['createElement'],
-  };
+    },
+  } as unknown as Pick<Document, 'createElement'>;
   return state;
 }
 

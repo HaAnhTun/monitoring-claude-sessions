@@ -73,7 +73,9 @@ async function buildEntry(
       rolldownOptions: {
         input: ENTRY,
         preserveEntrySignatures: 'strict',
-        onwarn: (warning) => warnings.push(warning.message),
+        onLog: (level, log) => {
+          if (level === 'warn') warnings.push(log.message);
+        },
       },
     },
   });

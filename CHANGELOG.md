@@ -103,6 +103,8 @@ The per-user folder keeps its default name `mcs`, and identifiers that old and n
   and `ws` serves the terminal WebSocket (ADR 0081).
 - Session lists, project folders, labels and tool summaries stay open to any local client. What is protected, what is not and
   which test stands behind it: [docs/security.md](docs/security.md).
+- Dependencies with published advisories were raised, among them `ws`, `zod`, `react-router` and the Express body parser in
+  the bundle; `npm audit` reports none (ADR 0139).
 
 ### Migration
 

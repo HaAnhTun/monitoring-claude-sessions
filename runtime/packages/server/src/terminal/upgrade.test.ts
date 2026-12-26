@@ -2,8 +2,8 @@
 // listener instead of Express: what is proved is the mechanism (head bytes, a response object on the upgrade socket, the close
 // after an answer, an empty body for a write that says `Upgrade`, a listener that cannot crash the process). The guards, the
 // envelope and the hand-over to the gateway are `terminal-upgrade.int.test.ts` (risk R1, first), over the real app.
-import { createServer, type IncomingMessage, type RequestListener, type Server } from 'node:http';
-import { connect, type Socket } from 'node:net';
+import { createServer, IncomingMessage, type RequestListener, type Server } from 'node:http';
+import { connect, Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
 
 import { allocatePort, assertPortClosed, waitFor } from '@mcs/testkit';
@@ -245,7 +245,7 @@ describe('upgrade registry: a connection that is not a net.Socket', () => {
       reached = true;
     });
     const stream = new PassThrough();
-    listener({} as IncomingMessage, stream, Buffer.alloc(0));
+    listener(new IncomingMessage(new Socket()), stream, Buffer.alloc(0));
     expect(stream.destroyed).toBe(true);
     expect(reached).toBe(false);
   });
